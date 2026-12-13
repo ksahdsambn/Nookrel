@@ -1,0 +1,54 @@
+{
+  "mailpit_digest": "axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721",
+  "total": 6,
+  "messages": [
+    {
+      "to": [
+        "guest-en@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "You are invited to join Nookrel",
+      "snippet": "You have been invited to join the Nookrel team. Link: https://nookrel.test/invite/tok-same-123 Valid for: 60 minutes."
+    },
+    {
+      "to": [
+        "guest-zh@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "邀请加入 Nookrel 团队",
+      "snippet": "您受邀加入 Nookrel 团队。 链接：https://nookrel.test/invite/tok-same-123 有效期：60 分钟。"
+    },
+    {
+      "to": [
+        "en-user@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "Reset your Nookrel password",
+      "snippet": "A one-time password reset was requested. Link: https://nookrel.test/reset-password/nkrst_718e7ba29766bf741ed2b46f3a6973e5f5ee22cafbc9f258 Valid for: 30 minutes."
+    },
+    {
+      "to": [
+        "zh-user@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "重置您的 Nookrel 登录密码",
+      "snippet": "您请求了一次性密码重置。 链接：https://nookrel.test/reset-password/nkrst_c5fb7d7cf869b910085a58965ba8f84f1696598823a4502a 有效期：30 分钟。"
+    },
+    {
+      "to": [
+        "en-user@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "Verify your Nookrel email",
+      "snippet": "Please confirm your email address. Link: https://nookrel.test/verify-email/nkv_068dfc32eb519774760f559c62a00f3c8aa5e2c7188bf457 Valid for: 15 minutes."
+    },
+    {
+      "to": [
+        "zh-user@nookrel.test"
+      ],
+      "from": "noreply@nookrel.test",
+      "subject": "验证您的 Nookrel 邮箱",
+      "snippet": "请确认您的绑定邮箱。 链接：https://nookrel.test/verify-email/nkv_25c1a2653923f7f03710df2186574e0d3c827c6a2908ce6f 有效期：15 分钟。"
+    }
+  ]
+}

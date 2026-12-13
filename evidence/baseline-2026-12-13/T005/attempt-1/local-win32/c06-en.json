@@ -1,0 +1,14 @@
+{
+  "app.shell.title": "Nookrel",
+  "app.nav.projects": "Projects",
+  "app.nav.progress": "Progress",
+  "app.nav.activity": "Activity",
+  "app.nav.mine": "Mine",
+  "app.locale.label": "Interface language",
+  "app.locale.zh_cn": "简体中文",
+  "app.locale.en": "English",
+  "auth.login.submit": "Sign in",
+  "common.validation.required": "This field is required",
+  "common.items.count": "{count, plural, one {{count, integer} item} other {{count, integer} items}}",
+  "system.status.ready": "Service ready ({serviceName})"
+}

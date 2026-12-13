@@ -1,0 +1,21 @@
+=== PULL ===
+latest: Pulling from axllent/mailpit
+c9f158ce3221: Pulling fs layer
+916b0eb93fde: Pulling fs layer
+ce5864f859f6: Pulling fs layer
+44136fa355b3: Already exists
+c9f158ce3221: Download complete
+3098c6592c0b: Download complete
+ce5864f859f6: Download complete
+916b0eb93fde: Download complete
+916b0eb93fde: Pull complete
+ce5864f859f6: Pull complete
+c9f158ce3221: Pull complete
+Digest: sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+Status: Downloaded newer image for axllent/mailpit:latest
+docker.io/axllent/mailpit:latest
+DIGEST=axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+CAPTURED_COUNT=1
+CAPTURED_SUBJECT=EC-08 Precheck
+=== CLEANUP ===
+SMOKE_OK=true

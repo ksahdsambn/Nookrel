@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T20:48:36.817Z",
+  "reason": "解阻复核未完全满足：EC-05（107.172.231.98，x86_64 Debian 11 systemd）已核验具备；但用户提供的 167.17.74.91 实测为 x86_64（Debian 13）且未安装 Docker，不满足 EC-06（ARM64 原生）与 EC-07（ARM64 容器运行时），继续停在 T008 等待解阻",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T204836Z-018.md",
+  "session": "01",
+  "task": "T008",
+  "attempt": 1,
+  "status": "未开始",
+  "contiguous_passed_through": "T007",
+  "first_unpassed": "T008",
+  "ledger_last_record_id": "REC-T007-0088",
+  "ledger_sha256": "011AE65881C69279EB9543AEA57A389C64781BC2300055AD4378E50B6EF313C6",
+  "traceability_sha256": "D358E8D85DD87BE5774C8A4CDCCDEC8F61CC4F126B85B286FCF0816634CB9CB9",
+  "trace_verify": true,
+  "evidence_digest": "3E65CC0413A25A2A2BEEB85ECD55205480D29DCD453B284201498541648A75E0",
+  "evidence_files": 150,
+  "workspace_digest": "6A7F3A4D78A68DF9B9F319EF0D1FE952264E6500B1715DD87CD7F8BE7038767A",
+  "workspace_file_count": 89,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "等待解阻"
+}

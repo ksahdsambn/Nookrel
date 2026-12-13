@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T21:33:26.363Z",
+  "reason": "外部条件 EC-08 在 T019 到期缺失，按会话计划第 2.2.6 节与第 3 节于 T018 登记通过、T019 领取前停止并交接（等待解阻）",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T213326Z-030.md",
+  "session": "01",
+  "task": "T018",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T018",
+  "first_unpassed": "T019",
+  "ledger_last_record_id": "REC-T018-0148",
+  "ledger_sha256": "469CC0A5DEF4C0E6768982972AFACAD9A891EBBCA93E3E4E51BEC8397B6F731B",
+  "traceability_sha256": "A726DAB9A69158EE44BC71CF19DDBF1D707F41CDB4A7214E3D6355D248D51A73",
+  "trace_verify": true,
+  "evidence_digest": "737860DFE5D47F7B8AF39BE562C18BD0FAEA275DE8DA394D060B7524AF26AC15",
+  "evidence_files": 219,
+  "workspace_digest": "8E632F3AC283BC2BEB9051F51F58D7794CF9EE8002A78FF58575EEB46229CEE1",
+  "workspace_file_count": 138,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "等待解阻"
+}

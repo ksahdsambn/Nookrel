@@ -1,0 +1,484 @@
+{
+  "schema": "nookrel-architecture-licensing/1",
+  "accessed": "2026-12-13",
+  "repository_license": {
+    "spdx": "AGPL-3.0-only",
+    "text": "GNU AGPL 第三版",
+    "source": {
+      "url": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "title": "GNU Affero 通用公共许可证第三版正文",
+      "accessed": "2026-12-13"
+    },
+    "note": "PRD 只写明第三版，未写明是否允许更高版本，按仅第三版登记；T005 纳入许可正文时可由用户确认调整。"
+  },
+  "deliverables": [
+    {
+      "name": "依赖清单",
+      "owner": "T005",
+      "reverify": [
+        "T160",
+        "T194"
+      ],
+      "where": "Cargo.lock、前端锁文件与 THIRD-PARTY 清单随源码分发"
+    },
+    {
+      "name": "许可清单",
+      "owner": "T005",
+      "reverify": [
+        "T159",
+        "T194"
+      ],
+      "where": "逐包列出名称、版本、许可表达式与再分发条件"
+    },
+    {
+      "name": "源码获取入口",
+      "owner": "T151",
+      "reverify": [
+        "T159",
+        "T194"
+      ],
+      "where": "运行状态页与文档提供对应版本的源码获取地址"
+    },
+    {
+      "name": "归属声明",
+      "owner": "T005",
+      "reverify": [
+        "T159",
+        "T194"
+      ],
+      "where": "随分发物附版权与许可全文"
+    }
+  ],
+  "classes": [
+    {
+      "id": "mit",
+      "spdx": [
+        "MIT"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "在二进制分发的文档或随附材料中保留版权声明与许可全文"
+      ],
+      "source": {
+        "url": "https://spdx.org/licenses/MIT.html",
+        "title": "MIT 许可正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "apache",
+      "spdx": [
+        "Apache-2.0"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "保留版权、专利、商标与归属声明",
+        "随分发提供许可副本",
+        "原作品含 NOTICE 文件时随附其副本",
+        "标明被修改过的文件"
+      ],
+      "source": {
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "title": "Apache 2.0 许可正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "llvm-exception",
+      "spdx": [
+        "LLVM-exception"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "作为 Apache-2.0 的例外出现，允许编译产物不视为许可作品的衍生"
+      ],
+      "source": {
+        "url": "https://spdx.org/licenses/LLVM-exception.html",
+        "title": "LLVM 例外条款正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "isc",
+      "spdx": [
+        "ISC"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "保留版权与许可声明，包括免责声明"
+      ],
+      "source": {
+        "url": "https://spdx.org/licenses/ISC.html",
+        "title": "ISC 许可正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "bsd-3",
+      "spdx": [
+        "BSD-3-Clause"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "保留版权、条件与免责声明",
+        "不得以贡献者名义为衍生作品背书"
+      ],
+      "source": {
+        "url": "https://spdx.org/licenses/BSD-3-Clause.html",
+        "title": "BSD 3 条款许可正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "unlicense",
+      "spdx": [
+        "Unlicense"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "无附加条件"
+      ],
+      "source": {
+        "url": "https://unlicense.org/",
+        "title": "Unlicense 正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "cc0",
+      "spdx": [
+        "CC0-1.0"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "无附加条件；不提供任何担保"
+      ],
+      "source": {
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "title": "CC0 1.0 正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "unicode",
+      "spdx": [
+        "Unicode-3.0"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "保留版权与许可声明",
+        "随分发提供许可文本或获取地址"
+      ],
+      "source": {
+        "url": "https://www.unicode.org/license.txt",
+        "title": "Unicode 许可 v3 正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "ofl",
+      "spdx": [
+        "OFL-1.1"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "字体可与软件捆绑、嵌入、再分发",
+        "保留版权与许可声明",
+        "不得单独售卖字体",
+        "修改版不得使用保留字体名，衍生字体仍按本许可"
+      ],
+      "source": {
+        "url": "https://openfontlicense.org/open-font-license-official-text/",
+        "title": "SIL 开放字体许可证 1.1 正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "mpl",
+      "spdx": [
+        "MPL-2.0"
+      ],
+      "compatible_with_agpl": true,
+      "copyleft": "逐文件",
+      "conditions": [
+        "受覆盖文件的源码保持 MPL-2.0",
+        "二进制分发须说明源码获取方式",
+        "修改过的文件须声明"
+      ],
+      "source": {
+        "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+        "title": "Mozilla 公共许可证 2.0 正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "agpl",
+      "spdx": [
+        "AGPL-3.0-only",
+        "AGPL-3.0-or-later"
+      ],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "与本仓库许可相同"
+      ],
+      "source": {
+        "url": "https://www.gnu.org/licenses/agpl-3.0.html",
+        "title": "GNU Affero 通用公共许可证第三版正文",
+        "accessed": "2026-12-13"
+      }
+    },
+    {
+      "id": "public-domain",
+      "spdx": [],
+      "compatible_with_agpl": true,
+      "conditions": [
+        "SQLite 为公有领域：保留版权声明与祝福语，不提供担保"
+      ],
+      "source": {
+        "url": "https://www.sqlite.org/copyright.html",
+        "title": "SQLite 版权声明",
+        "accessed": "2026-12-13"
+      }
+    }
+  ],
+  "forbidden": {
+    "spdx": [
+      "GPL-2.0-only",
+      "GPL-2.0",
+      "BUSL-1.1",
+      "SSPL-1.0",
+      "CC-BY-NC-4.0",
+      "CC-BY-NC-SA-4.0"
+    ],
+    "patterns": [
+      "SEE LICENSE IN",
+      "LicenseRef-",
+      " Commons Clause",
+      "Elastic License"
+    ],
+    "reason": "仅第二版的 GPL 与 AGPL 第三版不兼容；其余许可带有附加限制或条件不明，均不得进入分发物。"
+  },
+  "commercial": [
+    {
+      "id": "univer",
+      "name": "Univer",
+      "open": [
+        "内容模型与快照格式、插件与依赖管理、命令系统、公式与渲染引擎、界面基础（Apache-2.0）",
+        "表格与文档的编辑、计算、查找替换等开源能力",
+        "Headless 内容操作"
+      ],
+      "commercial": [
+        "商业 Web SDK 插件：图表、形状、透视表、SmartArt 等",
+        "Server SDK：实时协同、修订历史、Office 文件转换",
+        "AI SDK 扩展；幻灯片与画板为单独分发的商业产品",
+        "免费评估版带水印与功能限制"
+      ],
+      "conclusion": "只把开源包计入开源能力；图表、透视、协同与文件转换由本项目自建，不把商业演示功能计为开源能力。",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/dream-num/univer/dev/README.md",
+          "title": "Univer 仓库说明：开源能力与范围",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE",
+          "title": "Univer 仓库许可正文",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/dream-num/univer/license",
+          "title": "GitHub 仓库许可接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T082",
+        "T171",
+        "T180"
+      ]
+    },
+    {
+      "id": "bits-ui",
+      "name": "Bits UI",
+      "open": [
+        "无样式交互组件库，整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；只按页面需要分块加载。",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/huntabyte/bits-ui/main/README.md",
+          "title": "Bits UI 仓库说明",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://registry.npmjs.org/bits-ui/latest",
+          "title": "npm 注册表：bits-ui 最新版元数据",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T005",
+        "T006"
+      ]
+    },
+    {
+      "id": "lucide",
+      "name": "Lucide",
+      "open": [
+        "图标库整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；只打包用到的图标。",
+      "sources": [
+        {
+          "url": "https://lucide.dev/",
+          "title": "Lucide 官网",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://registry.npmjs.org/lucide-svelte/latest",
+          "title": "npm 注册表：lucide-svelte 最新版元数据",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T005",
+        "T153"
+      ]
+    },
+    {
+      "id": "uplot",
+      "name": "uPlot",
+      "open": [
+        "时序图表库整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；确有必要才加载。",
+      "sources": [
+        {
+          "url": "https://api.github.com/repos/leeoniya/uPlot",
+          "title": "uPlot 仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://registry.npmjs.org/uplot/latest",
+          "title": "npm 注册表：uplot 最新版元数据",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T155",
+        "T156"
+      ]
+    },
+    {
+      "id": "tower",
+      "name": "Tower 开放平台",
+      "open": [],
+      "commercial": [
+        "第三方商业产品的开放接口；可读取范围与导出限制以实际授权为准"
+      ],
+      "conclusion": "Tower 开放平台是第三方商业产品的接口，不属于开源能力，不把商业演示功能计为开源能力。其文档站从本机只取到脚本渲染的单页应用外壳，未读到正文：迁移前按实际授权范围核对来源资源与导出限制，由持授权人员在 T004 登记、T107 建立只读连接时完成核对。",
+      "sources": [
+        {
+          "url": "https://docs.tower.im/",
+          "title": "Tower 开放平台文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T107",
+        "T180"
+      ]
+    }
+  ],
+  "fonts": {
+    "ui": "界面使用系统字体，不捆绑界面字体。",
+    "bundled": "PDF 排版内置可分发字体并做子集处理。",
+    "candidates": [
+      {
+        "name": "Noto Sans CJK SC",
+        "spdx": "OFL-1.1",
+        "purpose": "简体中文与拉丁文 PDF 嵌入",
+        "sources": [
+          {
+            "url": "https://api.github.com/repos/notofonts/noto-cjk",
+            "title": "Noto CJK 仓库接口",
+            "accessed": "2026-12-13"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE",
+            "title": "Noto CJK 许可正文",
+            "accessed": "2026-12-13"
+          }
+        ],
+        "limits": [
+          "字体文件较大，按需映射，不整体读入内存",
+          "嵌入前从字体名称表核对许可字段与保留字体名"
+        ]
+      },
+      {
+        "name": "Noto Sans",
+        "spdx": "OFL-1.1",
+        "purpose": "拉丁文 PDF 嵌入",
+        "sources": [
+          {
+            "url": "https://api.github.com/repos/notofonts/noto-fonts",
+            "title": "Noto 字体仓库接口",
+            "accessed": "2026-12-13"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/notofonts/noto-fonts/main/LICENSE",
+            "title": "Noto 字体许可正文",
+            "accessed": "2026-12-13"
+          }
+        ],
+        "limits": [
+          "与中文字体共用字重与度量"
+        ]
+      }
+    ],
+    "conclusion": "OFL 允许字体随软件捆绑、嵌入与再分发；用字体生成的文档不受该许可约束。子集属修改版，须核对保留字体名。",
+    "source": {
+      "url": "https://openfontlicense.org/open-font-license-official-text/",
+      "title": "SIL 开放字体许可证 1.1 正文",
+      "accessed": "2026-12-13"
+    },
+    "verify": [
+      "T058",
+      "T165"
+    ]
+  },
+  "excel": {
+    "environment": "独立参考环境：按目标 Excel 版本建立样本与逐格对照清单",
+    "license_requirement": "参考环境须使用持有效许可的 Microsoft Excel；授权范围以 Microsoft 产品条款与实际采购许可为准。",
+    "may_keep": [
+      "参考计算值、公式文本、格式与错误类型的派生记录",
+      "自建的样本工作簿"
+    ],
+    "must_not_redistribute": [
+      "Excel 程序及安装介质",
+      "界面截图、图标与模板等微软素材",
+      "随 Excel 分发的字体"
+    ],
+    "sources": [
+      {
+        "url": "https://www.microsoft.com/licensing/terms/product/ForallCommercialProducts/EAEC",
+        "title": "Microsoft 产品条款",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "gap": "产品条款页面为动态内容，具体条款须在 T004 登记后、T081 取得参考环境时由持授权人员核对。",
+    "verify": [
+      "T081",
+      "T171"
+    ]
+  },
+  "prd_clauses": [
+    "§13/13.2#1",
+    "§15/15.3#2",
+    "§16#7",
+    "§16#8"
+  ]
+}

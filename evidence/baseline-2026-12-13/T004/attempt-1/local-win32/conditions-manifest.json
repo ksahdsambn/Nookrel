@@ -1,0 +1,43 @@
+{
+  "checked_at": "2026-12-13T15:34:02.128Z",
+  "tools": [
+    {
+      "file": "tools/nk-conditions.mjs",
+      "bytes": 42668,
+      "sha256": "B4A694745D3502B4A6D8E4E3920237C56E2844C86A9783FED1D6ADEC19ADCDBD",
+      "lines": 686
+    },
+    {
+      "file": "tools/test/conditions-negatives.mjs",
+      "bytes": 19156,
+      "sha256": "E6891109F956C6AE46CBA9066E91352F393C845AE051763A3F2B14407FE880DB",
+      "lines": 266
+    }
+  ],
+  "sources": [
+    {
+      "file": "app/docs/conditions/external-conditions.json",
+      "bytes": 50348,
+      "sha256": "596C11E3713964A36639CEB21E860D92430906D5307C1746760975C60231C746",
+      "lines": 722
+    },
+    {
+      "file": "app/docs/conditions/build-machine.json",
+      "bytes": 7333,
+      "sha256": "71441554EA95DDB0BD31E3B6D69D3E4840D27FDE60879E96323DE4B9ED5D7050",
+      "lines": 218
+    },
+    {
+      "file": "app/docs/conditions/budget.json",
+      "bytes": 9989,
+      "sha256": "032F401FA7B79C3504DA530EA639944B429277A5841C8C09E68F47D7128AC01E",
+      "lines": 253
+    }
+  ],
+  "rendered": {
+    "file": "app/docs/conditions/T004-外部条件与预算登记.md",
+    "bytes": 71571,
+    "sha256": "BEC7D7F41950FFD05B719FCDCD96B47C65AC2CC14D996897762EAFAB2110156E",
+    "lines": 753
+  }
+}

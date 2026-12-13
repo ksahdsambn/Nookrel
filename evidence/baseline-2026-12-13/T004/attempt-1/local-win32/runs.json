@@ -1,0 +1,195 @@
+{
+  "collected_at": "2026-12-13T15:34:02.133Z",
+  "env": "local-win32",
+  "runs": [
+    {
+      "name": "conditions-digest.json",
+      "command": "node .nk-work\\T004\\digest.mjs D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-digest.json",
+      "started_at": "2026-12-13T15:32:54.932Z",
+      "ended_at": "2026-12-13T15:32:55.114Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 131
+    },
+    {
+      "name": "conditions-check.json",
+      "command": "node tools/nk-conditions.mjs check",
+      "started_at": "2026-12-13T15:32:55.114Z",
+      "ended_at": "2026-12-13T15:32:55.250Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 200
+    },
+    {
+      "name": "conditions-render.json",
+      "command": "node tools/nk-conditions.mjs render",
+      "started_at": "2026-12-13T15:32:55.251Z",
+      "ended_at": "2026-12-13T15:32:55.401Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 193
+    },
+    {
+      "name": "conditions-verify.json",
+      "command": "node tools/nk-conditions.mjs verify",
+      "started_at": "2026-12-13T15:32:55.402Z",
+      "ended_at": "2026-12-13T15:32:55.544Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 243
+    },
+    {
+      "name": "conditions-due-T004.json",
+      "command": "node tools/nk-conditions.mjs due --task T004",
+      "started_at": "2026-12-13T15:32:55.544Z",
+      "ended_at": "2026-12-13T15:32:55.677Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 439
+    },
+    {
+      "name": "conditions-due-T005.json",
+      "command": "node tools/nk-conditions.mjs due --task T005",
+      "started_at": "2026-12-13T15:32:55.677Z",
+      "ended_at": "2026-12-13T15:32:55.816Z",
+      "exit": 1,
+      "expected_exit": 1,
+      "ok": true,
+      "bytes": 644
+    },
+    {
+      "name": "conditions-due-T008.json",
+      "command": "node tools/nk-conditions.mjs due --task T008",
+      "started_at": "2026-12-13T15:32:55.817Z",
+      "ended_at": "2026-12-13T15:32:55.952Z",
+      "exit": 1,
+      "expected_exit": 1,
+      "ok": true,
+      "bytes": 1335
+    },
+    {
+      "name": "conditions-negatives.tap",
+      "command": "node tools/test/conditions-negatives.mjs",
+      "started_at": "2026-12-13T15:32:55.952Z",
+      "ended_at": "2026-12-13T15:33:16.233Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 3433
+    },
+    {
+      "name": "arch-check.json",
+      "command": "node tools/nk-arch.mjs check",
+      "started_at": "2026-12-13T15:33:16.234Z",
+      "ended_at": "2026-12-13T15:33:16.385Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 306
+    },
+    {
+      "name": "arch-verify.json",
+      "command": "node tools/nk-arch.mjs verify",
+      "started_at": "2026-12-13T15:33:16.386Z",
+      "ended_at": "2026-12-13T15:33:16.555Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 242
+    },
+    {
+      "name": "arch-negatives.tap",
+      "command": "node tools/test/arch-negatives.mjs",
+      "started_at": "2026-12-13T15:33:16.556Z",
+      "ended_at": "2026-12-13T15:33:32.053Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 2582
+    },
+    {
+      "name": "arch-fetch-negatives.tap",
+      "command": "node tools/test/arch-fetch-negatives.mjs",
+      "started_at": "2026-12-13T15:33:32.053Z",
+      "ended_at": "2026-12-13T15:33:35.903Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 347
+    },
+    {
+      "name": "trace-check.json",
+      "command": "node tools/nk-trace.mjs check",
+      "started_at": "2026-12-13T15:33:35.903Z",
+      "ended_at": "2026-12-13T15:33:36.049Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 320
+    },
+    {
+      "name": "trace-verify.json",
+      "command": "node tools/nk-trace.mjs verify",
+      "started_at": "2026-12-13T15:33:36.050Z",
+      "ended_at": "2026-12-13T15:33:36.228Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 273
+    },
+    {
+      "name": "trace-negatives.tap",
+      "command": "node tools/test/trace-negatives.mjs",
+      "started_at": "2026-12-13T15:33:36.229Z",
+      "ended_at": "2026-12-13T15:33:44.187Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 1615
+    },
+    {
+      "name": "protocol-tests.regression.tap",
+      "command": "node --test --test-reporter=tap tools/test/*.test.mjs",
+      "started_at": "2026-12-13T15:33:44.188Z",
+      "ended_at": "2026-12-13T15:34:01.755Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 3292
+    },
+    {
+      "name": "baseline-check.json",
+      "command": "node tools/nk-baseline.mjs",
+      "started_at": "2026-12-13T15:34:01.756Z",
+      "ended_at": "2026-12-13T15:34:01.827Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 1469
+    },
+    {
+      "name": "ledger-verify.json",
+      "command": "node tools/nk-ledger.mjs verify",
+      "started_at": "2026-12-13T15:34:01.828Z",
+      "ended_at": "2026-12-13T15:34:01.983Z",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "bytes": 144
+    },
+    {
+      "name": "evidence-scan.json",
+      "command": "node tools/nk-conditions.mjs scan <29 个证据文件>",
+      "exit": 0,
+      "expected_exit": 0,
+      "ok": true,
+      "files": 29
+    }
+  ],
+  "failed": 0
+}

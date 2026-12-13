@@ -1,0 +1,153 @@
+## start 2026-12-13T16:02:34Z host=ns573869 uid=1000 gid=1000
+## context
+total 8
+-rw-r--r-- 1 debian debian 2420 Dec 13 16:02 02-build-image.sh
+-rw-r--r-- 1 debian debian 1072 Dec 13 16:02 build-image.Dockerfile
+dockerfile_sha256=89dad6dd8929e966162aba178b2487bfdda1af9089a921434014af84057d602d
+## images-before
+argus-minio-test:60957b05e6055b6cecd28ee2e016e86d d3b5af87c5ef 158MB
+casbin/casdoor:v2.65.0 f84e59ea8667 218MB
+mirror.gcr.io/library/golang:<none> ce59b41415e2 1.25GB
+mirror.gcr.io/library/python:<none> 191083cdf6c7 179MB
+nginx:1.27-alpine 65645c7bb6a0 74.5MB
+nginxinc/nginx-unprivileged:<none> 5d8bb9437d74 29.2MB
+node:24-bookworm 9a870218441c 1.65GB
+pgvector/pgvector:<none> 1d533553fefe 621MB
+pgvector/pgvector:pg16 484e838076e0 647MB
+postgres:18.7 64c8b0d31e4a 676MB
+prom/alertmanager:v0.28.1 27c475db5fb1 110MB
+prom/prometheus:v3.12.0 69f524141883 593MB
+redis:7-alpine 7f7d30b7fdd0 58.5MB
+redis:7.4-alpine 7f7d30b7fdd0 58.5MB
+redis:<none> 6ab0b6e73817 57.8MB
+reefbeacon/postgres-postgis-vector:ci e18ad3870f13 978MB
+rust:<none> 391b75c3f92c 1.28GB
+testcontainers/ryuk:0.8.1 bf3f74a47dee 23.9MB
+## build
+2026-12-13T16:02:34Z
+#5 8.372 Setting up libnghttp2-14:amd64 (1.64.0-1.1+deb13u2) ...
+#5 8.373 Setting up libcom-err2:amd64 (1.47.2-3+b12) ...
+#5 8.375 Setting up libkrb5support0:amd64 (1.21.3-5+deb13u2) ...
+#5 8.377 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg1-9) ...
+#5 8.378 Setting up make (4.4.1-2) ...
+#5 8.380 Setting up libjsoncpp26:amd64 (1.9.6-3) ...
+#5 8.381 Setting up libproc2-0:amd64 (2:4.0.4-9) ...
+#5 8.383 Setting up libncursesw6:amd64 (6.5+20250216-2) ...
+#5 8.384 Setting up libk5crypto3:amd64 (1.21.3-5+deb13u2) ...
+#5 8.386 Setting up libsasl2-2:amd64 (2.1.28+dfsg1-9) ...
+#5 8.387 Setting up libnghttp3-9:amd64 (1.8.0-1) ...
+#5 8.389 Setting up libffi8:amd64 (3.4.8-2) ...
+#5 8.391 Setting up procps (2:4.0.4-9) ...
+#5 8.411 Setting up libtasn1-6:amd64 (4.20.0-2+deb13u1) ...
+#5 8.413 Setting up cmake-data (3.31.6-2) ...
+#5 8.421 Setting up librhash1:amd64 (1.4.5-1) ...
+#5 8.423 Setting up libkrb5-3:amd64 (1.21.3-5+deb13u2) ...
+#5 8.424 Setting up libssh2-1t64:amd64 (1.11.1-1+deb13u2) ...
+#5 8.426 Setting up libxml2:amd64 (2.12.7+dfsg+really2.9.14-2.1+deb13u3) ...
+#5 8.428 Setting up libldap2:amd64 (2.6.10+dfsg-1) ...
+#5 8.429 Setting up libp11-kit0:amd64 (0.25.5-3) ...
+#5 8.431 Setting up libgssapi-krb5-2:amd64 (1.21.3-5+deb13u2) ...
+#5 8.434 Setting up libarchive13t64:amd64 (3.7.4-4+deb13u1) ...
+#5 8.436 Setting up libgnutls30t64:amd64 (3.8.9-3+deb13u4) ...
+#5 8.437 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#5 8.439 Setting up libcurl4t64:amd64 (8.14.1-2+deb13u7) ...
+#5 8.440 Setting up cmake (3.31.6-2) ...
+#5 8.442 Processing triggers for libc-bin (2.41-12+deb13u5) ...
+#5 DONE 8.6s
+
+#6 [3/3] RUN rustup component add rustfmt clippy
+#6 0.597 info: downloading 2 components
+#6 DONE 1.7s
+
+#7 exporting to image
+#7 exporting layers
+#7 exporting layers 4.6s done
+#7 exporting manifest sha256:17d80405f8e301941d113f50cb22c9bcabbe4b2f95e3f47a5ad591c610acf7ee done
+#7 exporting config sha256:6d41054331d0fb3e9cf4be8d8f0ef8b7d8649a39df4e39fbf90114ca5a062a9f done
+#7 exporting attestation manifest sha256:e5fde821c4289bd8758d77eb2c0bb282e019fe5d0fe5db8a546d636771bb6b8a done
+#7 exporting manifest list sha256:cbfcf062c62d5bdd88e5b8aaf01f90799ddc18c7f762d1df2376a40f3a4adc8c done
+#7 naming to docker.io/nookrel-build/rust:1.100.1-slim-trixie done
+#7 unpacking to docker.io/nookrel-build/rust:1.100.1-slim-trixie
+#7 unpacking to docker.io/nookrel-build/rust:1.100.1-slim-trixie 1.3s done
+#7 DONE 6.0s
+build_exit=0
+2026-12-13T16:02:56Z
+## inspect
+sha256:cbfcf062c62d5bdd88e5b8aaf01f90799ddc18c7f762d1df2376a40f3a4adc8c|linux|amd64|1419668239|["nookrel-build/rust:1.100.1-slim-trixie"]|["nookrel-build/rust@sha256:cbfcf062c62d5bdd88e5b8aaf01f90799ddc18c7f762d1df2376a40f3a4adc8c"]|{"nookrel.base":"rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578","org.opencontainers.image.description":"Nookrel 构建环境：官方 Rust 1.100.1 加 cmake、make、rustfmt、clippy","org.opencontainers.image.source":"https://github.com/rust-lang/docker-rust","org.opencontainers.image.title":"nookrel-build-rust"}
+## verify
+$ rustc --version
+rustc 1.100.1 (20ddd0171 2026-11-25)
+$ cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+$ cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+$ cargo fmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+$ rustup --version
+rustup 1.29.3 (edbc831ce 2026-11-02)
+info: This is the version for the rustup toolchain manager, not the rustc compiler.
+info: the currently active `rustc` version is `rustc 1.100.1 (20ddd0171 2026-11-25)`
+$ rustup show active-toolchain
+1.100.1-x86_64-unknown-linux-gnu (default)
+$ rustup component list --installed
+cargo-x86_64-unknown-linux-gnu
+clippy-x86_64-unknown-linux-gnu
+rust-std-x86_64-unknown-linux-gnu
+rustc-x86_64-unknown-linux-gnu
+$ cmake --version
+cmake version 3.31.6
+
+CMake suite maintained and supported by Kitware (kitware.com/cmake).
+$ make --version
+GNU Make 4.4.1
+Built for x86_64-pc-linux-gnu
+Copyright (C) 1988-2023 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>
+$ gcc --version
+gcc (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+$ ld --version
+GNU ld (GNU Binutils for Debian) 2.44
+Copyright (C) 2025 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or (at your option) a later version.
+g++=missing
+pkg-config=missing
+git=missing
+python3=missing
+nasm=missing
+user=uid=1000 gid=1000 groups=1000
+RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
+debian_version=13.8
+verify_exit=0
+## node-inspect
+sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc|linux|amd64|1632528423|["node:24-bookworm","node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc"]|["node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc"]
+## images-after
+argus-minio-test:60957b05e6055b6cecd28ee2e016e86d d3b5af87c5ef 158MB
+casbin/casdoor:v2.65.0 f84e59ea8667 218MB
+mirror.gcr.io/library/golang:<none> ce59b41415e2 1.25GB
+mirror.gcr.io/library/python:<none> 191083cdf6c7 179MB
+nginx:1.27-alpine 65645c7bb6a0 74.5MB
+nginxinc/nginx-unprivileged:<none> 5d8bb9437d74 29.2MB
+node:24-bookworm 9a870218441c 1.65GB
+nookrel-build/rust:1.100.1-slim-trixie cbfcf062c62d 1.42GB
+pgvector/pgvector:<none> 1d533553fefe 621MB
+pgvector/pgvector:pg16 484e838076e0 647MB
+postgres:18.7 64c8b0d31e4a 676MB
+prom/alertmanager:v0.28.1 27c475db5fb1 110MB
+prom/prometheus:v3.12.0 69f524141883 593MB
+redis:7-alpine 7f7d30b7fdd0 58.5MB
+redis:7.4-alpine 7f7d30b7fdd0 58.5MB
+redis:<none> 6ab0b6e73817 57.8MB
+reefbeacon/postgres-postgis-vector:ci e18ad3870f13 978MB
+rust:<none> 391b75c3f92c 1.28GB
+testcontainers/ryuk:0.8.1 bf3f74a47dee 23.9MB
+Images 18 7.353GB
+Containers 28 7.787GB
+Local Volumes 31 441.9MB
+Build Cache 44 5.268GB
+project_dir_kib=32
+containers_total=28
+## end 2026-12-13T16:03:00Z

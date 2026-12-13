@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T15:35:58.636Z",
+  "reason": "任务交接：T004 的登记工具、登记源与证据已完成，登记台账之前更新",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T153558Z-005.md",
+  "session": "01",
+  "task": "T004",
+  "attempt": 1,
+  "status": "进行中",
+  "contiguous_passed_through": "T003",
+  "first_unpassed": "T004",
+  "ledger_last_record_id": "REC-T004-0047",
+  "ledger_sha256": "C9856CDCF484EFB63A2EF75336A096782086368331C2A0DDDD573B1C2A7CC972",
+  "traceability_sha256": "D74B01E995EFE6D87713CFA9DCD2E25E46867B5E046FCB140D064B874F3E1E34",
+  "trace_verify": true,
+  "evidence_digest": "AA532C585A64A8969FF5B90D44BECBF1E09EE3A7049D193832A9C0078691046D",
+  "evidence_files": 50,
+  "workspace_digest": "5AE363AE5B79A854C8D0607D09A1DD2E458B53C68BD85C0BC99B8315D2AD6FA1",
+  "workspace_file_count": 39,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "续跑或回退"
+}

@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T21:20:33.144Z",
+  "reason": "任务交接：T012 登记通过之后、T013 领取之前更新",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T212033Z-024.md",
+  "session": "01",
+  "task": "T012",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T012",
+  "first_unpassed": "T013",
+  "ledger_last_record_id": "REC-T012-0118",
+  "ledger_sha256": "2C2B89CE2C352A96A4A4B990CF5612400997545AF59228E167ECABB437F10204",
+  "traceability_sha256": "BE60ABDA4AC9DA48CDDDF6B8216EB71FBF0CDED703A02F0F1B7DBDFA699D191E",
+  "trace_verify": true,
+  "evidence_digest": "02DAAE64749244CB7251EF1067284BA058EE592DE3009A7AE40D4B3B32D5EE04",
+  "evidence_files": 189,
+  "workspace_digest": "CAFD46356A7075C477682041E3C040A1611308C47FB0DB22B297652AAAB54EA3",
+  "workspace_file_count": 126,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "续跑或回退"
+}

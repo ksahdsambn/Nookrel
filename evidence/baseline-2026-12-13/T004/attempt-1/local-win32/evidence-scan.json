@@ -1,0 +1,211 @@
+{
+  "scanned_at": "2026-12-13T15:34:02.127Z",
+  "files": 29,
+  "hits": 0,
+  "exit": 0,
+  "results": [
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\arch-check.json",
+      "bytes": 306,
+      "sha256": "501EE35D6867354622006FD0A4D50080B2516E37D612730C950D9BCEB8879F30",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\arch-fetch-negatives.tap",
+      "bytes": 347,
+      "sha256": "66EC3C9A9D920A1DF95829EAB3D9869B7DFE69B2421E8FCD5CC1C55754B3460E",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\arch-negatives.tap",
+      "bytes": 2582,
+      "sha256": "3DC5482009FC4E3FF186C418CA1119F1CA5BBF08617018057C23E1702BEA38C1",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\arch-verify.json",
+      "bytes": 242,
+      "sha256": "51BDF4F193977FBFD67C5CB62BAA08CE449E0795FD603E776DBACD90A22AC928",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\baseline-check.json",
+      "bytes": 1469,
+      "sha256": "16532B1A7E216BB54EEBDB209E0E4B281324FE5ADADF0EC09F53D120185033D5",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-check.json",
+      "bytes": 200,
+      "sha256": "A896F280383B8CD02E68BCDAC1AE422BF41E019929105457D504AAA137573B00",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-digest.json",
+      "bytes": 11192,
+      "sha256": "8F953E54D47B1295340E7C82F087E869F541324EB2BBD8DF09E059272F54CCD6",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-due-T004.json",
+      "bytes": 439,
+      "sha256": "A4247A41CFC6291B9DE699094748E26526715591766742A6161E9380385EBFB1",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-due-T005.json",
+      "bytes": 644,
+      "sha256": "329B841E7163EACCD139E9639E0F30AE66951BFA49C798992226847C94C43BCF",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-due-T008.json",
+      "bytes": 1335,
+      "sha256": "92423DD5995C5001035B757CDBEA8516A929FD89AB8BBE49AC876A4F62262E5B",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-negatives.tap",
+      "bytes": 3433,
+      "sha256": "338851F2046A0C8670239CBA84E0F0BC91B47C37957EF933610B8B93F3CF2C5E",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-render.json",
+      "bytes": 193,
+      "sha256": "E917FC044433EFE1F30C34067CC5F572696EBD1461FB2EF10E33122CEE4954FF",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\conditions-verify.json",
+      "bytes": 243,
+      "sha256": "DCCF8A926FDFCA39E2204A35FD5ACBF7EB61F77DE4B8ED3152C8497650676F29",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\gen-build-machine.mjs",
+      "bytes": 12169,
+      "sha256": "559B8BFCDA6364145511444EBAF517DF17D211ECC7D08A618C8C3952A214DFCA",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\handoff-verify-before-connect-1.json",
+      "bytes": 552,
+      "sha256": "A77CDA23C0DC61C5270CB65093EB455289EF32197295B65AC610E76CCEC760BE",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\handoff-verify-before-connect-2.json",
+      "bytes": 552,
+      "sha256": "A77CDA23C0DC61C5270CB65093EB455289EF32197295B65AC610E76CCEC760BE",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\host-keys-keyscan.txt",
+      "bytes": 1132,
+      "sha256": "569DF30A18D14A7490FB40C43D45622C891E2C4D9337D12D47F26F38295270B3",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\host-keys-pinned.txt",
+      "bytes": 1132,
+      "sha256": "569DF30A18D14A7490FB40C43D45622C891E2C4D9337D12D47F26F38295270B3",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\ledger-verify.json",
+      "bytes": 144,
+      "sha256": "26CDFD1263AE9953C5C83511C2FE5A37DA4CD8E7933504FE961A3243463DD6B4",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\originals-after.json",
+      "bytes": 1215,
+      "sha256": "7BF612680BCFFD26F7A3D419DE1E7DBA393C585A8E525A2120413515384D4BAC",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\precheck-1.command.sh",
+      "bytes": 1517,
+      "sha256": "1B379418E8477236FD23896C2A4701C088044F57A261006EAE3D3EA51C4F712D",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\precheck-1.stderr.txt",
+      "bytes": 49,
+      "sha256": "0342092276F9D2A0DA9FC614025765DCFBEF997FB59D2F350E5C389A9199F9BC",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\precheck-1.stdout.txt",
+      "bytes": 2905,
+      "sha256": "5988903D0FC5FD541003776EB15CF529F684953AF75BCA257075C5DF414747F3",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\precheck-2.command.sh",
+      "bytes": 1055,
+      "sha256": "25BA65CBA4B250DC61E9B0F344A0BE11B42CB7435BCA6988809758F8D5802FEA",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\precheck-2.stdout.txt",
+      "bytes": 829,
+      "sha256": "94CB8AC6A900FB60256F16C2283660FB4B57646B4882C2D498367D5C56A06904",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\protocol-tests.regression.tap",
+      "bytes": 3292,
+      "sha256": "27BF207BE2732B66F6FB2D02F2B8FB51C66F27F355440925BAD9B8028D60FFE7",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\trace-check.json",
+      "bytes": 320,
+      "sha256": "BE82A0B08518652E002C12C32FD924C3B136128BF05A5A74198E8746784203FF",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\trace-negatives.tap",
+      "bytes": 1615,
+      "sha256": "B11F4903B4CECA5980284153BF3F535E985E57B283E6053419F887458263D107",
+      "hits": []
+    },
+    {
+      "ok": true,
+      "file": "D:\\codex\\Nookrel\\.nk-work\\T004\\evidence\\trace-verify.json",
+      "bytes": 273,
+      "sha256": "A7377FCA66E132E201ADC829F5E0414FFD069040AD24D0AC76AA6634AA2A6A84",
+      "hits": []
+    }
+  ]
+}

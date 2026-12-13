@@ -1,0 +1,86 @@
+{
+  "schema": "nookrel-architecture-mcp/1",
+  "accessed": "2026-12-13",
+  "prd_clauses": [
+    "§13/13.1#12",
+    "§16#6",
+    "§02/2.3#4"
+  ],
+  "sdk": "rmcp",
+  "sdk_version": "3.13.0",
+  "latest_protocol_version": "2026-07-28",
+  "protocol_versions": [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05"
+  ],
+  "server_feature": "transport-streamable-http-server",
+  "client_feature": "transport-streamable-http-client",
+  "second_listen_port": false,
+  "roles": [
+    "作为资源服务器向外部 Agent 提供远程 MCP",
+    "作为客户端连接远程 MCP 服务器"
+  ],
+  "authorization": {
+    "framework": "OAuth 2.1",
+    "resource_server": true,
+    "protected_resource_metadata": "RFC 9728",
+    "server_discovery": [
+      "OAuth 2.0 授权服务器元数据",
+      "受保护资源元数据中给出的授权服务器"
+    ],
+    "client_registration": [
+      "Client ID Metadata Documents",
+      "预注册",
+      "动态客户端注册（已不推荐，仅为兼容保留）"
+    ],
+    "spec_version": "2026-07-28",
+    "note": "PRD 第 16 节所列规范网站从本机网络间歇超时，实际依据采用官方仓库中的规范源文件。"
+  },
+  "sources": [
+    {
+      "url": "https://api.github.com/repos/modelcontextprotocol/rust-sdk",
+      "title": "MCP Rust SDK 仓库接口",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/src/model.rs",
+      "title": "RMCP 协议版本常量",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/Cargo.toml",
+      "title": "RMCP 特性清单",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+      "title": "MCP 授权规范 2026-07-28 概述",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx",
+      "title": "MCP 授权规范：授权服务器发现",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx",
+      "title": "MCP 授权规范：客户端注册",
+      "accessed": "2026-12-13"
+    }
+  ],
+  "limits": [
+    "远程 MCP 经同一 Axum 端口提供，不开第二监听端口",
+    "不启用 SDK 默认特性中的 chrono，时间类型沿用契约层选型",
+    "SDK 注释：2026-07-28 是首个要求标准 HTTP 头的版本，并自此以按请求的 _meta 取代 initialize 握手；回应 initialize 的服务端不能声明最新版本。协议协商与向后兼容在 T135 核对",
+    "实际支持范围在 T135 核对"
+  ],
+  "verify": [
+    "T135",
+    "T136",
+    "T137",
+    "T175"
+  ]
+}

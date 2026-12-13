@@ -1,0 +1,85 @@
+{
+  "collected_at": "2026-12-13T14:55:50.535Z",
+  "env": "local-win32",
+  "runs": [
+    {
+      "name": "registry-sync.json",
+      "command": "node tools/nk-arch-fetch.mjs sync",
+      "exit": 0,
+      "bytes": 151
+    },
+    {
+      "name": "arch-check.json",
+      "command": "node tools/nk-arch.mjs check",
+      "exit": 0,
+      "bytes": 306
+    },
+    {
+      "name": "arch-render.json",
+      "command": "node tools/nk-arch.mjs render",
+      "exit": 0,
+      "bytes": 190
+    },
+    {
+      "name": "arch-verify.json",
+      "command": "node tools/nk-arch.mjs verify",
+      "exit": 0,
+      "bytes": 242
+    },
+    {
+      "name": "arch-negatives.tap",
+      "command": "node tools/test/arch-negatives.mjs",
+      "exit": 0,
+      "bytes": 2582
+    },
+    {
+      "name": "arch-fetch-negatives.tap",
+      "command": "node tools/test/arch-fetch-negatives.mjs",
+      "exit": 0,
+      "bytes": 347
+    },
+    {
+      "name": "trace-check.json",
+      "command": "node tools/nk-trace.mjs check",
+      "exit": 0,
+      "bytes": 320
+    },
+    {
+      "name": "trace-verify.json",
+      "command": "node tools/nk-trace.mjs verify",
+      "exit": 0,
+      "bytes": 273
+    },
+    {
+      "name": "trace-negatives.tap",
+      "command": "node tools/test/trace-negatives.mjs",
+      "exit": 0,
+      "bytes": 1615
+    },
+    {
+      "name": "protocol-tests.regression.tap",
+      "command": "node --test --test-reporter=tap tools/test/*.test.mjs",
+      "exit": 0,
+      "bytes": 3291
+    },
+    {
+      "name": "baseline-check.json",
+      "command": "node tools/nk-baseline.mjs",
+      "exit": 0,
+      "bytes": 1469
+    },
+    {
+      "name": "ledger-verify.json",
+      "command": "node tools/nk-ledger.mjs verify",
+      "exit": 0,
+      "bytes": 144
+    },
+    {
+      "name": "decision-digest.json",
+      "command": "node .nk-work/T003/digest.mjs",
+      "exit": 0,
+      "summary": "C01_layers=ok C02_boundaries=ok C03_dependencies=ok C04_snapshot=ok C05_fixed_and_candidates=ok C06_licensing=ok C07_commercial=n/a C08_fonts=ok C09_excel=ok C10_sqlite=ok C11_mcp=ok C12_distribution=ok C13_i18n=ok C15_landing=n/a"
+    }
+  ],
+  "failed": 0
+}

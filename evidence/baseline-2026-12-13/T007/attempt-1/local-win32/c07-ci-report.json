@@ -1,0 +1,136 @@
+{
+  "ok": true,
+  "task": "T007",
+  "mode": null,
+  "generated_at": "2026-12-13T17:49:32.542Z",
+  "steps": [
+    {
+      "name": "baseline",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 98
+    },
+    {
+      "name": "gate-negatives",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 5315
+    },
+    {
+      "name": "protocol-tests",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 28157
+    },
+    {
+      "name": "trace-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 158
+    },
+    {
+      "name": "trace-verify",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 194
+    },
+    {
+      "name": "arch-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 182
+    },
+    {
+      "name": "arch-verify",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 170
+    },
+    {
+      "name": "conditions-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 171
+    },
+    {
+      "name": "conditions-verify",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 170
+    },
+    {
+      "name": "conditions-due",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 186
+    },
+    {
+      "name": "workspace-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 73
+    },
+    {
+      "name": "i18n-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 57
+    },
+    {
+      "name": "license-check",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 67
+    },
+    {
+      "name": "secret-scan",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 98
+    },
+    {
+      "name": "t005-negatives",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 1144
+    },
+    {
+      "name": "ledger-verify",
+      "ok": true,
+      "exit": 0,
+      "timed_out": false,
+      "skipped": 0,
+      "ms": 195
+    }
+  ]
+}

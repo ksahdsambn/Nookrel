@@ -1,0 +1,3420 @@
+[
+  {
+    "id": "rustc",
+    "kind": "toolchain",
+    "registry": null,
+    "name": "rustc",
+    "layer": "后端",
+    "prd": [
+      "Rust 稳定工具链"
+    ],
+    "scope": "build",
+    "decision": "fixed",
+    "condition": [
+      "mit",
+      "apache"
+    ],
+    "features": null,
+    "license": "MIT OR Apache-2.0",
+    "role": "Rust 稳定工具链编译器；标准库随程序链接进入分发物",
+    "limits": [
+      "只用稳定通道，不使用夜间特性；最低支持版本取候选依赖中的最高值"
+    ],
+    "alternatives": [
+      "夜间通道：排除，无法稳定交付"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+        "title": "Rust 稳定通道清单",
+        "accessed": "2026-12-13"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-MIT",
+        "title": "Rust 工具链 MIT 许可",
+        "accessed": "2026-12-13"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-APACHE",
+        "title": "Rust 工具链 Apache-2.0 许可",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "candidate_version": "1.100.1",
+    "published_at": null,
+    "manifest_date": "2026-11-27"
+  },
+  {
+    "id": "cargo",
+    "kind": "toolchain",
+    "registry": null,
+    "name": "cargo",
+    "layer": "后端",
+    "prd": [
+      "Cargo",
+      "Rust 单元与集成测试"
+    ],
+    "scope": "build",
+    "decision": "fixed",
+    "condition": [
+      "mit",
+      "apache"
+    ],
+    "features": null,
+    "license": "MIT OR Apache-2.0",
+    "role": "依赖解析、锁定与构建；cargo test 承担单元与集成测试",
+    "limits": [
+      "Cargo.lock 随源码交付；只在构建机运行"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+        "title": "Rust 稳定通道清单",
+        "accessed": "2026-12-13"
+      },
+      {
+        "url": "https://doc.rust-lang.org/cargo/commands/cargo-test.html",
+        "title": "cargo test 文档",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "candidate_version": "0.101.0",
+    "published_at": null,
+    "manifest_date": "2026-11-27"
+  },
+  {
+    "id": "rustfmt",
+    "kind": "toolchain",
+    "registry": null,
+    "name": "rustfmt",
+    "layer": "验证",
+    "prd": [
+      "Rust 稳定工具链"
+    ],
+    "scope": "build",
+    "decision": "auxiliary",
+    "condition": [
+      "mit",
+      "apache"
+    ],
+    "features": null,
+    "license": "MIT OR Apache-2.0",
+    "role": "Rust 代码格式化，服务于 Rust 稳定工具链",
+    "limits": [
+      "只在构建机运行；格式不符使检查失败"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "serves": "rustc",
+    "basis": [
+      {
+        "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+        "title": "Rust 稳定通道清单",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "candidate_version": "1.11.0",
+    "published_at": null,
+    "manifest_date": "2026-11-27"
+  },
+  {
+    "id": "clippy",
+    "kind": "toolchain",
+    "registry": null,
+    "name": "clippy",
+    "layer": "验证",
+    "prd": [
+      "Clippy"
+    ],
+    "scope": "build",
+    "decision": "fixed",
+    "condition": [
+      "mit",
+      "apache"
+    ],
+    "features": null,
+    "license": "MIT OR Apache-2.0",
+    "role": "Rust 静态检查；在构建机执行，不进入分发物",
+    "limits": [
+      "警告视为错误；不通过不得登记任务通过"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://api.github.com/repos/rust-lang/rust-clippy",
+        "title": "Clippy 仓库接口",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "candidate_version": "0.1.100",
+    "published_at": null,
+    "manifest_date": "2026-11-27"
+  },
+  {
+    "id": "axum",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "axum",
+    "layer": "后端",
+    "prd": [
+      "Axum"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "http1",
+        "json",
+        "query",
+        "tokio",
+        "multipart"
+      ]
+    },
+    "license": "MIT",
+    "role": "单端口 Web 框架：路由、SSE 响应、流式上传与受限请求体",
+    "limits": [
+      "只启用 HTTP/1.1 与 JSON 解析；请求体上限、超时与背压由 Tower 层统一施加；不开 WebSocket 与多部分解析，直到对应任务需要"
+    ],
+    "alternatives": [
+      "actix-web、Rocket：PRD 固定 Axum，排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 form、matched-path、original-uri、tower-log 与 tracing；另启用 multipart 用于文件上传。",
+    "candidate_version": "0.8.9",
+    "msrv": "1.80",
+    "repository": "https://github.com/tokio-rs/axum",
+    "published_at": "2026-04-14"
+  },
+  {
+    "id": "tokio",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tokio",
+    "layer": "后端",
+    "prd": [
+      "Tokio",
+      "Tokio 定时器"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "rt",
+        "rt-multi-thread",
+        "net",
+        "time",
+        "sync",
+        "macros",
+        "signal",
+        "io-util",
+        "fs"
+      ]
+    },
+    "license": "MIT",
+    "role": "异步运行时、网络、定时器、同步原语与优雅退出信号",
+    "limits": [
+      "单核初始配置只用一个工作线程；运行时线程数纳入进程线程预算"
+    ],
+    "alternatives": [
+      "async-std、smol：PRD 固定 Tokio，排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155",
+      "T012"
+    ],
+    "resident": false,
+    "feature_note": "默认特性为空；启用多线程运行时以便限定工作线程数，单核配置只用一个工作线程；io-uring、process 与 test-util 不启用。",
+    "candidate_version": "1.54.2",
+    "msrv": "1.85",
+    "repository": "https://github.com/tokio-rs/tokio",
+    "published_at": "2026-12-11"
+  },
+  {
+    "id": "tower",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tower",
+    "layer": "后端",
+    "prd": [
+      "Tower"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "limit",
+        "timeout",
+        "buffer",
+        "load-shed",
+        "util"
+      ]
+    },
+    "license": "MIT",
+    "role": "中间件：并发限额、超时、缓冲与过载丢弃",
+    "limits": [
+      "每种中间件均有显式上限，不使用无界缓冲"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155"
+    ],
+    "resident": false,
+    "candidate_version": "0.5.3",
+    "msrv": "1.64.0",
+    "repository": "https://github.com/tower-rs/tower",
+    "published_at": "2026-01-12"
+  },
+  {
+    "id": "tower-http",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tower-http",
+    "layer": "后端",
+    "prd": [
+      "tower-http"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "timeout",
+        "limit",
+        "trace"
+      ]
+    },
+    "license": "MIT",
+    "role": "HTTP 层的请求体上限、超时与追踪",
+    "limits": [
+      "不启用运行时压缩：静态资源在构建机预压缩后嵌入"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T008",
+      "T013",
+      "T155",
+      "T008"
+    ],
+    "resident": false,
+    "candidate_version": "0.7.1",
+    "msrv": "1.65",
+    "repository": "https://github.com/tower-rs/tower-http",
+    "published_at": "2026-08-31"
+  },
+  {
+    "id": "tokio-stream",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tokio-stream",
+    "layer": "后端",
+    "prd": [
+      "SSE 推送"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "sync"
+      ]
+    },
+    "license": "MIT",
+    "role": "把广播接收端转成 SSE 响应体",
+    "limits": [
+      "每个活跃页面只保留一条流，慢客户端限缓冲"
+    ],
+    "alternatives": [
+      "手写 Stream 适配"
+    ],
+    "measure": [],
+    "verify": [
+      "T012",
+      "T044",
+      "T046"
+    ],
+    "resident": false,
+    "serves": "axum",
+    "feature_note": "默认特性去掉 time，只用 sync。",
+    "candidate_version": "0.1.19",
+    "msrv": "1.71",
+    "repository": "https://github.com/tokio-rs/tokio",
+    "published_at": "2026-07-22"
+  },
+  {
+    "id": "serde",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "serde",
+    "layer": "契约",
+    "prd": [
+      "Serde"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "derive"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "接口与持久化 JSON 的序列化与反序列化",
+    "limits": [
+      "输入经统一校验后才进入领域类型"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留并另加 derive。",
+    "candidate_version": "1.0.230",
+    "msrv": "1.71",
+    "repository": "https://github.com/serde-rs/serde",
+    "published_at": "2026-12-08"
+  },
+  {
+    "id": "serde_json",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "serde_json",
+    "layer": "契约",
+    "prd": [
+      "serde_json"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "JSON 编解码；行级 JSON 与接口报文",
+    "limits": [
+      "单文档大小受请求体上限约束"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留；preserve_order 与 arbitrary_precision 不启用。",
+    "candidate_version": "1.0.157",
+    "msrv": "1.71",
+    "repository": "https://github.com/serde-rs/json",
+    "published_at": "2026-12-07"
+  },
+  {
+    "id": "thiserror",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "thiserror",
+    "layer": "契约",
+    "prd": [
+      "thiserror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "错误类型定义；与统一错误分类对应",
+    "limits": [
+      "只定义错误结构，文案由消息目录按标识提供"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留。",
+    "candidate_version": "2.0.21",
+    "msrv": "1.77",
+    "repository": "https://github.com/dtolnay/thiserror",
+    "published_at": "2026-09-23"
+  },
+  {
+    "id": "time",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "time",
+    "layer": "契约",
+    "prd": [
+      "time"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "formatting",
+        "parsing",
+        "macros"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "时刻与日期类型、解析和格式化；持久化统一存 UTC 与显式时区偏移",
+    "limits": [
+      "不启用系统本地时区偏移，避免依赖运行环境"
+    ],
+    "alternatives": [
+      "chrono：MCP SDK 默认特性带入，不作为本项目契约类型"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留；另启用 formatting、parsing 与 macros；local-offset 不启用。",
+    "candidate_version": "0.3.55",
+    "msrv": "1.88.0",
+    "repository": "https://github.com/time-rs/time",
+    "published_at": "2026-08-01"
+  },
+  {
+    "id": "uuid",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "uuid",
+    "layer": "契约",
+    "prd": [
+      "uuid"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "v4",
+        "serde"
+      ]
+    },
+    "license": "Apache-2.0 OR MIT",
+    "role": "对外稳定标识的生成与存储",
+    "limits": [
+      "标识一经生成不得改变"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留；v4 用于随机标识，serde 用于序列化；js 不启用。",
+    "candidate_version": "1.29.3",
+    "msrv": "1.89.0",
+    "repository": "https://github.com/uuid-rs/uuid",
+    "published_at": "2026-11-17"
+  },
+  {
+    "id": "utoipa",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "utoipa",
+    "layer": "契约",
+    "prd": [
+      "OpenAPI"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "macros",
+        "uuid",
+        "time"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "OpenAPI 文档的派生与导出",
+    "limits": [
+      "只为已登记的接口生成文档；文档与实现不一致时构建失败"
+    ],
+    "alternatives": [
+      "aide：排除，与 Axum 耦合更紧",
+      "手写 OpenAPI 文档：维护成本高"
+    ],
+    "measure": [
+      "T005",
+      "T129"
+    ],
+    "verify": [
+      "T005",
+      "T010",
+      "T129"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 macros，保留；另启用 uuid 与 time 以在接口结构中派生这两类字段。",
+    "candidate_version": "6.0.0",
+    "msrv": "1.88",
+    "repository": "https://github.com/juhaku/utoipa",
+    "published_at": "2026-09-22"
+  },
+  {
+    "id": "icu",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "icu",
+    "layer": "本地化",
+    "prd": [
+      "Rust 端按需格式化"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "unicode"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "compiled_data"
+      ]
+    },
+    "license": "Unicode-3.0",
+    "role": "Rust 端按语言格式化日期、数字与复数",
+    "limits": [
+      "只为简体中文与英语编译数据，控制体积"
+    ],
+    "alternatives": [
+      "time 自带格式化加自维护两套语言表"
+    ],
+    "measure": [
+      "T010",
+      "T154"
+    ],
+    "verify": [
+      "T005",
+      "T006",
+      "T010",
+      "T153"
+    ],
+    "resident": false,
+    "feature_note": "默认特性逐项启用各组件的默认数据，改用 compiled_data；datagen 与 serde 不启用。",
+    "candidate_version": "2.4.0",
+    "msrv": "1.88",
+    "repository": "https://github.com/unicode-org/icu4x",
+    "published_at": "2026-10-22"
+  },
+  {
+    "id": "i18n-catalog",
+    "kind": "self-built",
+    "registry": null,
+    "name": "消息目录与格式化器",
+    "layer": "本地化",
+    "prd": [
+      "统一消息标识",
+      "随构建发布的双语资源"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "双语消息目录、占位符与复数格式化；前后端共用同一套消息标识",
+    "limits": [
+      "首屏只加载当前语言与页面所需条目；缺失条目回退简体中文并记录"
+    ],
+    "alternatives": [
+      "引入 i18n 运行库：排除，避免新增常驻依赖"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T010",
+      "T153"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://cldr.unicode.org/index/cldr-spec/plural-rules",
+        "title": "CLDR 复数类别",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "intl",
+    "kind": "platform",
+    "registry": null,
+    "name": "浏览器国际化接口",
+    "layer": "本地化",
+    "prd": [
+      "浏览器原生国际化能力与 Rust 端按需格式化"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [],
+    "features": null,
+    "license": null,
+    "role": "浏览器内置的数字、日期与复数格式化能力",
+    "limits": [
+      "格式化选项由消息目录显式给出，不依赖浏览器默认样式"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T010",
+      "T153"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl",
+        "title": "Intl 对象文档",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "svelte",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "svelte",
+    "layer": "网页",
+    "prd": [
+      "Svelte 5",
+      "Runes"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "界面框架；编译为静态脚本随程序内嵌",
+    "limits": [
+      "生产环境没有常驻 Node.js，只有编译产物"
+    ],
+    "alternatives": [
+      "React、Vue：PRD 固定 Svelte，排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "candidate_version": "5.61.0",
+    "msrv": null,
+    "repository": "https://github.com/sveltejs/svelte",
+    "published_at": null,
+    "registry_modified_at": "2026-12-13"
+  },
+  {
+    "id": "vite",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "vite",
+    "layer": "网页",
+    "prd": [
+      "Vite"
+    ],
+    "scope": "build",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "前端构建与按需分块；留在构建机",
+    "limits": [
+      "只在构建机运行；产物须预压缩后嵌入"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "candidate_version": "8.4.2",
+    "msrv": null,
+    "repository": "https://github.com/vitejs/vite",
+    "published_at": null,
+    "registry_modified_at": "2026-12-08"
+  },
+  {
+    "id": "vite-plugin-svelte",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@sveltejs/vite-plugin-svelte",
+    "layer": "网页",
+    "prd": [
+      "Vite"
+    ],
+    "scope": "build",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "让 Vite 编译 Svelte 组件",
+    "limits": [
+      "只在构建机运行；组件编译警告视为错误"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "serves": "vite",
+    "candidate_version": "7.3.3",
+    "msrv": null,
+    "repository": "https://github.com/sveltejs/vite-plugin-svelte",
+    "published_at": null,
+    "registry_modified_at": "2026-12-03"
+  },
+  {
+    "id": "typescript",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "typescript",
+    "layer": "网页",
+    "prd": [
+      "严格 TypeScript"
+    ],
+    "scope": "build",
+    "decision": "fixed",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "严格模式类型检查；留在构建机",
+    "limits": [
+      "严格模式；类型错误使构建失败"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "candidate_version": "7.0.2",
+    "msrv": null,
+    "repository": "https://github.com/microsoft/TypeScript",
+    "published_at": null,
+    "registry_modified_at": "2026-12-13"
+  },
+  {
+    "id": "native-css",
+    "kind": "platform",
+    "registry": null,
+    "name": "原生 CSS 与 CSS 变量",
+    "layer": "网页",
+    "prd": [
+      "原生 CSS 与变量"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [],
+    "features": null,
+    "license": null,
+    "role": "界面样式：原生 CSS 与自定义属性，不引入 CSS 框架",
+    "limits": [
+      "系统字体，不捆绑界面字体"
+    ],
+    "alternatives": [
+      "Tailwind 等 CSS 框架：排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties",
+        "title": "CSS 自定义属性文档",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "svelte-check",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "svelte-check",
+    "layer": "验证",
+    "prd": [
+      "Svelte 类型检查"
+    ],
+    "scope": "dev",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "Svelte 组件类型检查；留在构建机",
+    "limits": [
+      "只在构建机运行；未通过不得登记任务通过"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "candidate_version": "4.8.0",
+    "msrv": null,
+    "repository": "https://github.com/sveltejs/language-tools",
+    "published_at": null,
+    "registry_modified_at": "2026-12-11"
+  },
+  {
+    "id": "vitest",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "vitest",
+    "layer": "验证",
+    "prd": [
+      "Vitest"
+    ],
+    "scope": "dev",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "前端单元测试；留在构建机",
+    "limits": [
+      "只在构建机运行；跳过或超时均算未通过"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "candidate_version": "5.1.2",
+    "msrv": null,
+    "repository": "https://github.com/vitest-dev/vitest",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "playwright",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@playwright/test",
+    "layer": "验证",
+    "prd": [
+      "Playwright"
+    ],
+    "scope": "dev",
+    "decision": "fixed",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "浏览器实测与无障碍检查；浏览器二进制只下载到构建机",
+    "limits": [
+      "生产环境不引入 Chromium"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "candidate_version": "1.66.0",
+    "msrv": null,
+    "repository": "https://github.com/microsoft/playwright",
+    "published_at": null,
+    "registry_modified_at": "2026-12-13"
+  },
+  {
+    "id": "axe-core",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "axe-core",
+    "layer": "验证",
+    "prd": [
+      "axe-core"
+    ],
+    "scope": "dev",
+    "decision": "fixed",
+    "condition": [
+      "mpl"
+    ],
+    "features": null,
+    "license": "MPL-2.0",
+    "role": "无障碍规则检查；只由测试注入，不进入分发物",
+    "limits": [
+      "只由测试注入；不进入分发物"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T006",
+      "T153",
+      "T194"
+    ],
+    "resident": false,
+    "candidate_version": "4.14.1",
+    "msrv": null,
+    "repository": "https://github.com/dequelabs/axe-core",
+    "published_at": null,
+    "registry_modified_at": "2026-12-11"
+  },
+  {
+    "id": "bits-ui",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "bits-ui",
+    "layer": "网页",
+    "prd": [
+      "Bits UI"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "按需引入的无样式交互组件",
+    "limits": [
+      "只按页面需要分块加载"
+    ],
+    "alternatives": [
+      "完全自建全部交互组件：维护成本高"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "candidate_version": "2.24.1",
+    "msrv": null,
+    "repository": "https://github.com/huntabyte/bits-ui",
+    "published_at": null,
+    "registry_modified_at": "2026-12-11"
+  },
+  {
+    "id": "lucide-svelte",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "lucide-svelte",
+    "layer": "网页",
+    "prd": [
+      "Lucide SVG"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "isc"
+    ],
+    "features": null,
+    "license": "ISC",
+    "role": "界面图标；按图标引用",
+    "limits": [
+      "只打包用到的图标"
+    ],
+    "alternatives": [
+      "自建图标集"
+    ],
+    "measure": [],
+    "verify": [
+      "T005",
+      "T006",
+      "T153"
+    ],
+    "resident": false,
+    "candidate_version": "1.0.1",
+    "msrv": null,
+    "repository": "https://github.com/lucide-icons/lucide",
+    "published_at": null,
+    "registry_modified_at": "2026-05-15"
+  },
+  {
+    "id": "uplot",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "uplot",
+    "layer": "交互",
+    "prd": [
+      "uPlot"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "大量时序点图表；确有必要才加载",
+    "limits": [
+      "基础图表用原生 SVG，不加载本库"
+    ],
+    "alternatives": [
+      "原生 SVG 自绘时序图"
+    ],
+    "measure": [
+      "T155",
+      "T156"
+    ],
+    "verify": [
+      "T155",
+      "T156"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.32",
+    "msrv": null,
+    "repository": "https://github.com/leeoniya/uPlot",
+    "published_at": null,
+    "registry_modified_at": "2025-03-14"
+  },
+  {
+    "id": "prosemirror-model",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-model",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror model 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.25.13",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-model",
+    "published_at": null,
+    "registry_modified_at": "2026-11-08"
+  },
+  {
+    "id": "prosemirror-state",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-state",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror state 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.4.4",
+    "msrv": null,
+    "repository": "git://github.com/prosemirror/prosemirror-state",
+    "published_at": null,
+    "registry_modified_at": "2025-10-23"
+  },
+  {
+    "id": "prosemirror-view",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-view",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror view 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.44.3",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-view",
+    "published_at": null,
+    "registry_modified_at": "2026-12-09"
+  },
+  {
+    "id": "prosemirror-transform",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-transform",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror transform 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.13.0",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-transform",
+    "published_at": null,
+    "registry_modified_at": "2026-12-12"
+  },
+  {
+    "id": "prosemirror-commands",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-commands",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror commands 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.7.2",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-commands",
+    "published_at": null,
+    "registry_modified_at": "2026-08-05"
+  },
+  {
+    "id": "prosemirror-keymap",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-keymap",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror keymap 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.2.3",
+    "msrv": null,
+    "repository": "git://github.com/prosemirror/prosemirror-keymap",
+    "published_at": null,
+    "registry_modified_at": "2025-05-04"
+  },
+  {
+    "id": "prosemirror-inputrules",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-inputrules",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror inputrules 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.7.0",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-inputrules",
+    "published_at": null,
+    "registry_modified_at": "2026-11-19"
+  },
+  {
+    "id": "prosemirror-history",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-history",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror history 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.5.3",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-history",
+    "published_at": null,
+    "registry_modified_at": "2026-12-04"
+  },
+  {
+    "id": "prosemirror-schema-list",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-schema-list",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror schema-list 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.1",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-schema-list",
+    "published_at": null,
+    "registry_modified_at": "2026-11-19"
+  },
+  {
+    "id": "prosemirror-dropcursor",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-dropcursor",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror dropcursor 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.8.4",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-dropcursor",
+    "published_at": null,
+    "registry_modified_at": "2026-09-24"
+  },
+  {
+    "id": "prosemirror-gapcursor",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-gapcursor",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror gapcursor 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.4.1",
+    "msrv": null,
+    "repository": "git://github.com/prosemirror/prosemirror-gapcursor",
+    "published_at": null,
+    "registry_modified_at": "2026-03-10"
+  },
+  {
+    "id": "prosemirror-tables",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-tables",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror tables 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.8.5",
+    "msrv": null,
+    "repository": "https://github.com/ProseMirror/prosemirror-tables",
+    "published_at": null,
+    "registry_modified_at": "2025-12-24"
+  },
+  {
+    "id": "prosemirror-markdown",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "prosemirror-markdown",
+    "layer": "文档",
+    "prd": [
+      "ProseMirror",
+      "Markdown 双向转换"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": null,
+    "license": "MIT",
+    "role": "ProseMirror markdown 模块",
+    "limits": [
+      "打开文档时才加载"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "candidate_version": "1.14.1",
+    "msrv": null,
+    "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-markdown",
+    "published_at": null,
+    "registry_modified_at": "2026-12-04"
+  },
+  {
+    "id": "pdfjs-dist",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "pdfjs-dist",
+    "layer": "文档",
+    "prd": [
+      "PDF 预览"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "上传 PDF 的浏览器预览；按需加载",
+    "limits": [
+      "按需加载；只用于查看，不执行文档内脚本"
+    ],
+    "alternatives": [
+      "Rust 排版结果分页预览：用于本项目导出的文档",
+      "自建 PDF 预览"
+    ],
+    "measure": [
+      "T053",
+      "T058"
+    ],
+    "verify": [
+      "T053",
+      "T058"
+    ],
+    "resident": false,
+    "candidate_version": "6.5.438",
+    "msrv": null,
+    "repository": "https://github.com/mozilla/pdf.js",
+    "published_at": null,
+    "registry_modified_at": "2026-11-01"
+  },
+  {
+    "id": "doc-toolbar",
+    "kind": "self-built",
+    "registry": null,
+    "name": "Svelte 文档工具栏",
+    "layer": "文档",
+    "prd": [
+      "自定义 Svelte 工具栏"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "块编辑、斜杠菜单与快捷输入的界面",
+    "limits": [
+      "与 ProseMirror 事务一一对应，不直接改写文档状态"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T054",
+      "T057",
+      "T165"
+    ],
+    "resident": false
+  },
+  {
+    "id": "docx-converter",
+    "kind": "self-built",
+    "registry": null,
+    "name": "DOCX 转换",
+    "layer": "文档",
+    "prd": [
+      "DOCX 转换"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "Rust 端 DOCX 导入导出，基于 quick-xml",
+    "limits": [
+      "复杂版式保留原件并列出未转换项"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T057",
+      "T165"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://www.ecma-international.org/publications-and-standards/standards/ecma-376/",
+        "title": "ECMA-376 Office Open XML 标准",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "csv",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "csv",
+    "layer": "文件交换",
+    "prd": [
+      "Rust csv"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "Unlicense OR MIT",
+    "role": "CSV 分段解码与受控导出",
+    "limits": [
+      "按字节、参数与行数拆批"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.4.0",
+    "msrv": "1.73",
+    "repository": "https://github.com/BurntSushi/rust-csv",
+    "published_at": "2025-10-17"
+  },
+  {
+    "id": "calamine",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "calamine",
+    "layer": "文件交换",
+    "prd": [
+      "calamine"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "MIT",
+    "role": "基础 XLSX 读取验证",
+    "limits": [
+      "只承接已验证的格式子集"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171"
+    ],
+    "resident": false,
+    "feature_note": "默认特性为空；不启用 dates 与 chrono，日期序列值由本项目转换。",
+    "candidate_version": "0.40.0",
+    "msrv": "1.89",
+    "repository": "https://github.com/tafia/calamine",
+    "published_at": "2026-12-07"
+  },
+  {
+    "id": "rust_xlsxwriter",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rust_xlsxwriter",
+    "layer": "文件交换",
+    "prd": [
+      "rust_xlsxwriter"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "基础 XLSX 写出验证",
+    "limits": [
+      "复杂对象由自主 OOXML 层处理"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "0.106.0",
+    "msrv": "1.88.0",
+    "repository": "https://github.com/jmcnamara/rust_xlsxwriter",
+    "published_at": "2026-12-13"
+  },
+  {
+    "id": "quick-xml",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "quick-xml",
+    "layer": "文件交换",
+    "prd": [
+      "quick-xml"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "encoding"
+      ]
+    },
+    "license": "MIT",
+    "role": "流式 XML 读写；服务 DOCX 与 OOXML 层",
+    "limits": [
+      "限制元素深度与实体展开"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171",
+      "T057"
+    ],
+    "resident": false,
+    "candidate_version": "0.42.0",
+    "msrv": "1.86",
+    "repository": "https://github.com/tafia/quick-xml",
+    "published_at": "2026-08-22"
+  },
+  {
+    "id": "zip",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "zip",
+    "layer": "文件交换",
+    "prd": [
+      "受限 ZIP 处理"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "deflate"
+      ]
+    },
+    "license": "MIT",
+    "role": "OOXML 与上传包的 ZIP 容器读取",
+    "limits": [
+      "解压前限制体积、条目数与压缩比；不支持加密与压缩算法之外的特性"
+    ],
+    "alternatives": [
+      "自研最小 ZIP 读取器"
+    ],
+    "measure": [
+      "T005",
+      "T095"
+    ],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 aes-crypto、bzip2、deflate64、lzma、ppmd、time、zstd 与 xz，只留 deflate。",
+    "candidate_version": "9.9.0",
+    "msrv": "1.89",
+    "repository": "https://github.com/zip-rs/zip2",
+    "published_at": "2026-11-28"
+  },
+  {
+    "id": "ooxml-layer",
+    "kind": "self-built",
+    "registry": null,
+    "name": "自主 OOXML 层",
+    "layer": "文件交换",
+    "prd": [
+      "自主 OOXML 层"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "原件、关系、对象与编辑副本映射，补齐公式、格式、图表与透视",
+    "limits": [
+      "只承接已验证的格式子集；未支持元素须列出位置和影响"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T094",
+      "T095",
+      "T096",
+      "T171"
+    ],
+    "resident": false
+  },
+  {
+    "id": "workbook-editor",
+    "kind": "self-built",
+    "registry": null,
+    "name": "工作簿编辑模块",
+    "layer": "工作簿",
+    "prd": [
+      "独立编辑模块"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "独立的懒加载工作簿编辑界面；普通数据表不初始化",
+    "limits": [
+      "普通数据表不初始化；整本编辑权与版本恢复"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false
+  },
+  {
+    "id": "compute-core",
+    "kind": "self-built",
+    "registry": null,
+    "name": "共享 Rust 计算核心",
+    "layer": "工作簿",
+    "prd": [
+      "共享 Rust 计算核心",
+      "同一计算核心"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "受限语法树、依赖图与舍入语义；编译为原生与浏览器 WebAssembly 两个目标",
+    "limits": [
+      "核心不依赖数据库、网络与线程，保证两个目标行为一致"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html",
+        "title": "wasm32-unknown-unknown 目标支持",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "rust_decimal",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rust_decimal",
+    "layer": "工作簿",
+    "prd": [
+      "精确十进制金额"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "serde"
+      ]
+    },
+    "license": "MIT",
+    "role": "精确十进制金额运算",
+    "limits": [
+      "确认可编译到浏览器 WebAssembly 目标"
+    ],
+    "alternatives": [
+      "定点整数自实现"
+    ],
+    "measure": [
+      "T005",
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171",
+      "T061"
+    ],
+    "resident": false,
+    "feature_note": "默认特性 std 与 serde 均保留。",
+    "candidate_version": "1.43.0",
+    "msrv": "1.67.1",
+    "repository": "https://github.com/paupino/rust-decimal",
+    "published_at": "2026-09-02"
+  },
+  {
+    "id": "wasm-bindgen",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "wasm-bindgen",
+    "layer": "工作簿",
+    "prd": [
+      "浏览器 WebAssembly"
+    ],
+    "scope": "build",
+    "decision": "candidate",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "计算核心与浏览器之间的绑定生成；只在构建机运行",
+    "limits": [
+      "只在构建机运行；生成的绑定随计算核心一同版本化"
+    ],
+    "alternatives": [
+      "纯外部函数接口，不经绑定生成"
+    ],
+    "measure": [
+      "T005",
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "0.2.130",
+    "msrv": "1.81",
+    "repository": "https://github.com/wasm-bindgen/wasm-bindgen",
+    "published_at": "2026-10-30"
+  },
+  {
+    "id": "webassembly",
+    "kind": "platform",
+    "registry": null,
+    "name": "WebAssembly",
+    "layer": "工作簿",
+    "prd": [
+      "浏览器 WebAssembly"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [],
+    "features": null,
+    "license": null,
+    "role": "浏览器执行计算核心的目标环境",
+    "limits": [
+      "打开工作簿时才加载计算模块"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false
+  },
+  {
+    "id": "univer-core",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@univerjs/core",
+    "layer": "工作簿",
+    "prd": [
+      "Univer 开源交互组件"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "Univer 开源部分 @univerjs/core；评估对象",
+    "limits": [
+      "只用开源包；图表、透视、协同与文件转换属商业部分，不计为开源能力"
+    ],
+    "alternatives": [
+      "自建工作簿交互"
+    ],
+    "measure": [
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.3",
+    "msrv": null,
+    "repository": "https://github.com/dream-num/univer",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "univer-presets",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@univerjs/presets",
+    "layer": "工作簿",
+    "prd": [
+      "Univer 开源交互组件"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "Univer 开源部分 @univerjs/presets；评估对象",
+    "limits": [
+      "只用开源包；图表、透视、协同与文件转换属商业部分，不计为开源能力"
+    ],
+    "alternatives": [
+      "自建工作簿交互"
+    ],
+    "measure": [
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.3",
+    "msrv": null,
+    "repository": "https://github.com/dream-num/univer",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "univer-sheets",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@univerjs/sheets",
+    "layer": "工作簿",
+    "prd": [
+      "Univer 开源交互组件"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "Univer 开源部分 @univerjs/sheets；评估对象",
+    "limits": [
+      "只用开源包；图表、透视、协同与文件转换属商业部分，不计为开源能力"
+    ],
+    "alternatives": [
+      "自建工作簿交互"
+    ],
+    "measure": [
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.3",
+    "msrv": null,
+    "repository": "https://github.com/dream-num/univer",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "univer-sheets-formula",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@univerjs/sheets-formula",
+    "layer": "工作簿",
+    "prd": [
+      "Univer 开源交互组件"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "Univer 开源部分 @univerjs/sheets-formula；评估对象",
+    "limits": [
+      "只用开源包；图表、透视、协同与文件转换属商业部分，不计为开源能力"
+    ],
+    "alternatives": [
+      "自建工作簿交互"
+    ],
+    "measure": [
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.3",
+    "msrv": null,
+    "repository": "https://github.com/dream-num/univer",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "univer-ui",
+    "kind": "npm",
+    "registry": "npm",
+    "name": "@univerjs/ui",
+    "layer": "工作簿",
+    "prd": [
+      "Univer 开源交互组件"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache"
+    ],
+    "features": null,
+    "license": "Apache-2.0",
+    "role": "Univer 开源部分 @univerjs/ui；评估对象",
+    "limits": [
+      "只用开源包；图表、透视、协同与文件转换属商业部分，不计为开源能力"
+    ],
+    "alternatives": [
+      "自建工作簿交互"
+    ],
+    "measure": [
+      "T082"
+    ],
+    "verify": [
+      "T082",
+      "T086",
+      "T171"
+    ],
+    "resident": false,
+    "candidate_version": "1.6.3",
+    "msrv": null,
+    "repository": "https://github.com/dream-num/univer",
+    "published_at": null,
+    "registry_modified_at": "2026-12-10"
+  },
+  {
+    "id": "rusqlite",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rusqlite",
+    "layer": "数据",
+    "prd": [
+      "rusqlite"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "bundled",
+        "backup"
+      ]
+    },
+    "license": "MIT",
+    "role": "SQLite 驱动：专用写库线程、限量读取线程与在线备份接口",
+    "limits": [
+      "参数化查询，不引入 ORM；同步访问限于专用线程"
+    ],
+    "alternatives": [
+      "sqlx、Diesel：排除，PRD 规定无 ORM"
+    ],
+    "measure": [],
+    "verify": [
+      "T009",
+      "T103",
+      "T148",
+      "T187"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 cache 与 ffi-sqlite-wasm-rs；bundled 启用内置 SQLite，backup 启用在线备份接口。",
+    "candidate_version": "0.44.0",
+    "msrv": "1.89.0",
+    "repository": "https://github.com/rusqlite/rusqlite",
+    "published_at": "2026-12-10"
+  },
+  {
+    "id": "sqlite",
+    "kind": "vendored",
+    "registry": null,
+    "name": "SQLite（随 rusqlite 内置源码）",
+    "layer": "数据",
+    "prd": [
+      "SQLite WAL"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "public-domain"
+    ],
+    "features": null,
+    "license": null,
+    "role": "主数据库引擎：WAL、FTS5 与在线备份接口",
+    "limits": [
+      "实际链接版本在 T009 以运行时查询核对"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T009",
+      "T103",
+      "T148",
+      "T187"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://www.sqlite.org/copyright.html",
+        "title": "SQLite 版权声明",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "fts5",
+    "kind": "vendored",
+    "registry": null,
+    "name": "SQLite FTS5 扩展",
+    "layer": "数据",
+    "prd": [
+      "FTS5"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "public-domain"
+    ],
+    "features": null,
+    "license": null,
+    "role": "全文索引；中文二元切分与英文词切分",
+    "limits": [
+      "索引可重建；关闭嵌入不影响关键词检索"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T009",
+      "T103",
+      "T148",
+      "T187"
+    ],
+    "resident": false
+  },
+  {
+    "id": "migrations",
+    "kind": "self-built",
+    "registry": null,
+    "name": "版本化迁移",
+    "layer": "数据",
+    "prd": [
+      "版本化迁移"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "版本化迁移执行器：迁移完成才就绪，保存快照基线",
+    "limits": [
+      "迁移完成才就绪；已应用的迁移不得修改"
+    ],
+    "alternatives": [
+      "rusqlite_migration：不引入，自建以控制快照与兼容迁移"
+    ],
+    "measure": [],
+    "verify": [
+      "T009",
+      "T103",
+      "T148",
+      "T187"
+    ],
+    "resident": false
+  },
+  {
+    "id": "sqlite-sessions",
+    "kind": "self-built",
+    "registry": null,
+    "name": "SQLite 会话",
+    "layer": "认证与集成",
+    "prd": [
+      "SQLite 会话"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "服务端会话存主库；轮换、过期与设备管理",
+    "limits": [
+      "会话标识只存摘要；轮换、过期与设备管理"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T017",
+      "T110",
+      "T175"
+    ],
+    "resident": false
+  },
+  {
+    "id": "argon2",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "argon2",
+    "layer": "认证与集成",
+    "prd": [
+      "Rust Argon2id"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "alloc",
+        "password-hash"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "口令哈希 Argon2id；独立随机盐",
+    "limits": [
+      "单核仅同时计算一次；不降低安全强度"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T019",
+      "T030"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 getrandom，随机盐由独立的 getrandom 提供；alloc 与 password-hash 保留。",
+    "candidate_version": "0.6.0",
+    "msrv": "1.85",
+    "repository": "https://github.com/RustCrypto/password-hashes",
+    "published_at": "2026-08-27"
+  },
+  {
+    "id": "getrandom",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "getrandom",
+    "layer": "认证与集成",
+    "prd": [
+      "Rust Argon2id",
+      "uuid"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "盐与令牌的操作系统随机源",
+    "limits": [
+      "不提供自定义随机源；随机源失败即中止"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T017",
+      "T110",
+      "T175"
+    ],
+    "resident": false,
+    "serves": "argon2",
+    "candidate_version": "0.4.4",
+    "msrv": "1.85",
+    "repository": "https://github.com/rust-random/getrandom",
+    "published_at": "2026-12-07"
+  },
+  {
+    "id": "subtle",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "subtle",
+    "layer": "认证与集成",
+    "prd": [
+      "Rust Argon2id"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "bsd-3"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "BSD-3-Clause",
+    "role": "常量时间比较，服务口令与令牌校验",
+    "limits": [
+      "只用于常量时间比较"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T017",
+      "T110",
+      "T175"
+    ],
+    "resident": false,
+    "serves": "argon2",
+    "feature_note": "默认特性去掉 std 与 i128，只用常量时间比较。",
+    "candidate_version": "2.6.1",
+    "msrv": null,
+    "repository": "https://github.com/dalek-cryptography/subtle",
+    "published_at": "2024-06-24"
+  },
+  {
+    "id": "axum-extra",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "axum-extra",
+    "layer": "认证与集成",
+    "prd": [
+      "Cookie"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "cookie"
+      ]
+    },
+    "license": "MIT",
+    "role": "安全 Cookie 的解析与写入",
+    "limits": [
+      "Cookie 属性按统一规则设置"
+    ],
+    "alternatives": [
+      "cookie 库直接接入"
+    ],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T017",
+      "T110",
+      "T175"
+    ],
+    "resident": false,
+    "serves": "axum",
+    "feature_note": "默认特性去掉 tracing，只用 cookie。",
+    "candidate_version": "0.12.6",
+    "msrv": "1.80",
+    "repository": "https://github.com/tokio-rs/axum",
+    "published_at": "2026-04-14"
+  },
+  {
+    "id": "reqwest",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "reqwest",
+    "layer": "认证与集成",
+    "prd": [
+      "Reqwest",
+      "HTTP 写入"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "rustls-no-provider",
+        "stream"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "模型、回调与 Webhook 的出站 HTTP 客户端",
+    "limits": [
+      "每次重定向复核；目的地白名单"
+    ],
+    "alternatives": [
+      "hyper 直接使用：排除，维护成本高"
+    ],
+    "measure": [],
+    "verify": [
+      "T014",
+      "T017",
+      "T110",
+      "T175",
+      "T110"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 default-tls、charset、http2 与 system-proxy；rustls-no-provider 表示 TLS 配置由应用用 rustls 的 ring 提供方传入；stream 用于流式响应。",
+    "candidate_version": "0.13.5",
+    "msrv": "1.85.0",
+    "repository": "https://github.com/seanmonstar/reqwest",
+    "published_at": "2026-09-08"
+  },
+  {
+    "id": "rustls",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rustls",
+    "layer": "认证与集成",
+    "prd": [
+      "rustls"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "tls12",
+        "ring"
+      ]
+    },
+    "license": "Apache-2.0 OR ISC OR MIT",
+    "role": "TLS 实现：直接终止 TLS 或经可信反代",
+    "limits": [
+      "证书链与主机名校验不可关闭"
+    ],
+    "alternatives": [
+      "native-tls、openssl：排除，避免系统依赖"
+    ],
+    "measure": [],
+    "verify": [
+      "T008",
+      "T110",
+      "T158"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 aws_lc_rs、logging 与 prefer-post-quantum，改用 ring；std 与 tls12 保留。",
+    "candidate_version": "0.23.49",
+    "msrv": "1.71",
+    "repository": "https://github.com/rustls/rustls",
+    "published_at": "2026-12-11"
+  },
+  {
+    "id": "rustls-pemfile",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rustls-pemfile",
+    "layer": "认证与集成",
+    "prd": [
+      "rustls"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "apache",
+      "isc",
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "Apache-2.0 OR ISC OR MIT",
+    "role": "读取 PEM 证书链与私钥文件",
+    "limits": [
+      "只读取受限密钥文件；不在内存中长期保留明文"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T008",
+      "T158"
+    ],
+    "resident": false,
+    "serves": "rustls",
+    "feature_note": "默认特性只有 std，保留。",
+    "candidate_version": "2.2.0",
+    "msrv": null,
+    "repository": "https://github.com/rustls/pemfile",
+    "published_at": "2024-09-30"
+  },
+  {
+    "id": "aws-lc-rs",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "aws-lc-rs",
+    "layer": "认证与集成",
+    "prd": [
+      "rustls"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "isc",
+      "apache"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "aws-lc-sys",
+        "alloc",
+        "ring-io",
+        "ring-sig-verify"
+      ]
+    },
+    "license": "ISC AND (Apache-2.0 OR ISC)",
+    "role": "rustls 加密提供方候选",
+    "limits": [
+      "构建需要 C 编译器与 cmake"
+    ],
+    "alternatives": [
+      "ring：另一候选"
+    ],
+    "measure": [
+      "T005",
+      "T154"
+    ],
+    "verify": [
+      "T008",
+      "T155"
+    ],
+    "resident": false,
+    "feature_note": "与默认特性等价；只在选用该提供方时经 rustls 的 aws_lc_rs 特性带入。",
+    "candidate_version": "1.20.0",
+    "msrv": "1.71.0",
+    "repository": "https://github.com/aws/aws-lc-rs",
+    "published_at": "2026-12-12"
+  },
+  {
+    "id": "ring",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "ring",
+    "layer": "认证与集成",
+    "prd": [
+      "rustls"
+    ],
+    "scope": "runtime",
+    "decision": "candidate",
+    "condition": [
+      "apache",
+      "isc"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "alloc"
+      ]
+    },
+    "license": "Apache-2.0 AND ISC",
+    "role": "rustls 加密提供方候选",
+    "limits": [
+      "平台支持范围窄于另一候选"
+    ],
+    "alternatives": [
+      "aws-lc-rs：另一候选"
+    ],
+    "measure": [
+      "T005",
+      "T154"
+    ],
+    "verify": [
+      "T008",
+      "T155"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 dev_urandom_fallback；alloc 保留，随机数取自 getrandom。",
+    "candidate_version": "0.17.14",
+    "msrv": "1.66.0",
+    "repository": "https://github.com/briansmith/ring",
+    "published_at": "2025-03-11"
+  },
+  {
+    "id": "rmcp",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "rmcp",
+    "layer": "认证与集成",
+    "prd": [
+      "RMCP",
+      "远程 MCP"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "apache"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "transport-streamable-http-server",
+        "transport-streamable-http-client"
+      ]
+    },
+    "license": "Apache-2.0",
+    "role": "MCP Rust SDK：同一端口的 Streamable HTTP 服务端与远程 MCP 客户端",
+    "limits": [
+      "不启用默认特性中的 chrono；服务端经 Tower 服务接入现有 Axum 路由，不开第二端口"
+    ],
+    "alternatives": [
+      "手写 MCP 协议实现：排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T135",
+      "T136",
+      "T137",
+      "T175"
+    ],
+    "resident": false,
+    "feature_note": "默认特性中的 macros 与 chrono 不启用，日期时间统一用 time；base64 与 server 由传输特性带出。",
+    "candidate_version": "3.13.0",
+    "msrv": "1.88",
+    "repository": "https://github.com/modelcontextprotocol/rust-sdk/",
+    "published_at": "2026-12-09"
+  },
+  {
+    "id": "base64",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "base64",
+    "layer": "认证与集成",
+    "prd": [
+      "独立令牌与 OAuth 委托"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "令牌与密钥的编码",
+    "limits": [
+      "编码输出不进入日志"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T024",
+      "T135"
+    ],
+    "resident": false,
+    "serves": "rmcp",
+    "feature_note": "默认特性去掉 simd-unsafe，std 保留。",
+    "candidate_version": "0.23.1",
+    "msrv": "1.71.0",
+    "repository": "https://github.com/marshallpierce/rust-base64",
+    "published_at": "2026-08-04"
+  },
+  {
+    "id": "oauth-delegation",
+    "kind": "self-built",
+    "registry": null,
+    "name": "独立令牌与 OAuth 委托",
+    "layer": "认证与集成",
+    "prd": [
+      "独立令牌与 OAuth 委托"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "专用令牌、受保护资源元数据、授权码与委托",
+    "limits": [
+      "授权码与令牌短期有效；回调地址须精确匹配"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T135",
+      "T136",
+      "T175"
+    ],
+    "resident": false
+  },
+  {
+    "id": "job-queue",
+    "kind": "self-built",
+    "registry": null,
+    "name": "持久作业队列",
+    "layer": "调度与通知",
+    "prd": [
+      "SQLite 持久作业"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "主库内的持久作业、租约、退避与死信",
+    "limits": [
+      "队列只携带作业标识与必要元数据；等待不占执行槽"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T012",
+      "T044",
+      "T046"
+    ],
+    "resident": false
+  },
+  {
+    "id": "sse-stream",
+    "kind": "self-built",
+    "registry": null,
+    "name": "SSE 事件流",
+    "layer": "调度与通知",
+    "prd": [
+      "SSE 推送"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "每个活跃页面一条业务事件流；按位置续接与去重",
+    "limits": [
+      "慢客户端限缓冲并断开；离页释放连接"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T012",
+      "T044",
+      "T046"
+    ],
+    "resident": false
+  },
+  {
+    "id": "blake3",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "blake3",
+    "layer": "完整性与观测",
+    "prd": [
+      "BLAKE3"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "cc0"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std"
+      ]
+    },
+    "license": "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception",
+    "role": "内容去重与完整性摘要",
+    "limits": [
+      "摘要计算分块进行，不整体读入大文件"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false,
+    "feature_note": "默认特性只有 std，保留。",
+    "candidate_version": "1.8.9",
+    "msrv": null,
+    "repository": "https://github.com/BLAKE3-team/BLAKE3",
+    "published_at": "2026-12-01"
+  },
+  {
+    "id": "sha2",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "sha2",
+    "layer": "完整性与观测",
+    "prd": [
+      "SHA-256"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "alloc"
+      ]
+    },
+    "license": "MIT OR Apache-2.0",
+    "role": "校验清单摘要",
+    "limits": [
+      "用于校验清单；与 BLAKE3 的用途不混用"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 oid，alloc 保留。",
+    "candidate_version": "0.11.3",
+    "msrv": "1.88",
+    "repository": "https://github.com/RustCrypto/hashes",
+    "published_at": "2026-11-30"
+  },
+  {
+    "id": "zstd",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "zstd",
+    "layer": "完整性与观测",
+    "prd": [
+      "Zstandard"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "bsd-3"
+    ],
+    "features": {
+      "default": false,
+      "enable": []
+    },
+    "license": "BSD-3-Clause",
+    "role": "历史与备份压缩",
+    "limits": [
+      "压缩等级与并发纳入资源预算"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181",
+      "T027"
+    ],
+    "resident": false,
+    "feature_note": "默认特性去掉 legacy、arrays 与 zdict_builder，只压缩与解压本项目自己产生的数据。",
+    "candidate_version": "0.14.5",
+    "msrv": "1.64",
+    "repository": "https://github.com/gyscos/zstd-rs",
+    "published_at": "2026-11-24"
+  },
+  {
+    "id": "tracing",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tracing",
+    "layer": "完整性与观测",
+    "prd": [
+      "tracing"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "std",
+        "attributes"
+      ]
+    },
+    "license": "MIT",
+    "role": "结构化日志与请求追踪标识",
+    "limits": [
+      "日志不含样本秘密；字段经脱敏后输出"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false,
+    "feature_note": "默认特性 std 与 attributes 均保留。",
+    "candidate_version": "0.1.44",
+    "msrv": "1.65.0",
+    "repository": "https://github.com/tokio-rs/tracing",
+    "published_at": "2025-12-18"
+  },
+  {
+    "id": "tracing-subscriber",
+    "kind": "crate",
+    "registry": "crates",
+    "name": "tracing-subscriber",
+    "layer": "完整性与观测",
+    "prd": [
+      "tracing"
+    ],
+    "scope": "runtime",
+    "decision": "auxiliary",
+    "condition": [
+      "mit"
+    ],
+    "features": {
+      "default": false,
+      "enable": [
+        "fmt",
+        "env-filter"
+      ]
+    },
+    "license": "MIT",
+    "role": "限量轮转的脱敏日志输出",
+    "limits": [
+      "限量轮转；不输出到网络"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false,
+    "serves": "tracing",
+    "feature_note": "默认特性去掉 smallvec、ansi 与 tracing-log；fmt 与 env-filter 保留。",
+    "candidate_version": "0.3.23",
+    "msrv": "1.65.0",
+    "repository": "https://github.com/tokio-rs/tracing",
+    "published_at": "2026-03-13"
+  },
+  {
+    "id": "audit-writer",
+    "kind": "self-built",
+    "registry": null,
+    "name": "日志与审计写入",
+    "layer": "完整性与观测",
+    "prd": [
+      "限量脱敏日志与持久审计分离"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "限量脱敏日志与追加审计分离",
+    "limits": [
+      "审计追加写入，业务删除不连带删除审计"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false
+  },
+  {
+    "id": "backup-manifest",
+    "kind": "self-built",
+    "registry": null,
+    "name": "备份与校验清单",
+    "layer": "完整性与观测",
+    "prd": [
+      "可移植校验清单"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "可移植校验清单与压缩历史",
+    "limits": [
+      "缺件不发布；不清理仍被依赖的基线"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T011",
+      "T148",
+      "T181"
+    ],
+    "resident": false
+  },
+  {
+    "id": "virtual-grid",
+    "kind": "self-built",
+    "registry": null,
+    "name": "双向虚拟网格",
+    "layer": "交互",
+    "prd": [
+      "自建双向虚拟网格"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [
+      "agpl"
+    ],
+    "features": null,
+    "license": "AGPL-3.0-only",
+    "role": "按可视区域读写的行列双向虚拟网格",
+    "limits": [
+      "缓冲区与分页缓存有上限；按可视区域渲染"
+    ],
+    "alternatives": [
+      "第三方网格组件：排除"
+    ],
+    "measure": [],
+    "verify": [
+      "T065",
+      "T166",
+      "T156"
+    ],
+    "resident": false
+  },
+  {
+    "id": "web-worker",
+    "kind": "platform",
+    "registry": null,
+    "name": "Web Worker",
+    "layer": "交互",
+    "prd": [
+      "浏览器后台线程"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [],
+    "features": null,
+    "license": null,
+    "role": "导入预览与重型解析的后台线程",
+    "limits": [
+      "离页释放"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T065",
+      "T094"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API",
+        "title": "Web Worker 接口文档",
+        "accessed": "2026-12-13"
+      }
+    ]
+  },
+  {
+    "id": "svg",
+    "kind": "platform",
+    "registry": null,
+    "name": "SVG",
+    "layer": "交互",
+    "prd": [
+      "原生 SVG"
+    ],
+    "scope": "runtime",
+    "decision": "fixed",
+    "condition": [],
+    "features": null,
+    "license": null,
+    "role": "看板、日历与基础图表的绘制",
+    "limits": [
+      "只绘制当前可视区域；离页释放"
+    ],
+    "alternatives": [],
+    "measure": [],
+    "verify": [
+      "T041",
+      "T045"
+    ],
+    "resident": false,
+    "basis": [
+      {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/SVG",
+        "title": "SVG 文档",
+        "accessed": "2026-12-13"
+      }
+    ]
+  }
+]

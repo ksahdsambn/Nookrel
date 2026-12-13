@@ -1,0 +1,57 @@
+## start 2026-12-13T17:22:25Z
+## versions
+v24.23.0
+11.21.3
+## install
+
+added 44 packages in 3s
+## svelte-check
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+## vite-build
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                        0.39 kB │ gzip:  0.26 kB
+dist/assets/index-CmzErlQZ.css         1.28 kB │ gzip:  0.60 kB
+dist/assets/locale-zh-CN-BbZDIGJO.js   0.47 kB │ gzip:  0.36 kB
+dist/assets/locale-en-BC9q3dRn.js      0.50 kB │ gzip:  0.32 kB
+dist/assets/index-D6d1Xdyr.js         46.60 kB │ gzip: 18.47 kB
+
+✓ built in 259ms
+## dist-files
+0232179363c50253754f7bd8a5d2f5a89f4f26fcbc93c325137f6b19fb750b0e  dist/assets/index-CmzErlQZ.css
+5af813eaa11f5d41959c88807222c82a1f7c40c2289af8a612643947e8041591  dist/assets/index-D6d1Xdyr.js
+e0b868c2b6344ecc2813bfc19d164c192136f8ff6e2601aff6c0f447b9dd88b1  dist/assets/locale-en-BC9q3dRn.js
+304eaa5c735163ca054848469221b10612d3678a2ec4e1bbcf1057629d0f0ea4  dist/assets/locale-zh-CN-BbZDIGJO.js
+b27ddd4571e6618f1028dc463e84ad2029480f3b5751a2ff293b66e9abe14e27  dist/index.html
+## type-error-negative
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /tmp/web-bad
+Getting Svelte diagnostics...
+
+/tmp/web-bad/src/main.ts:12:7
+Error: Type 'string' is not assignable to type 'number'. 
+
+const badTypeCheck: number = "not-a-number";
+void badTypeCheck;
+
+====================================
+svelte-check found 1 error and 0 warnings in 1 file
+type_error_negative_exit=1
+## end 2026-12-13T17:22:35Z

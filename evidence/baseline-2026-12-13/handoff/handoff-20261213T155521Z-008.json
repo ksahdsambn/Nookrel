@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T15:55:21.150Z",
+  "reason": "T005 C01：变更 CH-01 已登记、尚未在构建机上执行",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T155521Z-008.md",
+  "session": "01",
+  "task": "T005",
+  "attempt": 1,
+  "status": "进行中",
+  "contiguous_passed_through": "T004",
+  "first_unpassed": "T005",
+  "ledger_last_record_id": "REC-T005-0059",
+  "ledger_sha256": "3C6EF252F3CAC3A4AB7D87D0E6C7AF223957F7CCABCFC5455FD6CC02F10C2AD3",
+  "traceability_sha256": "E3CA679550FD9417DB89011DDA2212EC63F77164692274FF5633A97B71C5BE18",
+  "trace_verify": true,
+  "evidence_digest": "7A51C2EE27EB1E3B251AC68BAE8CA923AC2E28EB6214EA878C791C1804D6A899",
+  "evidence_files": 82,
+  "workspace_digest": "46285677837FED828C02D3E0FA3D3CFE37F15D6F3253D5F1CDEE664AD505D534",
+  "workspace_file_count": 39,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "续跑或回退"
+}

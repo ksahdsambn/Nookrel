@@ -1,0 +1,77 @@
+{
+  "observed": "2026-12-13T18:4x+08:00，加锁之前与取得执行锁之后的只读核对",
+  "workspace": "D:\\codex\\Nookrel",
+  "git": {
+    "branch": "main",
+    "head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+    "origin_main": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+    "remote": "https://github.com/ksahdsambn/Nookrel.git",
+    "user": "ksahdsambn",
+    "core_autocrlf": true,
+    "gitattributes": "无",
+    "status_before_lock": ["?? Nookrel-Session-Plan.md"],
+    "tracked_changes": "无，两份已跟踪文档与提交一致"
+  },
+  "existing_records_before_lock": {
+    "Nookrel-Execution.lock": "不存在",
+    "Nookrel-Progress.md": "不存在",
+    "Nookrel-Traceability.md": "不存在",
+    "Nookrel-Handoff.md": "不存在",
+    "evidence/": "不存在",
+    "implementation_directory": "不存在"
+  },
+  "conclusion": "仅有规划资料、无实施痕迹，首次启动，从 T001 开始",
+  "digests_before_lock": {
+    "Nookrel-PRD.md": {
+      "raw_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+      "lf_normalized_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+      "cr_bytes": 0,
+      "first_3_bytes_hex": "23204e",
+      "last_byte_hex": "0a",
+      "bytes": 76586
+    },
+    "Nookrel-Implementation-Plan.md": {
+      "raw_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78",
+      "lf_normalized_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78",
+      "cr_bytes": 0,
+      "first_3_bytes_hex": "23204e",
+      "last_byte_hex": "0a",
+      "bytes": 79115
+    },
+    "Nookrel-Session-Plan.md": {
+      "raw_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B",
+      "lf_normalized_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B",
+      "cr_bytes": 0,
+      "bytes": 32279,
+      "declared_digest": "会话计划未声明自身摘要"
+    }
+  },
+  "structure_before_lock": {
+    "task_rows_exactly_3_columns": 195,
+    "first": "T001",
+    "last": "T195",
+    "duplicates": 0,
+    "gaps": 0,
+    "prd_top_level_sections": 16,
+    "acceptance_rows_A01_A28": 28
+  },
+  "local_toolchain": {
+    "cargo": "缺失",
+    "rustc": "缺失",
+    "rustup": "缺失",
+    "node": "v24.12.0",
+    "npm": "11.6.2",
+    "pnpm": "可用",
+    "python": "3.12.13（位于 argus-venv 虚拟环境）",
+    "docker": "29.10.1（Docker Desktop）",
+    "ssh": "OpenSSH_10.2p1",
+    "logical_cpus": 24,
+    "disk_d_free": "285 GB",
+    "time_zone": "+08:00"
+  },
+  "lock_acquisition": {
+    "method": "独占创建 Nookrel-Execution.lock（仅锁不存在时成功）",
+    "acquired_at_local": "2026-12-13T18:49:46+08:00",
+    "holder_id": "NK-H-E99ACE99-7356-47E2-B331-3C36D3E6DAFC"
+  }
+}

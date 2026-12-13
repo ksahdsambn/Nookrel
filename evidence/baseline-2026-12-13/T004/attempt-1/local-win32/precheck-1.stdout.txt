@@ -1,0 +1,87 @@
+== identity
+uid=1000(debian) gid=1000(debian) groups=1000(debian),4(adm),20(dialout),24(cdrom),25(floppy),27(sudo),29(audio),30(dip),44(video),46(plugdev),989(docker)
+ns573869
+== system
+Linux 6.12.116+deb13-amd64 x86_64
+Debian GNU/Linux 13 (trixie)
+== cpu
+32
+Architecture:                            x86_64
+CPU(s):                                  32
+Model name:                              AMD EPYC 7351P 16-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      16
+Socket(s):                               1
+CPU(s) scaling MHz:                      50%
+== memory
+               total        used        free      shared  buff/cache   available
+Mem:          128778       53557       30069       38448       84640       75220
+Swap:           1023         995          28
+== swap
+(none)
+== disk
+Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/md3       ext4  3.5T  600G  2.7T  18% /
+/dev/md3       ext4  3.5T  600G  2.7T  18% /
+NAME          SIZE TYPE  FSTYPE            MOUNTPOINT
+nvme0n1       1.7T disk                    
+├─nvme0n1p1   511M part  linux_raid_member 
+│ └─md1     510.9M raid1 vfat              /boot/efi
+├─nvme0n1p2   512M part  linux_raid_member 
+│ └─md2      1020M raid0 ext4              /boot
+├─nvme0n1p3   1.7T part  linux_raid_member 
+│ └─md3       3.5T raid0 ext4              /
+├─nvme0n1p4   512M part  swap              [SWAP]
+└─nvme0n1p5     2M part  iso9660           
+nvme1n1       1.7T disk                    
+├─nvme1n1p1   511M part  linux_raid_member 
+│ └─md1     510.9M raid1 vfat              /boot/efi
+├─nvme1n1p2   512M part  linux_raid_member 
+│ └─md2      1020M raid0 ext4              /boot
+├─nvme1n1p3   1.7T part  linux_raid_member 
+│ └─md3       3.5T raid0 ext4              /
+└─nvme1n1p4   512M part  swap              [SWAP]
+== uptime
+ 15:04:15 up 25 days, 59 min,  9 users,  load average: 0.27, 0.36, 0.35
+== home
+home=/home/debian
+home_writable=yes
+shell=/bin/bash
+== tools
+rustup=(missing)
+cargo=(missing)
+rustc=(missing)
+rustfmt=(missing)
+cargo-clippy=(missing)
+node=/usr/bin/node
+npm=/usr/bin/npm
+pnpm=/usr/bin/pnpm
+docker=/usr/bin/docker
+podman=(missing)
+git=/usr/bin/git
+curl=/usr/bin/curl
+gcc=(missing)
+cc=(missing)
+make=(missing)
+cmake=(missing)
+pkg-config=(missing)
+python3=/usr/bin/python3
+jq=/usr/bin/jq
+tar=/usr/bin/tar
+== versions
+bash: line 10: cargo: command not found
+bash: line 10: rustc: command not found
+v24.23.0
+11.21.3
+Docker version 29.9.1, build dfc520d
+git version 2.47.3
+bash: line 10: gcc: command not found
+== sudo
+sudo_without_password=yes
+== docker
+29.9.1 x86_64 linux
+== egress
+https://crates.io/api/v1/crates/serde 200 0.333675s
+https://registry.npmjs.org/svelte/latest 200 0.155733s
+https://static.rust-lang.org/dist/channel-rust-stable.toml.sha256 200 0.057983s
+https://github.com 200 0.121762s

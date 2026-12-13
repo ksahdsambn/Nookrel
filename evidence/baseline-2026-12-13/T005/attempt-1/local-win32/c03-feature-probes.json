@@ -1,0 +1,117 @@
+{
+  "schema": "nookrel-feature-probes/1",
+  "probes": {
+    "axum": {
+      "extra_deps": { "tokio": { "version": "=1.54.2", "default-features": false, "features": ["net"] } },
+      "code": "pub fn _p() {\n  let _j: fn(axum::Json<u8>) = |_| {};\n  let _q: fn(axum::extract::Query<u8>) = |_| {};\n  let _m: fn(axum::extract::Multipart) = |_| {};\n  let _s = |l: tokio::net::TcpListener, r: axum::Router| axum::serve(l, r);\n  let _ = (_j, _q, _m, _s);\n}\n"
+    },
+    "tokio": {
+      "code": "use tokio::io::AsyncReadExt;\npub fn _p() {\n  let _ = tokio::runtime::Builder::new_current_thread();\n  let _ = tokio::runtime::Builder::new_multi_thread();\n  let _ = tokio::net::TcpListener::bind(\"127.0.0.1:0\");\n  let _ = tokio::time::sleep(std::time::Duration::from_millis(1));\n  let _ = tokio::sync::mpsc::channel::<u8>(1);\n  let _ = tokio::signal::ctrl_c();\n  let _ = tokio::fs::metadata(\".\");\n  fn _io<T: tokio::io::AsyncRead + Unpin>(t: &mut T) { let _ = t.read_u8(); }\n  let _ = _io::<&[u8]>;\n}\n#[tokio::main(flavor = \"current_thread\")]\nasync fn _main_macro() {}\n"
+    },
+    "tower": {
+      "code": "pub fn _p() {\n  let _ = tower::limit::ConcurrencyLimitLayer::new(1);\n  let _ = tower::timeout::TimeoutLayer::new(std::time::Duration::from_secs(1));\n  let _ = tower::buffer::BufferLayer::<()>::new(1);\n  let _ = tower::load_shed::LoadShedLayer::new();\n  fn _u<S: tower::ServiceExt<()>>() {}\n  let _ = _u::<tower::util::BoxService<(), (), ()>>;\n}\n"
+    },
+    "tower-http": {
+      "code": "pub fn _p() {\n  let _ = tower_http::timeout::TimeoutLayer::with_status_code;\n  let _ = tower_http::limit::RequestBodyLimitLayer::new(1024);\n  let _ = tower_http::trace::TraceLayer::new_for_http();\n}\n"
+    },
+    "tokio-stream": {
+      "code": "pub fn _p() {\n  let _ = tokio_stream::wrappers::BroadcastStream::<u8>::new;\n}\n"
+    },
+    "serde": {
+      "code": "#[derive(serde::Serialize)]\npub struct S { pub m: std::collections::HashMap<String, u8> }\n"
+    },
+    "serde_json": {
+      "code": "pub fn _p(r: &[u8]) -> serde_json::Result<serde_json::Value> { serde_json::from_reader(r) }\n"
+    },
+    "thiserror": {
+      "code": "#[derive(thiserror::Error, Debug)]\n#[error(\"io\")]\npub struct E(#[from] std::io::Error);\n"
+    },
+    "time": {
+      "code": "pub fn _p() {\n  let now = time::OffsetDateTime::now_utc();\n  let _ = now.format(&time::format_description::well_known::Rfc3339);\n  let _ = time::OffsetDateTime::parse(\"2026-01-01T00:00:00Z\", &time::format_description::well_known::Rfc3339);\n  let _ = time::macros::datetime!(2026-01-01 0:00 UTC);\n}\n"
+    },
+    "uuid": {
+      "extra_deps": { "serde": { "version": "=1.0.230", "default-features": false, "features": ["std"] } },
+      "code": "pub fn _p() {\n  let _ = uuid::Uuid::new_v4();\n  fn _s<T: serde::Serialize>() {}\n  _s::<uuid::Uuid>();\n}\n"
+    },
+    "utoipa": {
+      "extra_deps": {
+        "uuid": { "version": "=1.29.3", "default-features": false, "features": ["std"] },
+        "time": { "version": "=0.3.55", "default-features": false, "features": ["std"] }
+      },
+      "code": "#[derive(utoipa::ToSchema)]\npub struct S { pub id: uuid::Uuid, pub at: time::OffsetDateTime }\n"
+    },
+    "icu": {
+      "code": "pub fn _p() {\n  let _ = icu::decimal::DecimalFormatter::try_new(Default::default(), Default::default());\n}\n"
+    },
+    "csv": {
+      "code": "pub fn _p() { let _ = csv::ReaderBuilder::new(); }\n"
+    },
+    "calamine": {
+      "code": "pub fn _p() { let _ = core::any::type_name::<calamine::Data>(); }\n"
+    },
+    "rust_xlsxwriter": {
+      "code": "pub fn _p() { let _ = rust_xlsxwriter::Workbook::new(); }\n"
+    },
+    "quick-xml": {
+      "code": "pub fn _p() { let _ = quick_xml::encoding::EncodingError::Other; }\n"
+    },
+    "zip": {
+      "code": "pub fn _p() {\n  let _ = zip::CompressionMethod::Deflated;\n  let mut buf = std::io::Cursor::new(Vec::new());\n  let mut w = zip::ZipWriter::new(&mut buf);\n  let _ = w.start_file(\"a\", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated));\n}\n"
+    },
+    "rust_decimal": {
+      "extra_deps": { "serde": { "version": "=1.0.230", "default-features": false, "features": ["std"] } },
+      "code": "pub fn _p() {\n  let _ = rust_decimal::Decimal::ZERO;\n  fn _s<T: serde::Serialize>() {}\n  _s::<rust_decimal::Decimal>();\n}\n"
+    },
+    "rusqlite": {
+      "code": "pub fn _p() {\n  let _ = rusqlite::version();\n  let _ = rusqlite::backup::Backup::new;\n}\n"
+    },
+    "argon2": {
+      "code": "pub fn _p() {\n  let _ = core::any::type_name::<argon2::password_hash::PasswordHashString>();\n  let _ = argon2::Argon2::default();\n}\n"
+    },
+    "getrandom": {
+      "code": "pub fn _p(e: getrandom::Error) -> std::io::Error { std::io::Error::from(e) }\n"
+    },
+    "subtle": {
+      "code": "use subtle::ConstantTimeEq;\npub fn _p() { let _ = b\"a\".ct_eq(b\"a\"); }\n"
+    },
+    "axum-extra": {
+      "code": "pub fn _p() { let _ = axum_extra::extract::cookie::CookieJar::new(); }\n"
+    },
+    "reqwest": {
+      "code": "pub fn _p(b: reqwest::ClientBuilder) {\n  let _ = b.use_preconfigured_tls(());\n  let _ = reqwest::Response::bytes_stream;\n}\n"
+    },
+    "rustls": {
+      "code": "pub fn _p() {\n  let _ = rustls::ClientConfig::builder();\n  let _ = &rustls::version::TLS12;\n  let _ = rustls::crypto::ring::default_provider();\n}\n"
+    },
+    "rustls-pemfile": {
+      "code": "pub fn _p(r: &mut dyn std::io::BufRead) { let _ = rustls_pemfile::certs(r); }\n"
+    },
+    "aws-lc-rs": {
+      "code": "pub fn _p() {\n  let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, b\"\");\n  let _ = core::any::type_name::<aws_lc_rs::io::Positive>();\n  let _ = <aws_lc_rs::signature::EdDSAParameters as aws_lc_rs::signature::VerificationAlgorithm>::verify;\n}\n"
+    },
+    "ring": {
+      "code": "pub fn _p() { let _ = ring::rsa::KeyPair::from_der; }\n"
+    },
+    "rmcp": {
+      "code": "pub fn _p() {\n  let _ = core::any::type_name::<rmcp::transport::streamable_http_server::StreamableHttpServerConfig>();\n  let _ = core::any::type_name::<rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig>();\n}\n"
+    },
+    "base64": {
+      "code": "pub fn _p() { let _ = core::any::type_name::<base64::write::EncoderWriter<base64::engine::GeneralPurpose, Vec<u8>>>(); }\n"
+    },
+    "blake3": {
+      "code": "pub fn _p(h: &mut blake3::Hasher, r: &[u8]) { let _ = h.update_reader(r); }\n"
+    },
+    "sha2": {
+      "code": "use sha2::Digest;\npub fn _p() { let _ = sha2::Sha256::digest(b\"\"); }\n"
+    },
+    "zstd": {
+      "code": "pub fn _p() { let _ = zstd::encode_all(&b\"\"[..], 1); }\n"
+    },
+    "tracing": {
+      "code": "#[tracing::instrument]\npub fn _p() { tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {}); }\n"
+    },
+    "tracing-subscriber": {
+      "code": "pub fn _p() {\n  let _ = tracing_subscriber::fmt::init;\n  let _ = tracing_subscriber::EnvFilter::new(\"info\");\n}\n"
+    }
+  }
+}

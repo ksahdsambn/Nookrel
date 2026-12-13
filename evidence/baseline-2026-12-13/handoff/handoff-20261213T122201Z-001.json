@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T12:22:01.551Z",
+  "reason": "首次交接：T002 通过后建立，早于首次连接远程构建机",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T122201Z-001.md",
+  "session": "01",
+  "task": "T002",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T002",
+  "first_unpassed": "T003",
+  "ledger_last_record_id": "REC-T002-0028",
+  "ledger_sha256": "B0EC358024648D4ED72C4CC7CE74C99E6AB4AB95A663F943CFB7425C66A78065",
+  "traceability_sha256": "4158F9BDE7BED5B12D9B7B740E75AD404AF9CB8CBB340D1695B4EC82BCC9BAA4",
+  "trace_verify": true,
+  "evidence_digest": "3C9F0DD24C38F58E8C1E95068307F28925B10C0B56C550C1D42DB424E4D943E1",
+  "evidence_files": 29,
+  "workspace_digest": "8F4B9640B1CFA91BC388DE07D1500877C5AA08909CEC8D7CA3BCDB58F0A9AF2D",
+  "workspace_file_count": 16,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "续跑或回退"
+}

@@ -1,0 +1,252 @@
+{
+  "schema": "nookrel-architecture-references/1",
+  "accessed": "2026-12-13",
+  "intro": {
+    "clause": "§16#1",
+    "requirement": "正式交付须记录实际依赖版本、服务配额和兼容测试结果",
+    "records": [
+      {
+        "item": "实际依赖版本",
+        "owner": [
+          "T005"
+        ],
+        "reverify": [
+          "T160",
+          "T194"
+        ],
+        "where": "Cargo.lock、前端锁文件与逐包许可清单；本项快照登记观察到的候选版本"
+      },
+      {
+        "item": "服务配额",
+        "owner": [
+          "T004"
+        ],
+        "reverify": [
+          "T107",
+          "T110",
+          "T194"
+        ],
+        "where": "外部服务（邮件、模型、Tower）的配额与限额登记"
+      },
+      {
+        "item": "兼容测试结果",
+        "owner": [
+          "T171",
+          "T175"
+        ],
+        "reverify": [
+          "T182",
+          "T194"
+        ],
+        "where": "工作簿公式往返、MCP 与 REST 接入的兼容测试报告"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "clause": "§16#3",
+      "conclusion": "Axum 没有自己的中间件系统，直接使用 tower::Service：限流、超时与请求体上限经 Tower 与 tower-http 施加（T008 实测）。Tokio 是异步运行时，提供多线程工作窃取调度器：单核配置须显式限定为一个工作线程（T007、T013 实测）。Svelte 用编译器把声明式组件编译为脚本，文档以 Runes 为响应式基础：按需加载由构建分块实现（T005、T008 实测）。ProseMirror 官方资料由指南、参考手册与示例组成：编辑生命周期在 T054 接入时逐项核对。",
+      "sources": [
+        {
+          "url": "https://docs.rs/axum/",
+          "title": "Axum 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://tokio.rs/",
+          "title": "Tokio 官网",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://svelte.dev/docs/svelte/overview",
+          "title": "Svelte 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://prosemirror.net/docs/",
+          "title": "ProseMirror 文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T005",
+        "T008",
+        "T013",
+        "T044",
+        "T054"
+      ]
+    },
+    {
+      "clause": "§16#4",
+      "conclusion": "候选 rusqlite 0.44.0 内置 SQLite 3.55.0，详见数据层的 SQLite 核查记录：WAL 读不阻塞写、写不阻塞读，全部进程须在同一主机，默认 WAL 达 1000 页时自动检查点；WAL 重置缺陷自 3.51.3 起修复，候选版本已包含；在线备份接口可分步复制，完成后目的库是开始复制时源库的逐位一致副本；FTS5 由内置编译选项启用，内置分词器含三元分词，中文二元切分在 T103 实测。",
+      "sources": [
+        {
+          "url": "https://docs.rs/rusqlite/",
+          "title": "rusqlite 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/wal.html",
+          "title": "SQLite WAL 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/backup.html",
+          "title": "SQLite 在线备份接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/fts5.html",
+          "title": "SQLite FTS5 文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T009",
+        "T103",
+        "T148",
+        "T187"
+      ]
+    },
+    {
+      "clause": "§16#5",
+      "conclusion": "容器与主机共享内核，镜像内的代码必须与主机架构一致；多平台镜像以清单列表指向多个架构的清单，可为 linux/amd64 与 linux/arm64 打包同一应用：两架构分别构建并在同架构上实测。数据卷是 Docker 持久化容器数据的首选机制，存放在 Docker 主机的目录中并由 Docker 管理：整个数据目录显式挂载并校验归属。systemd 是以 PID 1 运行的系统与服务管理器，用控制组跟踪进程：服务定义配合资源上限与失败重启。",
+      "sources": [
+        {
+          "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md",
+          "title": "Docker 多平台构建文档源文件",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md",
+          "title": "Docker 数据卷文档源文件",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://systemd.io/",
+          "title": "systemd 官网",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T008",
+        "T158",
+        "T195"
+      ],
+      "substitutes": {
+        "https://docs.docker.com/build/building/multi-platform/": [
+          "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md"
+        ],
+        "https://docs.docker.com/engine/storage/volumes/": [
+          "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md"
+        ]
+      },
+      "prd_url_note": "PRD 所列的 Docker 数据卷文档页从本机网络间歇超时（2026-12-13 当日第 2 至第 7 次抓取中两次超时），实际依据改用官方文档仓库中同一页面的源文件。"
+    },
+    {
+      "clause": "§16#6",
+      "conclusion": "MCP Rust SDK 3.13.0 已知协议版本 5 个，最新为 2026-07-28；服务端以 Streamable HTTP 特性提供，特性清单含 Tower 服务依赖，可接入现有 Axum 路由，不需要第二监听端口。授权规范（2026-07-28）：基于 HTTP 传输的实现应遵循；受保护的 MCP 服务器作为 OAuth 2.1 资源服务器，必须实现受保护资源元数据，客户端必须用它发现授权服务器。PRD 所列规范网站从本机网络间歇超时，改以官方仓库中的规范源文件核对。",
+      "prd_url_note": "PRD 所列的规范网站与 SDK 仓库首页从本机网络间歇超时（2026-12-13 当日第 2 至第 7 次抓取中规范站四次、仓库首页一次未取到），实际依据改用官方仓库中的规范源文件、SDK 发布标签内的源文件与仓库接口。",
+      "sources": [
+        {
+          "url": "https://api.github.com/repos/modelcontextprotocol/rust-sdk",
+          "title": "MCP Rust SDK 仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/src/model.rs",
+          "title": "RMCP 协议版本常量",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/Cargo.toml",
+          "title": "RMCP 特性清单",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+          "title": "MCP 授权规范 2026-07-28 概述",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx",
+          "title": "MCP 授权规范：授权服务器发现",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx",
+          "title": "MCP 授权规范：客户端注册",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T135",
+        "T136",
+        "T137",
+        "T175"
+      ],
+      "substitutes": {
+        "https://github.com/modelcontextprotocol/rust-sdk": [
+          "https://api.github.com/repos/modelcontextprotocol/rust-sdk"
+        ],
+        "https://modelcontextprotocol.io/specification/latest/basic/authorization": [
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx",
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx"
+        ]
+      }
+    },
+    {
+      "clause": "§16#7",
+      "conclusion": "Univer 仓库的开源包按 Apache-2.0 授权，含核心模型与引擎及表格、文档的开源能力；商业 Web SDK 插件、Server SDK（协同、修订历史与 Office 文件转换）和 AI SDK 扩展单独授权，免费评估版带水印与功能限制。结论：只把开源包计入开源能力，不把商业演示功能计为开源能力。",
+      "sources": [
+        {
+          "url": "https://api.github.com/repos/dream-num/univer",
+          "title": "Univer 仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/dream-num/univer/dev/README.md",
+          "title": "Univer 仓库说明：开源能力与范围",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE",
+          "title": "Univer 仓库许可正文",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T082",
+        "T171",
+        "T180"
+      ],
+      "prd_url_note": "PRD 所列的 Univer 仓库首页与项目方主页从本机网络间歇超时（2026-12-13 当日第 2 至第 7 次抓取中仓库首页两次、项目方主页一次未取到），实际依据改用仓库接口、仓库说明与许可正文。",
+      "substitutes": {
+        "https://github.com/dream-num/univer": [
+          "https://api.github.com/repos/dream-num/univer",
+          "https://raw.githubusercontent.com/dream-num/univer/dev/README.md"
+        ],
+        "https://github.com/dream-num": [
+          "https://api.github.com/repos/dream-num/univer",
+          "https://raw.githubusercontent.com/dream-num/univer/dev/README.md"
+        ]
+      }
+    },
+    {
+      "clause": "§16#8",
+      "conclusion": "Tower 开放平台是第三方商业产品的接口，不属于开源能力。其文档站从本机只取到脚本渲染的单页应用外壳，未读到正文：迁移前按实际授权范围核对来源资源与导出限制，由持授权人员在 T004 登记、T107 建立只读连接时完成核对。",
+      "sources": [
+        {
+          "url": "https://docs.tower.im/",
+          "title": "Tower 开放平台文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "verify": [
+        "T107",
+        "T180"
+      ]
+    }
+  ]
+}

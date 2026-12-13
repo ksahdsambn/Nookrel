@@ -1,0 +1,28 @@
+{
+  "observed_at": {
+    "utc": "2026-12-13T11:16:55.706Z",
+    "local": "2026-12-13T19:16:55+08:00"
+  },
+  "note": "全部协议测试与台账登记之后重新计算",
+  "documents": [
+    {
+      "file": "Nookrel-PRD.md",
+      "raw_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+      "lf_normalized_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66"
+    },
+    {
+      "file": "Nookrel-Implementation-Plan.md",
+      "raw_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78",
+      "lf_normalized_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78"
+    },
+    {
+      "file": "Nookrel-Session-Plan.md",
+      "raw_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B",
+      "lf_normalized_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B"
+    }
+  ],
+  "matches_before": true,
+  "prd_declared_match": true,
+  "plan_declared_match": true,
+  "session_plan_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B"
+}

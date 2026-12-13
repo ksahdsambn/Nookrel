@@ -1,0 +1,187 @@
+## start 2026-12-13T17:43:13Z host=ns573869
+## build-image
+build_image_exit=0
+sha256:69300197f3d14cffae42c486f5549ea01ad45c00e50e90c98db53a8128e725f1|linux|amd64|3102847682
+## run-playwright-a11y
+
+added 64 packages in 4s
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+
+> nookrel-web@0.1.0 test
+> vitest run src
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/work[39m
+
+ [32m✓[39m src/i18n/index.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m   Start at [22m 17:43:22
+[2m   Duration [22m 342ms[2m (transform 53%, tests 30%, import 13%, worker 4%)[22m
+
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 117 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                        0.39 kB │ gzip:  0.26 kB
+dist/assets/index-CmzErlQZ.css         1.28 kB │ gzip:  0.60 kB
+dist/assets/locale-zh-CN-BbZDIGJO.js   0.47 kB │ gzip:  0.36 kB
+dist/assets/locale-en-BC9q3dRn.js      0.50 kB │ gzip:  0.32 kB
+dist/assets/index-y_U8Feyy.js         46.67 kB │ gzip: 18.50 kB
+
+✓ built in 270ms
+## e2e-pass
+
+> nookrel-web@0.1.0 e2e
+> playwright test
+
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (672ms)
+
+  1 passed (3.5s)
+e2e_pass_exit=0
+## e2e-neg-a11y
+
+> nookrel-web@0.1.0 e2e
+> playwright test
+
+
+Running 1 test using 1 worker
+
+  ✘  1 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (574ms)
+
+
+  1) e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 95
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "description": "Ensure buttons have discernible text",
+    +     "help": "Buttons must have discernible text",
+    +     "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/button-name?application=axeAPI",
+    +     "id": "button-name",
+    +     "impact": "critical",
+    +     "nodes": Array [
+    +       Object {
+    +         "all": Array [],
+    +         "any": Array [
+    +           Object {
+    +             "data": null,
+    +             "id": "button-has-visible-text",
+    +             "impact": "critical",
+    +             "message": "Element does not have inner text that is visible to screen readers",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": null,
+    +             "id": "aria-label",
+    +             "impact": "critical",
+    +             "message": "aria-label attribute does not exist or is empty",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": null,
+    +             "id": "aria-labelledby",
+    +             "impact": "critical",
+    +             "message": "aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": Object {
+    +               "messageKey": "noAttr",
+    +             },
+    +             "id": "non-empty-title",
+    +             "impact": "critical",
+    +             "message": "Element has no title attribute",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": null,
+    +             "id": "implicit-label",
+    +             "impact": "critical",
+    +             "message": "Element does not have an implicit (wrapped) <label>",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": null,
+    +             "id": "explicit-label",
+    +             "impact": "critical",
+    +             "message": "Element does not have an explicit <label>",
+    +             "relatedNodes": Array [],
+    +           },
+    +           Object {
+    +             "data": null,
+    +             "id": "presentational-role",
+    +             "impact": "critical",
+    +             "message": "Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+    +             "relatedNodes": Array [],
+    +           },
+    +         ],
+    +         "failureSummary": "Fix any of the following:
+    +   Element does not have inner text that is visible to screen readers
+    +   aria-label attribute does not exist or is empty
+    +   aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty
+    +   Element has no title attribute
+    +   Element does not have an implicit (wrapped) <label>
+    +   Element does not have an explicit <label>
+    +   Element's default semantics were not overridden with role=\"none\" or role=\"presentation\"",
+    +         "html": "<button type=\"button\"></button>",
+    +         "impact": "critical",
+    +         "none": Array [],
+    +         "target": Array [
+    +           "main > button",
+    +         ],
+    +       },
+    +     ],
+    +     "tags": Array [
+    +       "cat.name-role-value",
+    +       "wcag2a",
+    +       "wcag412",
+    +       "section508",
+    +       "section508.22.a",
+    +       "TTv5",
+    +       "TT6.a",
+    +       "EN-301-549",
+    +       "EN-9.4.1.2",
+    +       "ACT",
+    +       "RGAAv4",
+    +       "RGAA-11.9.1",
+    +     ],
+    +   },
+    + ]
+
+      21 |     return await window.axe.run(document);
+      22 |   });
+    > 23 |   expect(zhResult.violations).toEqual([]);
+         |                               ^
+      24 |
+      25 |   // Switch to English
+      26 |   await page.getByRole("button", { name: "English" }).click();
+        at /tmp/web-bad-a11y/e2e/a11y.spec.ts:23:31
+
+    Error Context: test-results/a11y-renders-zh-CN-by-defa-76c07-th-zero-axe-core-violations/error-context.md
+
+  1 failed
+    e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations 
+neg_a11y_exit=1
+## end 2026-12-13T17:43:35Z

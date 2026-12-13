@@ -1,0 +1,22 @@
+## start 2026-12-13T20:54:46Z host=ns573869
+## install-binfmt
+{
+  "supported": [
+    "linux/amd64",
+    "linux/amd64/v2",
+    "linux/amd64/v3",
+    "linux/arm64",
+    "linux/386"
+  ],
+  "emulators": [
+    "python3.13",
+    "qemu-aarch64"
+  ]
+}
+## check-binfmt
+-rw-r--r-- 1 root root 0 Dec 13 20:54 /proc/sys/fs/binfmt_misc/qemu-aarch64
+## verify-arm64-container
+arm64_container_arch=aarch64
+## build-cross-image
+cross_image_id=sha256:1f7c8fff84c7b4d9ff3ac1a0672d69108cfb5580450c7561b0bcb12a1eb0a4e8
+## end 2026-12-13T20:55:28Z

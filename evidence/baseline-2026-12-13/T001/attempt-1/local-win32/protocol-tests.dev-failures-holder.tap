@@ -1,0 +1,174 @@
+TAP version 13
+# Subtest: 仅有两份文档的工作区也能启动：加锁、建账、登记、留证、通过、释放
+not ok 1 - 仅有两份文档的工作区也能启动：加锁、建账、登记、留证、通过、释放
+  ---
+  duration_ms: 303.4149
+  type: 'test'
+  location: 'D:\\codex\\Nookrel\\tools\\test\\protocol.test.mjs:126:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    3 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    claimAndRecord (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:61:10)
+    TestContext.<anonymous> (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:132:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.start (node:internal/test_runner/test:1003:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+  ...
+# Subtest: 两个执行者竞争同一把锁：每轮恰有一个取得，其余全部被拒
+not ok 2 - 两个执行者竞争同一把锁：每轮恰有一个取得，其余全部被拒
+  ---
+  duration_ms: 914.5861
+  type: 'test'
+  location: 'D:\\codex\\Nookrel\\tools\\test\\protocol.test.mjs:165:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(["ALREADY_HELD", "LOST_RACE"].includes(o.json.code))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:183:16
+    Array.forEach (<anonymous>)
+    TestContext.<anonymous> (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:180:9)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1113:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 仅当前持有者可登记 T001：他人、无锁、过期锁写入均被拒且台账字节不变
+not ok 3 - 仅当前持有者可登记 T001：他人、无锁、过期锁写入均被拒且台账字节不变
+  ---
+  duration_ms: 192.1862
+  type: 'test'
+  location: 'D:\\codex\\Nookrel\\tools\\test\\protocol.test.mjs:193:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    3 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    claimAndRecord (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:51:10)
+    TestContext.<anonymous> (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:200:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 旧同号记录：旧执行者的 T001 记录保留，接管后只能以新尝试续登
+not ok 4 - 旧同号记录：旧执行者的 T001 记录保留，接管后只能以新尝试续登
+  ---
+  duration_ms: 305.5748
+  type: 'test'
+  location: 'D:\\codex\\Nookrel\\tools\\test\\protocol.test.mjs:229:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    3 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    claimAndRecord (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:61:10)
+    TestContext.<anonymous> (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:235:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 失锁：心跳进程在锁失效后非零退出，旧持有者不能续期、核验或登记
+ok 5 - 失锁：心跳进程在锁失效后非零退出，旧持有者不能续期、核验或登记
+  ---
+  duration_ms: 756.0279
+  type: 'test'
+  ...
+# Subtest: 失锁未接管：过期后本人也不能续期，须按接管流程并写明原因才能恢复
+ok 6 - 失锁未接管：过期后本人也不能续期，须按接管流程并写明原因才能恢复
+  ---
+  duration_ms: 575.5428
+  type: 'test'
+  ...
+# Subtest: 中断接管：未过期或缺确认不得接管；并发接管恰一人成功且旧记录归档不变
+ok 7 - 中断接管：未过期或缺确认不得接管；并发接管恰一人成功且旧记录归档不变
+  ---
+  duration_ms: 612.13
+  type: 'test'
+  ...
+# Subtest: 证据不覆盖：同名不同内容被拒且台账不追加；台账正文被改动可被识别
+not ok 8 - 证据不覆盖：同名不同内容被拒且台账不追加；台账正文被改动可被识别
+  ---
+  duration_ms: 330.3074
+  type: 'test'
+  location: 'D:\\codex\\Nookrel\\tools\\test\\protocol.test.mjs:373:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    3 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 3
+  operator: 'strictEqual'
+  stack: |-
+    claimAndRecord (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:61:10)
+    TestContext.<anonymous> (file:///D:/codex/Nookrel/tools/test/protocol.test.mjs:378:3)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1106:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+    Test.postRun (node:internal/test_runner/test:1235:19)
+    Test.run (node:internal/test_runner/test:1163:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+  ...
+# Subtest: 基线核验：真实工作区通过；摘要、节数、任务行、验收行的每类偏差都被识别
+ok 9 - 基线核验：真实工作区通过；摘要、节数、任务行、验收行的每类偏差都被识别
+  ---
+  duration_ms: 169.7381
+  type: 'test'
+  ...
+# Subtest: 不改原资料：三份规划文档在全部测试前后字节不变
+ok 10 - 不改原资料：三份规划文档在全部测试前后字节不变
+  ---
+  duration_ms: 1.6313
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 5
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4258.4113

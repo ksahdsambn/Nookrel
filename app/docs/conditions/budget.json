@@ -1,0 +1,253 @@
+{
+  "schema": "nookrel-budget/1",
+  "accessed": "2026-12-13",
+  "states": {
+    "无新增费用": "不产生新的费用项；已有资源或开源软件。",
+    "已发生": "本基线内已经产生费用，附金额与凭证的登记位置。",
+    "待确认": "计费方式和单价取决于尚未提供的服务或主机；到位后在首次使用任务登记金额。"
+  },
+  "costs": [
+    {
+      "id": "R-01",
+      "group": "运行",
+      "conditions": ["EC-12", "EC-14", "EC-15"],
+      "item": "模型调用（对话、嵌入、视觉）",
+      "metering": "按输入与输出的用量或按请求计量，应用在每次运行记录消耗并在运行状态中监控模型费用",
+      "basis": "由用户与模型服务商的合同定价决定；不配置模型时为零",
+      "state": "待确认",
+      "owner": ["T112"],
+      "reverify": ["T154", "T159", "T194"]
+    },
+    {
+      "id": "R-02",
+      "group": "运行",
+      "conditions": ["EC-20"],
+      "item": "主机、存储与备份介质",
+      "metering": "主机订阅、磁盘容量与备份介质的容量；使用率达 75% 预警、90% 暂停新增大作业",
+      "basis": "自托管，费用取决于所选主机与介质",
+      "state": "待确认",
+      "owner": ["T013"],
+      "reverify": ["T148", "T159", "T194"]
+    },
+    {
+      "id": "R-03",
+      "group": "运行",
+      "conditions": ["EC-08"],
+      "item": "邮件发送",
+      "metering": "按发信量计量",
+      "basis": "默认不配置邮件，费用为零；配置后由邮件服务商定价",
+      "state": "待确认",
+      "owner": ["T019"],
+      "reverify": ["T159", "T194"]
+    },
+    {
+      "id": "R-04",
+      "group": "运行",
+      "conditions": ["EC-16", "EC-17", "EC-18"],
+      "item": "外部 Agent 与 MCP 客户端",
+      "metering": "无平台费用；外部执行器自身的运行费用由其自行承担",
+      "basis": "REST 与远程 MCP 由应用自身提供",
+      "state": "无新增费用",
+      "owner": ["T129"],
+      "reverify": ["T159", "T194"]
+    },
+    {
+      "id": "V-01",
+      "group": "验证",
+      "conditions": ["EC-01", "EC-04"],
+      "item": "构建机主机与本地存储",
+      "metering": "已有主机的订阅费用与所含磁盘；本项目不新增实例",
+      "basis": "用户已有的独立服务器；金额未提供给执行 Agent，按已有资源、不新增费用登记",
+      "state": "无新增费用",
+      "owner": ["T004"],
+      "reverify": ["T154", "T194"]
+    },
+    {
+      "id": "V-02",
+      "group": "验证",
+      "conditions": ["EC-02", "EC-03"],
+      "item": "构建工具链、编译环境与容器镜像",
+      "metering": "无许可费用；只有下载流量与磁盘占用",
+      "basis": "官方 Rust 构建镜像与工具链免费",
+      "state": "无新增费用",
+      "owner": ["T004"],
+      "reverify": ["T154", "T194"]
+    },
+    {
+      "id": "V-03",
+      "group": "验证",
+      "conditions": ["EC-05", "EC-06", "EC-07"],
+      "item": "双架构测试机（原生 AMD64、ARM64 主机、ARM64 容器运行时）",
+      "metering": "按小时或按月计费的主机、虚拟机与流量",
+      "basis": "待询价；若在构建机上以虚拟机或用户态模拟实现，不新增主机费用但占用构建机资源",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T154", "T194"]
+    },
+    {
+      "id": "V-04",
+      "group": "验证",
+      "conditions": ["EC-08"],
+      "item": "测试用发信服务与邮箱",
+      "metering": "按发信量与邮箱账号数计量",
+      "basis": "待用户提供服务后登记；免费额度内为零",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T019", "T194"]
+    },
+    {
+      "id": "V-05",
+      "group": "验证",
+      "conditions": ["EC-09"],
+      "item": "字体",
+      "metering": "无许可费用；只有下载流量与镜像体积",
+      "basis": "OFL-1.1 与 Apache-2.0 的开源字体",
+      "state": "无新增费用",
+      "owner": ["T004"],
+      "reverify": ["T058", "T194"]
+    },
+    {
+      "id": "V-06",
+      "group": "验证",
+      "conditions": ["EC-10"],
+      "item": "Excel 参考环境",
+      "metering": "桌面版许可或订阅，按账号计",
+      "basis": "由持授权人员提供；须符合 Microsoft 产品条款",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T081", "T194"]
+    },
+    {
+      "id": "V-07",
+      "group": "验证",
+      "conditions": ["EC-11"],
+      "item": "Tower 账户",
+      "metering": "账户席位或开放平台调用配额",
+      "basis": "一次性导入；由持授权人员核对",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T107", "T194"]
+    },
+    {
+      "id": "V-08",
+      "group": "验证",
+      "conditions": ["EC-12", "EC-14", "EC-15"],
+      "item": "测试用模型调用",
+      "metering": "按用量或按请求计量；每个测试批次有登记的调用与费用上限",
+      "basis": "由用户的服务合同定价决定；受控接收端不产生费用",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T112", "T194"]
+    },
+    {
+      "id": "V-09",
+      "group": "验证",
+      "conditions": ["EC-13", "EC-19"],
+      "item": "模型受控接收端与 Webhook 收发端",
+      "metering": "无",
+      "basis": "执行 Agent 自建，只在回环地址运行",
+      "state": "无新增费用",
+      "owner": ["T004"],
+      "reverify": ["T143", "T194"]
+    },
+    {
+      "id": "V-10",
+      "group": "验证",
+      "conditions": ["EC-16", "EC-17", "EC-18"],
+      "item": "测试客户端",
+      "metering": "开源客户端无费用；用户指定的商业客户端按其许可",
+      "basis": "REST 客户端自建；MCP 参考客户端开源；OAuth 客户端待用户指定",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T136", "T194"]
+    },
+    {
+      "id": "V-11",
+      "group": "验证",
+      "conditions": ["EC-20"],
+      "item": "独立备份介质",
+      "metering": "介质或对象存储的容量与请求费用",
+      "basis": "待用户提供；离线导出用本地介质时无新增费用",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T148", "T194"]
+    },
+    {
+      "id": "V-12",
+      "group": "验证",
+      "conditions": ["EC-21"],
+      "item": "真机与读屏软件",
+      "metering": "设备购置或租用；读屏软件许可（如有）",
+      "basis": "由用户现有设备或租用解决",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T153", "T194"]
+    },
+    {
+      "id": "V-13",
+      "group": "验证",
+      "conditions": ["EC-22", "EC-24"],
+      "item": "基线被测机与低配挑战环境",
+      "metering": "按小时或按月计费的小规格主机",
+      "basis": "待询价（单核 1 GiB、单核 512 MiB）",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T154", "T157", "T194"]
+    },
+    {
+      "id": "V-14",
+      "group": "验证",
+      "conditions": ["EC-23"],
+      "item": "桌面参考机与独立压测机",
+      "metering": "按小时或按月计费（至少 4 核 16 GB）与流量",
+      "basis": "待询价；若使用构建机须由用户确认并记录共享干扰",
+      "state": "待确认",
+      "owner": ["T004"],
+      "reverify": ["T154", "T194"]
+    },
+    {
+      "id": "V-15",
+      "group": "验证",
+      "conditions": ["EC-25"],
+      "item": "公共注册表与官方资料查询",
+      "metering": "无",
+      "basis": "匿名只读；GitHub 匿名接口每个 IP 每小时 60 次",
+      "state": "无新增费用",
+      "owner": ["T004"],
+      "reverify": ["T160", "T194"]
+    }
+  ],
+  "capacity": {
+    "clause": "§13/13.4#13",
+    "warn_percent": 75,
+    "pause_percent": 90,
+    "pause_scope": "暂停新增大作业",
+    "measures": ["实际卷容量", "配置配额"],
+    "tighter_wins": true,
+    "objects": ["主库", "日志", "索引", "审计", "附件", "暂存", "备份"],
+    "reserve": "保留安全余量给小事务、检查点及恢复",
+    "exhausted": "耗尽时安全只读",
+    "configured_by": "实际卷容量由系统读取，配置配额来自数据及备份位置的配置；二者取更紧者",
+    "owner": ["T013"],
+    "reverify": ["T157", "T159", "T194"]
+  },
+  "quotas": {
+    "owner": ["T004"],
+    "reverify": ["T107", "T110", "T194"],
+    "records": [
+      { "service": "邮件", "condition": "EC-08", "quota": "待确认：用户提供发信服务后登记发信配额（每日或每月封数、单封大小）", "reverify": ["T019"] },
+      { "service": "模型（对话）", "condition": "EC-12", "quota": "待确认：用户提供服务后登记速率限制、上下文上限与用量上限；测试批次的调用上限登记在 EC-12 的限额中", "reverify": ["T110", "T112"] },
+      { "service": "模型（嵌入）", "condition": "EC-14", "quota": "待确认：嵌入接口的速率限制与用量上限", "reverify": ["T115"] },
+      { "service": "模型（视觉）", "condition": "EC-15", "quota": "待确认：视觉模型的速率限制、图片大小与用量上限", "reverify": ["T116"] },
+      { "service": "Tower", "condition": "EC-11", "quota": "待确认：开放平台接口限流与导出上限", "reverify": ["T107"] },
+      { "service": "公共注册表", "condition": "EC-25", "quota": "GitHub 匿名接口每个 IP 每小时 60 次；crates.io 与 npm 注册表匿名只读，无账号配额", "reverify": ["T160"] }
+    ]
+  },
+  "dependency_versions": {
+    "owner": ["T005"],
+    "reverify": ["T160", "T194"],
+    "snapshot": "app/docs/architecture/registry-snapshot.json",
+    "locked_in": "Cargo.lock、前端锁文件与逐包许可清单",
+    "record": "T003 的注册表快照登记观察到的候选版本；实际锁定的版本在 T005 由锁文件确定，T160 用 compare 复核有无漂移"
+  }
+}

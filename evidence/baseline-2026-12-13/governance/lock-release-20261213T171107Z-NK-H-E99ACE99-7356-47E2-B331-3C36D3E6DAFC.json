@@ -1,0 +1,22 @@
+{
+  "schema": "nookrel-execution-lock/1",
+  "baseline": {
+    "date": "2026-12-13",
+    "prd_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+    "plan_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78"
+  },
+  "holder_id": "NK-H-E99ACE99-7356-47E2-B331-3C36D3E6DAFC",
+  "executor": "ZCode agent (GLM-5.4) for git user ksahdsambn",
+  "session": "01",
+  "task": "T005",
+  "attempt": 1,
+  "workspace": "D:/codex/Nookrel",
+  "host": "DESKTOP-1KJUG0E",
+  "acquired_at": "2026-12-13T10:49:46.789Z",
+  "acquired_at_local": "2026-12-13T18:49:46+08:00",
+  "heartbeat_at": "2026-12-13T17:10:44.897Z",
+  "expires_at": "2026-12-13T17:15:44.897Z",
+  "interval_s": 60,
+  "ttl_s": 300,
+  "takeover": null
+}

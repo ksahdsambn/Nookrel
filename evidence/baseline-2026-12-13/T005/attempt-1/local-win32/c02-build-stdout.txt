@@ -1,0 +1,756 @@
+## start 2026-12-13T17:20:41Z
+## versions
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+## build
+## test
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test tests::default_locale_is_zh_cn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test tests::constant_time_compare_works ... ok
+test tests::decimal_sum_is_exact ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## run-bin
+nookrel 0.1.0 (default_locale=zh-CN, sqlite=3.55.0)
+## tree
+nookrel-adapters v0.1.0 (/work/crates/nookrel-adapters)
+├── argon2 v0.6.0
+│   ├── base64ct v1.8.3
+│   ├── blake2 v0.11.0
+│   │   └── digest v0.11.3
+│   │       ├── block-buffer v0.12.2
+│   │       │   └── hybrid-array v0.4.16
+│   │       │       └── typenum v1.20.1
+│   │       ├── const-oid v0.10.3
+│   │       ├── crypto-common v0.2.2
+│   │       │   └── hybrid-array v0.4.16 (*)
+│   │       └── ctutils v0.4.9
+│   │           └── cmov v0.5.4
+│   ├── cpufeatures v0.3.2
+│   └── password-hash v0.6.1
+│       └── phc v0.6.1
+│           ├── base64ct v1.8.3
+│           └── ctutils v0.4.9 (*)
+├── aws-lc-rs v1.20.0
+│   ├── aws-lc-sys v0.48.0
+│   ├── untrusted v0.7.1
+│   └── zeroize v1.9.2
+│       └── zeroize_derive v1.5.0 (proc-macro)
+│           ├── proc-macro2 v1.0.107
+│           │   └── unicode-ident v1.0.27
+│           ├── quote v1.0.47
+│           │   └── proc-macro2 v1.0.107 (*)
+│           └── syn v2.0.119
+│               ├── proc-macro2 v1.0.107 (*)
+│               ├── quote v1.0.47 (*)
+│               └── unicode-ident v1.0.27
+├── calamine v0.40.0
+│   ├── atoi_simd v0.18.1
+│   │   ├── debug_unsafe v0.1.4
+│   │   └── rustversion v1.0.23 (proc-macro)
+│   ├── byteorder v1.5.1
+│   ├── cfb v0.17.0
+│   │   ├── fnv v1.0.7
+│   │   ├── uuid v1.29.3
+│   │   │   ├── getrandom v0.4.4
+│   │   │   │   ├── cfg-if v1.0.5
+│   │   │   │   ├── libc v0.2.191
+│   │   │   │   └── rand_core v0.10.1
+│   │   │   └── serde_core v1.0.230
+│   │   └── web-time v1.1.0
+│   ├── codepage v0.1.3
+│   │   └── encoding_rs v0.8.44
+│   │       ├── cfg-if v1.0.5
+│   │       ├── core_detect v1.0.0
+│   │       ├── multiversion_no_op v1.0.0 (proc-macro)
+│   │       ├── scopeguard v1.2.0
+│   │       └── simdutf8 v0.1.5
+│   ├── encoding_rs v0.8.44 (*)
+│   ├── fast-float2 v0.2.4
+│   ├── log v0.4.35
+│   ├── quick-xml v0.42.0
+│   │   ├── encoding_rs v0.8.44 (*)
+│   │   └── memchr v2.8.4
+│   ├── serde v1.0.230
+│   │   ├── serde_core v1.0.230
+│   │   └── serde_derive v1.0.230 (proc-macro)
+│   │       ├── proc-macro2 v1.0.107 (*)
+│   │       ├── quote v1.0.47 (*)
+│   │       └── syn v3.0.10
+│   │           ├── proc-macro2 v1.0.107 (*)
+│   │           ├── quote v1.0.47 (*)
+│   │           └── unicode-ident v1.0.27
+│   └── zip v9.9.0
+│       ├── constant_time_eq v0.6.2
+│       ├── crc32fast v1.5.6
+│       │   └── cfg-if v1.0.5
+│       ├── flate2 v1.1.11
+│       │   └── zlib-rs v0.6.9
+│       ├── getrandom v0.4.4 (*)
+│       ├── indexmap v2.15.0
+│       │   ├── equivalent v1.0.3
+│       │   ├── hashbrown v0.17.2
+│       │   └── serde_core v1.0.230
+│       ├── libc v0.2.191
+│       ├── memchr v2.8.4
+│       ├── typed-path v0.13.0
+│       ├── zeroize v1.9.2 (*)
+│       └── zopfli v0.8.4
+│           ├── bumpalo v3.20.4
+│           ├── crc32fast v1.5.6 (*)
+│           ├── log v0.4.35
+│           └── simd-adler32 v0.3.10
+├── csv v1.4.0
+│   ├── csv-core v0.1.13
+│   │   └── memchr v2.8.4
+│   ├── itoa v1.0.19
+│   ├── ryu v1.0.23
+│   └── serde_core v1.0.230
+├── getrandom v0.4.4 (*)
+├── nookrel-contracts v0.1.0 (/work/crates/nookrel-contracts)
+│   ├── icu v2.4.0
+│   │   ├── icu_calendar v2.4.0
+│   │   │   ├── calendrical_calculations v0.2.4
+│   │   │   │   ├── core_maths v0.1.1
+│   │   │   │   │   └── libm v0.2.16
+│   │   │   │   └── displaydoc v0.2.7 (proc-macro)
+│   │   │   │       ├── proc-macro2 v1.0.107 (*)
+│   │   │   │       ├── quote v1.0.47 (*)
+│   │   │   │       └── syn v3.0.10 (*)
+│   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   ├── icu_calendar_data v2.4.0
+│   │   │   ├── icu_locale_core v2.4.0
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── litemap v0.8.3
+│   │   │   │   ├── tinystr v0.8.5
+│   │   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   │   └── zerovec v0.11.9
+│   │   │   │   │       ├── yoke v0.8.4
+│   │   │   │   │       │   ├── stable_deref_trait v1.2.1
+│   │   │   │   │       │   ├── yoke-derive v0.8.4 (proc-macro)
+│   │   │   │   │       │   │   ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   │       │   │   ├── quote v1.0.47 (*)
+│   │   │   │   │       │   │   ├── syn v3.0.10 (*)
+│   │   │   │   │       │   │   └── synstructure v0.14.0
+│   │   │   │   │       │   │       ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   │       │   │       ├── quote v1.0.47 (*)
+│   │   │   │   │       │   │       └── syn v3.0.10 (*)
+│   │   │   │   │       │   └── zerofrom v0.1.8
+│   │   │   │   │       │       └── zerofrom-derive v0.1.8 (proc-macro)
+│   │   │   │   │       │           ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   │       │           ├── quote v1.0.47 (*)
+│   │   │   │   │       │           ├── syn v3.0.10 (*)
+│   │   │   │   │       │           └── synstructure v0.14.0 (*)
+│   │   │   │   │       ├── zerofrom v0.1.8 (*)
+│   │   │   │   │       └── zerovec-derive v0.11.7 (proc-macro)
+│   │   │   │   │           ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   │           ├── quote v1.0.47 (*)
+│   │   │   │   │           └── syn v3.0.10 (*)
+│   │   │   │   ├── writeable v0.6.4
+│   │   │   │   │   └── either v1.19.0
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_locale_fallback v2.4.0
+│   │   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   │   ├── icu_locale_fallback_data v2.4.0
+│   │   │   │   ├── icu_provider v2.4.0
+│   │   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   │   │   ├── stable_deref_trait v1.2.1
+│   │   │   │   │   ├── writeable v0.6.4 (*)
+│   │   │   │   │   ├── yoke v0.8.4 (*)
+│   │   │   │   │   ├── zerofrom v0.1.8 (*)
+│   │   │   │   │   ├── zerotrie v0.2.5
+│   │   │   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   │   │   ├── yoke v0.8.4 (*)
+│   │   │   │   │   │   └── zerofrom v0.1.8 (*)
+│   │   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   │   ├── potential_utf v0.1.6
+│   │   │   │   │   ├── writeable v0.6.4 (*)
+│   │   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   │   ├── tinystr v0.8.5 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── tinystr v0.8.5 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_casemap v2.4.0
+│   │   │   ├── icu_casemap_data v2.4.0
+│   │   │   ├── icu_collections v2.4.0
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── potential_utf v0.1.6 (*)
+│   │   │   │   ├── utf8_iter v1.1.0
+│   │   │   │   │   └── utf_types v1.0.0
+│   │   │   │   ├── yoke v0.8.4 (*)
+│   │   │   │   ├── zerofrom v0.1.8 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   ├── icu_properties v2.4.0
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── icu_collections v2.4.0 (*)
+│   │   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   │   ├── icu_properties_data v2.4.0
+│   │   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   │   ├── zerotrie v0.2.5 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── potential_utf v0.1.6 (*)
+│   │   │   ├── writeable v0.6.4 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_collator v2.4.1
+│   │   │   ├── icu_collator_data v2.4.0
+│   │   │   ├── icu_collections v2.4.0 (*)
+│   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   ├── icu_normalizer v2.4.0
+│   │   │   │   ├── icu_collections v2.4.0 (*)
+│   │   │   │   ├── icu_normalizer_data v2.4.0
+│   │   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   │   ├── smallvec v1.16.6
+│   │   │   │   ├── utf16_iter v1.1.0
+│   │   │   │   │   └── utf_types v1.0.0
+│   │   │   │   ├── utf8_iter v1.1.0 (*)
+│   │   │   │   ├── write16 v1.0.0
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_properties v2.4.0 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── smallvec v1.16.6
+│   │   │   ├── utf16_iter v1.1.0 (*)
+│   │   │   ├── utf8_iter v1.1.0 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_collections v2.4.0 (*)
+│   │   ├── icu_datetime v2.4.0
+│   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   ├── fixed_decimal v0.7.3
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── smallvec v1.16.6
+│   │   │   │   └── writeable v0.6.4 (*)
+│   │   │   ├── icu_calendar v2.4.0 (*)
+│   │   │   ├── icu_datetime_data v2.4.0
+│   │   │   ├── icu_decimal v2.4.0
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── fixed_decimal v0.7.3 (*)
+│   │   │   │   ├── icu_decimal_data v2.4.0
+│   │   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   │   ├── writeable v0.6.4 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   ├── icu_pattern v0.5.1
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── either v1.19.0
+│   │   │   │   ├── writeable v0.6.4 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_plurals v2.4.0
+│   │   │   │   ├── fixed_decimal v0.7.3 (*)
+│   │   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   │   ├── icu_plurals_data v2.4.0
+│   │   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── icu_time v2.4.0
+│   │   │   │   ├── calendrical_calculations v0.2.4 (*)
+│   │   │   │   ├── displaydoc v0.2.7 (proc-macro) (*)
+│   │   │   │   ├── icu_calendar v2.4.0 (*)
+│   │   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   │   ├── icu_time_data v2.4.0
+│   │   │   │   ├── writeable v0.6.4 (*)
+│   │   │   │   ├── zerotrie v0.2.5 (*)
+│   │   │   │   └── zerovec v0.11.9 (*)
+│   │   │   ├── potential_utf v0.1.6 (*)
+│   │   │   ├── tinystr v0.8.5 (*)
+│   │   │   ├── writeable v0.6.4 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_decimal v2.4.0 (*)
+│   │   ├── icu_list v2.4.0
+│   │   │   ├── icu_list_data v2.4.0
+│   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── regex-automata v0.4.19
+│   │   │   │   └── regex-syntax v0.8.12
+│   │   │   ├── writeable v0.6.4 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_locale v2.4.0
+│   │   │   ├── icu_collections v2.4.0 (*)
+│   │   │   ├── icu_locale_core v2.4.0 (*)
+│   │   │   ├── icu_locale_data v2.4.0
+│   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── tinystr v0.8.5 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   ├── icu_normalizer v2.4.0 (*)
+│   │   ├── icu_plurals v2.4.0 (*)
+│   │   ├── icu_properties v2.4.0 (*)
+│   │   ├── icu_provider v2.4.0 (*)
+│   │   ├── icu_segmenter v2.4.0
+│   │   │   ├── icu_collections v2.4.0 (*)
+│   │   │   ├── icu_locale_fallback v2.4.0 (*)
+│   │   │   ├── icu_provider v2.4.0 (*)
+│   │   │   ├── icu_segmenter_data v2.4.0
+│   │   │   ├── potential_utf v0.1.6 (*)
+│   │   │   ├── smallvec v1.16.6
+│   │   │   ├── utf8_iter v1.1.0 (*)
+│   │   │   ├── zerotrie v0.2.5 (*)
+│   │   │   └── zerovec v0.11.9 (*)
+│   │   └── icu_time v2.4.0 (*)
+│   ├── serde v1.0.230 (*)
+│   ├── serde_json v1.0.157
+│   │   ├── itoa v1.0.19
+│   │   ├── memchr v2.8.4
+│   │   ├── serde_core v1.0.230
+│   │   └── zmij v1.0.23
+│   ├── thiserror v2.0.21
+│   │   └── thiserror-impl v2.0.21 (proc-macro)
+│   │       ├── proc-macro2 v1.0.107 (*)
+│   │       ├── quote v1.0.47 (*)
+│   │       └── syn v3.0.10 (*)
+│   ├── time v0.3.55
+│   │   ├── deranged v0.5.9
+│   │   ├── num-conv v0.2.2
+│   │   ├── powerfmt v0.2.1
+│   │   ├── time-core v0.1.9
+│   │   └── time-macros v0.2.32 (proc-macro)
+│   │       ├── num-conv v0.2.2
+│   │       └── time-core v0.1.9
+│   ├── utoipa v6.0.0
+│   │   ├── indexmap v2.15.0 (*)
+│   │   ├── serde v1.0.230 (*)
+│   │   ├── serde_json v1.0.157 (*)
+│   │   └── utoipa-gen v6.0.1 (proc-macro)
+│   │       ├── proc-macro2 v1.0.107 (*)
+│   │       ├── quote v1.0.47 (*)
+│   │       ├── syn v3.0.10 (*)
+│   │       └── uuid v1.29.3
+│   │           └── serde_core v1.0.230
+│   └── uuid v1.29.3 (*)
+├── nookrel-domain v0.1.0 (/work/crates/nookrel-domain)
+│   ├── base64 v0.23.1
+│   ├── blake3 v1.8.9
+│   │   ├── arrayvec v0.7.9
+│   │   ├── cfg-if v1.0.5
+│   │   ├── constant_time_eq v0.6.2
+│   │   └── cpufeatures v0.3.2
+│   ├── nookrel-contracts v0.1.0 (/work/crates/nookrel-contracts) (*)
+│   ├── rust_decimal v1.43.0
+│   │   ├── arrayvec v0.7.9
+│   │   ├── num-traits v0.2.19
+│   │   └── serde v1.0.230 (*)
+│   ├── sha2 v0.11.3
+│   │   ├── cfg-if v1.0.5
+│   │   ├── cpufeatures v0.3.2
+│   │   └── digest v0.11.3 (*)
+│   └── subtle v2.6.1
+├── quick-xml v0.42.0 (*)
+├── reqwest v0.13.5
+│   ├── base64 v0.23.1
+│   ├── bytes v1.12.2
+│   ├── futures-core v0.3.34
+│   ├── futures-util v0.3.34
+│   │   ├── futures-channel v0.3.34
+│   │   │   ├── futures-core v0.3.34
+│   │   │   └── futures-sink v0.3.34
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-io v0.3.34
+│   │   ├── futures-macro v0.3.34 (proc-macro)
+│   │   │   ├── proc-macro2 v1.0.107 (*)
+│   │   │   ├── quote v1.0.47 (*)
+│   │   │   └── syn v3.0.10 (*)
+│   │   ├── futures-sink v0.3.34
+│   │   ├── futures-task v0.3.34
+│   │   ├── memchr v2.8.4
+│   │   ├── pin-project-lite v0.2.19
+│   │   └── slab v0.4.12
+│   ├── http v1.6.0
+│   │   ├── bytes v1.12.2
+│   │   └── itoa v1.0.19
+│   ├── http-body v1.1.0
+│   │   ├── bytes v1.12.2
+│   │   └── http v1.6.0 (*)
+│   ├── http-body-util v0.1.5
+│   │   ├── bytes v1.12.2
+│   │   ├── futures-core v0.3.34
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   └── pin-project-lite v0.2.19
+│   ├── hyper v1.13.1
+│   │   ├── atomic-waker v1.1.2
+│   │   ├── bytes v1.12.2
+│   │   ├── futures-core v0.3.34
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── httparse v1.10.1
+│   │   ├── httpdate v1.0.3
+│   │   ├── itoa v1.0.19
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── smallvec v1.16.6
+│   │   ├── tokio v1.54.2
+│   │   │   ├── bytes v1.12.2
+│   │   │   ├── libc v0.2.191
+│   │   │   ├── mio v1.2.6
+│   │   │   │   └── libc v0.2.191
+│   │   │   ├── pin-project-lite v0.2.19
+│   │   │   ├── signal-hook-registry v1.4.9
+│   │   │   │   ├── errno v0.3.15
+│   │   │   │   │   └── libc v0.2.191
+│   │   │   │   └── libc v0.2.191
+│   │   │   ├── socket2 v0.6.7
+│   │   │   │   └── libc v0.2.191
+│   │   │   └── tokio-macros v2.7.2 (proc-macro)
+│   │   │       ├── proc-macro2 v1.0.107 (*)
+│   │   │       ├── quote v1.0.47 (*)
+│   │   │       └── syn v3.0.10 (*)
+│   │   └── want v0.3.2
+│   │       └── try-lock v0.2.5
+│   ├── hyper-rustls v0.27.10
+│   │   ├── http v1.6.0 (*)
+│   │   ├── hyper v1.13.1 (*)
+│   │   ├── hyper-util v0.1.22
+│   │   │   ├── base64 v0.23.1
+│   │   │   ├── bytes v1.12.2
+│   │   │   ├── futures-channel v0.3.34 (*)
+│   │   │   ├── futures-util v0.3.34 (*)
+│   │   │   ├── http v1.6.0 (*)
+│   │   │   ├── http-body v1.1.0 (*)
+│   │   │   ├── httparse v1.10.1
+│   │   │   ├── hyper v1.13.1 (*)
+│   │   │   ├── ipnet v2.12.3
+│   │   │   ├── libc v0.2.191
+│   │   │   ├── percent-encoding v2.3.2
+│   │   │   ├── pin-project-lite v0.2.19
+│   │   │   ├── socket2 v0.6.7 (*)
+│   │   │   ├── sync_wrapper v1.0.3
+│   │   │   │   └── futures-core v0.3.34
+│   │   │   ├── tokio v1.54.2 (*)
+│   │   │   ├── tower-service v0.3.3
+│   │   │   └── tracing v0.1.44
+│   │   │       ├── pin-project-lite v0.2.19
+│   │   │       ├── tracing-attributes v0.1.32 (proc-macro)
+│   │   │       │   ├── proc-macro2 v1.0.107 (*)
+│   │   │       │   ├── quote v1.0.47 (*)
+│   │   │       │   └── syn v3.0.10 (*)
+│   │   │       └── tracing-core v0.1.37
+│   │   ├── rustls v0.23.49
+│   │   │   ├── once_cell v1.21.4
+│   │   │   ├── ring v0.17.14
+│   │   │   │   ├── cfg-if v1.0.5
+│   │   │   │   ├── getrandom v0.2.17
+│   │   │   │   │   ├── cfg-if v1.0.5
+│   │   │   │   │   └── libc v0.2.191
+│   │   │   │   └── untrusted v0.9.0
+│   │   │   ├── rustls-pki-types v1.16.0
+│   │   │   │   └── zeroize v1.9.2 (*)
+│   │   │   ├── rustls-webpki v0.103.17
+│   │   │   │   ├── ring v0.17.14 (*)
+│   │   │   │   ├── rustls-pki-types v1.16.0 (*)
+│   │   │   │   └── untrusted v0.9.0
+│   │   │   ├── subtle v2.6.1
+│   │   │   └── zeroize v1.9.2 (*)
+│   │   ├── tokio v1.54.2 (*)
+│   │   ├── tokio-rustls v0.26.6
+│   │   │   ├── rustls v0.23.49 (*)
+│   │   │   └── tokio v1.54.2 (*)
+│   │   └── tower-service v0.3.3
+│   ├── hyper-util v0.1.22 (*)
+│   ├── log v0.4.35
+│   ├── percent-encoding v2.3.2
+│   ├── pin-project-lite v0.2.19
+│   ├── rustls v0.23.49 (*)
+│   ├── rustls-pki-types v1.16.0 (*)
+│   ├── rustls-platform-verifier v0.7.1
+│   │   ├── log v0.4.35
+│   │   ├── rustls v0.23.49 (*)
+│   │   ├── rustls-native-certs v0.8.5
+│   │   │   ├── openssl-probe v0.2.2
+│   │   │   └── rustls-pki-types v1.16.0 (*)
+│   │   └── rustls-webpki v0.103.17 (*)
+│   ├── sync_wrapper v1.0.3 (*)
+│   ├── tokio v1.54.2 (*)
+│   ├── tokio-rustls v0.26.6 (*)
+│   ├── tokio-util v0.7.20
+│   │   ├── bytes v1.12.2
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-sink v0.3.34
+│   │   ├── libc v0.2.191
+│   │   ├── pin-project-lite v0.2.19
+│   │   └── tokio v1.54.2 (*)
+│   ├── tower v0.5.3
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── sync_wrapper v1.0.3 (*)
+│   │   ├── tokio v1.54.2 (*)
+│   │   ├── tokio-util v0.7.20 (*)
+│   │   ├── tower-layer v0.3.3
+│   │   ├── tower-service v0.3.3
+│   │   └── tracing v0.1.44 (*)
+│   ├── tower-http v0.6.11
+│   │   ├── bitflags v2.13.2
+│   │   ├── bytes v1.12.2
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── tower v0.5.3 (*)
+│   │   ├── tower-layer v0.3.3
+│   │   ├── tower-service v0.3.3
+│   │   └── url v2.5.9
+│   │       ├── form_urlencoded v1.2.3
+│   │       │   └── percent-encoding v2.3.2
+│   │       ├── idna v1.1.0
+│   │       │   ├── idna_adapter v1.2.2
+│   │       │   │   ├── icu_normalizer v2.4.0 (*)
+│   │       │   │   └── icu_properties v2.4.0 (*)
+│   │       │   ├── smallvec v1.16.6
+│   │       │   └── utf8_iter v1.1.0 (*)
+│   │       └── percent-encoding v2.3.2
+│   ├── tower-service v0.3.3
+│   └── url v2.5.9 (*)
+├── ring v0.17.14 (*)
+├── rmcp v3.13.0
+│   ├── async-trait v0.1.92 (proc-macro)
+│   │   ├── proc-macro2 v1.0.107 (*)
+│   │   ├── quote v1.0.47 (*)
+│   │   └── syn v3.0.10 (*)
+│   ├── base64 v0.23.1
+│   ├── bytes v1.12.2
+│   ├── futures v0.3.34
+│   │   ├── futures-channel v0.3.34 (*)
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-executor v0.3.34
+│   │   │   ├── futures-core v0.3.34
+│   │   │   ├── futures-task v0.3.34
+│   │   │   └── futures-util v0.3.34 (*)
+│   │   ├── futures-io v0.3.34
+│   │   ├── futures-sink v0.3.34
+│   │   ├── futures-task v0.3.34
+│   │   └── futures-util v0.3.34 (*)
+│   ├── http v1.6.0 (*)
+│   ├── http-body v1.1.0 (*)
+│   ├── http-body-util v0.1.5 (*)
+│   ├── indexmap v2.15.0 (*)
+│   ├── jiff v1.1.1
+│   │   └── jiff-core v1.1.1
+│   ├── libc v0.2.191
+│   ├── pastey v0.2.3 (proc-macro)
+│   ├── percent-encoding v2.3.2
+│   ├── pin-project-lite v0.2.19
+│   ├── rand v0.10.5
+│   │   ├── chacha20 v0.10.2
+│   │   │   ├── cfg-if v1.0.5
+│   │   │   ├── cpufeatures v0.3.2
+│   │   │   └── rand_core v0.10.1
+│   │   ├── getrandom v0.4.4 (*)
+│   │   └── rand_core v0.10.1
+│   ├── schemars v1.2.3
+│   │   ├── dyn-clone v1.0.20
+│   │   ├── ref-cast v1.0.27
+│   │   │   └── ref-cast-impl v1.0.27 (proc-macro)
+│   │   │       ├── proc-macro2 v1.0.107 (*)
+│   │   │       ├── quote v1.0.47 (*)
+│   │   │       └── syn v3.0.10 (*)
+│   │   ├── schemars_derive v1.2.3 (proc-macro)
+│   │   │   ├── proc-macro2 v1.0.107 (*)
+│   │   │   ├── quote v1.0.47 (*)
+│   │   │   ├── serde_derive_internals v0.30.0
+│   │   │   │   ├── proc-macro2 v1.0.107 (*)
+│   │   │   │   ├── quote v1.0.47 (*)
+│   │   │   │   └── syn v3.0.10 (*)
+│   │   │   └── syn v3.0.10 (*)
+│   │   ├── serde v1.0.230 (*)
+│   │   └── serde_json v1.0.157 (*)
+│   ├── serde v1.0.230 (*)
+│   ├── serde_json v1.0.157 (*)
+│   ├── sha2 v0.11.3 (*)
+│   ├── sse-stream v0.2.6
+│   │   ├── bytes v1.12.2
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── http-body-util v0.1.5 (*)
+│   │   └── pin-project-lite v0.2.19
+│   ├── thiserror v2.0.21 (*)
+│   ├── tokio v1.54.2 (*)
+│   ├── tokio-stream v0.1.19
+│   │   ├── futures-core v0.3.34
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── tokio v1.54.2 (*)
+│   │   └── tokio-util v0.7.20 (*)
+│   ├── tokio-util v0.7.20 (*)
+│   ├── tower-service v0.3.3
+│   ├── tracing v0.1.44 (*)
+│   ├── unicode-general-category v1.1.0
+│   ├── unicode-normalization v0.1.26
+│   │   └── tinyvec v1.13.3
+│   └── uuid v1.29.3 (*)
+├── rusqlite v0.44.0
+│   ├── bitflags v2.13.2
+│   ├── fallible-iterator v0.3.0
+│   ├── fallible-streaming-iterator v0.1.9
+│   ├── libsqlite3-sys v0.41.0
+│   └── smallvec v1.16.6
+├── rust_xlsxwriter v0.106.0
+│   └── zip v9.9.0 (*)
+├── rustls v0.23.49 (*)
+├── rustls-pemfile v2.2.0
+│   └── rustls-pki-types v1.16.0 (*)
+├── tokio v1.54.2 (*)
+├── tracing v0.1.44 (*)
+├── tracing-subscriber v0.3.23
+│   ├── matchers v0.2.0
+│   │   └── regex-automata v0.4.19 (*)
+│   ├── once_cell v1.21.4
+│   ├── regex-automata v0.4.19 (*)
+│   ├── sharded-slab v0.1.7
+│   │   └── lazy_static v1.5.1
+│   ├── thread_local v1.1.10
+│   │   └── cfg-if v1.0.5
+│   ├── tracing v0.1.44 (*)
+│   └── tracing-core v0.1.37
+├── zip v9.9.0 (*)
+└── zstd v0.14.5
+    └── zstd-safe v8.4.0
+        └── zstd-sys v2.2.0+zstd.1.6.0
+
+nookrel-contracts v0.1.0 (/work/crates/nookrel-contracts) (*)
+
+nookrel-domain v0.1.0 (/work/crates/nookrel-domain) (*)
+
+nookrel-server v0.1.0 (/work/crates/nookrel-server)
+├── nookrel-adapters v0.1.0 (/work/crates/nookrel-adapters) (*)
+├── nookrel-contracts v0.1.0 (/work/crates/nookrel-contracts) (*)
+├── nookrel-domain v0.1.0 (/work/crates/nookrel-domain) (*)
+├── nookrel-web v0.1.0 (/work/crates/nookrel-web)
+│   ├── axum v0.8.9
+│   │   ├── axum-core v0.5.6
+│   │   │   ├── bytes v1.12.2
+│   │   │   ├── futures-core v0.3.34
+│   │   │   ├── http v1.6.0 (*)
+│   │   │   ├── http-body v1.1.0 (*)
+│   │   │   ├── http-body-util v0.1.5 (*)
+│   │   │   ├── mime v0.3.18
+│   │   │   ├── pin-project-lite v0.2.19
+│   │   │   ├── sync_wrapper v1.0.3 (*)
+│   │   │   ├── tower-layer v0.3.3
+│   │   │   └── tower-service v0.3.3
+│   │   ├── bytes v1.12.2
+│   │   ├── form_urlencoded v1.2.3 (*)
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── http-body-util v0.1.5 (*)
+│   │   ├── hyper v1.13.1 (*)
+│   │   ├── hyper-util v0.1.22 (*)
+│   │   ├── itoa v1.0.19
+│   │   ├── matchit v0.8.4
+│   │   ├── memchr v2.8.4
+│   │   ├── mime v0.3.18
+│   │   ├── multer v3.1.0
+│   │   │   ├── bytes v1.12.2
+│   │   │   ├── encoding_rs v0.8.44 (*)
+│   │   │   ├── futures-util v0.3.34 (*)
+│   │   │   ├── http v1.6.0 (*)
+│   │   │   ├── httparse v1.10.1
+│   │   │   ├── memchr v2.8.4
+│   │   │   ├── mime v0.3.18
+│   │   │   └── spin v0.9.9
+│   │   ├── percent-encoding v2.3.2
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── serde_core v1.0.230
+│   │   ├── serde_json v1.0.157 (*)
+│   │   ├── serde_path_to_error v0.1.20
+│   │   │   ├── itoa v1.0.19
+│   │   │   └── serde_core v1.0.230
+│   │   ├── serde_urlencoded v0.7.1
+│   │   │   ├── form_urlencoded v1.2.3 (*)
+│   │   │   ├── itoa v1.0.19
+│   │   │   ├── ryu v1.0.23
+│   │   │   └── serde v1.0.230 (*)
+│   │   ├── sync_wrapper v1.0.3 (*)
+│   │   ├── tokio v1.54.2 (*)
+│   │   ├── tower v0.5.3 (*)
+│   │   ├── tower-layer v0.3.3
+│   │   └── tower-service v0.3.3
+│   ├── axum-extra v0.12.6
+│   │   ├── axum-core v0.5.6 (*)
+│   │   ├── bytes v1.12.2
+│   │   ├── cookie v0.18.4
+│   │   │   ├── percent-encoding v2.3.2
+│   │   │   └── time v0.3.55 (*)
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── http-body-util v0.1.5 (*)
+│   │   ├── mime v0.3.18
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── tower-layer v0.3.3
+│   │   └── tower-service v0.3.3
+│   ├── nookrel-adapters v0.1.0 (/work/crates/nookrel-adapters) (*)
+│   ├── nookrel-contracts v0.1.0 (/work/crates/nookrel-contracts) (*)
+│   ├── nookrel-domain v0.1.0 (/work/crates/nookrel-domain) (*)
+│   ├── tokio v1.54.2 (*)
+│   ├── tokio-stream v0.1.19 (*)
+│   ├── tower v0.5.3 (*)
+│   ├── tower-http v0.7.1
+│   │   ├── bitflags v2.13.2
+│   │   ├── bytes v1.12.2
+│   │   ├── http v1.6.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── http-body-util v0.1.5 (*)
+│   │   ├── percent-encoding v2.3.2
+│   │   ├── pin-project-lite v0.2.19
+│   │   ├── tokio v1.54.2 (*)
+│   │   ├── tower-layer v0.3.3
+│   │   ├── tower-service v0.3.3
+│   │   └── tracing v0.1.44 (*)
+│   └── tracing v0.1.44 (*)
+├── tokio v1.54.2 (*)
+├── tracing v0.1.44 (*)
+└── tracing-subscriber v0.3.23 (*)
+
+nookrel-web v0.1.0 (/work/crates/nookrel-web) (*)
+## metadata-save
+metadata_bytes=1869268
+## end 2026-12-13T17:21:26Z

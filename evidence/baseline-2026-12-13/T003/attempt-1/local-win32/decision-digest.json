@@ -1,0 +1,3058 @@
+{
+  "generated_at": "2026-12-13T14:55:50.472Z",
+  "prd_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+  "problems": [],
+  "counts": {
+    "layers": 13,
+    "boundary_rules": 10,
+    "resident_reject": 13,
+    "deps": 91,
+    "runtime_deps": 79,
+    "candidates": 14,
+    "snapshot_packages": 66,
+    "snapshot_sources": 125,
+    "license_classes": 12,
+    "wal_fixes": 1,
+    "wal_mention_releases": 11,
+    "glossary": 194,
+    "trace_rows": 32,
+    "trace_landed": 32
+  },
+  "C01_layers": {
+    "ok": true,
+    "principle": "第 13 节核心架构固定；候选组件按同负载实测择优，未实测前不标为已确定。",
+    "layers": [
+      {
+        "name": "后端",
+        "prd_clause": "§13/13.1#3",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://docs.rs/axum/（Axum 文档，2026-12-13）",
+          "https://tokio.rs/（Tokio 官网，2026-12-13）",
+          "https://docs.rs/tower/（Tower 文档，2026-12-13）",
+          "https://docs.rs/tower-http/（tower-http 文档，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "actix-web、Rocket（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T005",
+          "T008",
+          "T010",
+          "T013",
+          "T155"
+        ]
+      },
+      {
+        "name": "契约",
+        "prd_clause": "§13/13.1#4",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://serde.rs/（Serde 文档，2026-12-13）",
+          "https://docs.rs/thiserror/（thiserror 文档，2026-12-13）",
+          "https://time-rs.github.io/（time 库文档，2026-12-13）",
+          "https://docs.rs/uuid/（uuid 库文档，2026-12-13）",
+          "https://spec.openapis.org/oas/v3.1.0（OpenAPI 规范 3.1.0，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "chrono 作为契约时间类型（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T005",
+          "T010",
+          "T129",
+          "T135"
+        ]
+      },
+      {
+        "name": "网页",
+        "prd_clause": "§13/13.1#5",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://svelte.dev/docs/svelte/overview（Svelte 文档，2026-12-13）",
+          "https://vite.dev/guide/（Vite 指南，2026-12-13）",
+          "https://www.typescriptlang.org/tsconfig/（TypeScript 编译选项，2026-12-13）",
+          "https://raw.githubusercontent.com/huntabyte/bits-ui/main/README.md（Bits UI 仓库说明，2026-12-13）",
+          "https://lucide.dev/（Lucide 图标库，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "SvelteKit（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T005",
+          "T006",
+          "T031",
+          "T153"
+        ]
+      },
+      {
+        "name": "本地化",
+        "prd_clause": "§13/13.1#6",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl（Intl 对象文档，2026-12-13）",
+          "https://unicode-org.github.io/icu4x/（ICU4X 文档，2026-12-13）",
+          "https://cldr.unicode.org/index/cldr-spec/plural-rules（CLDR 复数规则，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "第三方 i18n 运行库（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T005",
+          "T006",
+          "T008",
+          "T010",
+          "T153",
+          "T182"
+        ]
+      },
+      {
+        "name": "交互",
+        "prd_clause": "§13/13.1#7",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API（Web Worker 接口文档，2026-12-13）",
+          "https://developer.mozilla.org/en-US/docs/Web/SVG（SVG 文档，2026-12-13）",
+          "https://api.github.com/repos/leeoniya/uPlot（uPlot 仓库接口，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "第三方数据网格与时序图库（候选）"
+        ],
+        "measure": [
+          "T155",
+          "T156"
+        ],
+        "verify": [
+          "T041",
+          "T065",
+          "T155",
+          "T156"
+        ]
+      },
+      {
+        "name": "文档",
+        "prd_clause": "§13/13.1#8",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://prosemirror.net/docs/（ProseMirror 文档，2026-12-13）",
+          "https://commonmark.org/（CommonMark 规范，2026-12-13）",
+          "https://www.ecma-international.org/publications-and-standards/standards/ecma-376/（ECMA-376 Office Open XML 标准，2026-12-13）",
+          "https://api.github.com/repos/mozilla/pdf.js（PDF.js 仓库接口，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "PDF 预览实现（候选）"
+        ],
+        "measure": [
+          "T053",
+          "T058"
+        ],
+        "verify": [
+          "T054",
+          "T057",
+          "T058",
+          "T165"
+        ]
+      },
+      {
+        "name": "文件交换",
+        "prd_clause": "§13/13.1#9",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://docs.rs/csv/（csv 库文档，2026-12-13）",
+          "https://docs.rs/calamine/（calamine 文档，2026-12-13）",
+          "https://docs.rs/rust_xlsxwriter/（rust_xlsxwriter 文档，2026-12-13）",
+          "https://docs.rs/quick-xml/（quick-xml 文档，2026-12-13）",
+          "https://support.pkware.com/pkzip/appnote（PKWARE APPNOTE：ZIP 文件格式规范，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "自研最小 ZIP 读取器（候选）"
+        ],
+        "measure": [
+          "T005",
+          "T095"
+        ],
+        "verify": [
+          "T094",
+          "T095",
+          "T096",
+          "T171"
+        ]
+      },
+      {
+        "name": "工作簿",
+        "prd_clause": "§13/13.1#10",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html（wasm32-unknown-unknown 目标支持，2026-12-13）",
+          "https://docs.rs/wasm-bindgen/（wasm-bindgen 文档，2026-12-13）",
+          "https://api.github.com/repos/dream-num/univer（Univer 仓库接口，2026-12-13）"
+        ],
+        "limits": 4,
+        "alternatives": [
+          "Univer 开源交互组件（候选）"
+        ],
+        "measure": [
+          "T082"
+        ],
+        "verify": [
+          "T082",
+          "T086",
+          "T093",
+          "T171"
+        ]
+      },
+      {
+        "name": "数据",
+        "prd_clause": "§13/13.1#11",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://www.sqlite.org/wal.html（SQLite WAL 文档，2026-12-13）",
+          "https://www.sqlite.org/backup.html（SQLite 在线备份接口，2026-12-13）",
+          "https://www.sqlite.org/fts5.html（SQLite FTS5 文档，2026-12-13）",
+          "https://docs.rs/rusqlite/（rusqlite 文档，2026-12-13）",
+          "https://www.sqlite.org/chronology.html（SQLite 发布年表，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "SQLx、Diesel（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T009",
+          "T012",
+          "T103",
+          "T148",
+          "T187"
+        ]
+      },
+      {
+        "name": "认证与集成",
+        "prd_clause": "§13/13.1#12",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://www.rfc-editor.org/rfc/rfc9106（RFC 9106 Argon2，2026-12-13）",
+          "https://docs.rs/argon2/（Rust argon2 库文档，2026-12-13）",
+          "https://docs.rs/reqwest/（Reqwest 文档，2026-12-13）",
+          "https://docs.rs/rustls/（rustls 文档，2026-12-13）",
+          "https://api.github.com/repos/modelcontextprotocol/rust-sdk（MCP Rust SDK 仓库接口，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "native-tls、openssl（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T014",
+          "T017",
+          "T110",
+          "T135",
+          "T136",
+          "T175"
+        ]
+      },
+      {
+        "name": "调度与通知",
+        "prd_clause": "§13/13.1#13",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://docs.rs/tokio/latest/tokio/time/（Tokio 定时器文档，2026-12-13）",
+          "https://html.spec.whatwg.org/multipage/server-sent-events.html（HTML 标准：服务器推送事件，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "独立消息代理（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T012",
+          "T044",
+          "T046"
+        ]
+      },
+      {
+        "name": "完整性与观测",
+        "prd_clause": "§13/13.1#14",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://api.github.com/repos/BLAKE3-team/BLAKE3（BLAKE3 仓库接口，2026-12-13）",
+          "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf（FIPS 180-4 安全哈希标准，2026-12-13）",
+          "https://facebook.github.io/zstd/（Zstandard 官网，2026-12-13）",
+          "https://docs.rs/tracing/（tracing 文档，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "log 加手动布局（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T011",
+          "T148",
+          "T181"
+        ]
+      },
+      {
+        "name": "验证",
+        "prd_clause": "§13/13.1#15",
+        "fixed": true,
+        "verbatim_selection": true,
+        "verbatim_boundary": true,
+        "basis": [
+          "https://api.github.com/repos/rust-lang/rust-clippy（Clippy 仓库接口，2026-12-13）",
+          "https://api.github.com/repos/sveltejs/language-tools（svelte-check 与语言工具仓库接口，2026-12-13）",
+          "https://vitest.dev/（Vitest 文档，2026-12-13）",
+          "https://playwright.dev/（Playwright 文档，2026-12-13）",
+          "https://api.github.com/repos/dequelabs/axe-core（axe-core 仓库接口，2026-12-13）"
+        ],
+        "limits": 3,
+        "alternatives": [
+          "Cypress、Jest（已排除）"
+        ],
+        "measure": [],
+        "verify": [
+          "T006",
+          "T153",
+          "T154",
+          "T194"
+        ]
+      }
+    ]
+  },
+  "C02_boundaries": {
+    "ok": true,
+    "rules": [
+      {
+        "id": "resident_process",
+        "value": 1,
+        "text": "运行一个常驻应用进程",
+        "quote_in_prd": true
+      },
+      {
+        "id": "listen_port",
+        "value": 1,
+        "text": "监听一个应用端口；远程 MCP 经同一端口提供",
+        "quote_in_prd": true
+      },
+      {
+        "id": "main_database",
+        "value": 1,
+        "text": "一个主数据库：权限、版本、队列和索引共用主库",
+        "quote_in_prd": true
+      },
+      {
+        "id": "data_dir",
+        "value": 1,
+        "text": "一个业务数据目录",
+        "quote_in_prd": true
+      },
+      {
+        "id": "embedded_web",
+        "value": true,
+        "text": "网页内嵌于 Rust 可执行文件，不依赖外部静态服务器",
+        "quote_in_prd": true
+      },
+      {
+        "id": "same_artifact",
+        "value": true,
+        "text": "两种部署共用同一二进制、迁移、权限与文件格式",
+        "quote_in_prd": true
+      },
+      {
+        "id": "build_tools_isolated",
+        "value": true,
+        "text": "开发构建工具和测试设施留在构建机",
+        "quote_in_prd": true
+      },
+      {
+        "id": "internal_direct_calls",
+        "value": true,
+        "text": "内部模块直接调用，共享鉴权与事务",
+        "quote_in_prd": true
+      },
+      {
+        "id": "orm",
+        "value": false,
+        "text": "不使用 ORM，只用参数化查询",
+        "quote_in_prd": true
+      },
+      {
+        "id": "network_filesystem",
+        "value": false,
+        "text": "网络文件系统不承载活动数据库，不共享写卷",
+        "quote_in_prd": true
+      }
+    ],
+    "reject_categories": [
+      "微服务：独立的应用微服务（验证 T008、T155）",
+      "编排集群：kubernetes、docker swarm、service mesh（验证 T008、T159）",
+      "独立数据库：postgresql、mysql、mariadb、mongodb、sqlserver（验证 T008、T155）",
+      "缓存：redis、memcached、valkey（验证 T008、T155）",
+      "搜索：elasticsearch、opensearch、meilisearch、typesense（验证 T103、T155）",
+      "向量库：qdrant、milvus、weaviate、pgvector、chroma（验证 T103、T155）",
+      "消息代理：kafka、rabbitmq、nats、mosquitto（验证 T012、T155）",
+      "推理服务：ollama、vllm、llama.cpp server、localai（验证 T110、T155）",
+      "Node.js：node 服务进程、express、next.js 服务端（验证 T008、T155）",
+      "Python：python 服务进程、celery、fastapi（验证 T008、T155）",
+      "Chromium：chromium、chrome、headless shell、puppeteer 常驻进程（验证 T058、T155）",
+      "办公套件：libreoffice、collabora、onlyoffice、microsoft office（验证 T058、T096）",
+      "AI 网关：litellm、one-api、openrouter 代理（验证 T110、T155）"
+    ],
+    "prd_categories": [
+      "微服务",
+      "编排集群",
+      "独立数据库",
+      "缓存",
+      "搜索",
+      "向量库",
+      "消息代理",
+      "推理服务",
+      "Node.js",
+      "Python",
+      "Chromium",
+      "办公套件",
+      "AI 网关"
+    ],
+    "feature_policy": {
+      "default_features": false,
+      "runtime_scope_only": true,
+      "text": "按需启用 Cargo 特性；运行时依赖一律关闭默认特性，只登记并启用所需特性；全量特性不得进入生产构建。构建期与测试依赖留在构建机。",
+      "verify": [
+        "T005",
+        "T008",
+        "T155"
+      ]
+    },
+    "runtime_crates": [
+      {
+        "id": "axum",
+        "version": "0.8.9",
+        "default_features": false,
+        "default_expansion": [
+          "form",
+          "http1",
+          "json",
+          "matched-path",
+          "original-uri",
+          "query",
+          "tokio",
+          "tower-log",
+          "tracing"
+        ],
+        "enable": [
+          "http1",
+          "json",
+          "query",
+          "tokio",
+          "multipart"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 form、matched-path、original-uri、tower-log 与 tracing；另启用 multipart 用于文件上传。"
+      },
+      {
+        "id": "tokio",
+        "version": "1.54.2",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [
+          "rt",
+          "rt-multi-thread",
+          "net",
+          "time",
+          "sync",
+          "macros",
+          "signal",
+          "io-util",
+          "fs"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性为空；启用多线程运行时以便限定工作线程数，单核配置只用一个工作线程；io-uring、process 与 test-util 不启用。"
+      },
+      {
+        "id": "tower",
+        "version": "0.5.3",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [
+          "limit",
+          "timeout",
+          "buffer",
+          "load-shed",
+          "util"
+        ],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "tower-http",
+        "version": "0.7.1",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [
+          "timeout",
+          "limit",
+          "trace"
+        ],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "tokio-stream",
+        "version": "0.1.19",
+        "default_features": false,
+        "default_expansion": [
+          "time"
+        ],
+        "enable": [
+          "sync"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 time，只用 sync。"
+      },
+      {
+        "id": "serde",
+        "version": "1.0.230",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std",
+          "derive"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留并另加 derive。"
+      },
+      {
+        "id": "serde_json",
+        "version": "1.0.157",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留；preserve_order 与 arbitrary_precision 不启用。"
+      },
+      {
+        "id": "thiserror",
+        "version": "2.0.21",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留。"
+      },
+      {
+        "id": "time",
+        "version": "0.3.55",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std",
+          "formatting",
+          "parsing",
+          "macros"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留；另启用 formatting、parsing 与 macros；local-offset 不启用。"
+      },
+      {
+        "id": "uuid",
+        "version": "1.29.3",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std",
+          "v4",
+          "serde"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留；v4 用于随机标识，serde 用于序列化；js 不启用。"
+      },
+      {
+        "id": "utoipa",
+        "version": "6.0.0",
+        "default_features": false,
+        "default_expansion": [
+          "macros"
+        ],
+        "enable": [
+          "macros",
+          "uuid",
+          "time"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 macros，保留；另启用 uuid 与 time 以在接口结构中派生这两类字段。"
+      },
+      {
+        "id": "icu",
+        "version": "2.4.0",
+        "default_features": false,
+        "default_expansion": [
+          "icu_calendar/default",
+          "icu_casemap/default",
+          "icu_collator/default",
+          "icu_datetime/default",
+          "icu_decimal/default",
+          "icu_list/default",
+          "icu_locale/default",
+          "icu_normalizer/default",
+          "icu_plurals/default",
+          "icu_properties/default",
+          "icu_segmenter/default",
+          "icu_time/default",
+          "icu_experimental?/default",
+          "icu_pattern?/default"
+        ],
+        "enable": [
+          "compiled_data"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性逐项启用各组件的默认数据，改用 compiled_data；datagen 与 serde 不启用。"
+      },
+      {
+        "id": "csv",
+        "version": "1.4.0",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "calamine",
+        "version": "0.40.0",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [],
+        "enable_known": true,
+        "feature_note": "默认特性为空；不启用 dates 与 chrono，日期序列值由本项目转换。"
+      },
+      {
+        "id": "rust_xlsxwriter",
+        "version": "0.106.0",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "quick-xml",
+        "version": "0.42.0",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [
+          "encoding"
+        ],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "zip",
+        "version": "9.9.0",
+        "default_features": false,
+        "default_expansion": [
+          "aes-crypto",
+          "bzip2",
+          "deflate64",
+          "deflate",
+          "lzma",
+          "ppmd",
+          "time",
+          "zstd",
+          "xz"
+        ],
+        "enable": [
+          "deflate"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 aes-crypto、bzip2、deflate64、lzma、ppmd、time、zstd 与 xz，只留 deflate。"
+      },
+      {
+        "id": "rust_decimal",
+        "version": "1.43.0",
+        "default_features": false,
+        "default_expansion": [
+          "serde",
+          "std"
+        ],
+        "enable": [
+          "std",
+          "serde"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性 std 与 serde 均保留。"
+      },
+      {
+        "id": "rusqlite",
+        "version": "0.44.0",
+        "default_features": false,
+        "default_expansion": [
+          "cache",
+          "ffi-sqlite-wasm-rs"
+        ],
+        "enable": [
+          "bundled",
+          "backup"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 cache 与 ffi-sqlite-wasm-rs；bundled 启用内置 SQLite，backup 启用在线备份接口。"
+      },
+      {
+        "id": "argon2",
+        "version": "0.6.0",
+        "default_features": false,
+        "default_expansion": [
+          "alloc",
+          "getrandom",
+          "password-hash"
+        ],
+        "enable": [
+          "alloc",
+          "password-hash"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 getrandom，随机盐由独立的 getrandom 提供；alloc 与 password-hash 保留。"
+      },
+      {
+        "id": "getrandom",
+        "version": "0.4.4",
+        "default_features": false,
+        "default_expansion": [],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": null
+      },
+      {
+        "id": "subtle",
+        "version": "2.6.1",
+        "default_features": false,
+        "default_expansion": [
+          "std",
+          "i128"
+        ],
+        "enable": [],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 std 与 i128，只用常量时间比较。"
+      },
+      {
+        "id": "axum-extra",
+        "version": "0.12.6",
+        "default_features": false,
+        "default_expansion": [
+          "tracing"
+        ],
+        "enable": [
+          "cookie"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 tracing，只用 cookie。"
+      },
+      {
+        "id": "reqwest",
+        "version": "0.13.5",
+        "default_features": false,
+        "default_expansion": [
+          "default-tls",
+          "charset",
+          "http2",
+          "system-proxy"
+        ],
+        "enable": [
+          "rustls-no-provider",
+          "stream"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 default-tls、charset、http2 与 system-proxy；rustls-no-provider 表示 TLS 配置由应用用 rustls 的 ring 提供方传入；stream 用于流式响应。"
+      },
+      {
+        "id": "rustls",
+        "version": "0.23.49",
+        "default_features": false,
+        "default_expansion": [
+          "aws_lc_rs",
+          "logging",
+          "prefer-post-quantum",
+          "std",
+          "tls12"
+        ],
+        "enable": [
+          "std",
+          "tls12",
+          "ring"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 aws_lc_rs、logging 与 prefer-post-quantum，改用 ring；std 与 tls12 保留。"
+      },
+      {
+        "id": "rustls-pemfile",
+        "version": "2.2.0",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留。"
+      },
+      {
+        "id": "aws-lc-rs",
+        "version": "1.20.0",
+        "default_features": false,
+        "default_expansion": [
+          "aws-lc-sys",
+          "alloc",
+          "ring-io",
+          "ring-sig-verify"
+        ],
+        "enable": [
+          "aws-lc-sys",
+          "alloc",
+          "ring-io",
+          "ring-sig-verify"
+        ],
+        "enable_known": true,
+        "feature_note": "与默认特性等价；只在选用该提供方时经 rustls 的 aws_lc_rs 特性带入。"
+      },
+      {
+        "id": "ring",
+        "version": "0.17.14",
+        "default_features": false,
+        "default_expansion": [
+          "alloc",
+          "dev_urandom_fallback"
+        ],
+        "enable": [
+          "alloc"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 dev_urandom_fallback；alloc 保留，随机数取自 getrandom。"
+      },
+      {
+        "id": "rmcp",
+        "version": "3.13.0",
+        "default_features": false,
+        "default_expansion": [
+          "base64",
+          "chrono",
+          "macros",
+          "server"
+        ],
+        "enable": [
+          "transport-streamable-http-server",
+          "transport-streamable-http-client"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性中的 macros 与 chrono 不启用，日期时间统一用 time；base64 与 server 由传输特性带出。"
+      },
+      {
+        "id": "base64",
+        "version": "0.23.1",
+        "default_features": false,
+        "default_expansion": [
+          "std",
+          "simd-unsafe"
+        ],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 simd-unsafe，std 保留。"
+      },
+      {
+        "id": "blake3",
+        "version": "1.8.9",
+        "default_features": false,
+        "default_expansion": [
+          "std"
+        ],
+        "enable": [
+          "std"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性只有 std，保留。"
+      },
+      {
+        "id": "sha2",
+        "version": "0.11.3",
+        "default_features": false,
+        "default_expansion": [
+          "alloc",
+          "oid"
+        ],
+        "enable": [
+          "alloc"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 oid，alloc 保留。"
+      },
+      {
+        "id": "zstd",
+        "version": "0.14.5",
+        "default_features": false,
+        "default_expansion": [
+          "legacy",
+          "arrays",
+          "zdict_builder"
+        ],
+        "enable": [],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 legacy、arrays 与 zdict_builder，只压缩与解压本项目自己产生的数据。"
+      },
+      {
+        "id": "tracing",
+        "version": "0.1.44",
+        "default_features": false,
+        "default_expansion": [
+          "std",
+          "attributes"
+        ],
+        "enable": [
+          "std",
+          "attributes"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性 std 与 attributes 均保留。"
+      },
+      {
+        "id": "tracing-subscriber",
+        "version": "0.3.23",
+        "default_features": false,
+        "default_expansion": [
+          "smallvec",
+          "fmt",
+          "ansi",
+          "tracing-log",
+          "std"
+        ],
+        "enable": [
+          "fmt",
+          "env-filter"
+        ],
+        "enable_known": true,
+        "feature_note": "默认特性去掉 smallvec、ansi 与 tracing-log；fmt 与 env-filter 保留。"
+      }
+    ],
+    "deps_resident_true": [],
+    "deps_by_kind": {
+      "toolchain": 4,
+      "crate": 36,
+      "self-built": 14,
+      "platform": 5,
+      "npm": 30,
+      "vendored": 2
+    },
+    "deps_by_scope": {
+      "build": 8,
+      "runtime": 79,
+      "dev": 4
+    }
+  },
+  "C03_dependencies": {
+    "ok": true,
+    "total": 91,
+    "selection_tokens": [
+      {
+        "token": "Rust 稳定工具链",
+        "deps": [
+          "rustc",
+          "rustfmt"
+        ]
+      },
+      {
+        "token": "Cargo",
+        "deps": [
+          "cargo"
+        ]
+      },
+      {
+        "token": "Axum",
+        "deps": [
+          "axum"
+        ]
+      },
+      {
+        "token": "Tokio",
+        "deps": [
+          "tokio"
+        ]
+      },
+      {
+        "token": "Tower",
+        "deps": [
+          "tower"
+        ]
+      },
+      {
+        "token": "tower-http",
+        "deps": [
+          "tower-http"
+        ]
+      },
+      {
+        "token": "Serde",
+        "deps": [
+          "serde"
+        ]
+      },
+      {
+        "token": "serde_json",
+        "deps": [
+          "serde_json"
+        ]
+      },
+      {
+        "token": "thiserror",
+        "deps": [
+          "thiserror"
+        ]
+      },
+      {
+        "token": "time",
+        "deps": [
+          "time"
+        ]
+      },
+      {
+        "token": "uuid",
+        "deps": [
+          "uuid",
+          "getrandom"
+        ]
+      },
+      {
+        "token": "OpenAPI",
+        "deps": [
+          "utoipa"
+        ]
+      },
+      {
+        "token": "Svelte 5",
+        "deps": [
+          "svelte"
+        ]
+      },
+      {
+        "token": "Runes",
+        "deps": [
+          "svelte"
+        ]
+      },
+      {
+        "token": "严格 TypeScript",
+        "deps": [
+          "typescript"
+        ]
+      },
+      {
+        "token": "Vite",
+        "deps": [
+          "vite",
+          "vite-plugin-svelte"
+        ]
+      },
+      {
+        "token": "原生 CSS 与变量",
+        "deps": [
+          "native-css"
+        ]
+      },
+      {
+        "token": "统一消息标识",
+        "deps": [
+          "i18n-catalog"
+        ]
+      },
+      {
+        "token": "随构建发布的双语资源",
+        "deps": [
+          "i18n-catalog"
+        ]
+      },
+      {
+        "token": "浏览器原生国际化能力与 Rust 端按需格式化",
+        "deps": [
+          "intl"
+        ]
+      },
+      {
+        "token": "自建双向虚拟网格",
+        "deps": [
+          "virtual-grid"
+        ]
+      },
+      {
+        "token": "浏览器后台线程",
+        "deps": [
+          "web-worker"
+        ]
+      },
+      {
+        "token": "原生 SVG",
+        "deps": [
+          "svg"
+        ]
+      },
+      {
+        "token": "ProseMirror",
+        "deps": [
+          "prosemirror-model",
+          "prosemirror-state",
+          "prosemirror-view",
+          "prosemirror-transform",
+          "prosemirror-commands",
+          "prosemirror-keymap",
+          "prosemirror-inputrules",
+          "prosemirror-history",
+          "prosemirror-schema-list",
+          "prosemirror-dropcursor",
+          "prosemirror-gapcursor",
+          "prosemirror-tables",
+          "prosemirror-markdown"
+        ]
+      },
+      {
+        "token": "自定义 Svelte 工具栏",
+        "deps": [
+          "doc-toolbar"
+        ]
+      },
+      {
+        "token": "Markdown 双向转换",
+        "deps": [
+          "prosemirror-markdown"
+        ]
+      },
+      {
+        "token": "Rust csv",
+        "deps": [
+          "csv"
+        ]
+      },
+      {
+        "token": "calamine",
+        "deps": [
+          "calamine"
+        ]
+      },
+      {
+        "token": "rust_xlsxwriter",
+        "deps": [
+          "rust_xlsxwriter"
+        ]
+      },
+      {
+        "token": "quick-xml",
+        "deps": [
+          "quick-xml"
+        ]
+      },
+      {
+        "token": "受限 ZIP 处理",
+        "deps": [
+          "zip"
+        ]
+      },
+      {
+        "token": "独立编辑模块",
+        "deps": [
+          "workbook-editor"
+        ]
+      },
+      {
+        "token": "共享 Rust 计算核心",
+        "deps": [
+          "compute-core"
+        ]
+      },
+      {
+        "token": "浏览器 WebAssembly",
+        "deps": [
+          "wasm-bindgen",
+          "webassembly"
+        ]
+      },
+      {
+        "token": "SQLite WAL",
+        "deps": [
+          "sqlite"
+        ]
+      },
+      {
+        "token": "rusqlite",
+        "deps": [
+          "rusqlite"
+        ]
+      },
+      {
+        "token": "FTS5",
+        "deps": [
+          "fts5"
+        ]
+      },
+      {
+        "token": "版本化迁移",
+        "deps": [
+          "migrations"
+        ]
+      },
+      {
+        "token": "Rust Argon2id",
+        "deps": [
+          "argon2",
+          "getrandom",
+          "subtle"
+        ]
+      },
+      {
+        "token": "Cookie",
+        "deps": [
+          "axum-extra"
+        ]
+      },
+      {
+        "token": "SQLite 会话",
+        "deps": [
+          "sqlite-sessions"
+        ]
+      },
+      {
+        "token": "Reqwest",
+        "deps": [
+          "reqwest"
+        ]
+      },
+      {
+        "token": "rustls",
+        "deps": [
+          "rustls",
+          "rustls-pemfile",
+          "aws-lc-rs",
+          "ring"
+        ]
+      },
+      {
+        "token": "RMCP",
+        "deps": [
+          "rmcp"
+        ]
+      },
+      {
+        "token": "Tokio 定时器",
+        "deps": [
+          "tokio"
+        ]
+      },
+      {
+        "token": "SQLite 持久作业",
+        "deps": [
+          "job-queue"
+        ]
+      },
+      {
+        "token": "HTTP 写入",
+        "deps": [
+          "reqwest"
+        ]
+      },
+      {
+        "token": "SSE 推送",
+        "deps": [
+          "tokio-stream",
+          "sse-stream"
+        ]
+      },
+      {
+        "token": "BLAKE3",
+        "deps": [
+          "blake3"
+        ]
+      },
+      {
+        "token": "SHA-256",
+        "deps": [
+          "sha2"
+        ]
+      },
+      {
+        "token": "Zstandard",
+        "deps": [
+          "zstd"
+        ]
+      },
+      {
+        "token": "tracing",
+        "deps": [
+          "tracing",
+          "tracing-subscriber"
+        ]
+      },
+      {
+        "token": "Rust 单元与集成测试",
+        "deps": [
+          "cargo"
+        ]
+      },
+      {
+        "token": "Clippy",
+        "deps": [
+          "clippy"
+        ]
+      },
+      {
+        "token": "Svelte 类型检查",
+        "deps": [
+          "svelte-check"
+        ]
+      },
+      {
+        "token": "Vitest",
+        "deps": [
+          "vitest"
+        ]
+      },
+      {
+        "token": "Playwright",
+        "deps": [
+          "playwright"
+        ]
+      },
+      {
+        "token": "axe-core",
+        "deps": [
+          "axe-core"
+        ]
+      }
+    ],
+    "reference_rows": [
+      {
+        "clause": "§16#3",
+        "conclusion_chars": 254,
+        "sources": [
+          "https://docs.rs/axum/（Axum 文档，2026-12-13）",
+          "https://tokio.rs/（Tokio 官网，2026-12-13）",
+          "https://svelte.dev/docs/svelte/overview（Svelte 文档，2026-12-13）",
+          "https://prosemirror.net/docs/（ProseMirror 文档，2026-12-13）"
+        ],
+        "verify": [
+          "T005",
+          "T008",
+          "T013",
+          "T044",
+          "T054"
+        ]
+      },
+      {
+        "clause": "§16#4",
+        "conclusion_chars": 209,
+        "sources": [
+          "https://docs.rs/rusqlite/（rusqlite 文档，2026-12-13）",
+          "https://www.sqlite.org/wal.html（SQLite WAL 文档，2026-12-13）",
+          "https://www.sqlite.org/backup.html（SQLite 在线备份接口，2026-12-13）",
+          "https://www.sqlite.org/fts5.html（SQLite FTS5 文档，2026-12-13）"
+        ],
+        "verify": [
+          "T009",
+          "T103",
+          "T148",
+          "T187"
+        ]
+      },
+      {
+        "clause": "§16#5",
+        "conclusion_chars": 223,
+        "sources": [
+          "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md（Docker 多平台构建文档源文件，2026-12-13）",
+          "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md（Docker 数据卷文档源文件，2026-12-13）",
+          "https://systemd.io/（systemd 官网，2026-12-13）"
+        ],
+        "verify": [
+          "T008",
+          "T158",
+          "T195"
+        ]
+      },
+      {
+        "clause": "§16#6",
+        "conclusion_chars": 242,
+        "sources": [
+          "https://api.github.com/repos/modelcontextprotocol/rust-sdk（MCP Rust SDK 仓库接口，2026-12-13）",
+          "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/src/model.rs（RMCP 协议版本常量，2026-12-13）",
+          "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/Cargo.toml（RMCP 特性清单，2026-12-13）",
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx（MCP 授权规范 2026-07-28 概述，2026-12-13）",
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx（MCP 授权规范：授权服务器发现，2026-12-13）",
+          "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx（MCP 授权规范：客户端注册，2026-12-13）"
+        ],
+        "verify": [
+          "T135",
+          "T136",
+          "T137",
+          "T175"
+        ]
+      },
+      {
+        "clause": "§16#7",
+        "conclusion_chars": 155,
+        "sources": [
+          "https://api.github.com/repos/dream-num/univer（Univer 仓库接口，2026-12-13）",
+          "https://raw.githubusercontent.com/dream-num/univer/dev/README.md（Univer 仓库说明：开源能力与范围，2026-12-13）",
+          "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE（Univer 仓库许可正文，2026-12-13）"
+        ],
+        "verify": [
+          "T082",
+          "T171",
+          "T180"
+        ]
+      },
+      {
+        "clause": "§16#8",
+        "conclusion_chars": 113,
+        "sources": [
+          "https://docs.tower.im/（Tower 开放平台文档，2026-12-13）"
+        ],
+        "verify": [
+          "T107",
+          "T180"
+        ]
+      }
+    ],
+    "records": [
+      {
+        "item": "实际依赖版本",
+        "owner": [
+          "T005"
+        ],
+        "reverify": [
+          "T160",
+          "T194"
+        ],
+        "where": "Cargo.lock、前端锁文件与逐包许可清单；本项快照登记观察到的候选版本"
+      },
+      {
+        "item": "服务配额",
+        "owner": [
+          "T004"
+        ],
+        "reverify": [
+          "T107",
+          "T110",
+          "T194"
+        ],
+        "where": "外部服务（邮件、模型、Tower）的配额与限额登记"
+      },
+      {
+        "item": "兼容测试结果",
+        "owner": [
+          "T171",
+          "T175"
+        ],
+        "reverify": [
+          "T182",
+          "T194"
+        ],
+        "where": "工作簿公式往返、MCP 与 REST 接入的兼容测试报告"
+      }
+    ],
+    "runtime_deps_unmentioned": [],
+    "dates": {
+      "crates_with_published_at": 36,
+      "npm_with_registry_modified_at": 30,
+      "npm_with_published_at": 0,
+      "toolchain_with_manifest_date": 4,
+      "toolchain": 4
+    },
+    "fields_per_dep": [
+      "id",
+      "kind",
+      "registry",
+      "name",
+      "layer",
+      "prd",
+      "scope",
+      "decision",
+      "condition",
+      "features",
+      "license",
+      "role",
+      "limits",
+      "alternatives",
+      "measure",
+      "verify",
+      "resident",
+      "basis",
+      "candidate_version",
+      "published_at",
+      "manifest_date"
+    ]
+  },
+  "C04_snapshot": {
+    "ok": true,
+    "schema": "nookrel-registry-snapshot/1",
+    "fetched_at_utc": "2026-12-13T14:43:49.610Z",
+    "fetched_at_local": "2026-12-13T22:43:49+08:00",
+    "counts": {
+      "packages": 66,
+      "sources": 125,
+      "sources_failed": 0
+    },
+    "packages_ok": 66,
+    "packages_failed": [],
+    "sources_failed": [],
+    "via": {
+      "fetch": 123,
+      "curl": 2
+    },
+    "version_or_license_mismatch": [],
+    "license_texts": {
+      "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-APACHE": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://www.apache.org/licenses/LICENSE-2.0": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://www.gnu.org/licenses/agpl-3.0.html": {
+        "OFL-1.1": false,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": true
+      },
+      "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      },
+      "https://raw.githubusercontent.com/notofonts/noto-fonts/main/LICENSE": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      },
+      "https://openfontlicense.org/open-font-license-official-text/": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      }
+    },
+    "github": {
+      "https://api.github.com/repos/leeoniya/uPlot": {
+        "spdx": "MIT",
+        "default_branch": "master",
+        "pushed_at": "2026-12-13T06:59:57Z"
+      },
+      "https://api.github.com/repos/mozilla/pdf.js": {
+        "spdx": "Apache-2.0",
+        "default_branch": "master",
+        "pushed_at": "2026-12-13T12:31:07Z"
+      },
+      "https://api.github.com/repos/dream-num/univer": {
+        "spdx": "Apache-2.0",
+        "default_branch": "dev",
+        "pushed_at": "2026-12-13T14:38:53Z"
+      },
+      "https://api.github.com/repos/modelcontextprotocol/rust-sdk": {
+        "spdx": "NOASSERTION",
+        "default_branch": "main",
+        "pushed_at": "2026-12-11T16:42:34Z"
+      },
+      "https://api.github.com/repos/BLAKE3-team/BLAKE3": {
+        "spdx": "Apache-2.0",
+        "default_branch": "master",
+        "pushed_at": "2026-12-01T00:22:24Z"
+      },
+      "https://api.github.com/repos/rust-lang/rust-clippy": {
+        "spdx": "Apache-2.0",
+        "default_branch": "main",
+        "pushed_at": "2026-12-13T13:16:18Z"
+      },
+      "https://api.github.com/repos/sveltejs/language-tools": {
+        "spdx": "MIT",
+        "default_branch": "master",
+        "pushed_at": "2026-12-11T20:31:03Z"
+      },
+      "https://api.github.com/repos/dequelabs/axe-core": {
+        "spdx": "MPL-2.0",
+        "default_branch": "develop",
+        "pushed_at": "2026-12-11T18:51:12Z"
+      },
+      "https://api.github.com/repos/dream-num/univer/license": {
+        "spdx": "Apache-2.0",
+        "name": "Apache License 2.0"
+      },
+      "https://api.github.com/repos/notofonts/noto-cjk": {
+        "spdx": null,
+        "default_branch": "main",
+        "pushed_at": "2025-12-16T05:18:51Z"
+      },
+      "https://api.github.com/repos/notofonts/noto-fonts": {
+        "spdx": "OFL-1.1",
+        "default_branch": "main",
+        "pushed_at": "2023-01-25T13:40:16Z"
+      }
+    },
+    "npm_latest": {
+      "https://registry.npmjs.org/bits-ui/latest": {
+        "version": "2.24.1",
+        "license": "MIT"
+      },
+      "https://registry.npmjs.org/uplot/latest": {
+        "version": "1.6.32",
+        "license": "MIT"
+      },
+      "https://registry.npmjs.org/lucide-svelte/latest": {
+        "version": "1.0.1",
+        "license": "ISC"
+      }
+    },
+    "prd_urls": [
+      {
+        "url": "https://docs.rs/axum/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://tokio.rs/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://svelte.dev/docs/svelte/overview",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://prosemirror.net/docs/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.rs/rusqlite/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/wal.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/backup.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/fts5.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.docker.com/build/building/multi-platform/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.docker.com/engine/storage/volumes/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://systemd.io/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://github.com/modelcontextprotocol/rust-sdk",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://modelcontextprotocol.io/specification/latest/basic/authorization",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://github.com/dream-num/univer",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://github.com/dream-num",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://docs.tower.im/#/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      }
+    ]
+  },
+  "C05_fixed_and_candidates": {
+    "ok": true,
+    "fixed_layers": 13,
+    "candidate_deps": [
+      {
+        "id": "utoipa",
+        "measure": [
+          "T005",
+          "T129"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "icu",
+        "measure": [
+          "T010",
+          "T154"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "uplot",
+        "measure": [
+          "T155",
+          "T156"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "pdfjs-dist",
+        "measure": [
+          "T053",
+          "T058"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "zip",
+        "measure": [
+          "T005",
+          "T095"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "rust_decimal",
+        "measure": [
+          "T005",
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "wasm-bindgen",
+        "measure": [
+          "T005",
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "univer-core",
+        "measure": [
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "univer-presets",
+        "measure": [
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "univer-sheets",
+        "measure": [
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "univer-sheets-formula",
+        "measure": [
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "univer-ui",
+        "measure": [
+          "T082"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "aws-lc-rs",
+        "measure": [
+          "T005",
+          "T154"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "ring",
+        "measure": [
+          "T005",
+          "T154"
+        ],
+        "resolved": false
+      }
+    ],
+    "resolved_before_measure": [],
+    "candidate_layer_alternatives": [
+      {
+        "name": "交互",
+        "alternatives": [
+          "第三方数据网格与时序图库"
+        ],
+        "measure": [
+          "T155",
+          "T156"
+        ]
+      },
+      {
+        "name": "文档",
+        "alternatives": [
+          "PDF 预览实现"
+        ],
+        "measure": [
+          "T053",
+          "T058"
+        ]
+      },
+      {
+        "name": "文件交换",
+        "alternatives": [
+          "自研最小 ZIP 读取器"
+        ],
+        "measure": [
+          "T005",
+          "T095"
+        ]
+      },
+      {
+        "name": "工作簿",
+        "alternatives": [
+          "Univer 开源交互组件"
+        ],
+        "measure": [
+          "T082"
+        ]
+      }
+    ],
+    "candidates_without_measure": []
+  },
+  "C06_licensing": {
+    "ok": true,
+    "repository_license": {
+      "spdx": "AGPL-3.0-only",
+      "source": "https://www.gnu.org/licenses/agpl-3.0.html（GNU Affero 通用公共许可证第三版正文，2026-12-13）",
+      "text_confirmed": true
+    },
+    "deliverables": [
+      {
+        "name": "依赖清单",
+        "owner": "T005",
+        "reverify": [
+          "T160",
+          "T194"
+        ],
+        "where": "Cargo.lock、前端锁文件与 THIRD-PARTY 清单随源码分发"
+      },
+      {
+        "name": "许可清单",
+        "owner": "T005",
+        "reverify": [
+          "T159",
+          "T194"
+        ],
+        "where": "逐包列出名称、版本、许可表达式与再分发条件"
+      },
+      {
+        "name": "源码获取入口",
+        "owner": "T151",
+        "reverify": [
+          "T159",
+          "T194"
+        ],
+        "where": "运行状态页与文档提供对应版本的源码获取地址"
+      },
+      {
+        "name": "归属声明",
+        "owner": "T005",
+        "reverify": [
+          "T159",
+          "T194"
+        ],
+        "where": "随分发物附版权与许可全文"
+      }
+    ],
+    "classes": [
+      "mit：MIT；条件 1 条；https://spdx.org/licenses/MIT.html（2026-12-13）",
+      "apache：Apache-2.0；条件 4 条；https://www.apache.org/licenses/LICENSE-2.0（2026-12-13）",
+      "llvm-exception：LLVM-exception；条件 1 条；https://spdx.org/licenses/LLVM-exception.html（2026-12-13）",
+      "isc：ISC；条件 1 条；https://spdx.org/licenses/ISC.html（2026-12-13）",
+      "bsd-3：BSD-3-Clause；条件 2 条；https://spdx.org/licenses/BSD-3-Clause.html（2026-12-13）",
+      "unlicense：Unlicense；条件 1 条；https://unlicense.org/（2026-12-13）",
+      "cc0：CC0-1.0；条件 1 条；https://creativecommons.org/publicdomain/zero/1.0/（2026-12-13）",
+      "unicode：Unicode-3.0；条件 2 条；https://www.unicode.org/license.txt（2026-12-13）",
+      "ofl：OFL-1.1；条件 4 条；https://openfontlicense.org/open-font-license-official-text/（2026-12-13）",
+      "mpl：MPL-2.0；条件 3 条；https://www.mozilla.org/en-US/MPL/2.0/（2026-12-13）",
+      "agpl：AGPL-3.0-only、AGPL-3.0-or-later；条件 1 条；https://www.gnu.org/licenses/agpl-3.0.html（2026-12-13）",
+      "public-domain：；条件 1 条；https://www.sqlite.org/copyright.html（2026-12-13）"
+    ],
+    "forbidden": {
+      "spdx": [
+        "GPL-2.0-only",
+        "GPL-2.0",
+        "BUSL-1.1",
+        "SSPL-1.0",
+        "CC-BY-NC-4.0",
+        "CC-BY-NC-SA-4.0"
+      ],
+      "patterns": [
+        "SEE LICENSE IN",
+        "LicenseRef-",
+        " Commons Clause",
+        "Elastic License"
+      ],
+      "reason": "仅第二版的 GPL 与 AGPL 第三版不兼容；其余许可带有附加限制或条件不明，均不得进入分发物。"
+    },
+    "deps_without_condition": [],
+    "unclassified_license_identifiers": [],
+    "incompatible_license_identifiers": []
+  },
+  "C07_commercial": [
+    {
+      "id": "univer",
+      "ok": true,
+      "open": [
+        "内容模型与快照格式、插件与依赖管理、命令系统、公式与渲染引擎、界面基础（Apache-2.0）",
+        "表格与文档的编辑、计算、查找替换等开源能力",
+        "Headless 内容操作"
+      ],
+      "commercial": [
+        "商业 Web SDK 插件：图表、形状、透视表、SmartArt 等",
+        "Server SDK：实时协同、修订历史、Office 文件转换",
+        "AI SDK 扩展；幻灯片与画板为单独分发的商业产品",
+        "免费评估版带水印与功能限制"
+      ],
+      "conclusion": "只把开源包计入开源能力；图表、透视、协同与文件转换由本项目自建，不把商业演示功能计为开源能力。",
+      "sources": [
+        "https://raw.githubusercontent.com/dream-num/univer/dev/README.md（Univer 仓库说明：开源能力与范围，2026-12-13）",
+        "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE（Univer 仓库许可正文，2026-12-13）",
+        "https://api.github.com/repos/dream-num/univer/license（GitHub 仓库许可接口，2026-12-13）"
+      ],
+      "license_text_confirmed": [
+        {
+          "url": "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE",
+          "OFL-1.1": false,
+          "Apache-2.0": true,
+          "AGPL-3.0-only": false
+        }
+      ],
+      "verify": [
+        "T082",
+        "T171",
+        "T180"
+      ]
+    },
+    {
+      "id": "bits-ui",
+      "ok": true,
+      "open": [
+        "无样式交互组件库，整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；只按页面需要分块加载。",
+      "sources": [
+        "https://raw.githubusercontent.com/huntabyte/bits-ui/main/README.md（Bits UI 仓库说明，2026-12-13）",
+        "https://registry.npmjs.org/bits-ui/latest（npm 注册表：bits-ui 最新版元数据，2026-12-13）"
+      ],
+      "license_text_confirmed": [],
+      "verify": [
+        "T005",
+        "T006"
+      ]
+    },
+    {
+      "id": "lucide",
+      "ok": true,
+      "open": [
+        "图标库整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；只打包用到的图标。",
+      "sources": [
+        "https://lucide.dev/（Lucide 官网，2026-12-13）",
+        "https://registry.npmjs.org/lucide-svelte/latest（npm 注册表：lucide-svelte 最新版元数据，2026-12-13）"
+      ],
+      "license_text_confirmed": [],
+      "verify": [
+        "T005",
+        "T153"
+      ]
+    },
+    {
+      "id": "uplot",
+      "ok": true,
+      "open": [
+        "时序图表库整体开源"
+      ],
+      "commercial": [],
+      "conclusion": "无商业部分；确有必要才加载。",
+      "sources": [
+        "https://api.github.com/repos/leeoniya/uPlot（uPlot 仓库接口，2026-12-13）",
+        "https://registry.npmjs.org/uplot/latest（npm 注册表：uplot 最新版元数据，2026-12-13）"
+      ],
+      "license_text_confirmed": [],
+      "verify": [
+        "T155",
+        "T156"
+      ]
+    },
+    {
+      "id": "tower",
+      "ok": true,
+      "open": [],
+      "commercial": [
+        "第三方商业产品的开放接口；可读取范围与导出限制以实际授权为准"
+      ],
+      "conclusion": "Tower 开放平台是第三方商业产品的接口，不属于开源能力，不把商业演示功能计为开源能力。其文档站从本机只取到脚本渲染的单页应用外壳，未读到正文：迁移前按实际授权范围核对来源资源与导出限制，由持授权人员在 T004 登记、T107 建立只读连接时完成核对。",
+      "sources": [
+        "https://docs.tower.im/（Tower 开放平台文档，2026-12-13）"
+      ],
+      "license_text_confirmed": [],
+      "verify": [
+        "T107",
+        "T180"
+      ]
+    }
+  ],
+  "C08_fonts": {
+    "ok": true,
+    "ui": "界面使用系统字体，不捆绑界面字体。",
+    "bundled": "PDF 排版内置可分发字体并做子集处理。",
+    "candidates": [
+      {
+        "name": "Noto Sans CJK SC",
+        "spdx": "OFL-1.1",
+        "sources": [
+          "https://api.github.com/repos/notofonts/noto-cjk（Noto CJK 仓库接口，2026-12-13）",
+          "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE（Noto CJK 许可正文，2026-12-13）"
+        ],
+        "text_confirmed": true
+      },
+      {
+        "name": "Noto Sans",
+        "spdx": "OFL-1.1",
+        "sources": [
+          "https://api.github.com/repos/notofonts/noto-fonts（Noto 字体仓库接口，2026-12-13）",
+          "https://raw.githubusercontent.com/notofonts/noto-fonts/main/LICENSE（Noto 字体许可正文，2026-12-13）"
+        ],
+        "text_confirmed": true
+      }
+    ],
+    "conclusion": "OFL 允许字体随软件捆绑、嵌入与再分发；用字体生成的文档不受该许可约束。子集属修改版，须核对保留字体名。",
+    "source": {
+      "url": "https://openfontlicense.org/open-font-license-official-text/",
+      "title": "SIL 开放字体许可证 1.1 正文",
+      "accessed": "2026-12-13"
+    },
+    "verify": [
+      "T058",
+      "T165"
+    ]
+  },
+  "C09_excel": {
+    "ok": true,
+    "license_requirement": "参考环境须使用持有效许可的 Microsoft Excel；授权范围以 Microsoft 产品条款与实际采购许可为准。",
+    "may_keep": [
+      "参考计算值、公式文本、格式与错误类型的派生记录",
+      "自建的样本工作簿"
+    ],
+    "must_not_redistribute": [
+      "Excel 程序及安装介质",
+      "界面截图、图标与模板等微软素材",
+      "随 Excel 分发的字体"
+    ],
+    "sources": [
+      "https://www.microsoft.com/licensing/terms/product/ForallCommercialProducts/EAEC（Microsoft 产品条款，2026-12-13）"
+    ],
+    "verify": [
+      "T081",
+      "T171"
+    ],
+    "points_to_T081": true
+  },
+  "C10_sqlite": {
+    "ok": true,
+    "rusqlite_version": "0.44.0",
+    "candidate_version": "3.55.0",
+    "source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+    "header_source": {
+      "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.44.0/libsqlite3-sys/sqlite3/sqlite3.h",
+      "title": "rusqlite 发布标签内内置的 SQLite 版本头文件",
+      "accessed": "2026-12-13"
+    },
+    "compile_flags": [
+      "SQLITE_CORE",
+      "SQLITE_DEFAULT_FOREIGN_KEYS",
+      "SQLITE_ENABLE_API_ARMOR",
+      "SQLITE_ENABLE_COLUMN_METADATA",
+      "SQLITE_ENABLE_DBSTAT_VTAB",
+      "SQLITE_ENABLE_FTS3",
+      "SQLITE_ENABLE_FTS3_PARENTHESIS",
+      "SQLITE_ENABLE_FTS5",
+      "SQLITE_ENABLE_JSON1",
+      "SQLITE_ENABLE_LOAD_EXTENSION",
+      "SQLITE_ENABLE_PREUPDATE_HOOK",
+      "SQLITE_ENABLE_RTREE",
+      "SQLITE_ENABLE_SESSION",
+      "SQLITE_ENABLE_STAT4",
+      "SQLITE_ENABLE_UNLOCK_NOTIFY",
+      "SQLITE_EXTRA_INIT",
+      "SQLITE_EXTRA_SHUTDOWN",
+      "SQLITE_HAS_CODEC",
+      "SQLITE_MAX_COLUMN",
+      "SQLITE_MAX_EXPR_DEPTH",
+      "SQLITE_MAX_VARIABLE_NUMBER",
+      "SQLITE_SOUNDEX",
+      "SQLITE_TEMP_STORE",
+      "SQLITE_THREADSAFE",
+      "SQLITE_USE_URI"
+    ],
+    "fts5_flag_present": true,
+    "rusqlite_features": [
+      "array",
+      "backup",
+      "blob",
+      "buildtime_bindgen",
+      "bundled",
+      "bundled-full",
+      "bundled-sqlcipher",
+      "bundled-sqlcipher-vendored-openssl",
+      "bundled-windows",
+      "cache",
+      "codec",
+      "collation",
+      "column_decltype",
+      "column_metadata",
+      "csvtab",
+      "default",
+      "extra_check",
+      "fallible_uint",
+      "ffi-sqlite-wasm-rs",
+      "functions",
+      "hooks",
+      "i128_blob",
+      "in_gecko",
+      "limits",
+      "load_extension",
+      "loadable_extension",
+      "modern-full",
+      "modern_sqlite",
+      "pointer",
+      "preupdate_hook",
+      "serialize",
+      "series",
+      "session",
+      "sqlcipher",
+      "trace",
+      "unlock_notify",
+      "vtab",
+      "wal",
+      "wasm-bindgen",
+      "wasm32-wasi-vfs",
+      "window",
+      "with-asan"
+    ],
+    "backup_feature_present": true,
+    "wal": {
+      "window": {
+        "from": "3.45.0",
+        "to": "3.55.0",
+        "releases": 31
+      },
+      "named_fixes": [
+        {
+          "name": "WAL 重置缺陷",
+          "source_name": "WAL-reset bug",
+          "affected_from": "3.7.0",
+          "affected_through": "3.51.2",
+          "fixed_in": "3.51.3",
+          "fixed_on": "2026-03-13",
+          "backports": [
+            "3.44.6",
+            "3.50.7"
+          ],
+          "quotes": [
+            "Key points: The bug is likely present in all version of SQLite from 3.7.0 (2010-07-21) through 3.51.2 (2026-01-09).",
+            "Backports of the fix are available for some earlier releases: 3.44.6 and 3.50.7 ."
+          ],
+          "included": true
+        }
+      ],
+      "wal_doc_sentences": {
+        "url": "https://www.sqlite.org/wal.html",
+        "heading": " 11. The WAL-Reset Bug ",
+        "sentences": [
+          "11.",
+          "The WAL-Reset Bug On 2026-03-03, one of the SQLite developers (Dan) found and fixed a bug that could, in rare cases, lead to database corruption.",
+          "We call this the \"WAL-reset bug\".",
+          "Key points: The bug is likely present in all version of SQLite from 3.7.0 (2010-07-21) through 3.51.2 (2026-01-09).",
+          "It is fixed in version 3.51.3 (2026-03-13) and later.",
+          "Backports of the fix are available for some earlier releases: 3.44.6 and 3.50.7 .",
+          "The bug only affects databases in WAL mode when there are two or more database connections open on the same file, in separate threads or processes, and when those two connections attempt to write or checkpoint at the same instant.",
+          "The bug is a data race with tight timing constraints and that requires an unusual usage pattern.",
+          "It is unlikely to occur in common use.",
+          "The developers were unable to reproduce the bug organically and had to add special testing logic to SQLite that deliberately triggers the circumstances of the the bug in order to verify that the issue has been fixed.",
+          "11.1.",
+          "Bug Details This is what happens: One connection does a checkpoint .",
+          "This first checkpoint must be complete.",
+          "In other words, the checkpoint must successfully copy all content from the WAL file back into the database and leave the WAL file in a state where it can potentially be reset.",
+          "Shortly after the first checkpoint completes, a second checkpoint is started.",
+          "While the second checkpoint from step 2 is starting up, another database connection commits a transaction that resets the WAL file and writes new content into the beginning of the WAL file.",
+          "Due to a data race, the second checkpoint from step 2 does not realize that the WAL file has been reset by the transaction commit in step 3.",
+          "The second checkpoint leaves a field in the header of the WAL-Index set incorrectly.",
+          "That field indicates that part of the WAL file has already been checkpointed, when in fact it has not been.",
+          "Additional transactions are committed to increase the number of pages in the WAL file to be more than were present for the first checkpoint from step 1.",
+          "Later when a third checkpoint occurs, the third checkpoint skips all or part of the transaction that was written in step 3.",
+          "Thus parts of the transaction from step 3 never reach the database file, and the database file goes corrupt.",
+          "11.2.",
+          "Low Probability Of Occurrence In order for this bug to happen, many details must align at just the right moment.",
+          "So much so that the SQLite developers were unable to reproduce the bug organically in the lab.",
+          "The only way the developers have been able to cause the malfunction was to modify the SQLite sources to invoke a callback controlled by sqlite3_test_control() that enables a test program or script to trigger the write transaction of step 3 at just the right moment during the second checkpoint.",
+          "Without that code hack, the problem has never been observed during development and testing.",
+          "UPDATE: 2026-08-24 &rarr; Phil Eaton has devised a reproducer that does not involve using the special testing code hack.",
+          "See Another look at SQLite's WAL-Reset bug for details.",
+          "This bug, though rare, does have serious consequences, and so application developers should upgrade to a version of SQLite that fixes the problem.",
+          "However, this is not an emergency.",
+          "Based on available telemetry, the occurrence rate of this problem in the wild appears to be less than or equal to the expected occurrence rate of SSD malfunctions and/or cosmic-ray hits.",
+          "So even if you are running an unpatched version of SQLite, and unless you are doing something really unusual, you are unlikely to ever encounter this problem.",
+          "This page was last updated on 2026-08-25 19:42:39Z"
+        ]
+      },
+      "release_log_mentions": [
+        {
+          "version": "3.50.0",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.1",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.2",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.3",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.4",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.51.3",
+          "mentions": [
+            "Changes in this specific patch release, version 3.51.3 (2026-03-13): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.0",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.0 On 2026-04-09 Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.1",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.1 On 2026-05-05 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.2",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.2 On 2026-06-03 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.3",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.3 On 2026-06-26 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.4",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.4 On 2026-07-24 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        }
+      ],
+      "conclusion": "WAL 重置缺陷自 3.51.3 起修复并有 3.44.6、3.50.7 两个回移版本；候选版本高于全部修复版本，判定为已包含。窗口内各发布日志对 WAL 的提及逐条留档。运行期的检查点、忙等待与 WAL 增长在 T009 实测，实际链接版本以运行时查询为准。",
+      "sources": [
+        "https://www.sqlite.org/wal.html（SQLite WAL 文档，2026-12-13）",
+        "https://www.sqlite.org/chronology.html（SQLite 发布年表，2026-12-13）"
+      ]
+    },
+    "fts5": {
+      "required_flags": [
+        "SQLITE_ENABLE_FTS5"
+      ],
+      "built_in_tokenizers": [
+        "unicode61",
+        "ascii",
+        "porter",
+        "trigram"
+      ],
+      "plan": "中文二元切分、单字短词补查、英文词切分和标题权重，短语按原文复核；索引可重建",
+      "source": {
+        "url": "https://www.sqlite.org/fts5.html",
+        "title": "SQLite FTS5 文档",
+        "accessed": "2026-12-13"
+      },
+      "verify": [
+        "T103"
+      ]
+    },
+    "backup": {
+      "required_feature": "backup",
+      "api": "SQLite 在线备份接口：backup_init、backup_step、backup_finish，可分步复制",
+      "source": {
+        "url": "https://www.sqlite.org/backup.html",
+        "title": "SQLite 在线备份接口",
+        "accessed": "2026-12-13"
+      },
+      "verify": [
+        "T148"
+      ]
+    },
+    "wasm_target": {
+      "target": "wasm32-unknown-unknown",
+      "support": "第 2 级目标，标准库不从宿主导入任何函数，可用于网页环境",
+      "limits": [
+        "计算核心不得依赖数据库、网络、线程与系统本地时区",
+        "两个目标的算术、舍入与日期系统语义必须一致"
+      ],
+      "source": {
+        "url": "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html",
+        "title": "wasm32-unknown-unknown 目标支持",
+        "accessed": "2026-12-13"
+      },
+      "verify": [
+        "T082",
+        "T086"
+      ],
+      "std_available_in_stable_manifest": true
+    },
+    "verify": [
+      "T009",
+      "T103",
+      "T148",
+      "T187"
+    ]
+  },
+  "C11_mcp": {
+    "ok": true,
+    "sdk": "rmcp",
+    "sdk_version": "3.13.0",
+    "latest_protocol_version": "2026-07-28",
+    "protocol_versions": [
+      "2026-07-28",
+      "2025-11-25",
+      "2025-06-18",
+      "2025-03-26",
+      "2024-11-05"
+    ],
+    "features": [
+      "__reqwest",
+      "auth",
+      "auth-client-credentials-jwt",
+      "auth-enterprise-managed",
+      "chrono",
+      "client",
+      "client-side-sse",
+      "default",
+      "elicitation",
+      "local",
+      "macros",
+      "request-state",
+      "reqwest",
+      "reqwest-native-tls",
+      "reqwest-tls-no-provider",
+      "schemars",
+      "server",
+      "server-side-http",
+      "skills-fs",
+      "tower",
+      "transport-async-rw",
+      "transport-child-process",
+      "transport-io",
+      "transport-streamable-http-client",
+      "transport-streamable-http-client-reqwest",
+      "transport-streamable-http-client-unix-socket",
+      "transport-streamable-http-server",
+      "transport-streamable-http-server-session",
+      "transport-worker",
+      "which-command"
+    ],
+    "server_feature_in_sdk": true,
+    "client_feature_in_sdk": true,
+    "default_features": [
+      "base64",
+      "chrono",
+      "macros",
+      "server"
+    ],
+    "chrono_enabled": false,
+    "second_listen_port": false,
+    "authorization": {
+      "framework": "OAuth 2.1",
+      "resource_server": true,
+      "protected_resource_metadata": "RFC 9728",
+      "server_discovery": [
+        "OAuth 2.0 授权服务器元数据",
+        "受保护资源元数据中给出的授权服务器"
+      ],
+      "client_registration": [
+        "Client ID Metadata Documents",
+        "预注册",
+        "动态客户端注册（已不推荐，仅为兼容保留）"
+      ],
+      "spec_version": "2026-07-28",
+      "note": "PRD 第 16 节所列规范网站从本机网络间歇超时，实际依据采用官方仓库中的规范源文件。"
+    },
+    "sources": [
+      "https://api.github.com/repos/modelcontextprotocol/rust-sdk（MCP Rust SDK 仓库接口，2026-12-13）",
+      "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/src/model.rs（RMCP 协议版本常量，2026-12-13）",
+      "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/Cargo.toml（RMCP 特性清单，2026-12-13）",
+      "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx（MCP 授权规范 2026-07-28 概述，2026-12-13）",
+      "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx（MCP 授权规范：授权服务器发现，2026-12-13）",
+      "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx（MCP 授权规范：客户端注册，2026-12-13）"
+    ],
+    "verify": [
+      "T135",
+      "T136",
+      "T137",
+      "T175"
+    ]
+  },
+  "C12_distribution": {
+    "ok": true,
+    "targets": [
+      {
+        "arch": "AMD64",
+        "candidates": [
+          "x86_64-unknown-linux-musl",
+          "x86_64-unknown-linux-gnu"
+        ],
+        "decision": "candidate",
+        "toolchain_and_std": [
+          {
+            "triple": "x86_64-unknown-linux-musl",
+            "toolchain": true,
+            "std": true
+          },
+          {
+            "triple": "x86_64-unknown-linux-gnu",
+            "toolchain": true,
+            "std": true
+          }
+        ],
+        "measure": [
+          "T005",
+          "T154",
+          "T155"
+        ],
+        "verify": [
+          "T008",
+          "T158",
+          "T195"
+        ]
+      },
+      {
+        "arch": "ARM64",
+        "candidates": [
+          "aarch64-unknown-linux-musl",
+          "aarch64-unknown-linux-gnu"
+        ],
+        "decision": "candidate",
+        "toolchain_and_std": [
+          {
+            "triple": "aarch64-unknown-linux-musl",
+            "toolchain": true,
+            "std": true
+          },
+          {
+            "triple": "aarch64-unknown-linux-gnu",
+            "toolchain": true,
+            "std": true
+          }
+        ],
+        "measure": [
+          "T005",
+          "T154",
+          "T155"
+        ],
+        "verify": [
+          "T008",
+          "T158",
+          "T195"
+        ]
+      }
+    ],
+    "native": {
+      "contents": [
+        "Nookrel 单文件可执行程序（内嵌预压缩的静态页面）",
+        "校验清单",
+        "配置说明",
+        "systemd 服务定义"
+      ],
+      "forbidden": [
+        "编译工具链",
+        "开发依赖",
+        "测试设施",
+        "第二个常驻程序"
+      ],
+      "service": "专用非特权账号、受限可写目录、失败重启和资源上限",
+      "install": "空机离线安装，无编译依赖",
+      "verify": [
+        "T008",
+        "T158",
+        "T195"
+      ]
+    },
+    "image": {
+      "build": "多阶段构建，构建阶段不进入最终镜像",
+      "contents": [
+        "同架构发布文件",
+        "必需运行库",
+        "证书",
+        "时区",
+        "授权字体资源"
+      ],
+      "forbidden": [
+        "构建工具（编译器、Cargo、Node.js、npm）",
+        "开发依赖",
+        "测试设施与浏览器",
+        "第二服务或入口",
+        "包管理器与缓存"
+      ],
+      "user": "非特权用户",
+      "root_filesystem": "只读根文件系统；数据目录与受限密钥显式挂载",
+      "compose": "单服务 Compose，并附直接运行说明",
+      "health": "内置健康检查，一容器一应用端口",
+      "verify": [
+        "T008",
+        "T158",
+        "T195"
+      ]
+    },
+    "static_assets": {
+      "precompress": [
+        "brotli",
+        "gzip"
+      ],
+      "built_on": "构建机",
+      "embedded": true,
+      "cache": "指纹资源长期缓存，入口可刷新，私有响应禁止共享缓存"
+    },
+    "tls": {
+      "direct": "rustls 直接终止 TLS",
+      "proxy": "已有可信反向代理",
+      "checks": [
+        "校验转发来源",
+        "上传限制",
+        "推送缓冲"
+      ],
+      "verify": [
+        "T008",
+        "T158"
+      ]
+    },
+    "sources": [
+      "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md（Docker 多平台构建文档源文件，2026-12-13）",
+      "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md（Docker 数据卷文档源文件，2026-12-13）",
+      "https://systemd.io/（systemd 官网，2026-12-13）",
+      "https://doc.rust-lang.org/rustc/platform-support.html（Rust 平台支持表，2026-12-13）",
+      "https://docs.rs/rustls/（rustls 文档，2026-12-13）"
+    ],
+    "limits": [
+      "镜像只含同架构发布文件及必需运行库、证书、时区和授权字体资源",
+      "删除并重建容器后数据、附件和权限完整；挂载缺失、错误归属或只读时阻止误初始化",
+      "两种部署共用同一二进制、迁移、权限与文件格式"
+    ]
+  },
+  "C13_i18n": {
+    "ok": true,
+    "default": "zh-CN",
+    "supported": [
+      "zh-CN",
+      "en"
+    ],
+    "message_id": {
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,4}$",
+      "example": "auth.login.submit",
+      "rules": [
+        "点号分隔的三至五段，各段为小写字母开头的蛇形词",
+        "标识只表达含义位置，不含英文句子，不随语言变化",
+        "按领域、区域、条目三级或四级命名，同一条目在前后端共用同一标识",
+        "邮件、REST 与 MCP 的人类可读信息用同一套标识，以领域区分"
+      ]
+    },
+    "parameters": {
+      "syntax": "{name}",
+      "name_pattern": "^[a-z][A-Za-z0-9]*$",
+      "rules": [
+        "参数名用小驼峰",
+        "两种语言的同一消息必须使用相同的参数集合，参数数量或名称不一致使构建失败",
+        "格式化参数写成 {value, number} 或 {value, date, short}"
+      ]
+    },
+    "format_functions": [
+      "number",
+      "integer",
+      "percent",
+      "date",
+      "time",
+      "datetime"
+    ],
+    "plural": {
+      "categories": {
+        "zh-CN": [
+          "other"
+        ],
+        "en": [
+          "one",
+          "other"
+        ]
+      },
+      "syntax": "{count, plural, one {…} other {…}}",
+      "rules": [
+        "简体中文只有 other 一类",
+        "英语须同时给出 one 与 other",
+        "复数类别按 CLDR；两种语言的消息必须使用同一个计数参数"
+      ]
+    },
+    "fallback_order": [
+      "请求语言",
+      "主体偏好",
+      "简体中文"
+    ],
+    "stable_across_languages": [
+      "资源标识",
+      "接口字段",
+      "状态值",
+      "错误码",
+      "工具名",
+      "公式语义",
+      "审计事实"
+    ],
+    "display_by_language": [
+      "日期",
+      "数字",
+      "金额",
+      "百分比",
+      "复数"
+    ],
+    "invariants": [
+      "项目时区",
+      "截止时点",
+      "日历日",
+      "币种",
+      "精度",
+      "原始值",
+      "导入导出数据语义"
+    ],
+    "kept_verbatim": [
+      "用户内容",
+      "原件",
+      "已生成文档",
+      "自定义名称"
+    ],
+    "surface_rules": [
+      {
+        "surface": "站内信息",
+        "rule": "按查看者显示"
+      },
+      {
+        "surface": "邮件",
+        "rule": "按收件人偏好"
+      },
+      {
+        "surface": "未知收件人",
+        "rule": "按发起时语言"
+      },
+      {
+        "surface": "下载报告",
+        "rule": "按请求时语言"
+      },
+      {
+        "surface": "无交互作业",
+        "rule": "采用执行主体偏好，缺省简体中文"
+      },
+      {
+        "surface": "访客",
+        "rule": "首次访问默认简体中文，访客选择保存在本机"
+      },
+      {
+        "surface": "账户",
+        "rule": "已有账户偏好登录后优先，首次登录沿用访客选择，退出恢复访客选择"
+      }
+    ],
+    "nav": {
+      "zh-CN": [
+        "项目",
+        "进展",
+        "动态",
+        "我自己"
+      ],
+      "rule": "英语使用对应本地化名称，顺序、含义和数量不变"
+    },
+    "glossary": {
+      "terms": 194,
+      "with_english": 194,
+      "duplicate_english": [],
+      "nav_terms": [
+        "项目=Project",
+        "进展=Progress",
+        "动态=Activity",
+        "我自己=Me"
+      ],
+      "source": "简体中文为 PRD 原文术语；英文对应词由翻译子智能体生成，经一次歧义复核（项目外成员、投递、交付）与一次编辑语境界定（撤销、恢复）。"
+    },
+    "verify": [
+      "T005",
+      "T006",
+      "T010",
+      "T153",
+      "T182",
+      "T194"
+    ]
+  },
+  "C15_landing": {
+    "rows": 32,
+    "landed": 32,
+    "rows_detail": [
+      {
+        "id": "R00#8b",
+        "block": "§00#8",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R00#9c",
+        "block": "§00#9",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R00#9d",
+        "block": "§00#9",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R02/2.3#2d",
+        "block": "§02/2.3#2",
+        "files": [
+          "i18n",
+          "glossary"
+        ]
+      },
+      {
+        "id": "R02/2.3#3a",
+        "block": "§02/2.3#3",
+        "files": [
+          "i18n"
+        ]
+      },
+      {
+        "id": "R02/2.3#4b",
+        "block": "§02/2.3#4",
+        "files": [
+          "mcp",
+          "i18n"
+        ]
+      },
+      {
+        "id": "R02/2.3#5a",
+        "block": "§02/2.3#5",
+        "files": [
+          "i18n"
+        ]
+      },
+      {
+        "id": "R13/13.1#1a",
+        "block": "§13/13.1#1",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R13/13.1#1b",
+        "block": "§13/13.1#1",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R13/13.1#1c",
+        "block": "§13/13.1#1",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R13/13.1#3a",
+        "block": "§13/13.1#3",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.1#3c",
+        "block": "§13/13.1#3",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.1#4a",
+        "block": "§13/13.1#4",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.1#6a",
+        "block": "§13/13.1#6",
+        "files": [
+          "layers",
+          "i18n"
+        ]
+      },
+      {
+        "id": "R13/13.1#9a",
+        "block": "§13/13.1#9",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.1#10b",
+        "block": "§13/13.1#10",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.1#11a",
+        "block": "§13/13.1#11",
+        "files": [
+          "layers",
+          "sqlite"
+        ]
+      },
+      {
+        "id": "R13/13.1#12a",
+        "block": "§13/13.1#12",
+        "files": [
+          "layers",
+          "mcp"
+        ]
+      },
+      {
+        "id": "R13/13.1#14a",
+        "block": "§13/13.1#14",
+        "files": [
+          "layers"
+        ]
+      },
+      {
+        "id": "R13/13.2#1b",
+        "block": "§13/13.2#1",
+        "files": [
+          "licensing"
+        ]
+      },
+      {
+        "id": "R13/13.2#1c",
+        "block": "§13/13.2#1",
+        "files": [
+          "licensing"
+        ]
+      },
+      {
+        "id": "R13/13.2#1d",
+        "block": "§13/13.2#1",
+        "files": [
+          "licensing"
+        ]
+      },
+      {
+        "id": "R13/13.2#5a",
+        "block": "§13/13.2#5",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R13/13.2#5b",
+        "block": "§13/13.2#5",
+        "files": [
+          "boundaries"
+        ]
+      },
+      {
+        "id": "R15/15.3#2b",
+        "block": "§15/15.3#2",
+        "files": [
+          "licensing",
+          "glossary"
+        ]
+      },
+      {
+        "id": "R16#1a",
+        "block": "§16#1",
+        "files": [
+          "references"
+        ]
+      },
+      {
+        "id": "R16#3a",
+        "block": "§16#3",
+        "files": [
+          "references"
+        ]
+      },
+      {
+        "id": "R16#4a",
+        "block": "§16#4",
+        "files": [
+          "sqlite",
+          "references"
+        ]
+      },
+      {
+        "id": "R16#5a",
+        "block": "§16#5",
+        "files": [
+          "distribution",
+          "references"
+        ]
+      },
+      {
+        "id": "R16#6a",
+        "block": "§16#6",
+        "files": [
+          "mcp",
+          "references"
+        ]
+      },
+      {
+        "id": "R16#7a",
+        "block": "§16#7",
+        "files": [
+          "licensing",
+          "references"
+        ]
+      },
+      {
+        "id": "R16#8a",
+        "block": "§16#8",
+        "files": [
+          "licensing",
+          "references"
+        ]
+      }
+    ]
+  }
+}

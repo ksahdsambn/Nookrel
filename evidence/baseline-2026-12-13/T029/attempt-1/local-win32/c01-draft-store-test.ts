@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { DraftController, draftStorageKey, type DraftStorageLike } from "./draftStore";
+
+function createMemoryStorage(): DraftStorageLike & { dump: () => Record<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+    dump: () => Object.fromEntries(map.entries()),
+  };
+}
+
+describe("DraftController (T029)", () => {
+  it("blocks auto-submit while offline, isolates drafts across accounts, and recovers on switch-back", async () => {
+    const storage = createMemoryStorage();
+    const ctrl = new DraftController(storage, "usr-alice", "synth_doc:1", false);
+
+    // Offline typing & attempted auto-submit: blocked!
+    let submitCalls = 0;
+    const offlineRes = await ctrl.attemptSubmit(false, "Alice offline draft", () => {
+      submitCalls += 1;
+    });
+    expect(offlineRes).toEqual({ submitted: false, blockedOffline: true });
+    expect(submitCalls).toBe(0);
+    expect(ctrl.loadLocal()?.content).toBe("Alice offline draft");
+
+    // Switch to Account B (Bob): MUST NOT read Alice's draft!
+    const bobDraft = ctrl.setAccount("usr-bob");
+    expect(bobDraft).toBeNull();
+
+    // Switch back to Account A (Alice): recovers exact draft!
+    const aliceRecovered = ctrl.setAccount("usr-alice");
+    expect(aliceRecovered?.content).toBe("Alice offline draft");
+
+    // Back online: submit succeeds and clears local draft
+    const onlineRes = await ctrl.attemptSubmit(true, aliceRecovered?.content ?? "", () => {
+      submitCalls += 1;
+    });
+    expect(onlineRes).toEqual({ submitted: true, blockedOffline: false });
+    expect(submitCalls).toBe(1);
+    expect(ctrl.loadLocal()).toBeNull();
+  });
+
+  it("disables local storage persistence and purges existing draft when sensitive policy is active", () => {
+    const storage = createMemoryStorage();
+    const ctrl = new DraftController(storage, "usr-alice", "synth_doc:secret", false);
+
+    expect(ctrl.saveLocal("temporary text", 1000).saved).toBe(true);
+    expect(storage.getItem(draftStorageKey("usr-alice", "synth_doc:secret"))).not.toBeNull();
+
+    // Enable sensitive policy -> purges existing local draft and blocks further local writes!
+    ctrl.setSensitivePolicy(true);
+    expect(storage.getItem(draftStorageKey("usr-alice", "synth_doc:secret"))).toBeNull();
+    expect(ctrl.saveLocal("sensitive text", 2000)).toEqual({
+      saved: false,
+      reason: "sensitive_policy_disabled",
+    });
+    expect(storage.dump()).toEqual({});
+  });
+});

@@ -1,0 +1,27 @@
+## start-combos-2-3-4 2026-12-13T21:06:02Z
+native_amd64_sha256=915433e222f8b13ac67590c69d93deaa360f67d67ead1dcae3f30727f915194c
+native_arm64_sha256=bb6999e65d38d0e7a283cfc0d8e1ec16aefd63bee0ca13c535e644c1e209b5ab
+container_amd64_sha256=915433e222f8b13ac67590c69d93deaa360f67d67ead1dcae3f30727f915194c uid=1000 uname=x86_64
+zero_build_tools=OK
+--- http checks for container-amd64-run1 (port 18081) ---
+container-amd64-run1 http_checks=PASS
+container_amd64_ro_root=OK
+container_amd64_graceful_exit=0
+--- http checks for container-amd64-recreated (port 18081) ---
+container-amd64-recreated http_checks=PASS
+=== COMBO container-amd64 PASSED ===
+container_arm64_sha256=bb6999e65d38d0e7a283cfc0d8e1ec16aefd63bee0ca13c535e644c1e209b5ab uid=1000 uname=aarch64
+zero_build_tools=OK
+--- http checks for container-arm64-run1 (port 18082) ---
+container-arm64-run1 http_checks=PASS
+container_arm64_ro_root=OK
+container_arm64_graceful_exit=0
+--- http checks for container-arm64-recreated (port 18082) ---
+container-arm64-recreated http_checks=PASS
+=== COMBO container-arm64 PASSED ===
+=== COMBO native-arm64 (QEMU emulation for T008) ===
+nookrel 0.1.0 (default_locale=zh-CN, sqlite=3.55.0)
+nookrel 0.1.0 listening on 127.0.0.1:18083 (instance=nookrel-native-arm64, env=Production, sqlite=3.55.0)
+native_arm64_qemu_graceful_exit=0
+=== COMBO native-arm64 PASSED ===
+## end-combos-2-3-4 2026-12-13T21:06:15Z

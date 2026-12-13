@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-13T15:03:08.031Z",
+  "reason": "T004 领取后、首次连接远程开发机之前更新",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261213T150308Z-004.md",
+  "session": "01",
+  "task": "T004",
+  "attempt": 1,
+  "status": "进行中",
+  "contiguous_passed_through": "T003",
+  "first_unpassed": "T004",
+  "ledger_last_record_id": "REC-T004-0047",
+  "ledger_sha256": "C9856CDCF484EFB63A2EF75336A096782086368331C2A0DDDD573B1C2A7CC972",
+  "traceability_sha256": "D74B01E995EFE6D87713CFA9DCD2E25E46867B5E046FCB140D064B874F3E1E34",
+  "trace_verify": true,
+  "evidence_digest": "AA532C585A64A8969FF5B90D44BECBF1E09EE3A7049D193832A9C0078691046D",
+  "evidence_files": 50,
+  "workspace_digest": "A7FD00BC5402E20429C72F811CF61A7FDF706867F016C72A185120E521E46FC5",
+  "workspace_file_count": 33,
+  "git_head": "9c1f4158181811b2e32d938df1b4d361e6eb1e59",
+  "dispatch": "续跑或回退"
+}

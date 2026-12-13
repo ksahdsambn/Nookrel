@@ -1,0 +1,6 @@
+1..4
+ok 1 - 不存在的 crate：包查询失败时不写快照并非零退出
+ok 2 - 不存在的 npm 包：包查询失败时不写快照并非零退出
+ok 3 - compare 与登记快照自身比较无差异
+ok 4 - compare 报出版本、许可、缺失与新增四类差异
+# cases=4 failed=0 snapshot=app/docs/architecture/registry-snapshot.json

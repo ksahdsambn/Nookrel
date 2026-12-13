@@ -1,0 +1,49 @@
+{
+  "observed_at": {
+    "utc": "2026-12-13T11:16:55.698Z",
+    "local": "2026-12-13T19:16:55+08:00"
+  },
+  "documents": [
+    {
+      "file": "Nookrel-PRD.md",
+      "lines": 650,
+      "bytes": 76586,
+      "raw_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+      "lf_normalized_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+      "cr_bytes": 0,
+      "has_bom": false,
+      "ends_with_newline": true,
+      "fully_read": true
+    },
+    {
+      "file": "Nookrel-Implementation-Plan.md",
+      "lines": 359,
+      "bytes": 79115,
+      "raw_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78",
+      "lf_normalized_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78",
+      "cr_bytes": 0,
+      "has_bom": false,
+      "ends_with_newline": true,
+      "fully_read": true
+    },
+    {
+      "file": "Nookrel-Session-Plan.md",
+      "lines": 235,
+      "bytes": 32279,
+      "raw_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B",
+      "lf_normalized_sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B",
+      "cr_bytes": 0,
+      "has_bom": false,
+      "ends_with_newline": true,
+      "fully_read": true
+    }
+  ],
+  "applicable_instructions": {
+    "source": "C:/Users/Administrator/.zcode/AGENTS.md",
+    "rules": [
+      "图片、截图、图表、界面与 OCR 任务必须委托 vision 子智能体，主模型不得猜测图片内容",
+      "所有自然语言翻译（含词、短语、句子、段落）必须委托 translator 子智能体，主模型不得自行输出成段译文",
+      "Firecrawl 两套工具（firecrawl、firecrawl-2）交替使用，一套失败立即换另一套，回复中不输出完整密钥"
+    ]
+  }
+}

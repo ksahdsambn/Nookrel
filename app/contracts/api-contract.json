@@ -1,0 +1,19 @@
+{
+  "schema": "nookrel-api-contract/1",
+  "error_codes": [
+    "VALIDATION_ERROR",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+    "CONFLICT",
+    "VERSION_CONFLICT",
+    "RATE_LIMITED",
+    "EXTERNAL_TARGET_DENIED",
+    "INTERNAL_ERROR"
+  ],
+  "types": {
+    "ApiErrorResponse": ["code", "message_id", "message", "retryable", "request_id", "current_version"],
+    "CursorPage": ["items", "next_cursor", "has_more"],
+    "HealthSnapshot": ["request_id", "status", "default_locale", "checked_at_rfc3339"]
+  }
+}

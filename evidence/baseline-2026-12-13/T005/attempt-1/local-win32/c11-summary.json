@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "results": [
+    {
+      "name": "c10-t005-negatives.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 1099
+    },
+    {
+      "name": "c11-baseline.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 71
+    },
+    {
+      "name": "c11-protocol.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 21945
+    },
+    {
+      "name": "c11-trace-check.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 159
+    },
+    {
+      "name": "c11-trace-verify.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 10301
+    },
+    {
+      "name": "c11-trace-negatives.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 8581
+    },
+    {
+      "name": "c11-arch-check.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 161
+    },
+    {
+      "name": "c11-arch-verify.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 169
+    },
+    {
+      "name": "c11-arch-negatives.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 16906
+    },
+    {
+      "name": "c11-arch-fetch-negatives.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 2673
+    },
+    {
+      "name": "c11-conditions-check.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 163
+    },
+    {
+      "name": "c11-conditions-verify.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 166
+    },
+    {
+      "name": "c11-conditions-negatives.tap",
+      "exit": 0,
+      "ok": true,
+      "ms": 27360
+    },
+    {
+      "name": "c11-due-T005.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 202
+    },
+    {
+      "name": "c11-ledger-verify.json",
+      "exit": 0,
+      "ok": true,
+      "ms": 158
+    }
+  ]
+}

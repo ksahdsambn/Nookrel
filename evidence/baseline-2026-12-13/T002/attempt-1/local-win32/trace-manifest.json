@@ -1,0 +1,33 @@
+{
+  "checked_at": "2026-12-13T12:06:52.261Z",
+  "requirements": {
+    "file": "tools/trace/requirements.txt",
+    "bytes": 142054,
+    "sha256": "89479C280245ED691D2970A7CD17437C76D41B0EE8FC62E63DA5DD4FCE705D72",
+    "lines": 873
+  },
+  "surfaces": {
+    "file": "tools/trace/i18n-surfaces.txt",
+    "bytes": 8838,
+    "sha256": "6A2870D0598EA86716A8739B889F2F5B7CB65EAC7723C87FB31C83F9B4BBF3AA",
+    "lines": 53
+  },
+  "tool": {
+    "file": "tools/nk-trace.mjs",
+    "bytes": 25941,
+    "sha256": "8A0624BA6034EA5D3BCD82E883F14805D3F2A53C55B668AAAE0E57E49569BB3D",
+    "lines": 515
+  },
+  "negatives": {
+    "file": "tools/test/trace-negatives.mjs",
+    "bytes": 12072,
+    "sha256": "906E20096ADE6879B5DE80712D6BCC93D7A4E1D258B2ADB7F92E06EDB9A7A320",
+    "lines": 288
+  },
+  "traceability": {
+    "file": "Nookrel-Traceability.md",
+    "bytes": 254878,
+    "sha256": "CD0601FD73FF16D8C884DC91A45058454173E03FDD23803FB65D45FF7362FFED",
+    "lines": 1330
+  }
+}

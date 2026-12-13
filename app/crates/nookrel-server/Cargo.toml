@@ -1,0 +1,21 @@
+[package]
+name = "nookrel-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nookrel"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+nookrel-adapters.workspace = true
+nookrel-contracts.workspace = true
+nookrel-domain.workspace = true
+nookrel-web.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

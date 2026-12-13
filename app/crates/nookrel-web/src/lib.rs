@@ -1,0 +1,547 @@
+//! Nookrel single-port Axum web & API adapter layer (T008).
+//!
+//! Provides:
+//! - `/health/live` and `/health/ready` (private, `no-store`)
+//! - Pre-compressed (Brotli & gzip) embedded web assets with `Accept-Encoding` negotiation
+//! - SPA deep-link fallback to `/index.html`
+//! - Strict `/internal/*` 404 isolation
+//! - Trusted-proxy header handling
+//! - Direct `rustls` (TLS 1.2/1.3, ring provider) PEM config loading
+
+pub mod generated_assets;
+
+use axum::body::Body;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router, routing::{any, get}};
+use axum_extra::extract::cookie::CookieJar;
+use nookrel_adapters::sqlite_version;
+use nookrel_contracts::{HealthSnapshot, Locale};
+use serde::Serialize;
+use std::fs::File;
+use std::io::BufReader;
+use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tower_http::limit::RequestBodyLimitLayer;
+
+const PRIVATE_NO_STORE: &str = "private, no-store, max-age=0";
+const IMMUTABLE_CACHE: &str = "public, max-age=31536000, immutable";
+const ENTRY_NO_CACHE: &str = "no-cache";
+
+pub type ReadinessProbe = Arc<dyn Fn() -> bool + Send + Sync>;
+
+#[derive(Clone)]
+pub struct WebState {
+    pub ready: Arc<AtomicBool>,
+    pub trusted_proxies: Arc<Vec<IpAddr>>,
+    pub readiness_probe: Option<ReadinessProbe>,
+}
+
+impl Default for WebState {
+    fn default() -> Self {
+        Self {
+            ready: Arc::new(AtomicBool::new(true)),
+            trusted_proxies: Arc::new(Vec::new()),
+            readiness_probe: None,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct ReadyResponse {
+    status: &'static str,
+    sqlite: &'static str,
+    default_locale: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct MetaResponse {
+    version: &'static str,
+    default_locale: &'static str,
+    effective_proto: String,
+}
+
+fn with_private_headers(mut resp: Response) -> Response {
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(PRIVATE_NO_STORE),
+    );
+    resp.headers_mut()
+        .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    resp
+}
+
+async fn health_live(_jar: CookieJar) -> Response {
+    with_private_headers((StatusCode::OK, Json(HealthSnapshot::ok_now())).into_response())
+}
+
+async fn health_ready(State(state): State<WebState>) -> Response {
+    let flag_ready = state.ready.load(Ordering::Acquire);
+    let storage_ready = state.readiness_probe.as_ref().is_none_or(|probe| probe());
+    let is_ready = flag_ready && storage_ready;
+    let code = if is_ready {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    let body = ReadyResponse {
+        status: if is_ready { "ready" } else { "not_ready" },
+        sqlite: sqlite_version(),
+        default_locale: Locale::DEFAULT.as_tag(),
+    };
+    with_private_headers((code, Json(body)).into_response())
+}
+
+/// Resolve client protocol honoring `X-Forwarded-Proto` ONLY when `peer_ip` is a trusted proxy.
+pub fn resolve_forwarded_proto(
+    headers: &HeaderMap,
+    peer_ip: Option<IpAddr>,
+    trusted_proxies: &[IpAddr],
+) -> String {
+    let trusted = peer_ip.is_some_and(|ip| trusted_proxies.contains(&ip));
+    if trusted
+        && let Some(val) = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+    {
+        let lower = val.trim().to_ascii_lowercase();
+        if lower == "https" || lower == "http" {
+            return lower;
+        }
+    }
+    "http".to_owned()
+}
+
+/// Remote TCP peer address extracted from both plain TCP and direct-TLS listeners.
+#[derive(Clone, Copy, Debug)]
+pub struct PeerAddr(pub SocketAddr);
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, tokio::net::TcpListener>>
+    for PeerAddr
+{
+    fn connect_info(
+        target: axum::serve::IncomingStream<'_, tokio::net::TcpListener>,
+    ) -> Self {
+        Self(*target.remote_addr())
+    }
+}
+
+impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, TlsListener>>
+    for PeerAddr
+{
+    fn connect_info(target: axum::serve::IncomingStream<'_, TlsListener>) -> Self {
+        Self(*target.remote_addr())
+    }
+}
+
+async fn api_meta(
+    State(state): State<WebState>,
+    extensions: axum::http::Extensions,
+    headers: HeaderMap,
+) -> Response {
+    let peer = extensions
+        .get::<ConnectInfo<PeerAddr>>()
+        .map(|ConnectInfo(PeerAddr(addr))| addr.ip())
+        .or_else(|| {
+            extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|ConnectInfo(addr)| addr.ip())
+        });
+    let effective_proto = resolve_forwarded_proto(&headers, peer, &state.trusted_proxies);
+    let body = MetaResponse {
+        version: env!("CARGO_PKG_VERSION"),
+        default_locale: Locale::DEFAULT.as_tag(),
+        effective_proto,
+    };
+    with_private_headers((StatusCode::OK, Json(body)).into_response())
+}
+
+async fn internal_blocked() -> Response {
+    with_private_headers((StatusCode::NOT_FOUND, "not found").into_response())
+}
+
+fn find_asset(path: &str) -> Option<&'static generated_assets::EmbeddedAsset> {
+    generated_assets::ASSETS.iter().find(|a| a.path == path)
+}
+
+fn encoding_quality(accept_encoding: &str, target: &str) -> Option<f32> {
+    let mut found: Option<f32> = None;
+    for part in accept_encoding.split(',') {
+        let mut segs = part.split(';');
+        let enc = segs.next().unwrap_or("").trim().to_ascii_lowercase();
+        if enc != target {
+            continue;
+        }
+        let mut q = 1.0_f32;
+        for param in segs {
+            let p = param.trim();
+            if let Some(val) = p.strip_prefix("q=").or_else(|| p.strip_prefix("Q="))
+                && let Ok(parsed) = val.trim().parse::<f32>()
+                && (0.0..=1.0).contains(&parsed)
+            {
+                q = parsed;
+            }
+        }
+        found = Some(q);
+    }
+    found
+}
+
+fn serve_asset(asset: &'static generated_assets::EmbeddedAsset, headers: &HeaderMap) -> Response {
+    let accept = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    let br_q = encoding_quality(accept, "br").unwrap_or(0.0);
+    let gz_q = encoding_quality(accept, "gzip").unwrap_or(0.0);
+
+    let (bytes, encoding): (&'static [u8], Option<&'static str>) = if br_q > 0.0 && br_q >= gz_q {
+        (asset.br, Some("br"))
+    } else if gz_q > 0.0 {
+        (asset.gz, Some("gzip"))
+    } else {
+        (asset.raw, None)
+    };
+
+    let cache = if asset.fingerprinted {
+        IMMUTABLE_CACHE
+    } else {
+        ENTRY_NO_CACHE
+    };
+
+    let mut builder = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, asset.content_type)
+        .header(header::CACHE_CONTROL, cache)
+        .header(header::VARY, "Accept-Encoding");
+
+    if let Some(enc) = encoding {
+        builder = builder.header(header::CONTENT_ENCODING, enc);
+    }
+
+    builder
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn static_or_spa(uri: Uri, headers: HeaderMap) -> Response {
+    let raw_path = uri.path();
+
+    // Never expose internal or unknown API paths via SPA fallback.
+    if raw_path == "/internal"
+        || raw_path.starts_with("/internal/")
+        || raw_path.starts_with("/api/")
+        || raw_path.starts_with("/health/")
+    {
+        return with_private_headers((StatusCode::NOT_FOUND, "not found").into_response());
+    }
+
+    let lookup = if raw_path == "/" {
+        "/index.html"
+    } else {
+        raw_path
+    };
+    if let Some(asset) = find_asset(lookup) {
+        return serve_asset(asset, &headers);
+    }
+
+    // Missing file under /assets/ should 404 rather than return HTML.
+    if raw_path.starts_with("/assets/") {
+        return with_private_headers((StatusCode::NOT_FOUND, "asset not found").into_response());
+    }
+
+    // SPA deep-link fallback to /index.html.
+    if let Some(index) = find_asset("/index.html") {
+        return serve_asset(index, &headers);
+    }
+
+    StatusCode::NOT_FOUND.into_response()
+}
+
+/// Build the single-port application router with explicit `WebState`.
+pub fn build_router_with_state(state: WebState) -> Router {
+    let _ = (
+        core::any::type_name::<tokio::runtime::Runtime>(),
+        core::any::type_name::<tokio_stream::wrappers::BroadcastStream<u8>>(),
+        core::any::type_name::<tower::load_shed::LoadShedLayer>(),
+        core::any::type_name::<tracing::Span>(),
+        nookrel_domain::blake3_hex(b""),
+    );
+    Router::new()
+        .route("/health/live", get(health_live))
+        .route("/health/ready", get(health_ready))
+        .route("/api/v1/meta", get(api_meta))
+        .route("/internal", any(internal_blocked))
+        .route("/internal/{*rest}", any(internal_blocked))
+        .fallback(get(static_or_spa))
+        .with_state(state)
+        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+}
+
+/// Build the application router with default ready state.
+pub fn build_router() -> Router {
+    build_router_with_state(WebState::default())
+}
+
+/// Load a `rustls::ServerConfig` (TLS 1.2 + 1.3 via `ring`) from PEM certificate and private key files.
+pub fn load_tls_server_config(
+    cert_path: &Path,
+    key_path: &Path,
+) -> Result<Arc<rustls::ServerConfig>, String> {
+    let cert_file = File::open(cert_path).map_err(|e| format!("open cert failed: {e}"))?;
+    let mut cert_reader = BufReader::new(cert_file);
+    let certs: Vec<_> = rustls_pemfile::certs(&mut cert_reader)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("parse cert failed: {e}"))?;
+    if certs.is_empty() {
+        return Err("no certificates found in PEM file".to_owned());
+    }
+
+    let key_file = File::open(key_path).map_err(|e| format!("open key failed: {e}"))?;
+    let mut key_reader = BufReader::new(key_file);
+    let key = rustls_pemfile::private_key(&mut key_reader)
+        .map_err(|e| format!("parse private key failed: {e}"))?
+        .ok_or_else(|| "no private key found in PEM file".to_owned())?;
+
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| format!("tls versions failed: {e}"))?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|e| format!("tls cert/key mismatch: {e}"))?;
+
+    Ok(Arc::new(config))
+}
+
+/// Async TLS stream wrapping `tokio::net::TcpStream` + `rustls::ServerConnection`.
+pub struct TlsStream {
+    io: tokio::net::TcpStream,
+    conn: rustls::ServerConnection,
+    eof: bool,
+}
+
+impl TlsStream {
+    pub fn new(io: tokio::net::TcpStream, config: Arc<rustls::ServerConfig>) -> Result<Self, std::io::Error> {
+        let conn = rustls::ServerConnection::new(config)
+            .map_err(|e| std::io::Error::other(format!("tls init failed: {e}")))?;
+        Ok(Self { io, conn, eof: false })
+    }
+}
+
+struct PollReadAdapter<'a, 'b> {
+    io: std::pin::Pin<&'a mut tokio::net::TcpStream>,
+    cx: &'a mut std::task::Context<'b>,
+}
+
+impl std::io::Read for PollReadAdapter<'_, '_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut read_buf = tokio::io::ReadBuf::new(buf);
+        match tokio::io::AsyncRead::poll_read(self.io.as_mut(), self.cx, &mut read_buf) {
+            std::task::Poll::Ready(Ok(())) => Ok(read_buf.filled().len()),
+            std::task::Poll::Ready(Err(e)) => Err(e),
+            std::task::Poll::Pending => Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+        }
+    }
+}
+
+struct PollWriteAdapter<'a, 'b> {
+    io: std::pin::Pin<&'a mut tokio::net::TcpStream>,
+    cx: &'a mut std::task::Context<'b>,
+}
+
+impl std::io::Write for PollWriteAdapter<'_, '_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match tokio::io::AsyncWrite::poll_write(self.io.as_mut(), self.cx, buf) {
+            std::task::Poll::Ready(r) => r,
+            std::task::Poll::Pending => Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match tokio::io::AsyncWrite::poll_flush(self.io.as_mut(), self.cx) {
+            std::task::Poll::Ready(r) => r,
+            std::task::Poll::Pending => Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+        }
+    }
+}
+
+impl TlsStream {
+    fn drain_write(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+        while self.conn.wants_write() {
+            let mut writer = PollWriteAdapter {
+                io: std::pin::Pin::new(&mut self.io),
+                cx,
+            };
+            match self.conn.write_tls(&mut writer) {
+                Ok(0) => {
+                    return std::task::Poll::Ready(Err(std::io::Error::from(
+                        std::io::ErrorKind::WriteZero,
+                    )));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    return std::task::Poll::Pending;
+                }
+                Err(e) => return std::task::Poll::Ready(Err(e)),
+            }
+        }
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
+impl tokio::io::AsyncRead for TlsStream {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        use std::io::Read as _;
+        let this = self.get_mut();
+        loop {
+            if this.conn.wants_write() {
+                match this.drain_write(cx) {
+                    std::task::Poll::Ready(Ok(())) => {}
+                    std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                    std::task::Poll::Pending => return std::task::Poll::Pending,
+                }
+            }
+            let mut tmp = [0u8; 4096];
+            let max_len = buf.remaining().min(tmp.len());
+            match this.conn.reader().read(&mut tmp[..max_len]) {
+                Ok(0) => {
+                    if this.eof {
+                        return std::task::Poll::Ready(Ok(()));
+                    }
+                }
+                Ok(n) => {
+                    buf.put_slice(&tmp[..n]);
+                    return std::task::Poll::Ready(Ok(()));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => return std::task::Poll::Ready(Err(e)),
+            }
+            if !this.conn.wants_read() {
+                return std::task::Poll::Ready(Ok(()));
+            }
+            let read_res = {
+                let mut reader = PollReadAdapter {
+                    io: std::pin::Pin::new(&mut this.io),
+                    cx,
+                };
+                this.conn.read_tls(&mut reader)
+            };
+            match read_res {
+                Ok(0) => {
+                    this.eof = true;
+                    return std::task::Poll::Ready(Ok(()));
+                }
+                Ok(_) => {
+                    if let Err(e) = this.conn.process_new_packets() {
+                        let _ = this.drain_write(cx);
+                        return std::task::Poll::Ready(Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            format!("tls protocol error: {e}"),
+                        )));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    return std::task::Poll::Pending;
+                }
+                Err(e) => return std::task::Poll::Ready(Err(e)),
+            }
+        }
+    }
+}
+
+impl tokio::io::AsyncWrite for TlsStream {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        use std::io::Write as _;
+        if self.conn.wants_write() {
+            match self.drain_write(cx) {
+                std::task::Poll::Ready(Ok(())) => {}
+                std::task::Poll::Ready(Err(e)) => return std::task::Poll::Ready(Err(e)),
+                std::task::Poll::Pending => return std::task::Poll::Pending,
+            }
+        }
+        let n = self.conn.writer().write(buf)?;
+        match self.drain_write(cx) {
+            std::task::Poll::Ready(Ok(())) | std::task::Poll::Pending => {
+                std::task::Poll::Ready(Ok(n))
+            }
+            std::task::Poll::Ready(Err(e)) => std::task::Poll::Ready(Err(e)),
+        }
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        match self.drain_write(cx) {
+            std::task::Poll::Ready(Ok(())) => {
+                tokio::io::AsyncWrite::poll_flush(std::pin::Pin::new(&mut self.io), cx)
+            }
+            other => other,
+        }
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        self.conn.send_close_notify();
+        match self.drain_write(cx) {
+            std::task::Poll::Ready(Ok(())) => {
+                tokio::io::AsyncWrite::poll_shutdown(std::pin::Pin::new(&mut self.io), cx)
+            }
+            other => other,
+        }
+    }
+}
+
+/// Axum listener serving direct TLS 1.2/1.3 using `rustls::ServerConfig`.
+pub struct TlsListener {
+    inner: tokio::net::TcpListener,
+    config: Arc<rustls::ServerConfig>,
+}
+
+impl TlsListener {
+    pub fn new(inner: tokio::net::TcpListener, config: Arc<rustls::ServerConfig>) -> Self {
+        Self { inner, config }
+    }
+}
+
+impl axum::serve::Listener for TlsListener {
+    type Io = TlsStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            match self.inner.accept().await {
+                Ok((stream, addr)) => match TlsStream::new(stream, self.config.clone()) {
+                    Ok(tls) => return (tls, addr),
+                    Err(e) => {
+                        tracing::warn!("tls accept init failed from {addr}: {e}");
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!("tcp accept error: {e}");
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.inner.local_addr()
+    }
+}

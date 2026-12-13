@@ -1,0 +1,121 @@
+{
+  "checked_at": "2026-12-13T14:55:50.522Z",
+  "tools": [
+    {
+      "file": "tools/nk-arch-lib.mjs",
+      "bytes": 41452,
+      "sha256": "8794C65A218C0AAEE489476C5CEE2E1F62335B7C0E59D885C2AA08352EF42115",
+      "lines": 724
+    },
+    {
+      "file": "tools/nk-arch.mjs",
+      "bytes": 18655,
+      "sha256": "4B97E6EFF1787FA88D18F6ED9BF933CFAB62CBCBDA57C02958783CF7497901EC",
+      "lines": 329
+    },
+    {
+      "file": "tools/nk-arch-fetch.mjs",
+      "bytes": 28005,
+      "sha256": "C50990731D6AC0B2120347044B6DFDCB713DD056880C42F8C6EFBF1ED3E8AF78",
+      "lines": 557
+    },
+    {
+      "file": "tools/test/arch-negatives.mjs",
+      "bytes": 16932,
+      "sha256": "387DF37AD4059FBDC5AA8C51F6D875A9821530E3B2C4FB39F31E83ABEAE78F8E",
+      "lines": 260
+    },
+    {
+      "file": "tools/test/arch-fetch-negatives.mjs",
+      "bytes": 6100,
+      "sha256": "2E86CCDDA6C8A7C7F5AF3CDD19F612777F0A35B7A136AC8853A94A7D5EBAA03D",
+      "lines": 119
+    },
+    {
+      "file": "tools/nk-handoff.mjs",
+      "bytes": 23379,
+      "sha256": "6F2F8B64F083F836196A6943D443A0FC1E51C6C0E25E2B63935C7E45462C5E19",
+      "lines": 525
+    },
+    {
+      "file": "tools/test/handoff.test.mjs",
+      "bytes": 9745,
+      "sha256": "6C98222CAD82C763FDD466769D268FCC57C2868CC74232B39787C372C2EF0E05",
+      "lines": 177
+    }
+  ],
+  "decisions": [
+    {
+      "file": "app/docs/architecture/layers.json",
+      "bytes": 20375,
+      "sha256": "77D946EEBB2AFDD47A0B36B8B4D3EAEF743FC8BB9BEA80F3A19F46F3F83D9641",
+      "lines": 666
+    },
+    {
+      "file": "app/docs/architecture/boundaries.json",
+      "bytes": 5197,
+      "sha256": "72E8A08AD26A9512117D5F2C647E195C3FAB7063D27430DA65D45F87DC21DC9D",
+      "lines": 246
+    },
+    {
+      "file": "app/docs/architecture/dependencies.json",
+      "bytes": 76827,
+      "sha256": "B489D8A504215C2C5B39F831FFDBCB019B08DE28B30DF56E64A906E21DBEFC29",
+      "lines": 3420
+    },
+    {
+      "file": "app/docs/architecture/licensing.json",
+      "bytes": 13961,
+      "sha256": "F1A919C910BB75D7D7A15CA18CC34E630088BE45B95E518EEA01F1B4E776CB8C",
+      "lines": 484
+    },
+    {
+      "file": "app/docs/architecture/distribution.json",
+      "bytes": 3905,
+      "sha256": "67BA083DB3B119205F2F04B7358DEB7C3B6CD98B17F7A4A364B4F638785D4233",
+      "lines": 152
+    },
+    {
+      "file": "app/docs/architecture/sqlite.json",
+      "bytes": 6524,
+      "sha256": "8381F7CDDFC88305DA2436241DFEA9BD45F319C2B298C682C7869C098C911EE8",
+      "lines": 180
+    },
+    {
+      "file": "app/docs/architecture/mcp.json",
+      "bytes": 3121,
+      "sha256": "D30FF3F09DE84948F4EAFF030F9ACDDF7C338BB4BB5362B460595288477BE24F",
+      "lines": 86
+    },
+    {
+      "file": "app/docs/architecture/i18n.json",
+      "bytes": 3383,
+      "sha256": "CD9494A33D48174DB93342280D9C09C0F0A846896CD922854A99F342AE2F27C4",
+      "lines": 149
+    },
+    {
+      "file": "app/docs/architecture/glossary.json",
+      "bytes": 17737,
+      "sha256": "EA29D4C4B3AFB251B600CC8B2243847F57922E32553DAEE66F55C2DF84F80B81",
+      "lines": 1000
+    },
+    {
+      "file": "app/docs/architecture/references.json",
+      "bytes": 11192,
+      "sha256": "5BF4F866A516764F72E09ACECA9246B781439360E5A53105A705A92534A6B1A5",
+      "lines": 252
+    }
+  ],
+  "snapshot": {
+    "file": "app/docs/architecture/registry-snapshot.json",
+    "bytes": 130275,
+    "sha256": "801105E4A7D79E197A479783363C993ED6BBD11CE53B02D3451B84D056847819",
+    "lines": 5086
+  },
+  "rendered": {
+    "file": "app/docs/architecture/T003-架构与依赖决策.md",
+    "bytes": 106807,
+    "sha256": "E94E59BFD9CA12F1DBC687D29970B8469B74286010586AC3CBEB29D7336229A2",
+    "lines": 924
+  }
+}

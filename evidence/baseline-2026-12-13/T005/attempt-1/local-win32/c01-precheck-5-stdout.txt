@@ -1,0 +1,29 @@
+## start 2026-12-13T17:17:04Z host=ns573869
+## before
+images_sha256=3ca0ff1b5b61738ea3ce8403548870c7157439112d89077455199509374decde
+Images 18 7.353GB
+Containers 28 7.787GB
+Local Volumes 31 441.9MB
+Build Cache 44 5.268GB
+containers_total=28
+## rust-container-egress
+user=uid=1000 gid=1000 groups=1000
+    Updating crates.io index
+serde = "1.0.230"    # A generic serialization/deserialization framework
+... and 28281 crates more (use --limit N to see more)
+note: to learn more about a package, run `cargo info <name>`
+rust_egress_exit=0
+## node-container-egress
+user=uid=1000(node) gid=1000(node) groups=1000(node)
+registry.npmjs.org http=200 seconds=0.118
+index.crates.io http=200 seconds=0.016
+crates.io http=200 seconds=0.100
+node_egress_exit=0
+## after
+images_sha256=3ca0ff1b5b61738ea3ce8403548870c7157439112d89077455199509374decde
+Images 18 7.353GB
+Containers 28 7.787GB
+Local Volumes 31 441.9MB
+Build Cache 44 5.268GB
+containers_total=28
+## end 2026-12-13T17:17:12Z

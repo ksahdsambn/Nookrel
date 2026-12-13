@@ -1,0 +1,180 @@
+{
+  "schema": "nookrel-architecture-sqlite/1",
+  "accessed": "2026-12-13",
+  "prd_clauses": [
+    "§13/13.1#11",
+    "§16#4"
+  ],
+  "rusqlite_version": "0.44.0",
+  "candidate_version": "3.55.0",
+  "source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+  "header_source": {
+    "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.44.0/libsqlite3-sys/sqlite3/sqlite3.h",
+    "title": "rusqlite 发布标签内内置的 SQLite 版本头文件",
+    "accessed": "2026-12-13"
+  },
+  "wal": {
+    "mode": "WAL",
+    "window_from": "3.45.0",
+    "sources": [
+      {
+        "url": "https://www.sqlite.org/wal.html",
+        "title": "SQLite WAL 文档",
+        "accessed": "2026-12-13"
+      },
+      {
+        "url": "https://www.sqlite.org/chronology.html",
+        "title": "SQLite 发布年表",
+        "accessed": "2026-12-13"
+      }
+    ],
+    "named_fixes": [
+      {
+        "name": "WAL 重置缺陷",
+        "source_name": "WAL-reset bug",
+        "affected_from": "3.7.0",
+        "affected_through": "3.51.2",
+        "fixed_in": "3.51.3",
+        "fixed_on": "2026-03-13",
+        "backports": [
+          "3.44.6",
+          "3.50.7"
+        ],
+        "quotes": [
+          "Key points: The bug is likely present in all version of SQLite from 3.7.0 (2010-07-21) through 3.51.2 (2026-01-09).",
+          "Backports of the fix are available for some earlier releases: 3.44.6 and 3.50.7 ."
+        ],
+        "included": true
+      }
+    ],
+    "release_log_mentions": [
+      {
+        "version": "3.50.0",
+        "mentions": [
+          "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+        ]
+      },
+      {
+        "version": "3.50.1",
+        "mentions": [
+          "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+        ]
+      },
+      {
+        "version": "3.50.2",
+        "mentions": [
+          "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+        ]
+      },
+      {
+        "version": "3.50.3",
+        "mentions": [
+          "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+        ]
+      },
+      {
+        "version": "3.50.4",
+        "mentions": [
+          "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+        ]
+      },
+      {
+        "version": "3.51.3",
+        "mentions": [
+          "Changes in this specific patch release, version 3.51.3 (2026-03-13): Fix the WAL-reset database corruption bug ."
+        ]
+      },
+      {
+        "version": "3.53.0",
+        "mentions": [
+          "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.0 On 2026-04-09 Fix the WAL-reset database corruption bug ."
+        ]
+      },
+      {
+        "version": "3.53.1",
+        "mentions": [
+          "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.1 On 2026-05-05 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+        ]
+      },
+      {
+        "version": "3.53.2",
+        "mentions": [
+          "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.2 On 2026-06-03 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+        ]
+      },
+      {
+        "version": "3.53.3",
+        "mentions": [
+          "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.3 On 2026-06-26 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+        ]
+      },
+      {
+        "version": "3.53.4",
+        "mentions": [
+          "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.4 On 2026-07-24 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+        ]
+      }
+    ],
+    "conclusion": "WAL 重置缺陷自 3.51.3 起修复并有 3.44.6、3.50.7 两个回移版本；候选版本高于全部修复版本，判定为已包含。窗口内各发布日志对 WAL 的提及逐条留档。运行期的检查点、忙等待与 WAL 增长在 T009 实测，实际链接版本以运行时查询为准。"
+  },
+  "fts5": {
+    "required_flags": [
+      "SQLITE_ENABLE_FTS5"
+    ],
+    "built_in_tokenizers": [
+      "unicode61",
+      "ascii",
+      "porter",
+      "trigram"
+    ],
+    "plan": "中文二元切分、单字短词补查、英文词切分和标题权重，短语按原文复核；索引可重建",
+    "source": {
+      "url": "https://www.sqlite.org/fts5.html",
+      "title": "SQLite FTS5 文档",
+      "accessed": "2026-12-13"
+    },
+    "verify": [
+      "T103"
+    ]
+  },
+  "backup": {
+    "required_feature": "backup",
+    "api": "SQLite 在线备份接口：backup_init、backup_step、backup_finish，可分步复制",
+    "source": {
+      "url": "https://www.sqlite.org/backup.html",
+      "title": "SQLite 在线备份接口",
+      "accessed": "2026-12-13"
+    },
+    "verify": [
+      "T148"
+    ]
+  },
+  "wasm_target": {
+    "target": "wasm32-unknown-unknown",
+    "support": "第 2 级目标，标准库不从宿主导入任何函数，可用于网页环境",
+    "limits": [
+      "计算核心不得依赖数据库、网络、线程与系统本地时区",
+      "两个目标的算术、舍入与日期系统语义必须一致"
+    ],
+    "source": {
+      "url": "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html",
+      "title": "wasm32-unknown-unknown 目标支持",
+      "accessed": "2026-12-13"
+    },
+    "verify": [
+      "T082",
+      "T086"
+    ]
+  },
+  "limits": [
+    "参数化查询，无 ORM",
+    "写入串行，读取限时，避免长事务阻塞检查点",
+    "实际链接版本在 T009 以运行时查询核对，不以本记录替代"
+  ],
+  "verify": [
+    "T009",
+    "T103",
+    "T148",
+    "T187"
+  ]
+}

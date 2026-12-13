@@ -1,0 +1,11 @@
+# Nookrel workspace ignores
+.nk-work/
+Nookrel-Execution.lock
+.Nookrel-*
+**/target/
+**/node_modules/
+app/web/dist/
+app/web/playwright-report/
+app/web/test-results/
+.DS_Store
+Thumbs.db

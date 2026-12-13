@@ -1,0 +1,5086 @@
+{
+  "schema": "nookrel-registry-snapshot/1",
+  "fetched_at_utc": "2026-12-13T14:43:49.610Z",
+  "fetched_at_local": "2026-12-13T22:43:49+08:00",
+  "fetched_on": "2026-12-13",
+  "user_agent": "Nookrel-dependency-audit/0.1 (architecture decision verification; contact via repository)",
+  "packages": [
+    {
+      "registry": "crates",
+      "name": "argon2",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.6.0",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.85",
+      "repository": "https://github.com/RustCrypto/password-hashes",
+      "published_at": "2026-08-27",
+      "yanked": false,
+      "features": {
+        "alloc": [
+          "password-hash?/alloc"
+        ],
+        "default": [
+          "alloc",
+          "getrandom",
+          "password-hash"
+        ],
+        "getrandom": [
+          "password-hash/getrandom"
+        ],
+        "kdf": [
+          "alloc",
+          "dep:kdf"
+        ],
+        "parallel": [
+          "dep:rayon"
+        ],
+        "password-hash": [
+          "dep:password-hash"
+        ],
+        "rand_core": [
+          "password-hash/rand_core"
+        ],
+        "zeroize": [
+          "dep:zeroize"
+        ]
+      },
+      "default_features": [
+        "alloc",
+        "getrandom",
+        "password-hash"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "aws-lc-rs",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.20.0",
+      "license": "ISC AND (Apache-2.0 OR ISC)",
+      "msrv": "1.71.0",
+      "repository": "https://github.com/aws/aws-lc-rs",
+      "published_at": "2026-12-12",
+      "yanked": false,
+      "features": {
+        "alloc": [],
+        "asan": [
+          "aws-lc-sys?/asan",
+          "aws-lc-fips-sys?/asan"
+        ],
+        "bindgen": [
+          "aws-lc-sys?/bindgen",
+          "aws-lc-fips-sys?/bindgen"
+        ],
+        "default": [
+          "aws-lc-sys",
+          "alloc",
+          "ring-io",
+          "ring-sig-verify"
+        ],
+        "dev-tests-only": [],
+        "fips": [
+          "dep:aws-lc-fips-sys"
+        ],
+        "legacy-des": [
+          "aws-lc-sys?/all-bindings"
+        ],
+        "non-fips": [
+          "aws-lc-sys"
+        ],
+        "prebuilt-nasm": [
+          "aws-lc-sys?/prebuilt-nasm"
+        ],
+        "ring-io": [
+          "dep:untrusted",
+          "alloc"
+        ],
+        "ring-sig-verify": [
+          "dep:untrusted"
+        ],
+        "test_logging": [],
+        "unstable": [
+          "aws-lc-sys?/unstable"
+        ]
+      },
+      "default_features": [
+        "aws-lc-sys",
+        "alloc",
+        "ring-io",
+        "ring-sig-verify"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "axum",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.8.9",
+      "license": "MIT",
+      "msrv": "1.80",
+      "repository": "https://github.com/tokio-rs/axum",
+      "published_at": "2026-04-14",
+      "yanked": false,
+      "features": {
+        "__private": [
+          "tokio",
+          "http1",
+          "dep:reqwest"
+        ],
+        "__private_docs": [
+          "axum-core/__private_docs",
+          "tower/full",
+          "dep:serde",
+          "dep:tower-http"
+        ],
+        "default": [
+          "form",
+          "http1",
+          "json",
+          "matched-path",
+          "original-uri",
+          "query",
+          "tokio",
+          "tower-log",
+          "tracing"
+        ],
+        "form": [
+          "dep:form_urlencoded",
+          "dep:serde_urlencoded",
+          "dep:serde_path_to_error"
+        ],
+        "http1": [
+          "dep:hyper",
+          "hyper?/http1",
+          "hyper-util?/http1"
+        ],
+        "http2": [
+          "dep:hyper",
+          "hyper?/http2",
+          "hyper-util?/http2"
+        ],
+        "json": [
+          "dep:serde_json",
+          "dep:serde_path_to_error"
+        ],
+        "macros": [
+          "dep:axum-macros"
+        ],
+        "matched-path": [],
+        "multipart": [
+          "dep:multer"
+        ],
+        "original-uri": [],
+        "query": [
+          "dep:form_urlencoded",
+          "dep:serde_urlencoded",
+          "dep:serde_path_to_error"
+        ],
+        "tokio": [
+          "dep:hyper-util",
+          "dep:tokio",
+          "tokio/net",
+          "tokio/rt",
+          "tower/make",
+          "tokio/macros"
+        ],
+        "tower-log": [
+          "tower/log"
+        ],
+        "tracing": [
+          "dep:tracing",
+          "axum-core/tracing"
+        ],
+        "ws": [
+          "dep:hyper",
+          "tokio",
+          "dep:tokio-tungstenite",
+          "dep:sha1",
+          "dep:base64"
+        ]
+      },
+      "default_features": [
+        "form",
+        "http1",
+        "json",
+        "matched-path",
+        "original-uri",
+        "query",
+        "tokio",
+        "tower-log",
+        "tracing"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "axum-extra",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.12.6",
+      "license": "MIT",
+      "msrv": "1.80",
+      "repository": "https://github.com/tokio-rs/axum",
+      "published_at": "2026-04-14",
+      "yanked": false,
+      "features": {
+        "__private_docs": [
+          "axum/json",
+          "dep:serde",
+          "dep:tower"
+        ],
+        "async-read-body": [
+          "dep:tokio-util",
+          "tokio-util?/io",
+          "dep:tokio"
+        ],
+        "attachment": [
+          "dep:tracing"
+        ],
+        "cached": [
+          "dep:axum"
+        ],
+        "cookie": [
+          "dep:cookie"
+        ],
+        "cookie-key-expansion": [
+          "cookie",
+          "cookie?/key-expansion"
+        ],
+        "cookie-private": [
+          "cookie",
+          "cookie?/private"
+        ],
+        "cookie-signed": [
+          "cookie",
+          "cookie?/signed"
+        ],
+        "default": [
+          "tracing"
+        ],
+        "erased-json": [
+          "dep:serde_core",
+          "dep:serde_json",
+          "dep:typed-json"
+        ],
+        "error-response": [
+          "dep:tracing",
+          "tracing/std"
+        ],
+        "file-stream": [
+          "dep:tokio-util",
+          "tokio-util?/io",
+          "dep:tokio",
+          "tokio?/fs",
+          "tokio?/io-util"
+        ],
+        "form": [
+          "dep:axum",
+          "dep:form_urlencoded",
+          "dep:serde_core",
+          "dep:serde_html_form",
+          "dep:serde_path_to_error"
+        ],
+        "handler": [
+          "dep:axum"
+        ],
+        "json-deserializer": [
+          "dep:serde_core",
+          "dep:serde_json",
+          "dep:serde_path_to_error"
+        ],
+        "json-lines": [
+          "dep:serde_core",
+          "dep:serde_json",
+          "dep:tokio-util",
+          "dep:tokio-stream",
+          "tokio-util?/io",
+          "tokio-stream?/io-util",
+          "dep:tokio"
+        ],
+        "middleware": [
+          "dep:axum"
+        ],
+        "multipart": [
+          "dep:multer",
+          "dep:fastrand"
+        ],
+        "optional-path": [
+          "dep:axum",
+          "dep:serde_core"
+        ],
+        "protobuf": [
+          "dep:prost"
+        ],
+        "query": [
+          "dep:form_urlencoded",
+          "dep:serde_core",
+          "dep:serde_html_form",
+          "dep:serde_path_to_error"
+        ],
+        "routing": [
+          "axum/original-uri",
+          "dep:rustversion"
+        ],
+        "scheme": [],
+        "tracing": [
+          "axum-core/tracing",
+          "axum/tracing",
+          "dep:tracing"
+        ],
+        "typed-header": [
+          "dep:headers"
+        ],
+        "typed-routing": [
+          "routing",
+          "dep:axum-macros",
+          "dep:percent-encoding",
+          "dep:serde_core",
+          "dep:serde_html_form",
+          "dep:form_urlencoded"
+        ],
+        "with-rejection": [
+          "dep:axum"
+        ]
+      },
+      "default_features": [
+        "tracing"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "base64",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.23.1",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.71.0",
+      "repository": "https://github.com/marshallpierce/rust-base64",
+      "published_at": "2026-08-04",
+      "yanked": false,
+      "features": {
+        "alloc": [],
+        "default": [
+          "std",
+          "simd-unsafe"
+        ],
+        "simd-unsafe": [],
+        "std": [
+          "alloc"
+        ]
+      },
+      "default_features": [
+        "std",
+        "simd-unsafe"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "blake3",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.8.9",
+      "license": "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception",
+      "msrv": null,
+      "repository": "https://github.com/BLAKE3-team/BLAKE3",
+      "published_at": "2026-12-01",
+      "yanked": false,
+      "features": {
+        "default": [
+          "std"
+        ],
+        "digest": [
+          "dep:digest"
+        ],
+        "mmap": [
+          "std",
+          "dep:memmap2"
+        ],
+        "neon": [],
+        "no_avx2": [],
+        "no_avx512": [],
+        "no_neon": [],
+        "no_sse2": [],
+        "no_sse41": [],
+        "prefer_intrinsics": [],
+        "pure": [],
+        "rayon": [
+          "dep:rayon-core"
+        ],
+        "std": [
+          "constant_time_eq/std"
+        ],
+        "traits-preview": [
+          "dep:digest"
+        ],
+        "wasm32_simd": [],
+        "zeroize": [
+          "dep:zeroize",
+          "arrayvec/zeroize"
+        ]
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "calamine",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.40.0",
+      "license": "MIT",
+      "msrv": "1.89",
+      "repository": "https://github.com/tafia/calamine",
+      "published_at": "2026-12-07",
+      "yanked": false,
+      "features": {
+        "chrono": [
+          "dep:chrono"
+        ],
+        "dates": [
+          "chrono"
+        ],
+        "default": [],
+        "picture": []
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "csv",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.4.0",
+      "license": "Unlicense OR MIT",
+      "msrv": "1.73",
+      "repository": "https://github.com/BurntSushi/rust-csv",
+      "published_at": "2025-10-17",
+      "yanked": false,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "getrandom",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.4.4",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.85",
+      "repository": "https://github.com/rust-random/getrandom",
+      "published_at": "2026-12-07",
+      "yanked": false,
+      "features": {
+        "std": [],
+        "sys_rng": [
+          "dep:rand_core"
+        ],
+        "wasm_js": [
+          "dep:wasm-bindgen",
+          "dep:js-sys"
+        ]
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "icu",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "2.4.0",
+      "license": "Unicode-3.0",
+      "msrv": "1.88",
+      "repository": "https://github.com/unicode-org/icu4x",
+      "published_at": "2026-10-22",
+      "yanked": false,
+      "features": {
+        "compiled_data": [
+          "icu_calendar/compiled_data",
+          "icu_casemap/compiled_data",
+          "icu_collator/compiled_data",
+          "icu_datetime/compiled_data",
+          "icu_decimal/compiled_data",
+          "icu_list/compiled_data",
+          "icu_locale/compiled_data",
+          "icu_normalizer/compiled_data",
+          "icu_plurals/compiled_data",
+          "icu_properties/compiled_data",
+          "icu_segmenter/compiled_data",
+          "icu_time/compiled_data",
+          "icu_experimental?/compiled_data"
+        ],
+        "datagen": [
+          "dep:icu_provider_registry",
+          "dep:memchr",
+          "icu_calendar/datagen",
+          "icu_casemap/datagen",
+          "icu_collator/datagen",
+          "icu_datetime/datagen",
+          "icu_decimal/datagen",
+          "icu_list/datagen",
+          "icu_locale/datagen",
+          "icu_normalizer/datagen",
+          "icu_plurals/datagen",
+          "icu_properties/datagen",
+          "icu_segmenter/datagen",
+          "icu_time/datagen",
+          "icu_experimental?/datagen"
+        ],
+        "default": [
+          "icu_calendar/default",
+          "icu_casemap/default",
+          "icu_collator/default",
+          "icu_datetime/default",
+          "icu_decimal/default",
+          "icu_list/default",
+          "icu_locale/default",
+          "icu_normalizer/default",
+          "icu_plurals/default",
+          "icu_properties/default",
+          "icu_segmenter/default",
+          "icu_time/default",
+          "icu_experimental?/default",
+          "icu_pattern?/default"
+        ],
+        "logging": [
+          "icu_provider/logging",
+          "icu_datetime/logging"
+        ],
+        "serde": [
+          "icu_calendar/serde",
+          "icu_casemap/serde",
+          "icu_collator/serde",
+          "icu_collections/serde",
+          "icu_datetime/serde",
+          "icu_decimal/serde",
+          "icu_list/serde",
+          "icu_locale/serde",
+          "icu_normalizer/serde",
+          "icu_plurals/serde",
+          "icu_properties/serde",
+          "icu_segmenter/serde",
+          "icu_time/serde",
+          "icu_experimental?/serde",
+          "icu_pattern?/serde"
+        ],
+        "serde_human": [
+          "icu_list/serde_human"
+        ],
+        "sync": [
+          "icu_provider/sync"
+        ],
+        "unstable": [
+          "icu_calendar/unstable",
+          "icu_datetime/unstable",
+          "icu_locale/unstable",
+          "icu_plurals/unstable",
+          "icu_properties/unstable",
+          "icu_segmenter/unstable",
+          "icu_time/unstable",
+          "dep:icu_experimental",
+          "dep:icu_pattern"
+        ]
+      },
+      "default_features": [
+        "icu_calendar/default",
+        "icu_casemap/default",
+        "icu_collator/default",
+        "icu_datetime/default",
+        "icu_decimal/default",
+        "icu_list/default",
+        "icu_locale/default",
+        "icu_normalizer/default",
+        "icu_plurals/default",
+        "icu_properties/default",
+        "icu_segmenter/default",
+        "icu_time/default",
+        "icu_experimental?/default",
+        "icu_pattern?/default"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "quick-xml",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.42.0",
+      "license": "MIT",
+      "msrv": "1.86",
+      "repository": "https://github.com/tafia/quick-xml",
+      "published_at": "2026-08-22",
+      "yanked": false,
+      "features": {
+        "async-tokio": [
+          "tokio"
+        ],
+        "default": [],
+        "encoding": [
+          "encoding_rs"
+        ],
+        "escape-html": [],
+        "overlapped-lists": [],
+        "serde-types": [
+          "serde/derive"
+        ],
+        "serialize": [
+          "serde"
+        ]
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "reqwest",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.13.5",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.85.0",
+      "repository": "https://github.com/seanmonstar/reqwest",
+      "published_at": "2026-09-08",
+      "yanked": false,
+      "features": {
+        "__native-tls": [
+          "dep:hyper-tls",
+          "dep:native-tls-crate",
+          "__tls",
+          "dep:tokio-native-tls"
+        ],
+        "__native-tls-alpn": [
+          "native-tls-crate?/alpn",
+          "hyper-tls?/alpn"
+        ],
+        "__rustls": [
+          "dep:hyper-rustls",
+          "dep:tokio-rustls",
+          "dep:rustls",
+          "__tls"
+        ],
+        "__rustls-aws-lc-rs": [
+          "hyper-rustls?/aws-lc-rs",
+          "tokio-rustls?/aws-lc-rs",
+          "rustls?/aws-lc-rs",
+          "quinn?/rustls-aws-lc-rs"
+        ],
+        "__tls": [
+          "dep:rustls-pki-types",
+          "tokio/io-util"
+        ],
+        "blocking": [
+          "dep:futures-channel",
+          "futures-channel?/sink",
+          "dep:futures-util",
+          "futures-util?/io",
+          "futures-util?/sink",
+          "tokio/sync"
+        ],
+        "brotli": [
+          "tower-http/decompression-br"
+        ],
+        "charset": [
+          "dep:encoding_rs",
+          "dep:mime"
+        ],
+        "cookies": [
+          "dep:cookie_crate",
+          "dep:cookie_store"
+        ],
+        "default": [
+          "default-tls",
+          "charset",
+          "http2",
+          "system-proxy"
+        ],
+        "default-tls": [
+          "rustls"
+        ],
+        "deflate": [
+          "tower-http/decompression-deflate"
+        ],
+        "form": [
+          "dep:serde",
+          "dep:serde_urlencoded"
+        ],
+        "gzip": [
+          "tower-http/decompression-gzip"
+        ],
+        "hickory-dns": [
+          "dep:hickory-resolver",
+          "dep:once_cell"
+        ],
+        "http2": [
+          "dep:h2",
+          "hyper/http2",
+          "hyper-util/http2",
+          "hyper-rustls?/http2"
+        ],
+        "http3": [
+          "rustls",
+          "dep:h3",
+          "dep:h3-quinn",
+          "dep:quinn",
+          "tokio/macros"
+        ],
+        "json": [
+          "dep:serde",
+          "dep:serde_json"
+        ],
+        "multipart": [
+          "dep:mime_guess",
+          "dep:futures-util"
+        ],
+        "native-tls": [
+          "__native-tls",
+          "__native-tls-alpn"
+        ],
+        "native-tls-no-alpn": [
+          "__native-tls"
+        ],
+        "native-tls-vendored": [
+          "__native-tls",
+          "native-tls-crate?/vendored",
+          "__native-tls-alpn"
+        ],
+        "native-tls-vendored-no-alpn": [
+          "__native-tls",
+          "native-tls-crate?/vendored"
+        ],
+        "query": [
+          "dep:serde",
+          "dep:serde_urlencoded"
+        ],
+        "rustls": [
+          "__rustls-aws-lc-rs",
+          "dep:rustls-platform-verifier",
+          "__rustls"
+        ],
+        "rustls-no-provider": [
+          "dep:rustls-platform-verifier",
+          "__rustls"
+        ],
+        "socks": [],
+        "stream": [
+          "tokio/fs",
+          "dep:futures-util",
+          "dep:tokio-util",
+          "dep:wasm-streams"
+        ],
+        "system-proxy": [
+          "hyper-util/client-proxy-system"
+        ],
+        "zstd": [
+          "tower-http/decompression-zstd"
+        ]
+      },
+      "default_features": [
+        "default-tls",
+        "charset",
+        "http2",
+        "system-proxy"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "ring",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.17.14",
+      "license": "Apache-2.0 AND ISC",
+      "msrv": "1.66.0",
+      "repository": "https://github.com/briansmith/ring",
+      "published_at": "2025-03-11",
+      "yanked": false,
+      "features": {
+        "alloc": [],
+        "default": [
+          "alloc",
+          "dev_urandom_fallback"
+        ],
+        "dev_urandom_fallback": [],
+        "less-safe-getrandom-custom-or-rdrand": [],
+        "less-safe-getrandom-espidf": [],
+        "slow_tests": [],
+        "std": [
+          "alloc"
+        ],
+        "test_logging": [],
+        "unstable-testing-arm-no-hw": [],
+        "unstable-testing-arm-no-neon": [],
+        "wasm32_unknown_unknown_js": [
+          "getrandom/js"
+        ]
+      },
+      "default_features": [
+        "alloc",
+        "dev_urandom_fallback"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "rmcp",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "3.13.0",
+      "license": "Apache-2.0",
+      "msrv": "1.88",
+      "repository": "https://github.com/modelcontextprotocol/rust-sdk/",
+      "published_at": "2026-12-09",
+      "yanked": false,
+      "features": {
+        "__reqwest": [
+          "dep:reqwest"
+        ],
+        "auth": [
+          "dep:async-trait",
+          "dep:oauth2",
+          "__reqwest",
+          "dep:url"
+        ],
+        "auth-client-credentials-jwt": [
+          "auth",
+          "dep:jsonwebtoken",
+          "uuid"
+        ],
+        "auth-enterprise-managed": [
+          "auth",
+          "base64"
+        ],
+        "chrono": [
+          "dep:chrono",
+          "schemars?/chrono04"
+        ],
+        "client": [
+          "dep:tokio-stream"
+        ],
+        "client-side-sse": [
+          "dep:sse-stream",
+          "dep:http",
+          "dep:bytes",
+          "base64"
+        ],
+        "default": [
+          "base64",
+          "chrono",
+          "macros",
+          "server"
+        ],
+        "elicitation": [
+          "dep:url"
+        ],
+        "local": [
+          "rmcp-macros?/local"
+        ],
+        "macros": [
+          "dep:rmcp-macros",
+          "dep:pastey"
+        ],
+        "request-state": [
+          "dep:hmac",
+          "dep:zeroize",
+          "base64"
+        ],
+        "reqwest": [
+          "__reqwest",
+          "reqwest?/rustls"
+        ],
+        "reqwest-native-tls": [
+          "__reqwest",
+          "reqwest?/native-tls"
+        ],
+        "reqwest-tls-no-provider": [
+          "__reqwest",
+          "reqwest?/rustls-no-provider"
+        ],
+        "schemars": [
+          "dep:schemars"
+        ],
+        "server": [
+          "transport-async-rw",
+          "schemars",
+          "dep:pastey",
+          "uuid"
+        ],
+        "server-side-http": [
+          "uuid",
+          "dep:rand",
+          "dep:tokio-stream",
+          "dep:http",
+          "dep:http-body",
+          "dep:http-body-util",
+          "dep:bytes",
+          "dep:sse-stream",
+          "tower",
+          "base64"
+        ],
+        "skills-fs": [
+          "server",
+          "base64",
+          "dep:cap-std",
+          "dep:cap-fs-ext",
+          "dep:yaml_serde",
+          "dep:windows-sys"
+        ],
+        "tower": [
+          "dep:tower-service"
+        ],
+        "transport-async-rw": [
+          "tokio/io-util",
+          "tokio-util/codec"
+        ],
+        "transport-child-process": [
+          "client",
+          "transport-async-rw",
+          "tokio/process",
+          "dep:process-wrap"
+        ],
+        "transport-io": [
+          "transport-async-rw",
+          "tokio/io-std",
+          "tokio/net"
+        ],
+        "transport-streamable-http-client": [
+          "client",
+          "client-side-sse",
+          "transport-worker"
+        ],
+        "transport-streamable-http-client-reqwest": [
+          "transport-streamable-http-client",
+          "__reqwest"
+        ],
+        "transport-streamable-http-client-unix-socket": [
+          "transport-streamable-http-client",
+          "dep:hyper",
+          "dep:hyper-util",
+          "dep:http-body-util",
+          "dep:http",
+          "dep:bytes",
+          "tokio/net"
+        ],
+        "transport-streamable-http-server": [
+          "transport-streamable-http-server-session",
+          "server-side-http",
+          "transport-worker"
+        ],
+        "transport-streamable-http-server-session": [
+          "server",
+          "transport-async-rw",
+          "transport-worker",
+          "uuid",
+          "dep:async-trait",
+          "dep:tokio-stream",
+          "dep:bytes",
+          "dep:http",
+          "dep:http-body",
+          "dep:http-body-util",
+          "dep:sse-stream"
+        ],
+        "transport-worker": [
+          "dep:tokio-stream"
+        ],
+        "which-command": [
+          "transport-child-process",
+          "dep:which"
+        ]
+      },
+      "default_features": [
+        "base64",
+        "chrono",
+        "macros",
+        "server"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "rusqlite",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.44.0",
+      "license": "MIT",
+      "msrv": "1.89.0",
+      "repository": "https://github.com/rusqlite/rusqlite",
+      "published_at": "2026-12-10",
+      "yanked": false,
+      "features": {
+        "array": [
+          "vtab",
+          "pointer"
+        ],
+        "backup": [],
+        "blob": [],
+        "buildtime_bindgen": [
+          "libsqlite3-sys/buildtime_bindgen"
+        ],
+        "bundled": [
+          "libsqlite3-sys/bundled",
+          "modern_sqlite"
+        ],
+        "bundled-full": [
+          "modern-full",
+          "bundled"
+        ],
+        "bundled-sqlcipher": [
+          "libsqlite3-sys/bundled-sqlcipher",
+          "bundled",
+          "codec"
+        ],
+        "bundled-sqlcipher-vendored-openssl": [
+          "libsqlite3-sys/bundled-sqlcipher-vendored-openssl",
+          "bundled-sqlcipher"
+        ],
+        "bundled-windows": [
+          "libsqlite3-sys/bundled-windows"
+        ],
+        "cache": [
+          "hashlink"
+        ],
+        "codec": [],
+        "collation": [],
+        "column_decltype": [],
+        "column_metadata": [
+          "libsqlite3-sys/column_metadata"
+        ],
+        "csvtab": [
+          "csv",
+          "vtab"
+        ],
+        "default": [
+          "cache",
+          "ffi-sqlite-wasm-rs"
+        ],
+        "extra_check": [],
+        "fallible_uint": [],
+        "ffi-sqlite-wasm-rs": [
+          "libsqlite3-sys/bundled-wasm"
+        ],
+        "functions": [],
+        "hooks": [
+          "wal"
+        ],
+        "i128_blob": [],
+        "in_gecko": [
+          "modern_sqlite",
+          "libsqlite3-sys/in_gecko"
+        ],
+        "limits": [],
+        "load_extension": [],
+        "loadable_extension": [
+          "libsqlite3-sys/loadable_extension"
+        ],
+        "modern-full": [
+          "array",
+          "backup",
+          "blob",
+          "modern_sqlite",
+          "collation",
+          "column_metadata",
+          "column_decltype",
+          "csvtab",
+          "extra_check",
+          "functions",
+          "hooks",
+          "i128_blob",
+          "jiff",
+          "limits",
+          "load_extension",
+          "serde_json",
+          "serialize",
+          "series",
+          "time",
+          "trace",
+          "unlock_notify",
+          "url",
+          "uuid",
+          "vtab",
+          "wal",
+          "window"
+        ],
+        "modern_sqlite": [
+          "libsqlite3-sys/bundled_bindings"
+        ],
+        "pointer": [],
+        "preupdate_hook": [
+          "libsqlite3-sys/preupdate_hook",
+          "hooks"
+        ],
+        "serialize": [],
+        "series": [
+          "vtab"
+        ],
+        "session": [
+          "libsqlite3-sys/session",
+          "hooks"
+        ],
+        "sqlcipher": [
+          "libsqlite3-sys/sqlcipher"
+        ],
+        "trace": [],
+        "unlock_notify": [
+          "libsqlite3-sys/unlock_notify"
+        ],
+        "vtab": [],
+        "wal": [],
+        "wasm-bindgen": [
+          "libsqlite3-sys/wasm-bindgen"
+        ],
+        "wasm32-wasi-vfs": [
+          "libsqlite3-sys/wasm32-wasi-vfs"
+        ],
+        "window": [
+          "functions"
+        ],
+        "with-asan": [
+          "libsqlite3-sys/with-asan"
+        ]
+      },
+      "default_features": [
+        "cache",
+        "ffi-sqlite-wasm-rs"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "rust_decimal",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.43.0",
+      "license": "MIT",
+      "msrv": "1.67.1",
+      "repository": "https://github.com/paupino/rust-decimal",
+      "published_at": "2026-09-02",
+      "yanked": false,
+      "features": {
+        "align16": [],
+        "borsh": [
+          "dep:borsh",
+          "std"
+        ],
+        "bytemuck": [
+          "c-repr",
+          "dep:bytemuck",
+          "dep:bytemuck_derive"
+        ],
+        "c-repr": [],
+        "db-diesel-mysql": [
+          "diesel/mysql_backend",
+          "std"
+        ],
+        "db-diesel-postgres": [
+          "diesel/postgres_backend",
+          "std"
+        ],
+        "db-diesel2-mysql": [
+          "db-diesel-mysql"
+        ],
+        "db-diesel2-postgres": [
+          "db-diesel-postgres"
+        ],
+        "db-postgres": [
+          "dep:bytes",
+          "dep:postgres-types",
+          "std"
+        ],
+        "db-tokio-postgres": [
+          "dep:bytes",
+          "dep:postgres-types",
+          "std"
+        ],
+        "default": [
+          "serde",
+          "std"
+        ],
+        "legacy-ops": [],
+        "macros": [
+          "dep:rust_decimal_macros"
+        ],
+        "maths": [],
+        "maths-nopanic": [
+          "maths"
+        ],
+        "ndarray": [
+          "dep:ndarray"
+        ],
+        "proptest": [
+          "dep:proptest"
+        ],
+        "rand": [
+          "dep:rand"
+        ],
+        "rand-0_9": [
+          "dep:rand-0_9"
+        ],
+        "rocket-traits": [
+          "dep:rocket",
+          "std"
+        ],
+        "rust-fuzz": [
+          "dep:arbitrary"
+        ],
+        "serde": [
+          "dep:serde",
+          "wasm-bindgen?/serde"
+        ],
+        "serde-arbitrary-precision": [
+          "serde-with-arbitrary-precision"
+        ],
+        "serde-bincode": [
+          "serde-str"
+        ],
+        "serde-float": [
+          "serde-with-float"
+        ],
+        "serde-str": [
+          "serde-with-str"
+        ],
+        "serde-with-arbitrary-precision": [
+          "serde",
+          "serde_json/arbitrary_precision",
+          "serde_json/std",
+          "zmij"
+        ],
+        "serde-with-float": [
+          "serde"
+        ],
+        "serde-with-str": [
+          "serde"
+        ],
+        "std": [
+          "arrayvec/std",
+          "wasm-bindgen?/std",
+          "borsh?/std",
+          "bytes?/std",
+          "rand?/std",
+          "rand-0_9?/std",
+          "serde?/std",
+          "serde_json?/std"
+        ],
+        "tokio-pg": [
+          "db-tokio-postgres"
+        ],
+        "wasm": [
+          "dep:wasm-bindgen"
+        ]
+      },
+      "default_features": [
+        "serde",
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "rust_xlsxwriter",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.106.0",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.88.0",
+      "repository": "https://github.com/jmcnamara/rust_xlsxwriter",
+      "published_at": "2026-12-13",
+      "yanked": false,
+      "features": {
+        "chrono": [
+          "dep:chrono"
+        ],
+        "constant_memory": [
+          "dep:tempfile"
+        ],
+        "default": [],
+        "enhanced_autofit": [
+          "dep:ssfmt"
+        ],
+        "jiff": [
+          "dep:jiff"
+        ],
+        "polars": [
+          "dep:polars"
+        ],
+        "rust_decimal": [
+          "dep:rust_decimal"
+        ],
+        "ryu": [
+          "dep:ryu"
+        ],
+        "serde": [
+          "dep:serde",
+          "dep:rust_xlsxwriter_derive"
+        ],
+        "test-resave": [],
+        "wasm": [
+          "js-sys",
+          "wasm-bindgen"
+        ],
+        "zlib": [
+          "zip/deflate-flate2-zlib"
+        ],
+        "zmij": [
+          "dep:zmij"
+        ]
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "rustls",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.23.49",
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "msrv": "1.71",
+      "repository": "https://github.com/rustls/rustls",
+      "published_at": "2026-12-11",
+      "yanked": false,
+      "features": {
+        "aws-lc-rs": [
+          "aws_lc_rs"
+        ],
+        "aws_lc_rs": [
+          "dep:aws-lc-rs",
+          "webpki/aws-lc-rs",
+          "aws-lc-rs/aws-lc-sys",
+          "aws-lc-rs/prebuilt-nasm"
+        ],
+        "brotli": [
+          "dep:brotli",
+          "dep:brotli-decompressor",
+          "std"
+        ],
+        "custom-provider": [],
+        "default": [
+          "aws_lc_rs",
+          "logging",
+          "prefer-post-quantum",
+          "std",
+          "tls12"
+        ],
+        "fips": [
+          "aws_lc_rs",
+          "aws-lc-rs?/fips",
+          "webpki/aws-lc-rs-fips"
+        ],
+        "logging": [
+          "log"
+        ],
+        "prefer-post-quantum": [
+          "aws_lc_rs"
+        ],
+        "read_buf": [
+          "rustversion",
+          "std"
+        ],
+        "ring": [
+          "dep:ring",
+          "webpki/ring"
+        ],
+        "std": [
+          "webpki/std",
+          "pki-types/std",
+          "once_cell/std"
+        ],
+        "tls12": [],
+        "zlib": [
+          "dep:zlib-rs"
+        ]
+      },
+      "default_features": [
+        "aws_lc_rs",
+        "logging",
+        "prefer-post-quantum",
+        "std",
+        "tls12"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "rustls-pemfile",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "2.2.0",
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "msrv": null,
+      "repository": "https://github.com/rustls/pemfile",
+      "published_at": "2024-09-30",
+      "yanked": false,
+      "features": {
+        "default": [
+          "std"
+        ],
+        "std": [
+          "pki-types/std"
+        ]
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "serde",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.0.230",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.71",
+      "repository": "https://github.com/serde-rs/serde",
+      "published_at": "2026-12-08",
+      "yanked": false,
+      "features": {
+        "alloc": [
+          "serde_core/alloc"
+        ],
+        "default": [
+          "std"
+        ],
+        "derive": [
+          "serde_derive"
+        ],
+        "rc": [
+          "serde_core/rc"
+        ],
+        "std": [
+          "serde_core/std"
+        ],
+        "unstable": [
+          "serde_core/unstable"
+        ]
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "serde_json",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.0.157",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.71",
+      "repository": "https://github.com/serde-rs/json",
+      "published_at": "2026-12-07",
+      "yanked": false,
+      "features": {
+        "alloc": [
+          "serde_core/alloc"
+        ],
+        "arbitrary_precision": [],
+        "default": [
+          "std"
+        ],
+        "float_roundtrip": [],
+        "preserve_order": [
+          "indexmap",
+          "alloc",
+          "dep:foldhash"
+        ],
+        "raw_value": [],
+        "std": [
+          "memchr/std",
+          "serde_core/std"
+        ],
+        "unbounded_depth": []
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "sha2",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.11.3",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.88",
+      "repository": "https://github.com/RustCrypto/hashes",
+      "published_at": "2026-11-30",
+      "yanked": false,
+      "features": {
+        "alloc": [
+          "digest/alloc"
+        ],
+        "default": [
+          "alloc",
+          "oid"
+        ],
+        "oid": [
+          "digest/oid"
+        ],
+        "zeroize": [
+          "digest/zeroize"
+        ]
+      },
+      "default_features": [
+        "alloc",
+        "oid"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "subtle",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "2.6.1",
+      "license": "BSD-3-Clause",
+      "msrv": null,
+      "repository": "https://github.com/dalek-cryptography/subtle",
+      "published_at": "2024-06-24",
+      "yanked": false,
+      "features": {
+        "const-generics": [],
+        "core_hint_black_box": [],
+        "default": [
+          "std",
+          "i128"
+        ],
+        "i128": [],
+        "nightly": [],
+        "std": []
+      },
+      "default_features": [
+        "std",
+        "i128"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "thiserror",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "2.0.21",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.77",
+      "repository": "https://github.com/dtolnay/thiserror",
+      "published_at": "2026-09-23",
+      "yanked": false,
+      "features": {
+        "default": [
+          "std"
+        ],
+        "std": []
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "time",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.3.55",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.88.0",
+      "repository": "https://github.com/time-rs/time",
+      "published_at": "2026-08-01",
+      "yanked": false,
+      "features": {
+        "alloc": [
+          "serde_core?/alloc"
+        ],
+        "default": [
+          "std"
+        ],
+        "formatting": [
+          "std",
+          "time-macros?/formatting"
+        ],
+        "large-dates": [
+          "time-core/large-dates",
+          "time-macros?/large-dates"
+        ],
+        "local-offset": [
+          "std",
+          "dep:libc",
+          "dep:num_threads"
+        ],
+        "macros": [
+          "dep:time-macros"
+        ],
+        "parsing": [
+          "time-macros?/parsing"
+        ],
+        "quickcheck": [
+          "dep:quickcheck",
+          "alloc",
+          "deranged/quickcheck"
+        ],
+        "rand": [
+          "rand08",
+          "rand09",
+          "rand010"
+        ],
+        "rand010": [
+          "dep:rand010",
+          "deranged/rand010"
+        ],
+        "rand08": [
+          "dep:rand08",
+          "deranged/rand08"
+        ],
+        "rand09": [
+          "dep:rand09",
+          "deranged/rand09"
+        ],
+        "serde": [
+          "dep:serde_core",
+          "time-macros?/serde",
+          "deranged/serde"
+        ],
+        "serde-human-readable": [
+          "serde",
+          "formatting",
+          "parsing"
+        ],
+        "serde-well-known": [
+          "serde",
+          "formatting",
+          "parsing"
+        ],
+        "std": [
+          "alloc"
+        ],
+        "wasm-bindgen": [
+          "dep:js-sys"
+        ]
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "tokio",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.54.2",
+      "license": "MIT",
+      "msrv": "1.85",
+      "repository": "https://github.com/tokio-rs/tokio",
+      "published_at": "2026-12-11",
+      "yanked": false,
+      "features": {
+        "default": [],
+        "fs": [],
+        "full": [
+          "fs",
+          "io-util",
+          "io-std",
+          "macros",
+          "net",
+          "parking_lot",
+          "process",
+          "rt",
+          "rt-multi-thread",
+          "signal",
+          "sync",
+          "time"
+        ],
+        "io-std": [],
+        "io-uring": [
+          "dep:io-uring",
+          "libc",
+          "mio/os-poll",
+          "mio/os-ext",
+          "dep:slab"
+        ],
+        "io-util": [
+          "bytes"
+        ],
+        "macros": [
+          "tokio-macros"
+        ],
+        "net": [
+          "libc",
+          "mio/os-poll",
+          "mio/os-ext",
+          "mio/net",
+          "socket2",
+          "windows-sys/Win32_Foundation",
+          "windows-sys/Win32_Security",
+          "windows-sys/Win32_Storage_FileSystem",
+          "windows-sys/Win32_System_Pipes",
+          "windows-sys/Win32_System_SystemServices"
+        ],
+        "process": [
+          "bytes",
+          "libc",
+          "mio/os-poll",
+          "mio/os-ext",
+          "mio/net",
+          "signal-hook-registry",
+          "windows-sys/Win32_Foundation",
+          "windows-sys/Win32_System_Threading",
+          "windows-sys/Win32_System_WindowsProgramming"
+        ],
+        "rt": [],
+        "rt-multi-thread": [
+          "rt"
+        ],
+        "schedule-latency": [],
+        "signal": [
+          "libc",
+          "mio/os-poll",
+          "mio/net",
+          "mio/os-ext",
+          "signal-hook-registry",
+          "windows-sys/Win32_Foundation",
+          "windows-sys/Win32_System_Console"
+        ],
+        "sync": [],
+        "taskdump": [
+          "dep:backtrace"
+        ],
+        "test-util": [
+          "rt",
+          "sync",
+          "time"
+        ],
+        "time": []
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "tokio-stream",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.1.19",
+      "license": "MIT",
+      "msrv": "1.71",
+      "repository": "https://github.com/tokio-rs/tokio",
+      "published_at": "2026-07-22",
+      "yanked": false,
+      "features": {
+        "default": [
+          "time"
+        ],
+        "fs": [
+          "tokio/fs"
+        ],
+        "full": [
+          "time",
+          "net",
+          "io-util",
+          "fs",
+          "rt",
+          "sync",
+          "signal"
+        ],
+        "io-util": [
+          "tokio/io-util"
+        ],
+        "net": [
+          "tokio/net"
+        ],
+        "rt": [
+          "tokio/rt"
+        ],
+        "signal": [
+          "tokio/signal"
+        ],
+        "sync": [
+          "tokio/sync",
+          "tokio-util"
+        ],
+        "time": [
+          "tokio/time"
+        ]
+      },
+      "default_features": [
+        "time"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "tower",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.5.3",
+      "license": "MIT",
+      "msrv": "1.64.0",
+      "repository": "https://github.com/tower-rs/tower",
+      "published_at": "2026-01-12",
+      "yanked": false,
+      "features": {
+        "balance": [
+          "discover",
+          "load",
+          "ready-cache",
+          "make",
+          "slab",
+          "util"
+        ],
+        "buffer": [
+          "tokio/sync",
+          "tokio/rt",
+          "tokio-util",
+          "tracing",
+          "pin-project-lite"
+        ],
+        "discover": [
+          "futures-core",
+          "pin-project-lite"
+        ],
+        "filter": [
+          "futures-util",
+          "pin-project-lite"
+        ],
+        "full": [
+          "balance",
+          "buffer",
+          "discover",
+          "filter",
+          "hedge",
+          "limit",
+          "load",
+          "load-shed",
+          "make",
+          "ready-cache",
+          "reconnect",
+          "retry",
+          "spawn-ready",
+          "steer",
+          "timeout",
+          "util"
+        ],
+        "hedge": [
+          "util",
+          "filter",
+          "futures-util",
+          "hdrhistogram",
+          "tokio/time",
+          "tracing"
+        ],
+        "limit": [
+          "tokio/time",
+          "tokio/sync",
+          "tokio-util",
+          "tracing",
+          "pin-project-lite"
+        ],
+        "load": [
+          "tokio/time",
+          "tracing",
+          "pin-project-lite"
+        ],
+        "load-shed": [
+          "pin-project-lite"
+        ],
+        "log": [
+          "tracing/log"
+        ],
+        "make": [
+          "pin-project-lite",
+          "tokio"
+        ],
+        "ready-cache": [
+          "futures-core",
+          "futures-util",
+          "indexmap",
+          "tokio/sync",
+          "tracing",
+          "pin-project-lite"
+        ],
+        "reconnect": [
+          "make",
+          "tracing"
+        ],
+        "retry": [
+          "tokio/time",
+          "util"
+        ],
+        "spawn-ready": [
+          "futures-util",
+          "tokio/sync",
+          "tokio/rt",
+          "util",
+          "tracing"
+        ],
+        "steer": [],
+        "timeout": [
+          "pin-project-lite",
+          "tokio/time"
+        ],
+        "tokio-stream": [],
+        "util": [
+          "futures-core",
+          "futures-util",
+          "pin-project-lite",
+          "sync_wrapper"
+        ]
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "tower-http",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.7.1",
+      "license": "MIT",
+      "msrv": "1.65",
+      "repository": "https://github.com/tower-rs/tower-http",
+      "published_at": "2026-08-31",
+      "yanked": false,
+      "features": {
+        "add-extension": [],
+        "auth": [
+          "base64",
+          "validate-request"
+        ],
+        "catch-panic": [
+          "tracing",
+          "futures-util/std",
+          "dep:http-body",
+          "dep:http-body-util"
+        ],
+        "compression-br": [
+          "dep:async-compression",
+          "async-compression?/brotli",
+          "futures-core",
+          "dep:http-body",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "compression-deflate": [
+          "dep:async-compression",
+          "async-compression?/zlib",
+          "futures-core",
+          "dep:http-body",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "compression-full": [
+          "compression-br",
+          "compression-deflate",
+          "compression-gzip",
+          "compression-zstd"
+        ],
+        "compression-gzip": [
+          "dep:async-compression",
+          "async-compression?/gzip",
+          "futures-core",
+          "dep:http-body",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "compression-zstd": [
+          "dep:async-compression",
+          "async-compression?/zstd",
+          "futures-core",
+          "dep:http-body",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "cors": [],
+        "csrf": [],
+        "decompression-br": [
+          "dep:async-compression",
+          "async-compression?/brotli",
+          "futures-core",
+          "dep:http-body",
+          "dep:http-body-util",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "decompression-deflate": [
+          "dep:async-compression",
+          "async-compression?/zlib",
+          "futures-core",
+          "dep:http-body",
+          "dep:http-body-util",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "decompression-full": [
+          "decompression-br",
+          "decompression-deflate",
+          "decompression-gzip",
+          "decompression-zstd"
+        ],
+        "decompression-gzip": [
+          "dep:async-compression",
+          "async-compression?/gzip",
+          "futures-core",
+          "dep:http-body",
+          "dep:http-body-util",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "decompression-zstd": [
+          "dep:async-compression",
+          "async-compression?/zstd",
+          "futures-core",
+          "dep:http-body",
+          "dep:http-body-util",
+          "tokio-util",
+          "dep:tokio"
+        ],
+        "default": [],
+        "follow-redirect": [
+          "futures-util",
+          "dep:http-body",
+          "dep:url",
+          "tower/util"
+        ],
+        "fs": [
+          "dep:tokio",
+          "tokio?/fs",
+          "tokio?/io-util",
+          "futures-core",
+          "futures-util",
+          "dep:http-body",
+          "dep:http-body-util",
+          "tokio-util/io",
+          "dep:http-range-header",
+          "mime_guess",
+          "mime",
+          "httpdate",
+          "set-status",
+          "futures-util/alloc"
+        ],
+        "full": [
+          "add-extension",
+          "auth",
+          "catch-panic",
+          "compression-full",
+          "cors",
+          "csrf",
+          "decompression-full",
+          "follow-redirect",
+          "fs",
+          "limit",
+          "map-request-body",
+          "map-response-body",
+          "metrics",
+          "normalize-path",
+          "on-early-drop",
+          "propagate-header",
+          "redirect",
+          "request-id",
+          "sensitive-headers",
+          "set-header",
+          "set-status",
+          "timeout",
+          "trace",
+          "util",
+          "validate-request"
+        ],
+        "limit": [
+          "dep:http-body",
+          "dep:http-body-util"
+        ],
+        "map-request-body": [],
+        "map-response-body": [],
+        "metrics": [
+          "dep:http-body",
+          "dep:tokio",
+          "tokio?/time"
+        ],
+        "normalize-path": [],
+        "on-early-drop": [
+          "dep:http-body"
+        ],
+        "propagate-header": [],
+        "redirect": [],
+        "request-id": [
+          "uuid"
+        ],
+        "sensitive-headers": [],
+        "set-header": [],
+        "set-status": [],
+        "timeout": [
+          "dep:http-body",
+          "dep:tokio",
+          "tokio?/time"
+        ],
+        "trace": [
+          "dep:http-body",
+          "tracing"
+        ],
+        "util": [
+          "tower"
+        ],
+        "validate-request": [
+          "mime"
+        ]
+      },
+      "default_features": []
+    },
+    {
+      "registry": "crates",
+      "name": "tracing",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.1.44",
+      "license": "MIT",
+      "msrv": "1.65.0",
+      "repository": "https://github.com/tokio-rs/tracing",
+      "published_at": "2025-12-18",
+      "yanked": false,
+      "features": {
+        "async-await": [],
+        "attributes": [
+          "tracing-attributes"
+        ],
+        "default": [
+          "std",
+          "attributes"
+        ],
+        "log-always": [
+          "log"
+        ],
+        "max_level_debug": [],
+        "max_level_error": [],
+        "max_level_info": [],
+        "max_level_off": [],
+        "max_level_trace": [],
+        "max_level_warn": [],
+        "release_max_level_debug": [],
+        "release_max_level_error": [],
+        "release_max_level_info": [],
+        "release_max_level_off": [],
+        "release_max_level_trace": [],
+        "release_max_level_warn": [],
+        "std": [
+          "tracing-core/std"
+        ],
+        "valuable": [
+          "tracing-core/valuable"
+        ]
+      },
+      "default_features": [
+        "std",
+        "attributes"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "tracing-subscriber",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.3.23",
+      "license": "MIT",
+      "msrv": "1.65.0",
+      "repository": "https://github.com/tokio-rs/tracing",
+      "published_at": "2026-03-13",
+      "yanked": false,
+      "features": {
+        "alloc": [],
+        "ansi": [
+          "fmt",
+          "nu-ansi-term"
+        ],
+        "default": [
+          "smallvec",
+          "fmt",
+          "ansi",
+          "tracing-log",
+          "std"
+        ],
+        "env-filter": [
+          "matchers",
+          "once_cell",
+          "tracing",
+          "std",
+          "thread_local",
+          "dep:regex-automata"
+        ],
+        "fmt": [
+          "registry",
+          "std"
+        ],
+        "json": [
+          "tracing-serde",
+          "serde",
+          "serde_json"
+        ],
+        "local-time": [
+          "time/local-offset"
+        ],
+        "nu-ansi-term": [
+          "dep:nu-ansi-term"
+        ],
+        "regex": [],
+        "registry": [
+          "sharded-slab",
+          "thread_local",
+          "std"
+        ],
+        "std": [
+          "alloc",
+          "tracing-core/std"
+        ],
+        "valuable": [
+          "tracing-core/valuable",
+          "valuable_crate",
+          "valuable-serde",
+          "tracing-serde/valuable"
+        ]
+      },
+      "default_features": [
+        "smallvec",
+        "fmt",
+        "ansi",
+        "tracing-log",
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "utoipa",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "6.0.0",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.88",
+      "repository": "https://github.com/juhaku/utoipa",
+      "published_at": "2026-09-22",
+      "yanked": false,
+      "features": {
+        "actix_extras": [
+          "utoipa-gen?/actix_extras"
+        ],
+        "auto_into_responses": [
+          "utoipa-gen?/auto_into_responses"
+        ],
+        "axum_extras": [
+          "utoipa-gen?/axum_extras"
+        ],
+        "bigdecimal": [
+          "utoipa-gen?/bigdecimal"
+        ],
+        "bigdecimal_float": [
+          "utoipa-gen?/bigdecimal_float"
+        ],
+        "chrono": [
+          "utoipa-gen?/chrono"
+        ],
+        "config": [
+          "utoipa-gen?/config"
+        ],
+        "debug": [
+          "utoipa-gen?/debug"
+        ],
+        "decimal": [
+          "utoipa-gen?/decimal"
+        ],
+        "decimal_float": [
+          "utoipa-gen?/decimal_float"
+        ],
+        "default": [
+          "macros"
+        ],
+        "indexmap": [
+          "utoipa-gen?/indexmap"
+        ],
+        "jiff_0_2": [
+          "utoipa-gen?/jiff_0_2"
+        ],
+        "macros": [
+          "dep:utoipa-gen"
+        ],
+        "non_strict_integers": [
+          "utoipa-gen?/non_strict_integers"
+        ],
+        "openapi_extensions": [],
+        "preserve_order": [],
+        "preserve_path_order": [],
+        "rc_schema": [
+          "utoipa-gen?/rc_schema"
+        ],
+        "repr": [
+          "utoipa-gen?/repr"
+        ],
+        "rocket_extras": [
+          "utoipa-gen?/rocket_extras"
+        ],
+        "smallvec": [
+          "utoipa-gen?/smallvec"
+        ],
+        "time": [
+          "utoipa-gen?/time"
+        ],
+        "ulid": [
+          "utoipa-gen?/ulid"
+        ],
+        "url": [
+          "utoipa-gen?/url"
+        ],
+        "uuid": [
+          "utoipa-gen?/uuid"
+        ],
+        "yaml": [
+          "dep:yaml_serde",
+          "utoipa-gen?/yaml"
+        ]
+      },
+      "default_features": [
+        "macros"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "uuid",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "1.29.3",
+      "license": "Apache-2.0 OR MIT",
+      "msrv": "1.89.0",
+      "repository": "https://github.com/uuid-rs/uuid",
+      "published_at": "2026-11-17",
+      "yanked": false,
+      "features": {
+        "borsh": [
+          "dep:borsh",
+          "dep:borsh-derive"
+        ],
+        "default": [
+          "std"
+        ],
+        "fast-rng": [
+          "rng",
+          "dep:rand"
+        ],
+        "js": [
+          "dep:wasm-bindgen",
+          "dep:js-sys"
+        ],
+        "macro-diagnostics": [],
+        "md5": [
+          "dep:md-5"
+        ],
+        "rng": [
+          "dep:getrandom"
+        ],
+        "rng-getrandom": [
+          "rng",
+          "dep:getrandom",
+          "uuid-rng-internal-lib",
+          "uuid-rng-internal-lib/getrandom"
+        ],
+        "rng-rand": [
+          "rng",
+          "dep:rand",
+          "uuid-rng-internal-lib",
+          "uuid-rng-internal-lib/rand"
+        ],
+        "serde": [
+          "dep:serde_core"
+        ],
+        "sha1": [
+          "dep:sha1_smol"
+        ],
+        "std": [
+          "wasm-bindgen?/std",
+          "js-sys?/std"
+        ],
+        "v1": [],
+        "v3": [
+          "md5"
+        ],
+        "v4": [
+          "rng"
+        ],
+        "v5": [
+          "sha1"
+        ],
+        "v6": [],
+        "v7": [
+          "rng"
+        ],
+        "v8": []
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "wasm-bindgen",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.2.130",
+      "license": "MIT OR Apache-2.0",
+      "msrv": "1.81",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen",
+      "published_at": "2026-10-30",
+      "yanked": false,
+      "features": {
+        "default": [
+          "std"
+        ],
+        "enable-interning": [
+          "std"
+        ],
+        "gg-alloc": [],
+        "msrv": [],
+        "rustversion": [],
+        "serde-serialize": [
+          "serde",
+          "serde_json",
+          "std"
+        ],
+        "spans": [],
+        "std": [],
+        "strict-macro": [
+          "wasm-bindgen-macro/strict-macro"
+        ],
+        "xxx_debug_only_print_generated_code": []
+      },
+      "default_features": [
+        "std"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "zip",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "9.9.0",
+      "license": "MIT",
+      "msrv": "1.89",
+      "repository": "https://github.com/zip-rs/zip2",
+      "published_at": "2026-11-28",
+      "yanked": false,
+      "features": {
+        "_arbitrary": [
+          "dep:arbitrary"
+        ],
+        "_bsd_compatible_features": [
+          "aes-crypto",
+          "bzip2",
+          "chrono",
+          "deflate-flate2",
+          "flate2/rust_backend",
+          "deflate-zopfli",
+          "jiff-02",
+          "jiff-1",
+          "legacy-zip",
+          "lzma",
+          "nt-time",
+          "ppmd",
+          "unreserved",
+          "xz",
+          "time",
+          "zstd"
+        ],
+        "_bzip2_any": [],
+        "_deflate-any": [],
+        "_miri_compatible_features": [
+          "bzip2",
+          "chrono",
+          "deflate-flate2",
+          "flate2/rust_backend",
+          "deflate-zopfli",
+          "jiff-02",
+          "jiff-1",
+          "legacy-zip",
+          "lzma",
+          "nt-time",
+          "ppmd",
+          "unreserved",
+          "xz",
+          "time",
+          "zstd-rs"
+        ],
+        "aes-crypto": [
+          "dep:aes",
+          "getrandom/std",
+          "dep:hmac",
+          "dep:pbkdf2",
+          "dep:sha1"
+        ],
+        "bzip2": [
+          "dep:bzip2",
+          "bzip2/default",
+          "_bzip2_any"
+        ],
+        "bzip2-rs": [
+          "dep:bzip2",
+          "bzip2/bzip2-sys",
+          "_bzip2_any"
+        ],
+        "chrono": [
+          "dep:chrono"
+        ],
+        "constant_time_eq": [],
+        "default": [
+          "aes-crypto",
+          "bzip2",
+          "deflate64",
+          "deflate",
+          "lzma",
+          "ppmd",
+          "time",
+          "zstd",
+          "xz"
+        ],
+        "deflate": [
+          "deflate-zopfli",
+          "deflate-flate2-zlib-rs"
+        ],
+        "deflate-flate2": [
+          "_deflate-any",
+          "dep:flate2"
+        ],
+        "deflate-flate2-zlib": [
+          "deflate-flate2",
+          "flate2/zlib"
+        ],
+        "deflate-flate2-zlib-ng": [
+          "deflate-flate2",
+          "flate2/zlib-ng"
+        ],
+        "deflate-flate2-zlib-ng-compat": [
+          "deflate-flate2",
+          "flate2/zlib-ng-compat"
+        ],
+        "deflate-flate2-zlib-rs": [
+          "deflate-flate2",
+          "flate2/zlib-rs"
+        ],
+        "deflate-zopfli": [
+          "dep:zopfli",
+          "_deflate-any"
+        ],
+        "getrandom": [],
+        "jiff-02": [
+          "dep:jiff-02"
+        ],
+        "jiff-1": [
+          "dep:jiff"
+        ],
+        "legacy-zip": [
+          "bitstream-io"
+        ],
+        "lzma": [
+          "dep:lzma-rust2"
+        ],
+        "nt-time": [
+          "dep:nt-time"
+        ],
+        "ppmd": [
+          "dep:ppmd-rust"
+        ],
+        "rayon": [
+          "dep:rayon"
+        ],
+        "time": [
+          "dep:time"
+        ],
+        "unreserved": [],
+        "xz": [
+          "dep:lzma-rust2"
+        ],
+        "zeroize": [],
+        "zstd": [
+          "dep:zstd"
+        ],
+        "zstd-rs": [
+          "zstd",
+          "zstd/rust-backend"
+        ]
+      },
+      "default_features": [
+        "aes-crypto",
+        "bzip2",
+        "deflate64",
+        "deflate",
+        "lzma",
+        "ppmd",
+        "time",
+        "zstd",
+        "xz"
+      ]
+    },
+    {
+      "registry": "crates",
+      "name": "zstd",
+      "ok": true,
+      "status": 200,
+      "attempts": 1,
+      "latest": "0.14.5",
+      "license": "BSD-3-Clause",
+      "msrv": "1.64",
+      "repository": "https://github.com/gyscos/zstd-rs",
+      "published_at": "2026-11-24",
+      "yanked": false,
+      "features": {
+        "arrays": [
+          "zstd-safe/arrays"
+        ],
+        "bindgen": [
+          "zstd-safe/bindgen"
+        ],
+        "cmake": [
+          "zstd-safe/cmake"
+        ],
+        "debug": [
+          "zstd-safe/debug"
+        ],
+        "default": [
+          "legacy",
+          "arrays",
+          "zdict_builder"
+        ],
+        "doc-cfg": [],
+        "experimental": [
+          "zstd-safe/experimental"
+        ],
+        "fat-lto": [
+          "zstd-safe/fat-lto"
+        ],
+        "legacy": [
+          "zstd-safe/legacy"
+        ],
+        "no_asm": [
+          "zstd-safe/no_asm"
+        ],
+        "pkg-config": [
+          "zstd-safe/pkg-config"
+        ],
+        "rust-backend": [
+          "zstd-safe/rust-backend"
+        ],
+        "thin": [
+          "zstd-safe/thin"
+        ],
+        "thin-lto": [
+          "zstd-safe/thin-lto"
+        ],
+        "vendored": [
+          "zstd-safe/vendored"
+        ],
+        "wasm": [],
+        "with-rust-allocator": [
+          "zstd-safe/with-rust-allocator"
+        ],
+        "zdict_builder": [
+          "zstd-safe/zdict_builder"
+        ],
+        "zstdmt": [
+          "zstd-safe/zstdmt"
+        ]
+      },
+      "default_features": [
+        "legacy",
+        "arrays",
+        "zdict_builder"
+      ]
+    },
+    {
+      "registry": "npm",
+      "name": "@playwright/test",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.66.0",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/microsoft/playwright",
+      "published_at": null,
+      "registry_modified_at": "2026-12-13",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@sveltejs/vite-plugin-svelte",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "7.3.3",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/sveltejs/vite-plugin-svelte",
+      "published_at": null,
+      "registry_modified_at": "2026-12-03",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@univerjs/core",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.3",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dream-num/univer",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@univerjs/presets",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.3",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dream-num/univer",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@univerjs/sheets",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.3",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dream-num/univer",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@univerjs/sheets-formula",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.3",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dream-num/univer",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "@univerjs/ui",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.3",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dream-num/univer",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "axe-core",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "4.14.1",
+      "license": "MPL-2.0",
+      "msrv": null,
+      "repository": "https://github.com/dequelabs/axe-core",
+      "published_at": null,
+      "registry_modified_at": "2026-12-11",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "bits-ui",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "2.24.1",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/huntabyte/bits-ui",
+      "published_at": null,
+      "registry_modified_at": "2026-12-11",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "lucide-svelte",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.0.1",
+      "license": "ISC",
+      "msrv": null,
+      "repository": "https://github.com/lucide-icons/lucide",
+      "published_at": null,
+      "registry_modified_at": "2026-05-15",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "pdfjs-dist",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "6.5.438",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/mozilla/pdf.js",
+      "published_at": null,
+      "registry_modified_at": "2026-11-01",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-commands",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.7.2",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-commands",
+      "published_at": null,
+      "registry_modified_at": "2026-08-05",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-dropcursor",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.8.4",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-dropcursor",
+      "published_at": null,
+      "registry_modified_at": "2026-09-24",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-gapcursor",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.4.1",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "git://github.com/prosemirror/prosemirror-gapcursor",
+      "published_at": null,
+      "registry_modified_at": "2026-03-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-history",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.5.3",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-history",
+      "published_at": null,
+      "registry_modified_at": "2026-12-04",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-inputrules",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.7.0",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-inputrules",
+      "published_at": null,
+      "registry_modified_at": "2026-11-19",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-keymap",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.2.3",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "git://github.com/prosemirror/prosemirror-keymap",
+      "published_at": null,
+      "registry_modified_at": "2025-05-04",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-markdown",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.14.1",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-markdown",
+      "published_at": null,
+      "registry_modified_at": "2026-12-04",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-model",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.25.13",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-model",
+      "published_at": null,
+      "registry_modified_at": "2026-11-08",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-schema-list",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.1",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-schema-list",
+      "published_at": null,
+      "registry_modified_at": "2026-11-19",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-state",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.4.4",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "git://github.com/prosemirror/prosemirror-state",
+      "published_at": null,
+      "registry_modified_at": "2025-10-23",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-tables",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.8.5",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/ProseMirror/prosemirror-tables",
+      "published_at": null,
+      "registry_modified_at": "2025-12-24",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-transform",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.13.0",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-transform",
+      "published_at": null,
+      "registry_modified_at": "2026-12-12",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "prosemirror-view",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.44.3",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://code.haverbeke.berlin/prosemirror/prosemirror-view",
+      "published_at": null,
+      "registry_modified_at": "2026-12-09",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "svelte",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "5.61.0",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/sveltejs/svelte",
+      "published_at": null,
+      "registry_modified_at": "2026-12-13",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "svelte-check",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "4.8.0",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/sveltejs/language-tools",
+      "published_at": null,
+      "registry_modified_at": "2026-12-11",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "typescript",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "7.0.2",
+      "license": "Apache-2.0",
+      "msrv": null,
+      "repository": "https://github.com/microsoft/TypeScript",
+      "published_at": null,
+      "registry_modified_at": "2026-12-13",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "uplot",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "1.6.32",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/leeoniya/uPlot",
+      "published_at": null,
+      "registry_modified_at": "2025-03-14",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "vite",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "8.4.2",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/vitejs/vite",
+      "published_at": null,
+      "registry_modified_at": "2026-12-08",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    },
+    {
+      "registry": "npm",
+      "name": "vitest",
+      "ok": true,
+      "status": 200,
+      "attempts": [
+        1,
+        1
+      ],
+      "latest": "5.1.2",
+      "license": "MIT",
+      "msrv": null,
+      "repository": "https://github.com/vitest-dev/vitest",
+      "published_at": null,
+      "registry_modified_at": "2026-12-10",
+      "yanked": null,
+      "features": {},
+      "default_features": []
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://api.github.com/repos/BLAKE3-team/BLAKE3",
+      "ok": true,
+      "status": 200,
+      "bytes": 6365,
+      "sha256": "2C6975B23AB4B2DEA3B55BE0F3DB0A995ED8EA52C870DA4D39931DB6615809E6",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/dequelabs/axe-core",
+      "ok": true,
+      "status": 200,
+      "bytes": 6338,
+      "sha256": "BE6EA0EED5917483D829579048419B21F1164A1605D3984DAB731FBB2197FBFB",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/dream-num/univer",
+      "ok": true,
+      "status": 200,
+      "bytes": 6536,
+      "sha256": "31FA74F13CC57E444BB30E6EB65374A8D75FDEBD4DB06AF59D46CC69EDA1B7E2",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/dream-num/univer/license",
+      "ok": true,
+      "status": 200,
+      "bytes": 14916,
+      "sha256": "8A6BFB2100DAA650FFA927555691CB4C01BE41BF9EB0C8107F7DFC799FA47ACF",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/leeoniya/uPlot",
+      "ok": true,
+      "status": 200,
+      "bytes": 5249,
+      "sha256": "16C8C5336D2815A22AA03BE325C9EF5FE482BAB6C5FCF1E5A5741743C8D5A6C5",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/modelcontextprotocol/rust-sdk",
+      "ok": true,
+      "status": 200,
+      "bytes": 6990,
+      "sha256": "83F795F938133A341AD9E1653866F328A3AAE2333A4E7AA870F572EF32696AFD",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/mozilla/pdf.js",
+      "ok": true,
+      "status": 200,
+      "bytes": 6275,
+      "sha256": "618E9EF34E0B4AF3A5A0B2A2E007919B8263A4DF0D118E85235B6D58B12531A7",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/notofonts/noto-cjk",
+      "ok": true,
+      "status": 200,
+      "bytes": 6320,
+      "sha256": "92B14ACEEC4BA06739D962F2E30306EE0238E385153D3A808ADD9D9FBE6D1287",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/notofonts/noto-fonts",
+      "ok": true,
+      "status": 200,
+      "bytes": 6563,
+      "sha256": "322F001547B4D22007A276AB225EA88D50E1F5C98B5FC85D681057D5CC468BA9",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/rust-lang/rust-clippy",
+      "ok": true,
+      "status": 200,
+      "bytes": 6536,
+      "sha256": "28822E7B1C1674A25E7B4262D3A3D255458EA037C30A77F8680B739F81071464",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://api.github.com/repos/sveltejs/language-tools",
+      "ok": true,
+      "status": 200,
+      "bytes": 6518,
+      "sha256": "14469ED95195DA28916ECB60024C0B20BFBB2B071A806657D05C7BCB23338746",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://cldr.unicode.org/index/cldr-spec/plural-rules",
+      "ok": true,
+      "status": 200,
+      "bytes": 27010,
+      "sha256": "E120E3B3A3154D4EECFC1A382A9EBD887D9150DB7AC1D0AE4792C83410757871",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://commonmark.org/",
+      "ok": true,
+      "status": 200,
+      "bytes": 9314,
+      "sha256": "7A5E6E64F68D388C8D8C6BC0CF35F57D8BBDDA64FE86F0E74EC9671EF549D910",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "ok": true,
+      "status": 200,
+      "bytes": 31006,
+      "sha256": "377A0571C14FEA4B79E2F483897F7EBC7811C8274F0AC5C5687FB4AAE3DBA291",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API",
+      "ok": true,
+      "status": 200,
+      "bytes": 154860,
+      "sha256": "829AAD8CACFA0B22CF9D74CB70F92AFED49E031E66B13D392A84D99FE2E546BA",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties",
+      "ok": true,
+      "status": 200,
+      "bytes": 351421,
+      "sha256": "EF33BCDF29C85BED8EF006F4A813CCA5FC2B5CD59CF330E09DDB93416C703C5D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl",
+      "ok": true,
+      "status": 200,
+      "bytes": 169170,
+      "sha256": "5E3DAD537259665E58625E8B47FA3C163FA84D12C69F7F4974080DB7F296C2D9",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/SVG",
+      "ok": true,
+      "status": 200,
+      "bytes": 182032,
+      "sha256": "9F8725483FB4477676C5DD412AE43AD21391AFDE7CE0A5B1DF32519DEE716C02",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://doc.rust-lang.org/cargo/commands/cargo-test.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 54881,
+      "sha256": "7D1E2556F4872723B28EE313EDEAC27F36423B411169F01EFA4F76B2C72BFA50",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://doc.rust-lang.org/rustc/platform-support.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 104001,
+      "sha256": "DEDBAE632ADBA556B36D683BBE9A0E50FAB5D74D73735AF59FC1E9D426793E3B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 38146,
+      "sha256": "D38704EDBF932359B3DE099C74E6F455D4F7B56C2BA23208D490B5551650D353",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/argon2/",
+      "ok": true,
+      "status": 200,
+      "bytes": 27620,
+      "sha256": "0F55653CB253648A92002D7843BF512A87FF5B5ED9937B4279DE03754F7BF2C4",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/axum/",
+      "ok": true,
+      "status": 200,
+      "bytes": 98713,
+      "sha256": "FD5171713FE597A8B21C7244C05FF5CBA614E46D793676209AFA6D2E3BC6E479",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/calamine/",
+      "ok": true,
+      "status": 200,
+      "bytes": 33797,
+      "sha256": "645E3DE2A159AA21FD65A30F7AF241A86766C2568B585D29D11AEEF697A7545B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/csv/",
+      "ok": true,
+      "status": 200,
+      "bytes": 25720,
+      "sha256": "C92544BF27048EB83AB497A7BD910CB79491D01C5578996B7D9D1343610A72AA",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/quick-xml/",
+      "ok": true,
+      "status": 200,
+      "bytes": 78063,
+      "sha256": "FC6934D4E60970F5E959B7FF8C2A2B1CBEB7F58B43C46C36B62FFC5767DDDF19",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/reqwest/",
+      "ok": true,
+      "status": 200,
+      "bytes": 90159,
+      "sha256": "4F4E28B84CDF096349D1FA88B9B3D413D3D79F09E3207E399E165A569286232D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/rusqlite/",
+      "ok": true,
+      "status": 200,
+      "bytes": 31419,
+      "sha256": "CAFA2BB78C584C14EEC096C2C8C4A4AE0565E50153DDC87B89D39BFEA94F246C",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/rust_xlsxwriter/",
+      "ok": true,
+      "status": 200,
+      "bytes": 45886,
+      "sha256": "32E359F95F121BC31AD6160537E9FBC65E20A72320151081EC6388E02BCB06A8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/rustls/",
+      "ok": true,
+      "status": 200,
+      "bytes": 48039,
+      "sha256": "421D79C69C4D748468492B911A3E587125A9E0E459A3B5B28C1F2E6FD66EFE88",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/thiserror/",
+      "ok": true,
+      "status": 200,
+      "bytes": 21426,
+      "sha256": "464C37D2C73AADEF08D4AF6B50D21E0D330BCEE9519AAFE1AA4158E8C4B588DB",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/tokio/latest/tokio/time/",
+      "ok": true,
+      "status": 200,
+      "bytes": 20942,
+      "sha256": "5C943A669A491EA98FC82B04B9316EFA87704F815D3A3B910A6F0F747BCE7609",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/tower-http/",
+      "ok": true,
+      "status": 200,
+      "bytes": 83354,
+      "sha256": "63933CCB6E9FF92DF782992F06557260BC127C2468D5978D983DDFB2572F5862",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/tower/",
+      "ok": true,
+      "status": 200,
+      "bytes": 82121,
+      "sha256": "892FBD4D71DA8757791E969CF6E7BC38631038BA64316D69984981A51936C92B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/tracing/",
+      "ok": true,
+      "status": 200,
+      "bytes": 67579,
+      "sha256": "A36B360DDC3930961B6C96C2BE3DABC09058FF696D330109D9B7863899F49784",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/uuid/",
+      "ok": true,
+      "status": 200,
+      "bytes": 24470,
+      "sha256": "14AAB4F2A8FA914BF560A087049430470C9DB0B7A9D0080CC1FC91D344ACCB2F",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.rs/wasm-bindgen/",
+      "ok": true,
+      "status": 200,
+      "bytes": 20668,
+      "sha256": "C210B2E50445F89BF181DB8FAD999B84DF8451659DF6E7B331C4699CDF40FF1F",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://docs.tower.im/",
+      "ok": true,
+      "status": 200,
+      "bytes": 919,
+      "sha256": "82D34CAD6846116A2AB321077EE5A65E8DD6838E32EAD867CA5F55EEEC8B7174",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://facebook.github.io/zstd/",
+      "ok": true,
+      "status": 200,
+      "bytes": 624,
+      "sha256": "B8989FD8877656134685C5CB98676B6E4A3ED3E93A47C92CE0BEEF81FD92983C",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 76663,
+      "sha256": "3C3880F08AD02AA63BBA8256F1A31DC61351B37A90BED0831BCBF7A67391B4F6",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://lucide.dev/",
+      "ok": true,
+      "status": 200,
+      "bytes": 33148,
+      "sha256": "DFA1685655AB0C75EBFB30AABB1D93EFD151AA0CA2F003E4B9599C80657E8404",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf",
+      "ok": true,
+      "status": 200,
+      "bytes": 833315,
+      "sha256": "0455B406D89648D20CBDE375561E19C245B9815E894164C2670772E3D54DEB82",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://openfontlicense.org/open-font-license-official-text/",
+      "ok": true,
+      "status": 200,
+      "bytes": 11286,
+      "sha256": "F355304EE759FA69FD29E67B1FF92310A97F87DD9573E95F007EF95235EEFCA3",
+      "via": "curl",
+      "attempts": 2,
+      "error": null
+    },
+    {
+      "url": "https://playwright.dev/",
+      "ok": true,
+      "status": 200,
+      "bytes": 20701,
+      "sha256": "152104C699D050AB404A6A3407DBA7D05E2D26CF0EE059D9B7C423B42A769DD1",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://prosemirror.net/docs/",
+      "ok": true,
+      "status": 200,
+      "bytes": 2285,
+      "sha256": "9D45FEE7A0FBC6B036457E61BD9A9A58EFC1A80BEB2545A419B929779DDD7FBC",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md",
+      "ok": true,
+      "status": 200,
+      "bytes": 17038,
+      "sha256": "C4B727CEBC6FD9866D20E18A0B391D3FC1B9F897D210953993CE73CBB23AFBF4",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md",
+      "ok": true,
+      "status": 200,
+      "bytes": 29022,
+      "sha256": "F0A89FA0A6E7082633692F5962F790DB8540A1CC1F1E547B632BCC84A8EA56B7",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE",
+      "ok": true,
+      "status": 200,
+      "bytes": 10173,
+      "sha256": "A6CBA85BC92E0CFF7A450B1D873C0EAA2E9FC96BF472DF0247A26BEC77BF3FF9",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/dream-num/univer/dev/README.md",
+      "ok": true,
+      "status": 200,
+      "bytes": 51661,
+      "sha256": "4A67FEBDFDCD74AE4A08180A7A75F7A0552AED73B089EE3644D20A09AD9E4458",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/huntabyte/bits-ui/main/README.md",
+      "ok": true,
+      "status": 200,
+      "bytes": 2646,
+      "sha256": "8FB3F85136E6538CC72112C8BA5B8A3F3738E5AEEC88E044AC7F1FA7CE54852D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/authorization-server-discovery.mdx",
+      "ok": true,
+      "status": 200,
+      "bytes": 7969,
+      "sha256": "2D80118A0187D16F0122E64E6092C49F13D901C650F69712DCE1A241A08CFB1D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/client-registration.mdx",
+      "ok": true,
+      "status": 200,
+      "bytes": 10468,
+      "sha256": "7F63DC8756A751420DF17A2D0C5E146B6ED8402A233FE0259A5D695ADB489098",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+      "ok": true,
+      "status": 200,
+      "bytes": 26166,
+      "sha256": "65EBC52E39D22886327E69FE3A4C2D3E310E61C5B57627BCAF443353F50F026E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/Cargo.toml",
+      "ok": true,
+      "status": 200,
+      "bytes": 16105,
+      "sha256": "BA622576A43DE1FF9FDBECC27DBAD0AADAF2ABFA16E6F08318BCBFDE71DDFAE9",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "rmcp-features"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/rust-sdk/rmcp-v3.13.0/crates/rmcp/src/model.rs",
+      "ok": true,
+      "status": 200,
+      "bytes": 241371,
+      "sha256": "0AF01B894F53796329C108FDFC4D1FF9CC73B3C5F1C6F3EA68523D0BBD65BCCA",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "rmcp-model"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE",
+      "ok": true,
+      "status": 200,
+      "bytes": 4301,
+      "sha256": "6A73F9541C2DE74158C0E7CF6B0A58EF774F5A780BF191F2D7EC9CC53EFE2BF2",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/notofonts/noto-fonts/main/LICENSE",
+      "ok": true,
+      "status": 200,
+      "bytes": 4377,
+      "sha256": "0DAB92D0544F7B233403F14B84A663BDBFA746982EDA629E7F4F9FFE1B036FEB",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.44.0/Cargo.toml",
+      "ok": true,
+      "status": 200,
+      "bytes": 7117,
+      "sha256": "658E96BC8A79DF357B4E05FEB7D807E8468686149DB156C25E6FB7197745B020",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "rusqlite-features"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.44.0/libsqlite3-sys/build.rs",
+      "ok": true,
+      "status": 200,
+      "bytes": 37331,
+      "sha256": "7670A4019CA750BCFD54518A6D6D1D613AC0B5FD822146080DEA35C293AE3DB0",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-build-flags"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.44.0/libsqlite3-sys/sqlite3/sqlite3.h",
+      "ok": true,
+      "status": 200,
+      "bytes": 699967,
+      "sha256": "40F64C4288BB9EC835D5F8926BFCBB610E715AF625D4041A4D82BEAAA3945ED6",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-header"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-APACHE",
+      "ok": true,
+      "status": 200,
+      "bytes": 9723,
+      "sha256": "62C7A1E35F56406896D7AA7CA52D0CC0D272AC022B5D2796E7D6905DB8A3636A",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-MIT",
+      "ok": true,
+      "status": 200,
+      "bytes": 1068,
+      "sha256": "B71BD43A069CA0641A9ECFE585CA7B3C53B5CC1608F8B68321168698E28B5EA1",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://registry.npmjs.org/bits-ui/latest",
+      "ok": true,
+      "status": 200,
+      "bytes": 3212,
+      "sha256": "C38AB6BF773FF9E4C683A3559FEDF93E6A0061CACBEC6AD91D1C52EAB5BA128D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://registry.npmjs.org/lucide-svelte/latest",
+      "ok": true,
+      "status": 200,
+      "bytes": 3859,
+      "sha256": "501C39A4C0FC197F30A93E05F56B34AD829C9772A7B221F91563F28A1CAF73C8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://registry.npmjs.org/uplot/latest",
+      "ok": true,
+      "status": 200,
+      "bytes": 1622,
+      "sha256": "329E540355452AA45EA13B757E1EF2CEF6680B353F9CC9D56F163FF6DB7557AC",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://serde.rs/",
+      "ok": true,
+      "status": 200,
+      "bytes": 25824,
+      "sha256": "3D572B2F2808A460A131A06E7CDFD4CF4E01C8A017445915C94282058B43D959",
+      "via": "fetch",
+      "attempts": 2,
+      "error": null
+    },
+    {
+      "url": "https://spdx.org/licenses/BSD-3-Clause.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 17365,
+      "sha256": "B8CB7222C8BF7F47E9528003BF82755FC64B8221540CAAB1B8426C453C1B107D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://spdx.org/licenses/ISC.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10983,
+      "sha256": "C07DD5512BB93C39B20B1DD811AE4CDF928585F5542B169E3AFA34B589C018AF",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://spdx.org/licenses/LLVM-exception.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8532,
+      "sha256": "04AFBAC03D61919AC3508ACEBBEC757ED5D3F623EA724DB27D2563D33EB93AE5",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://spdx.org/licenses/MIT.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 13452,
+      "sha256": "B7EAAA2C58E7B36F76E1562CB4070A1E15AD52EE0A7386C724039BB929D3B078",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://spec.openapis.org/oas/v3.1.0",
+      "ok": true,
+      "status": 200,
+      "bytes": 408180,
+      "sha256": "156788F23F0E3BE376B9635F70451535E4280C3227747DBDD1DD6A0E50F61F1B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+      "ok": true,
+      "status": 200,
+      "bytes": 893976,
+      "sha256": "5B7037AED7436905B9C8EBC5AF92554DF9E045408A294A8F08F216FF7687D273",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "rust-channel"
+    },
+    {
+      "url": "https://support.pkware.com/pkzip/appnote",
+      "ok": true,
+      "status": 200,
+      "bytes": 493610,
+      "sha256": "82AE48EBF22B29C690C45BDF92133389721B2F22B4C291069085941C74EC6827",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://svelte.dev/docs/svelte/overview",
+      "ok": true,
+      "status": 200,
+      "bytes": 84507,
+      "sha256": "C9C14A4472648DD5A4CC74F8DA0011B776EFBD5802596CD5C2387F8526824409",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://systemd.io/",
+      "ok": true,
+      "status": 200,
+      "bytes": 25969,
+      "sha256": "CE249A657A6A1FC354DE5B0251EE4B2624915C923B8DFE944B61AC91D4D603CC",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://time-rs.github.io/",
+      "ok": true,
+      "status": 200,
+      "bytes": 999,
+      "sha256": "80C40FAD1FAC63D8E89F39F80A29099100D38EF17FE3787EC9D88B6880ABB6F4",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://tokio.rs/",
+      "ok": true,
+      "status": 200,
+      "bytes": 24663,
+      "sha256": "AAE10DF229DD7A44D82E243E84C360AEBD2FE8A3AF55D9166BAE7B788021770D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://unicode-org.github.io/icu4x/",
+      "ok": true,
+      "status": 200,
+      "bytes": 633,
+      "sha256": "8DAC6A18A8364BAAF765DCA15441A61D75688E4FC2A70F80FE4D0DDFB3302F21",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://unlicense.org/",
+      "ok": true,
+      "status": 200,
+      "bytes": 46453,
+      "sha256": "75DB4811CD42379DBE52554CB19851FD4A54F9B0F510328031119BEE082423BA",
+      "via": "curl",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://vite.dev/guide/",
+      "ok": true,
+      "status": 200,
+      "bytes": 86695,
+      "sha256": "1462AC7EB455A47D604B13BC9295A4EFC8DE0BBD042FB1173D4220C1992E2FB8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://vitest.dev/",
+      "ok": true,
+      "status": 200,
+      "bytes": 36665,
+      "sha256": "9C3395F8E7F0E77EF581E2765318D8C9FB17D1F5F44D1F5CD634EE2A5169389D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "ok": true,
+      "status": 200,
+      "bytes": 11358,
+      "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.ecma-international.org/publications-and-standards/standards/ecma-376/",
+      "ok": true,
+      "status": 200,
+      "bytes": 89415,
+      "sha256": "6F13D9ABED6142D189F5C00DD5437AA39CCC894D6E0903C3842466F0991D4122",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 49215,
+      "sha256": "0D2E954C96BFF82CB4E6B9499E0D7E1EF56EC5F17CBD46A207EB6EA0BCCA0BD0",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.microsoft.com/licensing/terms/product/ForallCommercialProducts/EAEC",
+      "ok": true,
+      "status": 200,
+      "bytes": 130371,
+      "sha256": "106357EAE248B4D0695C08C82114E115190008AF756434203C1BF3AD2E023631",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.mozilla.org/en-US/MPL/2.0/",
+      "ok": true,
+      "status": 200,
+      "bytes": 17329,
+      "sha256": "79FEFBB5CE750421056E8639E83B055FA97DEB02407617D4C0F9D50CFA0CFD32",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc9106",
+      "ok": true,
+      "status": 200,
+      "bytes": 429190,
+      "sha256": "A4207B9F977F596A703F5A9A8615DAE0FDFA016CEEF4A747891CF3CD038E59BE",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.sqlite.org/backup.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 28195,
+      "sha256": "306B6CCA5C7C2F93B648040AE139F14D7D3221C0D16D79B5749E69D808382E04",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.sqlite.org/chronology.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 93392,
+      "sha256": "149BF3C28F0849B2671B8A2FEE12A921D210032808D6B3DF2D836434FEBCEF4E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-chronology"
+    },
+    {
+      "url": "https://www.sqlite.org/copyright.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8351,
+      "sha256": "44CA9F793055C8E32FC65F65A4F5BCF813A33F5BDAAA084067DD617A4ED3CC70",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.sqlite.org/fts5.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 215586,
+      "sha256": "EC0CDDEC88E2B492ED7ECA01F89E4A59B4B7CCF070FF3328B4FC2C524ED2650D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_45_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 7241,
+      "sha256": "BCC8AAAC97EA521887A3AFB74B96FE1525EC0378EFA71FC1289D3BD27285BFB7",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.45.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_45_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8968,
+      "sha256": "BDBDF0BCAB7C3D1C1BED8823B30A78EB8C979A3E0218A7BF2D080FB5831E0D55",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.45.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_45_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10042,
+      "sha256": "FF920A3AC219697D627C0D567A6C1F0350204CA137270C28A42396261A06C3BD",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.45.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_45_3.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 11040,
+      "sha256": "173EF9D4EA68AE7B18278D91D1C01A984873143038529D8A7E88941A5B38F41E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.45.3"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_46_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 6990,
+      "sha256": "A68504F428DE9136814119F859BC10C48F509D324276A8F02106A9C375EDB4D0",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.46.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_46_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9045,
+      "sha256": "0D8021F99DC8ECF755D7F1BB8B756867761E336783A7F13F2856CFE3C30DBD5D",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.46.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_47_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9228,
+      "sha256": "AAB50AF87E7547F0017BC235FDA88B9C92B169D4A48FCDDC642BD0EE69CAA4D8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.47.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_47_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9991,
+      "sha256": "DBFDA39FCB20F6AC0887BBE437DB3854A4F901968B4C8B9A2F89E3D99C65CCD3",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.47.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_47_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10707,
+      "sha256": "0492669D27D59ACCC44545502522C82A6F7ECD0092A04384D65C0DEE5E3FDFC8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.47.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_48_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 7563,
+      "sha256": "83C8C2E7C9E9CDE3DCB5E4FF65CCB464FA8461A8155BA3C1BA68C74872A462C6",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.48.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_49_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 6870,
+      "sha256": "C4ACAD01172B6F5DA918FE308162043AC34F732C8A0C83AAB37BFF858E0F4628",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.49.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_49_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 7613,
+      "sha256": "2E5515713C4C44FCF41088D15844BFA311F08D0A07BF4DF9869411D2E0F3D6F1",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.49.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_49_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8338,
+      "sha256": "412D7F4470F5DF5E2E4A0A2C51D271A35799C26DAEDF652F915CACF3AC0FE43B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.49.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_50_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8177,
+      "sha256": "8E07D11F62BF29F9FB4C553D9D11F2FAA29F7FA5C8A10B1AF9EEBF4C12972523",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.50.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_50_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9288,
+      "sha256": "CEF850BB4601C3D499B48213C93EC572B6633E1483D4A9E5A7C2098D322D07E6",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.50.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_50_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10504,
+      "sha256": "8FF3D96A9662A1C3F2554C3A54BE3B0847C3BA9E3F1CD2BA206A3B8A0DE8075E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.50.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_50_3.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 11241,
+      "sha256": "EB8A15A158DDC438B5C710790A5C7B6AD8BE0C7A2827DC02131A9C0B59217A67",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.50.3"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_50_4.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 11450,
+      "sha256": "299C0D2E035413D853C693F7B2515FBA1929E660F370EF76425FF327708A5920",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.50.4"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_51_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 8816,
+      "sha256": "17D171C02F7105CDEA11D512C6070A02EFE7D068D732AE09385849C32A031FAE",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.51.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_51_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9303,
+      "sha256": "02445FD94976432F140834D0F6780FB6125D7A4067598528D1C831F0F0A92D8B",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.51.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_51_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9637,
+      "sha256": "200FB0AF9F0DCF0FF48FA59D2067632FA37F5BA30E276B446A1EB87CE619F60E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.51.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_51_3.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 9857,
+      "sha256": "796996305C91C07D490F797D63B22A6E6E28D4D571A28E8CCAEBEF685E1BEAB8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.51.3"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_52_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 4145,
+      "sha256": "E71261D88A8C6F9FE93640ECBA8CAA32BDB764C9C273F9DD299D6C1F1B2D7FB7",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.52.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_53_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 12481,
+      "sha256": "FD0BE97599200172C17F98CF651DE8003DEDB3EF30F995700AC2C2B9A0A08255",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.53.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_53_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 12872,
+      "sha256": "0ABD3E55C5529F57D01215BCB8719DCB97E83C9D3DCA243EB1AAA3B93384BC12",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.53.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_53_2.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 12888,
+      "sha256": "2E31F325D3F73B4AF790E6D053E6FEEE4878AB2194B4922BBA8D4904584AF869",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.53.2"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_53_3.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 13529,
+      "sha256": "8F19718A82A884E4CDE5A868FB7A106C68DA3C27A1E570AD4D5E87ACE5179EE8",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.53.3"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_53_4.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 12926,
+      "sha256": "C8D12EF674AC295EDBA47C341CB18B5913795BA94A78474C68E4213970D128AC",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.53.4"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_54_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10105,
+      "sha256": "4D165141DB6131282BDCA42ED9092008585B09D0E553420E13DBD12B98D3C4ED",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.54.0"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_54_1.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10612,
+      "sha256": "69BF98F8CB8730C88B01414CDC4436FB3C65443DAE405957B40EFAB9976F1E12",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.54.1"
+    },
+    {
+      "url": "https://www.sqlite.org/releaselog/3_55_0.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 10283,
+      "sha256": "9DBFF96344F52BE1D38D12F7F17B8EFBB071BC1CD22FFD40AD1B7FFEDFBCA129",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-releaselog",
+      "version": "3.55.0"
+    },
+    {
+      "url": "https://www.sqlite.org/wal.html",
+      "ok": true,
+      "status": 200,
+      "bytes": 42143,
+      "sha256": "F3467B530B883D4A00574FE1A898B3D121ED72764AE28CF66941080AC0BADB9E",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null,
+      "fact": "sqlite-wal-doc"
+    },
+    {
+      "url": "https://www.typescriptlang.org/tsconfig/",
+      "ok": true,
+      "status": 200,
+      "bytes": 812115,
+      "sha256": "84658769DCAD2C3A8FC3A506F4B16A866B79E1EB6700D9CF2347CF05FB112A95",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    },
+    {
+      "url": "https://www.unicode.org/license.txt",
+      "ok": true,
+      "status": 200,
+      "bytes": 1995,
+      "sha256": "E7A93B009565CFCE55919A381437AC4DB883E9DA2126FA28B91D12732BC53D96",
+      "via": "fetch",
+      "attempts": 1,
+      "error": null
+    }
+  ],
+  "facts": {
+    "sqlite": {
+      "rusqlite_version": "0.44.0",
+      "version": "3.55.0",
+      "source_id": "2026-12-07 14:18:39 c63252be05c68d554991a6c822b67595ea358916c16f2c27d1c611000e56a985",
+      "compile_flags": [
+        "SQLITE_CORE",
+        "SQLITE_DEFAULT_FOREIGN_KEYS",
+        "SQLITE_ENABLE_API_ARMOR",
+        "SQLITE_ENABLE_COLUMN_METADATA",
+        "SQLITE_ENABLE_DBSTAT_VTAB",
+        "SQLITE_ENABLE_FTS3",
+        "SQLITE_ENABLE_FTS3_PARENTHESIS",
+        "SQLITE_ENABLE_FTS5",
+        "SQLITE_ENABLE_JSON1",
+        "SQLITE_ENABLE_LOAD_EXTENSION",
+        "SQLITE_ENABLE_PREUPDATE_HOOK",
+        "SQLITE_ENABLE_RTREE",
+        "SQLITE_ENABLE_SESSION",
+        "SQLITE_ENABLE_STAT4",
+        "SQLITE_ENABLE_UNLOCK_NOTIFY",
+        "SQLITE_EXTRA_INIT",
+        "SQLITE_EXTRA_SHUTDOWN",
+        "SQLITE_HAS_CODEC",
+        "SQLITE_MAX_COLUMN",
+        "SQLITE_MAX_EXPR_DEPTH",
+        "SQLITE_MAX_VARIABLE_NUMBER",
+        "SQLITE_SOUNDEX",
+        "SQLITE_TEMP_STORE",
+        "SQLITE_THREADSAFE",
+        "SQLITE_USE_URI"
+      ],
+      "rusqlite_features": [
+        "array",
+        "backup",
+        "blob",
+        "buildtime_bindgen",
+        "bundled",
+        "bundled-full",
+        "bundled-sqlcipher",
+        "bundled-sqlcipher-vendored-openssl",
+        "bundled-windows",
+        "cache",
+        "codec",
+        "collation",
+        "column_decltype",
+        "column_metadata",
+        "csvtab",
+        "default",
+        "extra_check",
+        "fallible_uint",
+        "ffi-sqlite-wasm-rs",
+        "functions",
+        "hooks",
+        "i128_blob",
+        "in_gecko",
+        "limits",
+        "load_extension",
+        "loadable_extension",
+        "modern-full",
+        "modern_sqlite",
+        "pointer",
+        "preupdate_hook",
+        "serialize",
+        "series",
+        "session",
+        "sqlcipher",
+        "trace",
+        "unlock_notify",
+        "vtab",
+        "wal",
+        "wasm-bindgen",
+        "wasm32-wasi-vfs",
+        "window",
+        "with-asan"
+      ],
+      "window": {
+        "from": "3.45.0",
+        "to": "3.55.0",
+        "releases": 31
+      },
+      "wal_mentions": [
+        {
+          "version": "3.50.0",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.1",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.2",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.3",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.50.4",
+          "mentions": [
+            "Enhancements to sqlite3_rsync : The requirement that the database be in WAL mode has been removed."
+          ]
+        },
+        {
+          "version": "3.51.3",
+          "mentions": [
+            "Changes in this specific patch release, version 3.51.3 (2026-03-13): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.0",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.0 On 2026-04-09 Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.1",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.1 On 2026-05-05 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.2",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.2 On 2026-06-03 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.3",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.3 On 2026-06-26 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        },
+        {
+          "version": "3.53.4",
+          "mentions": [
+            "Home Menu About Documentation Download License Support Purchase Search About Documentation Download Support Purchase Search Documentation Search Changelog SQLite Release 3.53.4 On 2026-07-24 Prior changes from version 3.53.0 (2026-04-09): Fix the WAL-reset database corruption bug ."
+          ]
+        }
+      ],
+      "wal_doc": {
+        "url": "https://www.sqlite.org/wal.html",
+        "heading": " 11. The WAL-Reset Bug ",
+        "sentences": [
+          "11.",
+          "The WAL-Reset Bug On 2026-03-03, one of the SQLite developers (Dan) found and fixed a bug that could, in rare cases, lead to database corruption.",
+          "We call this the \"WAL-reset bug\".",
+          "Key points: The bug is likely present in all version of SQLite from 3.7.0 (2010-07-21) through 3.51.2 (2026-01-09).",
+          "It is fixed in version 3.51.3 (2026-03-13) and later.",
+          "Backports of the fix are available for some earlier releases: 3.44.6 and 3.50.7 .",
+          "The bug only affects databases in WAL mode when there are two or more database connections open on the same file, in separate threads or processes, and when those two connections attempt to write or checkpoint at the same instant.",
+          "The bug is a data race with tight timing constraints and that requires an unusual usage pattern.",
+          "It is unlikely to occur in common use.",
+          "The developers were unable to reproduce the bug organically and had to add special testing logic to SQLite that deliberately triggers the circumstances of the the bug in order to verify that the issue has been fixed.",
+          "11.1.",
+          "Bug Details This is what happens: One connection does a checkpoint .",
+          "This first checkpoint must be complete.",
+          "In other words, the checkpoint must successfully copy all content from the WAL file back into the database and leave the WAL file in a state where it can potentially be reset.",
+          "Shortly after the first checkpoint completes, a second checkpoint is started.",
+          "While the second checkpoint from step 2 is starting up, another database connection commits a transaction that resets the WAL file and writes new content into the beginning of the WAL file.",
+          "Due to a data race, the second checkpoint from step 2 does not realize that the WAL file has been reset by the transaction commit in step 3.",
+          "The second checkpoint leaves a field in the header of the WAL-Index set incorrectly.",
+          "That field indicates that part of the WAL file has already been checkpointed, when in fact it has not been.",
+          "Additional transactions are committed to increase the number of pages in the WAL file to be more than were present for the first checkpoint from step 1.",
+          "Later when a third checkpoint occurs, the third checkpoint skips all or part of the transaction that was written in step 3.",
+          "Thus parts of the transaction from step 3 never reach the database file, and the database file goes corrupt.",
+          "11.2.",
+          "Low Probability Of Occurrence In order for this bug to happen, many details must align at just the right moment.",
+          "So much so that the SQLite developers were unable to reproduce the bug organically in the lab.",
+          "The only way the developers have been able to cause the malfunction was to modify the SQLite sources to invoke a callback controlled by sqlite3_test_control() that enables a test program or script to trigger the write transaction of step 3 at just the right moment during the second checkpoint.",
+          "Without that code hack, the problem has never been observed during development and testing.",
+          "UPDATE: 2026-08-24 &rarr; Phil Eaton has devised a reproducer that does not involve using the special testing code hack.",
+          "See Another look at SQLite's WAL-Reset bug for details.",
+          "This bug, though rare, does have serious consequences, and so application developers should upgrade to a version of SQLite that fixes the problem.",
+          "However, this is not an emergency.",
+          "Based on available telemetry, the occurrence rate of this problem in the wild appears to be less than or equal to the expected occurrence rate of SSD malfunctions and/or cosmic-ray hits.",
+          "So even if you are running an unpatched version of SQLite, and unless you are doing something really unusual, you are unlikely to ever encounter this problem.",
+          "This page was last updated on 2026-08-25 19:42:39Z"
+        ]
+      }
+    },
+    "rmcp": {
+      "protocol_versions": [
+        "2026-07-28",
+        "2025-11-25",
+        "2025-06-18",
+        "2025-03-26",
+        "2024-11-05"
+      ],
+      "constants": {
+        "LATEST": "2026-07-28",
+        "NO_INITIALIZE": "2026-07-28",
+        "STANDARD_HEADERS": "2026-07-28"
+      },
+      "features": [
+        "__reqwest",
+        "auth",
+        "auth-client-credentials-jwt",
+        "auth-enterprise-managed",
+        "chrono",
+        "client",
+        "client-side-sse",
+        "default",
+        "elicitation",
+        "local",
+        "macros",
+        "request-state",
+        "reqwest",
+        "reqwest-native-tls",
+        "reqwest-tls-no-provider",
+        "schemars",
+        "server",
+        "server-side-http",
+        "skills-fs",
+        "tower",
+        "transport-async-rw",
+        "transport-child-process",
+        "transport-io",
+        "transport-streamable-http-client",
+        "transport-streamable-http-client-reqwest",
+        "transport-streamable-http-client-unix-socket",
+        "transport-streamable-http-server",
+        "transport-streamable-http-server-session",
+        "transport-worker",
+        "which-command"
+      ],
+      "default_features": [
+        "base64",
+        "chrono",
+        "macros",
+        "server"
+      ]
+    },
+    "rust": {
+      "manifest_date": "2026-11-27",
+      "rustc": "1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "0.101.0 (3acc79c0c 2026-11-05)",
+      "clippy": "0.1.100",
+      "rustfmt": "1.11.0",
+      "targets": {
+        "x86_64-unknown-linux-musl": {
+          "toolchain": true,
+          "std": true,
+          "clippy": true,
+          "rustfmt": true
+        },
+        "aarch64-unknown-linux-musl": {
+          "toolchain": true,
+          "std": true,
+          "clippy": true,
+          "rustfmt": true
+        },
+        "x86_64-unknown-linux-gnu": {
+          "toolchain": true,
+          "std": true,
+          "clippy": true,
+          "rustfmt": true
+        },
+        "aarch64-unknown-linux-gnu": {
+          "toolchain": true,
+          "std": true,
+          "clippy": true,
+          "rustfmt": true
+        }
+      },
+      "wasm32_unknown_unknown_std": true
+    },
+    "github": {
+      "https://api.github.com/repos/leeoniya/uPlot": {
+        "spdx": "MIT",
+        "default_branch": "master",
+        "pushed_at": "2026-12-13T06:59:57Z"
+      },
+      "https://api.github.com/repos/mozilla/pdf.js": {
+        "spdx": "Apache-2.0",
+        "default_branch": "master",
+        "pushed_at": "2026-12-13T12:31:07Z"
+      },
+      "https://api.github.com/repos/dream-num/univer": {
+        "spdx": "Apache-2.0",
+        "default_branch": "dev",
+        "pushed_at": "2026-12-13T14:38:53Z"
+      },
+      "https://api.github.com/repos/modelcontextprotocol/rust-sdk": {
+        "spdx": "NOASSERTION",
+        "default_branch": "main",
+        "pushed_at": "2026-12-11T16:42:34Z"
+      },
+      "https://api.github.com/repos/BLAKE3-team/BLAKE3": {
+        "spdx": "Apache-2.0",
+        "default_branch": "master",
+        "pushed_at": "2026-12-01T00:22:24Z"
+      },
+      "https://api.github.com/repos/rust-lang/rust-clippy": {
+        "spdx": "Apache-2.0",
+        "default_branch": "main",
+        "pushed_at": "2026-12-13T13:16:18Z"
+      },
+      "https://api.github.com/repos/sveltejs/language-tools": {
+        "spdx": "MIT",
+        "default_branch": "master",
+        "pushed_at": "2026-12-11T20:31:03Z"
+      },
+      "https://api.github.com/repos/dequelabs/axe-core": {
+        "spdx": "MPL-2.0",
+        "default_branch": "develop",
+        "pushed_at": "2026-12-11T18:51:12Z"
+      },
+      "https://api.github.com/repos/dream-num/univer/license": {
+        "spdx": "Apache-2.0",
+        "name": "Apache License 2.0"
+      },
+      "https://api.github.com/repos/notofonts/noto-cjk": {
+        "spdx": null,
+        "default_branch": "main",
+        "pushed_at": "2025-12-16T05:18:51Z"
+      },
+      "https://api.github.com/repos/notofonts/noto-fonts": {
+        "spdx": "OFL-1.1",
+        "default_branch": "main",
+        "pushed_at": "2023-01-25T13:40:16Z"
+      }
+    },
+    "license_texts": {
+      "https://raw.githubusercontent.com/rust-lang/rust/master/LICENSE-APACHE": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://www.apache.org/licenses/LICENSE-2.0": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://www.gnu.org/licenses/agpl-3.0.html": {
+        "OFL-1.1": false,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": true
+      },
+      "https://raw.githubusercontent.com/dream-num/univer/dev/LICENSE": {
+        "OFL-1.1": false,
+        "Apache-2.0": true,
+        "AGPL-3.0-only": false
+      },
+      "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      },
+      "https://raw.githubusercontent.com/notofonts/noto-fonts/main/LICENSE": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      },
+      "https://openfontlicense.org/open-font-license-official-text/": {
+        "OFL-1.1": true,
+        "Apache-2.0": false,
+        "AGPL-3.0-only": false
+      }
+    },
+    "npm_latest": {
+      "https://registry.npmjs.org/bits-ui/latest": {
+        "version": "2.24.1",
+        "license": "MIT"
+      },
+      "https://registry.npmjs.org/uplot/latest": {
+        "version": "1.6.32",
+        "license": "MIT"
+      },
+      "https://registry.npmjs.org/lucide-svelte/latest": {
+        "version": "1.0.1",
+        "license": "ISC"
+      }
+    },
+    "prd_urls": [
+      {
+        "url": "https://docs.rs/axum/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://tokio.rs/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://svelte.dev/docs/svelte/overview",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://prosemirror.net/docs/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.rs/rusqlite/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/wal.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/backup.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://sqlite.org/fts5.html",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.docker.com/build/building/multi-platform/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://docs.docker.com/engine/storage/volumes/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://systemd.io/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://github.com/modelcontextprotocol/rust-sdk",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://modelcontextprotocol.io/specification/latest/basic/authorization",
+        "ok": true,
+        "status": 200,
+        "error": null
+      },
+      {
+        "url": "https://github.com/dream-num/univer",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://github.com/dream-num",
+        "ok": false,
+        "status": 0,
+        "error": "HTTP 0"
+      },
+      {
+        "url": "https://docs.tower.im/#/",
+        "ok": true,
+        "status": 200,
+        "error": null
+      }
+    ]
+  },
+  "counts": {
+    "packages": 66,
+    "sources": 125,
+    "sources_failed": 0
+  }
+}

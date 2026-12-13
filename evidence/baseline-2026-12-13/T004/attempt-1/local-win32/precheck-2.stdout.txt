@@ -1,0 +1,25 @@
+== time
+2026-12-13T15:12:19Z
+== docker
+client=29.9.1 server=29.9.1 os=linux arch=amd64
+driver=overlayfs root=/var/lib/docker cgroup_driver=systemd cgroup_version=2 cpus=32 mem_total=135033556992 kernelscope=[name=apparmor,profile=default name=seccomp,profile=builtin name=cgroupns]
+github.com/docker/buildx v0.38.0 0dbe87f36ed472fe36b6796c3f70b4210a731fc5
+== binfmt
+python3.13
+register
+status
+== kvm
+crw-rw---- 1 root kvm 10, 232 Nov 18 14:04 /dev/kvm
+== home mount
+TARGET SOURCE   FSTYPE OPTIONS
+/      /dev/md3 ext4   rw,relatime,stripe=256
+== swaps
+Filename				Type		Size		Used		Priority
+/dev/nvme0n1p4                          partition	524284		522564		-2
+/dev/nvme1n1p4                          partition	524284		497132		-3
+== virtualization
+none
+== shell limits
+open_files=1024 processes=514516
+== end
+2026-12-13T15:12:19Z

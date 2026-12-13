@@ -1,0 +1,32 @@
+[Unit]
+Description=Nookrel Self-Hosted Workspace
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nookrel
+Group=nookrel
+EnvironmentFile=-/etc/nookrel/nookrel.env
+ExecStart=/usr/local/bin/nookrel
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=20s
+KillSignal=SIGTERM
+
+# Security & filesystem isolation (PRD 13.3)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/nookrel/data /var/lib/nookrel/backups
+ReadOnlyPaths=/etc/nookrel
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# Bounded resource limits
+MemoryMax=1G
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

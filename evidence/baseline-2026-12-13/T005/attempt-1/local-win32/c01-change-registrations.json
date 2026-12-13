@@ -1,0 +1,30 @@
+{
+  "note": "构建机变更登记。registered_at 是本文件的写入时间；build-machine.json 由 .nk-work/T005/gen-machine.mjs 把它并入，核对器要求每次改动远端的运行都引用一项登记时间更早的变更。",
+  "changes": [
+    {
+      "id": "CH-01",
+      "registered_at": "2026-12-13T15:54:18Z",
+      "task": "T005",
+      "what": [
+        "拉取官方镜像 rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578（按摘要固定；只读探测到 1.100.1 共 12 个标签，trixie 是当前默认的 Debian 版本）",
+        "为主机上已有的官方 Node 镜像按摘要登记引用：node:24.23.0-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc（内容已在主机上，不改动已有的 node:24-bookworm 标签）",
+        "以该 Rust 官方镜像为基础，在本项目目录内派生构建镜像 nookrel-build/rust:1.100.1-slim-trixie：只在镜像层内用 apt 安装 cmake（基础镜像缺少 gcc、libc6-dev、make、pkg-config 时一并安装，以镜像内实测为准），并加装 rustfmt 与 clippy 组件",
+        "在家目录建立 /home/debian/nookrel-build/，含 src（每次构建的干净副本）、cache（Cargo 与 npm 缓存、编译中间产物）、out（登记了摘要的产物）、build（派生镜像的 Dockerfile 与构建上下文）"
+      ],
+      "limits": [
+        "目录、缓存与镜像合计不超过 20 GiB，其中镜像不超过 10 GiB",
+        "构建容器以 uid 1000 运行：--cpus 16、CPU 权重 256、内存上限 32 GiB 且不使用交换空间，容器内再以 nice 10 运行",
+        "容器不使用特权模式，只挂载 /home/debian/nookrel-build/ 下的子目录，不挂载家目录本身与系统目录；不挂载任何密钥文件",
+        "只在镜像层内安装软件包：不安装、不升级、不删除主机系统软件包，不登记内核可执行格式，不安装 systemd 服务",
+        "不读取、不改动、不删除其他用户的容器、镜像、卷与文件",
+        "容器出站只访问官方镜像仓库（Docker Hub）、deb.debian.org、crates.io、static.rust-lang.org 与 registry.npmjs.org"
+      ],
+      "cleanup": [
+        "删除派生镜像 nookrel-build/rust:1.100.1-slim-trixie 与为构建拉取的 Rust 基础镜像",
+        "Node 镜像只删除本项目添加的摘要引用，不删除主机原有的 node:24-bookworm",
+        "删除 /home/debian/nookrel-build/ 整个目录；删除前清点并登记",
+        "不遗留后台进程、定时任务与临时文件"
+      ]
+    }
+  ]
+}

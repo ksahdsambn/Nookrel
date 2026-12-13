@@ -1,0 +1,85 @@
+## start 2026-12-13T20:58:39Z
+## fmt-check
+## clippy
+## test
+
+running 1 test
+test tests::sqlite_version_is_3_55_or_newer ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 6 tests
+test c01_config_precedence_and_conflicts ... ok
+test c06_single_core_budget_and_bounded_runtime ... ok
+test c02_restricted_master_key_file ... ok
+test c04_network_fs_and_unwritable_dir_rejected ... ok
+test c05_exclusive_lock_blocks_second_instance ... ok
+test c03_volume_missing_uninitialized_wrong_and_env_mismatch ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 1 test
+test tests::default_locale_is_zh_cn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test tests::constant_time_compare_works ... ok
+test tests::decimal_sum_is_exact ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+test compression_negotiation_and_deep_link_fallback ... ok
+test health_live_and_ready_are_private_no_store ... ok
+test internal_paths_are_unreachable_and_trusted_proxy_checked ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## build-amd64-musl
+## build-arm64-gnu
+## binary-digests
+915433e222f8b13ac67590c69d93deaa360f67d67ead1dcae3f30727f915194c  /home/debian/nookrel-build/out/t008/nookrel-linux-amd64
+bb6999e65d38d0e7a283cfc0d8e1ec16aefd63bee0ca13c535e644c1e209b5ab  /home/debian/nookrel-build/out/t008/nookrel-linux-arm64
+-rwxr-xr-x 1 debian debian 2.7M Dec 13 21:00 /home/debian/nookrel-build/out/t008/nookrel-linux-amd64
+-rwxr-xr-x 1 debian debian 2.3M Dec 13 21:02 /home/debian/nookrel-build/out/t008/nookrel-linux-arm64
+## docker-build-amd64
+## docker-build-arm64
+## compressed-image-sizes
+amd64_image_compressed_bytes=35081636
+arm64_image_compressed_bytes=35538095
+## end 2026-12-13T21:05:22Z

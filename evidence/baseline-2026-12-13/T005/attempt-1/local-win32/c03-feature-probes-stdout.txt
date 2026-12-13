@@ -1,0 +1,100 @@
+## start 2026-12-13T17:31:27Z
+POS OK   axum
+  NEG OK   axum -http1 (rejected rc=101)
+  NEG OK   axum -json (rejected rc=101)
+  NEG OK   axum -query (rejected rc=101)
+  NEG OK   axum -tokio (rejected rc=101)
+  NEG OK   axum -multipart (rejected rc=101)
+POS OK   tokio
+  NEG OK   tokio -rt-multi-thread (rejected rc=101)
+  NEG OK   tokio -net (rejected rc=101)
+  NEG OK   tokio -time (rejected rc=101)
+  NEG OK   tokio -sync (rejected rc=101)
+  NEG OK   tokio -macros (rejected rc=101)
+  NEG OK   tokio -signal (rejected rc=101)
+  NEG OK   tokio -io-util (rejected rc=101)
+  NEG OK   tokio -fs (rejected rc=101)
+POS OK   tower
+  NEG OK   tower -limit (rejected rc=101)
+  NEG OK   tower -timeout (rejected rc=101)
+  NEG OK   tower -buffer (rejected rc=101)
+  NEG OK   tower -load-shed (rejected rc=101)
+  NEG OK   tower -util (rejected rc=101)
+POS OK   tower-http
+  NEG OK   tower-http -timeout (rejected rc=101)
+  NEG OK   tower-http -limit (rejected rc=101)
+  NEG OK   tower-http -trace (rejected rc=101)
+POS OK   tokio-stream
+  NEG OK   tokio-stream -sync (rejected rc=101)
+POS OK   serde
+  NEG OK   serde -std (rejected rc=101)
+  NEG OK   serde -derive (rejected rc=101)
+POS OK   serde_json
+  NEG OK   serde_json -std (rejected rc=101)
+POS OK   thiserror
+POS OK   time
+  NEG OK   time -formatting (rejected rc=101)
+  NEG OK   time -parsing (rejected rc=101)
+  NEG OK   time -macros (rejected rc=101)
+POS OK   uuid
+  NEG OK   uuid -v4 (rejected rc=101)
+  NEG OK   uuid -serde (rejected rc=101)
+POS OK   utoipa
+  NEG OK   utoipa -macros (rejected rc=101)
+  NEG OK   utoipa -uuid (rejected rc=101)
+  NEG OK   utoipa -time (rejected rc=101)
+POS OK   icu
+  NEG OK   icu -compiled_data (rejected rc=101)
+POS OK   csv
+POS OK   calamine
+POS OK   rust_xlsxwriter
+POS OK   quick-xml
+  NEG OK   quick-xml -encoding (rejected rc=101)
+POS OK   zip
+  NEG OK   zip -deflate (rejected rc=101)
+POS OK   rust_decimal
+  NEG OK   rust_decimal -serde (rejected rc=101)
+POS OK   rusqlite
+  NEG OK   rusqlite -bundled (rejected rc=101)
+  NEG OK   rusqlite -backup (rejected rc=101)
+POS OK   argon2
+  NEG OK   argon2 -alloc (rejected rc=101)
+  NEG OK   argon2 -password-hash (rejected rc=101)
+POS OK   getrandom
+  NEG OK   getrandom -std (rejected rc=101)
+POS OK   subtle
+POS OK   axum-extra
+  NEG OK   axum-extra -cookie (rejected rc=101)
+POS OK   reqwest
+  NEG OK   reqwest -rustls-no-provider (rejected rc=101)
+  NEG OK   reqwest -stream (rejected rc=101)
+POS OK   rustls
+  NEG OK   rustls -std (rejected rc=101)
+  NEG OK   rustls -tls12 (rejected rc=101)
+  NEG OK   rustls -ring (rejected rc=101)
+POS OK   rustls-pemfile
+  NEG OK   rustls-pemfile -std (rejected rc=101)
+POS OK   aws-lc-rs
+  NEG OK   aws-lc-rs -aws-lc-sys (rejected rc=101)
+  NEG OK   aws-lc-rs -ring-io (rejected rc=101)
+  NEG OK   aws-lc-rs -ring-sig-verify (rejected rc=101)
+POS OK   ring
+  NEG OK   ring -alloc (rejected rc=101)
+POS OK   rmcp
+  NEG OK   rmcp -transport-streamable-http-server (rejected rc=101)
+  NEG OK   rmcp -transport-streamable-http-client (rejected rc=101)
+POS OK   base64
+  NEG OK   base64 -std (rejected rc=101)
+POS OK   blake3
+  NEG OK   blake3 -std (rejected rc=101)
+POS OK   sha2
+POS OK   zstd
+POS OK   tracing
+  NEG OK   tracing -std (rejected rc=101)
+  NEG OK   tracing -attributes (rejected rc=101)
+POS OK   tracing-subscriber
+  NEG OK   tracing-subscriber -fmt (rejected rc=101)
+  NEG OK   tracing-subscriber -env-filter (rejected rc=101)
+
+SUMMARY pos_ok=35 pos_fail=0 neg_ok=61 neg_fail=0
+## end 2026-12-13T17:31:43Z

@@ -1,0 +1,123 @@
+## start 2026-12-13T15:56:06Z host=ns573869 uid=1000 gid=1000
+## before
+project_dir_exists_before=no
+argus-minio-test:60957b05e6055b6cecd28ee2e016e86d d3b5af87c5ef 158MB
+casbin/casdoor:v2.65.0 f84e59ea8667 218MB
+mirror.gcr.io/library/golang:<none> ce59b41415e2 1.25GB
+mirror.gcr.io/library/python:<none> 191083cdf6c7 179MB
+nginx:1.27-alpine 65645c7bb6a0 74.5MB
+nginxinc/nginx-unprivileged:<none> 5d8bb9437d74 29.2MB
+node:24-bookworm 9a870218441c 1.65GB
+pgvector/pgvector:<none> 1d533553fefe 621MB
+pgvector/pgvector:pg16 484e838076e0 647MB
+postgres:18.7 64c8b0d31e4a 676MB
+prom/alertmanager:v0.28.1 27c475db5fb1 110MB
+prom/prometheus:v3.12.0 69f524141883 593MB
+redis:7-alpine 7f7d30b7fdd0 58.5MB
+redis:7.4-alpine 7f7d30b7fdd0 58.5MB
+redis:<none> 6ab0b6e73817 57.8MB
+reefbeacon/postgres-postgis-vector:ci e18ad3870f13 978MB
+testcontainers/ryuk:0.8.1 bf3f74a47dee 23.9MB
+node24-bookworm-before ["node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc"] sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc amd64
+Images 16 6.047GB
+Containers 28 7.787GB
+Local Volumes 31 441.9MB
+Build Cache 38 3.848GB
+## mkdir
+mkdir_exit=0
+drwxrwxr-x 6 debian debian 4096 Dec 13 15:56 /home/debian/nookrel-build
+drwxrwxr-x 2 debian debian 4096 Dec 13 15:56 /home/debian/nookrel-build/build
+drwxrwxr-x 2 debian debian 4096 Dec 13 15:56 /home/debian/nookrel-build/cache
+drwxrwxr-x 2 debian debian 4096 Dec 13 15:56 /home/debian/nookrel-build/out
+drwxrwxr-x 2 debian debian 4096 Dec 13 15:56 /home/debian/nookrel-build/src
+avail_kib=2864217172 use_percent=19%
+## pull-rust
+2026-12-13T15:56:08Z
+690864ce207b: Download complete
+13ad6ad92b9e: Download complete
+13ad6ad92b9e: Pull complete
+Digest: sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+Status: Downloaded newer image for rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+docker.io/library/rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+pull_rust_exit=0
+## pull-node
+2026-12-13T15:56:16Z
+docker.io/library/node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc: Pulling from library/node
+Digest: sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+Status: Image is up to date for node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+docker.io/library/node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+pull_node_exit=0
+## inspect
+["rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578"]|["rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578"]|sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578|linux|amd64|1276394791|<no value>
+
+node24-bookworm-after ["node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc"] sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+## rust-image
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+NAME="Debian GNU/Linux"
+VERSION_ID="13"
+VERSION="13 (trixie)"
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)
+rustup=rustup 1.29.3 (edbc831ce 2026-11-02)
+active=1.100.1-x86_64-unknown-linux-gnu (default)
+installed=cargo-x86_64-unknown-linux-gnu rust-std-x86_64-unknown-linux-gnu rustc-x86_64-unknown-linux-gnu 
+targets=x86_64-unknown-linux-gnu 
+RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
+gcc=/usr/bin/gcc
+cc=/usr/bin/cc
+g++=missing
+clang=missing
+ld=/usr/bin/ld
+as=/usr/bin/as
+make=missing
+cmake=missing
+pkg-config=missing
+perl=/usr/bin/perl
+git=missing
+python3=missing
+nasm=missing
+gcc_version=gcc (Debian 14.2.0-19) 14.2.0
+ld_version=GNU ld (GNU Binutils for Debian) 2.44
+dpkg-query: no packages found matching cmake
+dpkg-query: no packages found matching pkg-config
+binutils 2.44-3 install ok installed
+gcc 4:14.2.0-1 install ok installed
+libc6 2.41-12+deb13u5 install ok installed
+libc6-dev 2.41-12+deb13u5 install ok installed
+make  unknown ok not-installed
+user=uid=0(root) gid=0(root) groups=0(root)
+rust_inspect_exit=0
+## node-image
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+node=v24.23.0
+npm=11.21.3
+corepack=0.36.0
+user=uid=0(root) gid=0(root) groups=0(root)
+node_inspect_exit=0
+## after
+argus-minio-test:60957b05e6055b6cecd28ee2e016e86d d3b5af87c5ef 158MB
+casbin/casdoor:v2.65.0 f84e59ea8667 218MB
+mirror.gcr.io/library/golang:<none> ce59b41415e2 1.25GB
+mirror.gcr.io/library/python:<none> 191083cdf6c7 179MB
+nginx:1.27-alpine 65645c7bb6a0 74.5MB
+nginxinc/nginx-unprivileged:<none> 5d8bb9437d74 29.2MB
+node:24-bookworm 9a870218441c 1.65GB
+pgvector/pgvector:<none> 1d533553fefe 621MB
+pgvector/pgvector:pg16 484e838076e0 647MB
+postgres:18.7 64c8b0d31e4a 676MB
+prom/alertmanager:v0.28.1 27c475db5fb1 110MB
+prom/prometheus:v3.12.0 69f524141883 593MB
+redis:7-alpine 7f7d30b7fdd0 58.5MB
+redis:7.4-alpine 7f7d30b7fdd0 58.5MB
+redis:<none> 6ab0b6e73817 57.8MB
+reefbeacon/postgres-postgis-vector:ci e18ad3870f13 978MB
+rust:<none> 391b75c3f92c 1.28GB
+testcontainers/ryuk:0.8.1 bf3f74a47dee 23.9MB
+Images 17 7.21GB
+Containers 28 7.787GB
+Local Volumes 31 441.9MB
+Build Cache 38 3.848GB
+project_dir_kib=20
+leftover_containers=0
+## end 2026-12-13T15:56:20Z

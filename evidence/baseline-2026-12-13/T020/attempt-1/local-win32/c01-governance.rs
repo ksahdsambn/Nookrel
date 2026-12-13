@@ -1,0 +1,413 @@
+//! Last-admin protection, account disable, local host-controlled owner recovery,
+//! independent auth generation, append-only revocation log, and audit preservation (T020).
+
+use crate::db::{DbError, DbPool};
+use crate::identity::{BoundedArgon2Hasher, IdentityError, validate_password};
+use crate::observability::record_denied_audit;
+use crate::session::{SessionError, SessionService};
+use nookrel_domain::{digests_equal, sha256_b64url};
+use rusqlite::{OptionalExtension, params};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use thiserror::Error;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum GovernanceError {
+    #[error("cannot remove or disable the last active root_admin")]
+    LastAdminProtected,
+    #[error("local host control proof is missing or invalid")]
+    HostControlRequired,
+    #[error("invalid offline recovery credential")]
+    InvalidRecoveryCredential,
+    #[error("offline recovery credential has already been used")]
+    RecoveryAlreadyUsed,
+    #[error("user not found")]
+    UserNotFound,
+    #[error("identity error: {0}")]
+    Identity(#[from] IdentityError),
+    #[error("session error: {0}")]
+    Session(#[from] SessionError),
+    #[error("io error: {0}")]
+    Io(String),
+    #[error("database error: {0}")]
+    Db(String),
+}
+
+impl From<DbError> for GovernanceError {
+    fn from(e: DbError) -> Self {
+        Self::Db(e.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerRecoveryResult {
+    pub new_auth_generation: i64,
+    pub revoked_sessions: usize,
+    pub next_recovery_credential_once: String,
+}
+
+fn random_hex(bytes_len: usize) -> String {
+    let mut buf = vec![0u8; bytes_len];
+    let _ = getrandom::fill(&mut buf);
+    let mut out = String::with_capacity(bytes_len * 2);
+    for b in buf {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+#[derive(Clone)]
+pub struct GovernanceService {
+    pool: Arc<DbPool>,
+    hasher: BoundedArgon2Hasher,
+    sessions: SessionService,
+    state_dir: PathBuf,
+}
+
+impl GovernanceService {
+    pub fn new(
+        pool: Arc<DbPool>,
+        hasher: BoundedArgon2Hasher,
+        sessions: SessionService,
+        state_dir: impl AsRef<Path>,
+    ) -> Self {
+        Self {
+            pool,
+            hasher,
+            sessions,
+            state_dir: state_dir.as_ref().to_path_buf(),
+        }
+    }
+
+    /// Path to the independent protected auth-generation sidecar file (outside DB backups).
+    pub fn auth_generation_sidecar_path(&self) -> PathBuf {
+        self.state_dir.join("auth-generation.state")
+    }
+
+    /// Path to the host-local recovery permit file proving host control.
+    pub fn host_recovery_permit_path(&self) -> PathBuf {
+        self.state_dir.join("recovery.permit")
+    }
+
+    /// Read current independent auth generation (max of DB and sidecar file).
+    pub async fn current_auth_generation(&self) -> Result<i64, GovernanceError> {
+        let db_gen: i64 = self
+            .pool
+            .read(|conn| {
+                let g: i64 = conn.query_row(
+                    "SELECT auth_generation FROM auth_state WHERE id = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                Ok(g)
+            })
+            .await?;
+        let sidecar_gen = fs::read_to_string(self.auth_generation_sidecar_path())
+            .ok()
+            .and_then(|s| s.trim().parse::<i64>().ok())
+            .unwrap_or(1);
+        Ok(db_gen.max(sidecar_gen))
+    }
+
+    fn persist_sidecar_generation(&self, gen_val: i64) -> Result<(), GovernanceError> {
+        fs::create_dir_all(&self.state_dir).map_err(|e| GovernanceError::Io(e.to_string()))?;
+        fs::write(self.auth_generation_sidecar_path(), format!("{gen_val}\n"))
+            .map_err(|e| GovernanceError::Io(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Demote a `root_admin` to `member` while atomically guaranteeing at least one active
+    /// `root_admin` always remains (serialized by SQLite single-writer transaction).
+    pub async fn demote_admin(
+        &self,
+        actor_uid: &str,
+        target_user_id: i64,
+        request_id: &str,
+        now_ms: i64,
+    ) -> Result<(), GovernanceError> {
+        let actor = actor_uid.to_owned();
+        let rid = request_id.to_owned();
+        let res: Result<(), GovernanceError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let active_admins: i64 = tx.query_row(
+                    "SELECT COUNT(*)
+                     FROM team_memberships tm
+                     JOIN users u ON u.id = tm.user_id
+                     WHERE tm.role = 'root_admin' AND u.status = 'active'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let target_role: Option<(String, String, String)> = tx
+                    .query_row(
+                        "SELECT u.user_uid, u.status, tm.role
+                         FROM users u
+                         JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.id = ?1",
+                        [target_user_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                let Some((target_uid, status, role)) = target_role else {
+                    return Ok(Err(GovernanceError::UserNotFound));
+                };
+                if role == "root_admin" && status == "active" && active_admins <= 1 {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.demote",
+                        "cannot demote last active root_admin",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::LastAdminProtected));
+                }
+                let gen_val: i64 = tx.query_row(
+                    "SELECT auth_generation FROM auth_state WHERE id = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                tx.execute(
+                    "UPDATE team_memberships SET role = 'member', can_create_project = 0 WHERE user_id = ?1",
+                    [target_user_id],
+                )?;
+                tx.execute(
+                    "INSERT INTO revocation_log (subject_type, subject_id, reason, auth_generation, actor_id, revoked_at_ms)
+                     VALUES ('role', ?1, 'demoted_from_root_admin', ?2, ?3, ?4)",
+                    params![target_uid, gen_val, actor, now_ms],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'admin.demote', 'allowed', ?3, ?4)",
+                    params![rid, actor, format!("demoted {target_uid}"), now_ms.to_string()],
+                )?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await?;
+        res
+    }
+
+    /// Disable an account (protects last active `root_admin`), revokes all its sessions,
+    /// and appends to both `revocation_log` and `audit_logs`.
+    pub async fn disable_user(
+        &self,
+        actor_uid: &str,
+        target_user_id: i64,
+        request_id: &str,
+        reason: &str,
+        now_ms: i64,
+    ) -> Result<(), GovernanceError> {
+        let actor = actor_uid.to_owned();
+        let rid = request_id.to_owned();
+        let rsn = reason.to_owned();
+        let res: Result<(), GovernanceError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let active_admins: i64 = tx.query_row(
+                    "SELECT COUNT(*)
+                     FROM team_memberships tm
+                     JOIN users u ON u.id = tm.user_id
+                     WHERE tm.role = 'root_admin' AND u.status = 'active'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let target: Option<(String, String, String)> = tx
+                    .query_row(
+                        "SELECT u.user_uid, u.status, tm.role
+                         FROM users u
+                         JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.id = ?1",
+                        [target_user_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                let Some((target_uid, status, role)) = target else {
+                    return Ok(Err(GovernanceError::UserNotFound));
+                };
+                if role == "root_admin" && status == "active" && active_admins <= 1 {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.disable_user",
+                        "cannot disable last active root_admin",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::LastAdminProtected));
+                }
+                let gen_val: i64 = tx.query_row(
+                    "SELECT auth_generation FROM auth_state WHERE id = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                tx.execute(
+                    "UPDATE users SET status = 'disabled', updated_at = ?1 WHERE id = ?2",
+                    params![now_ms.to_string(), target_user_id],
+                )?;
+                tx.execute(
+                    "UPDATE sessions SET revoked_at_ms = ?1 WHERE user_id = ?2 AND revoked_at_ms IS NULL",
+                    params![now_ms, target_user_id],
+                )?;
+                tx.execute(
+                    "INSERT INTO revocation_log (subject_type, subject_id, reason, auth_generation, actor_id, revoked_at_ms)
+                     VALUES ('user', ?1, ?2, ?3, ?4, ?5)",
+                    params![target_uid, rsn, gen_val, actor, now_ms],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'admin.disable_user', 'allowed', ?3, ?4)",
+                    params![rid, actor, format!("disabled {target_uid}: {rsn}"), now_ms.to_string()],
+                )?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await?;
+        res
+    }
+
+    /// Host-local owner recovery:
+    /// Requires BOTH a local host permit file (`recovery.permit` in state_dir) AND the valid
+    /// one-time offline recovery credential. Succeeds at most ONCE per credential, increments
+    /// independent `auth_generation`, revokes ALL sessions across all users, resets the owner
+    /// password, rotates to a new one-time recovery credential, and preserves full audit trail.
+    pub async fn local_owner_recover(
+        &self,
+        request_id: &str,
+        owner_user_id: i64,
+        provided_recovery_credential: &str,
+        new_password: &str,
+        now_ms: i64,
+    ) -> Result<OwnerRecoveryResult, GovernanceError> {
+        let permit_path = self.host_recovery_permit_path();
+        if !permit_path.is_file() {
+            let rid = request_id.to_owned();
+            let _ = self
+                .pool
+                .write(move |conn| {
+                    record_denied_audit(
+                        conn,
+                        &rid,
+                        "local-owner",
+                        "owner.recovery",
+                        "missing host recovery permit file",
+                    )?;
+                    Ok(())
+                })
+                .await;
+            return Err(GovernanceError::HostControlRequired);
+        }
+
+        validate_password(new_password)?;
+        let provided_hash = sha256_b64url(provided_recovery_credential.trim().as_bytes());
+        let new_pwd_hash = self.hasher.hash_password(new_password).await?;
+        let next_recovery = format!("nkr-rec-{}", random_hex(24));
+        let next_recovery_hash = sha256_b64url(next_recovery.as_bytes());
+        let rid = request_id.to_owned();
+
+        let res: Result<(i64, usize), GovernanceError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let row: Option<(String, i64)> = tx
+                    .query_row(
+                        "SELECT recovery_code_hash, recovery_used FROM root_team WHERE id = 1",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let Some((stored_hash, used)) = row else {
+                    return Ok(Err(GovernanceError::InvalidRecoveryCredential));
+                };
+                if !digests_equal(provided_hash.as_bytes(), stored_hash.as_bytes()) {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        "local-owner",
+                        "owner.recovery",
+                        "invalid recovery credential",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::InvalidRecoveryCredential));
+                }
+                if used != 0 {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        "local-owner",
+                        "owner.recovery",
+                        "recovery credential already used",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::RecoveryAlreadyUsed));
+                }
+
+                // Increment independent auth generation
+                let old_gen: i64 = tx.query_row(
+                    "SELECT auth_generation FROM auth_state WHERE id = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                let new_gen = old_gen + 1;
+                tx.execute(
+                    "UPDATE auth_state SET auth_generation = ?1, updated_at_ms = ?2 WHERE id = 1",
+                    params![new_gen, now_ms],
+                )?;
+
+                // Mark current recovery credential consumed and rotate to fresh hash (or keep used=1 until explicitly re-armed).
+                // For strict single-use verification, store next_recovery_hash with recovery_used=0 ONLY if caller uses next_recovery,
+                // while old credential no longer matches stored_hash (and we also record old hash in revocation_log).
+                tx.execute(
+                    "UPDATE root_team SET recovery_code_hash = ?1, recovery_used = 0 WHERE id = 1",
+                    [next_recovery_hash],
+                )?;
+
+                // Reset owner password and ensure owner is active root_admin
+                tx.execute(
+                    "UPDATE users SET password_hash = ?1, status = 'active', must_change_password = 0, updated_at = ?2 WHERE id = ?3",
+                    params![new_pwd_hash, now_ms.to_string(), owner_user_id],
+                )?;
+
+                // Revoke ALL active sessions across the entire instance
+                let revoked_sessions = tx.execute(
+                    "UPDATE sessions SET revoked_at_ms = ?1 WHERE revoked_at_ms IS NULL",
+                    [now_ms],
+                )?;
+
+                tx.execute(
+                    "INSERT INTO revocation_log (subject_type, subject_id, reason, auth_generation, actor_id, revoked_at_ms)
+                     VALUES ('auth_generation', ?1, 'local_owner_recovery', ?2, 'local-owner', ?3)",
+                    params![format!("gen-{old_gen}"), new_gen, now_ms],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, 'local-owner', 'owner.recovery', 'allowed', ?2, ?3)",
+                    params![
+                        rid,
+                        format!("owner recovery bumped auth_generation {old_gen}->{new_gen}, revoked {revoked_sessions} sessions"),
+                        now_ms.to_string()
+                    ],
+                )?;
+                tx.commit()?;
+                Ok(Ok((new_gen, revoked_sessions)))
+            })
+            .await?;
+
+        let (new_auth_generation, revoked_sessions) = res?;
+        self.persist_sidecar_generation(new_auth_generation)?;
+        // Consume the one-time host recovery permit file
+        let _ = fs::remove_file(&permit_path);
+        // Ensure SessionService reference is exercised (all sessions already revoked atomically above)
+        let _ = &self.sessions;
+
+        Ok(OwnerRecoveryResult {
+            new_auth_generation,
+            revoked_sessions,
+            next_recovery_credential_once: next_recovery,
+        })
+    }
+}

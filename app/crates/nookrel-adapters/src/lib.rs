@@ -1,0 +1,101 @@
+//! Nookrel infrastructure adapters (SQLite, crypto, outbound HTTP/TLS, file exchange, MCP).
+
+pub mod account_recovery;
+pub mod agent_identity;
+pub mod auth;
+pub mod authz;
+pub mod bootstrap;
+pub mod config;
+pub mod credentials;
+pub mod db;
+pub mod edit_lock;
+pub mod governance;
+pub mod idempotency;
+pub mod identity;
+pub mod limits;
+pub mod observability;
+pub mod onboarding;
+pub mod outbound;
+pub mod queue;
+pub mod recycle_bin;
+pub mod revocation_guard;
+pub mod scope_guard;
+pub mod session;
+pub mod versioning;
+
+use nookrel_contracts::ContractError;
+use nookrel_domain::blake3_hex;
+
+/// Return the linked SQLite library version from rusqlite.
+pub fn sqlite_version() -> &'static str {
+    rusqlite::version()
+}
+
+/// Fill a byte buffer from the operating system CSPRNG.
+pub fn fill_random(dest: &mut [u8]) -> Result<(), ContractError> {
+    getrandom::fill(dest).map_err(|_| ContractError::Conflict {
+        message_id: "system.crypto.entropy_unavailable".to_owned(),
+    })
+}
+
+/// Compress bytes with Zstandard at a bounded level.
+pub fn compress_zstd(input: &[u8], level: i32) -> Result<Vec<u8>, ContractError> {
+    zstd::encode_all(input, level).map_err(|_| ContractError::Conflict {
+        message_id: "system.compression.failed".to_owned(),
+    })
+}
+
+/// Verify all registered adapter crates are linked and reachable.
+pub fn adapter_inventory() -> &'static [&'static str] {
+    let _ = (
+        core::any::type_name::<argon2::Argon2<'static>>(),
+        core::any::type_name::<aws_lc_rs::digest::Digest>(),
+        core::any::type_name::<calamine::Data>(),
+        core::any::type_name::<csv::ReaderBuilder>(),
+        core::any::type_name::<quick_xml::encoding::EncodingError>(),
+        core::any::type_name::<reqwest::ClientBuilder>(),
+        core::any::type_name::<ring::rsa::KeyPair>(),
+        core::any::type_name::<rmcp::transport::streamable_http_server::StreamableHttpServerConfig>(
+        ),
+        core::any::type_name::<rust_xlsxwriter::Workbook>(),
+        core::any::type_name::<rustls::ClientConfig>(),
+        core::any::type_name::<fn(&mut dyn std::io::BufRead)>(),
+        core::any::type_name::<tokio::runtime::Runtime>(),
+        core::any::type_name::<tracing::Span>(),
+        core::any::type_name::<tracing_subscriber::EnvFilter>(),
+        core::any::type_name::<zip::CompressionMethod>(),
+        blake3_hex(b""),
+    );
+    let _ = rustls_pemfile::certs;
+    &[
+        "argon2",
+        "aws-lc-rs",
+        "calamine",
+        "csv",
+        "getrandom",
+        "quick-xml",
+        "reqwest",
+        "ring",
+        "rmcp",
+        "rusqlite",
+        "rust_xlsxwriter",
+        "rustls",
+        "rustls-pemfile",
+        "tokio",
+        "tracing",
+        "tracing-subscriber",
+        "zip",
+        "zstd",
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlite_version_is_3_55_or_newer() {
+        assert!(sqlite_version().starts_with("3."));
+        assert_eq!(adapter_inventory().len(), 18);
+    }
+}

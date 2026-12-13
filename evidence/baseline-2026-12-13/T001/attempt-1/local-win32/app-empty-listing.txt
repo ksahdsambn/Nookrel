@@ -1,0 +1,14 @@
+# git status --short
+?? .nk-work/
+?? Nookrel-Execution.lock
+?? Nookrel-Progress.md
+?? Nookrel-Session-Plan.md
+?? tools/
+# git rev-parse HEAD origin/main
+9c1f4158181811b2e32d938df1b4d361e6eb1e59
+9c1f4158181811b2e32d938df1b4d361e6eb1e59
+# app directory listing
+total 8
+drwxr-xr-x 1 Administrator 197121 0 Dec 13 19:15 .
+drwxr-xr-x 1 Administrator 197121 0 Dec 13 19:16 ..
+# entries: 0

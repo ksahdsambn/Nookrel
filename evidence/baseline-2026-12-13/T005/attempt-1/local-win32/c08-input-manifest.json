@@ -1,0 +1,162 @@
+{
+  "schema": "nookrel-clean-build-manifest/1",
+  "root": "app",
+  "count": 31,
+  "files": [
+    {
+      "path": "Cargo.lock",
+      "bytes": 76574,
+      "sha256": "E72671068B73B22F07A11F751173804BC7469B88A54A0ABAC0D3E93141D3E1E8"
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 3926,
+      "sha256": "35BAAE7C5EB42F71EE461455A37C07D759E3410577C9FAF6B275B249A30DE367"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 34523,
+      "sha256": "0D96A4FF68AD6D4B6F1F30F713B18D5184912BA8DD389F86AA7710DB079ABCB0"
+    },
+    {
+      "path": "SOURCE-DISTRIBUTION.md",
+      "bytes": 1645,
+      "sha256": "18383EC6A81FC09D27CC9AD07DC6074B25279374F0B0B8385DCFD9764E29147F"
+    },
+    {
+      "path": "THIRD-PARTY-LICENSES.json",
+      "bytes": 69472,
+      "sha256": "832C672EF5BE409EA764D6DBED8C9DA5AE5ABFF72156D0028A2DD8D41919D70E"
+    },
+    {
+      "path": "THIRD-PARTY-NOTICES.md",
+      "bytes": 18877,
+      "sha256": "DDAAB8F54B77C4A9642718E503B6E9862C4534D9F1BF3BF6313C9A0E1D4ECA9D"
+    },
+    {
+      "path": "crates/nookrel-adapters/Cargo.toml",
+      "bytes": 712,
+      "sha256": "3D17C8F05BED50D324BF8CC2C11D0271933BC0022CABAA64873FE3F1AD621DFC"
+    },
+    {
+      "path": "crates/nookrel-adapters/src/lib.rs",
+      "bytes": 1309,
+      "sha256": "5427B768D223F87C98E28BD859B75C781823DC7B15C2433E582279973A3AA01D"
+    },
+    {
+      "path": "crates/nookrel-contracts/Cargo.toml",
+      "bytes": 350,
+      "sha256": "1BC9B89A43430BE642AEC9ADBB34560B467F2B6936048D58EC20F66F4BE874C6"
+    },
+    {
+      "path": "crates/nookrel-contracts/src/lib.rs",
+      "bytes": 3362,
+      "sha256": "EE378F5F590A401C6E2E029E7366E7D589F5C6DA014A5185766D336E02508900"
+    },
+    {
+      "path": "crates/nookrel-domain/Cargo.toml",
+      "bytes": 339,
+      "sha256": "0314B6D32335BC7446F4139053E1C6B6453B36CBF5E0DA41045273EB3F5D8A15"
+    },
+    {
+      "path": "crates/nookrel-domain/src/lib.rs",
+      "bytes": 1841,
+      "sha256": "C4638DC7376E1B4A292E203E49B2FA35AFA22F9E0CDE67400B9E6A9A92BF020B"
+    },
+    {
+      "path": "crates/nookrel-server/Cargo.toml",
+      "bytes": 441,
+      "sha256": "E563C8CC49E14C489C46EE76AF37549BFDCED289A58FCCB49CB55C8EF0AA0735"
+    },
+    {
+      "path": "crates/nookrel-server/src/main.rs",
+      "bytes": 376,
+      "sha256": "C48F5D284EBDF47A1CEFB549ABCA7F87B3F4F50F3DA4EC91421930DCABB98D04"
+    },
+    {
+      "path": "crates/nookrel-web/Cargo.toml",
+      "bytes": 457,
+      "sha256": "5FF8B2230DC1E203B62097D028E5345E062A248BC967E873DD15B5AF0D35192A"
+    },
+    {
+      "path": "crates/nookrel-web/src/lib.rs",
+      "bytes": 378,
+      "sha256": "34BFA4C3012A83A1729A5E9528BD62E251BDB5E508C5A11D58851E31BE65D169"
+    },
+    {
+      "path": "rust-toolchain.toml",
+      "bytes": 126,
+      "sha256": "D7A3DF16E407A047D1D8DEFFC38F73475F31D708DF8D9BB80649E2DA38487475"
+    },
+    {
+      "path": "web/.nvmrc",
+      "bytes": 8,
+      "sha256": "E0A62E13470199467D2410D16633B0A3438DD08104B6718461419482E280B331"
+    },
+    {
+      "path": "web/index.html",
+      "bytes": 295,
+      "sha256": "84FB9C7ADA293A9804B5DA4791A6241C26E8EB405A99C2B39F69233E39307CA4"
+    },
+    {
+      "path": "web/package-lock.json",
+      "bytes": 39390,
+      "sha256": "BD4B95CC95EAC686D46C0E3C1CAB4D86EAE7AC82E81F52E9640676E0F141CEEC"
+    },
+    {
+      "path": "web/package.json",
+      "bytes": 536,
+      "sha256": "3C9069D434CBAE1889EC62001222EEE955886C9E2678F5D1576A9FE7B16C0BD9"
+    },
+    {
+      "path": "web/src/App.svelte",
+      "bytes": 1923,
+      "sha256": "88D0F5B9EB899A18AD8E6AA48AC85AA7E0F6FE4DAD9DA743089439B2C27C17A7"
+    },
+    {
+      "path": "web/src/i18n/index.ts",
+      "bytes": 4028,
+      "sha256": "ABD5288E9184EEA5B818C2114984636A6998EFB3D2BAE42D8311300DB0BA9509"
+    },
+    {
+      "path": "web/src/i18n/locales/en.json",
+      "bytes": 528,
+      "sha256": "29E1D7F4DE7ABDB5AAAD753BB4B472682FF0612B81BC9508E15ABEFF04A2ABCA"
+    },
+    {
+      "path": "web/src/i18n/locales/zh-CN.json",
+      "bytes": 498,
+      "sha256": "AB9879DADD82F9AF0BC56723993CADAAF274096F9C6BF04BDC23FDFAD6DCED4E"
+    },
+    {
+      "path": "web/src/main.ts",
+      "bytes": 235,
+      "sha256": "A2C2B41A97441673F8BA77B96AF0D4C9DBB8A3FA60E7B8C75EC586EBD8C8AF0E"
+    },
+    {
+      "path": "web/src/styles/tokens.css",
+      "bytes": 1516,
+      "sha256": "10928886AF0B6C449002784CC1CFF05E101D0C28B2CC193128408D5242535809"
+    },
+    {
+      "path": "web/src/vite-env.d.ts",
+      "bytes": 38,
+      "sha256": "65996936FBB042915F7B74A200FCDDE7E410F32A669B1AB9597CFAA4B0FADDB5"
+    },
+    {
+      "path": "web/svelte.config.js",
+      "bytes": 116,
+      "sha256": "27B75E5640BB04CBBBDD131C7D7D0B27189D69080430F35D0EE9DAAD9CE99930"
+    },
+    {
+      "path": "web/tsconfig.json",
+      "bytes": 885,
+      "sha256": "C1E1388515163ECBD3FC021110A4AA0D38B4FF66AAEE45350C26D930A7862420"
+    },
+    {
+      "path": "web/vite.config.ts",
+      "bytes": 530,
+      "sha256": "DDFA8E7030F0B6EA5A8AAF0EB1A88FDAE0C9721852A6065E0A791D826D1031F3"
+    }
+  ]
+}

@@ -1,0 +1,508 @@
+{
+  "task": "T004",
+  "generated_at": "2026-12-13T15:32:55.100Z",
+  "ok": true,
+  "problems": [],
+  "counts": {
+    "conditions": 25,
+    "categories": 13,
+    "ready": 5,
+    "gaps": 20,
+    "precheck_runs": 2,
+    "host_keys": 3,
+    "facts": 35,
+    "clauses": 25,
+    "trace_rows": 2,
+    "trace_landed": 2,
+    "costs": 19,
+    "quotas": 6,
+    "secrets": 0
+  },
+  "categories": [
+    {
+      "id": "build-machine",
+      "name": "构建机",
+      "range": "T005 至 T005",
+      "from_plan": true,
+      "conditions": [
+        "EC-01:已具备",
+        "EC-02:缺口",
+        "EC-03:已具备"
+      ]
+    },
+    {
+      "id": "local-volume",
+      "name": "本地卷",
+      "range": "T007 至 T007",
+      "from_plan": true,
+      "conditions": [
+        "EC-04:已具备"
+      ]
+    },
+    {
+      "id": "multiarch-test-hosts",
+      "name": "双架构 Linux 与容器测试机",
+      "range": "T008 至 T008",
+      "from_plan": true,
+      "conditions": [
+        "EC-05:缺口",
+        "EC-06:缺口",
+        "EC-07:缺口"
+      ]
+    },
+    {
+      "id": "mail",
+      "name": "邮件",
+      "range": "T019 至 T019",
+      "from_plan": true,
+      "conditions": [
+        "EC-08:缺口"
+      ]
+    },
+    {
+      "id": "fonts",
+      "name": "字体",
+      "range": "T058 至 T058",
+      "from_plan": true,
+      "conditions": [
+        "EC-09:缺口"
+      ]
+    },
+    {
+      "id": "excel-reference",
+      "name": "Excel",
+      "range": "T081 至 T081",
+      "from_plan": true,
+      "conditions": [
+        "EC-10:缺口"
+      ]
+    },
+    {
+      "id": "tower",
+      "name": "Tower",
+      "range": "T107 至 T107",
+      "from_plan": true,
+      "conditions": [
+        "EC-11:缺口"
+      ]
+    },
+    {
+      "id": "model-services",
+      "name": "模型",
+      "range": "T110 至 T116",
+      "from_plan": true,
+      "conditions": [
+        "EC-12:缺口",
+        "EC-13:缺口",
+        "EC-14:缺口",
+        "EC-15:缺口"
+      ]
+    },
+    {
+      "id": "clients-callbacks",
+      "name": "客户端和回调",
+      "range": "T129 至 T143",
+      "from_plan": true,
+      "conditions": [
+        "EC-16:已具备",
+        "EC-17:缺口",
+        "EC-18:缺口",
+        "EC-19:缺口"
+      ]
+    },
+    {
+      "id": "backup-media",
+      "name": "独立备份介质",
+      "range": "T148 至 T148",
+      "from_plan": true,
+      "conditions": [
+        "EC-20:缺口"
+      ]
+    },
+    {
+      "id": "real-devices",
+      "name": "真机",
+      "range": "T153 至 T153",
+      "from_plan": true,
+      "conditions": [
+        "EC-21:缺口"
+      ]
+    },
+    {
+      "id": "endurance-resources",
+      "name": "长测资源",
+      "range": "T154 至 T182",
+      "from_plan": true,
+      "conditions": [
+        "EC-22:缺口",
+        "EC-23:缺口",
+        "EC-24:缺口"
+      ]
+    },
+    {
+      "id": "registry-readonly",
+      "name": "公共注册表只读查询",
+      "range": "T003 至 T160",
+      "from_plan": false,
+      "conditions": [
+        "EC-25:已具备"
+      ]
+    }
+  ],
+  "states": {
+    "已具备": 5,
+    "缺口": 20
+  },
+  "providers_of_gaps": {
+    "执行 Agent": 5,
+    "用户": 13,
+    "持授权人员": 2
+  },
+  "fact_checks": {
+    "total": 15,
+    "satisfied": 15
+  },
+  "conditions_with_fact_checks": 4,
+  "gaps": [
+    {
+      "id": "EC-02",
+      "name": "构建机工具链与编译环境",
+      "first_use": "T005",
+      "resolve_by": "T005",
+      "provider": "执行 Agent"
+    },
+    {
+      "id": "EC-05",
+      "name": "原生 AMD64 安装测试机",
+      "first_use": "T008",
+      "resolve_by": "T008",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-06",
+      "name": "ARM64 原生 Linux 测试机",
+      "first_use": "T008",
+      "resolve_by": "T008",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-07",
+      "name": "ARM64 容器运行时",
+      "first_use": "T008",
+      "resolve_by": "T008",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-08",
+      "name": "隔离收件端与发信服务",
+      "first_use": "T019",
+      "resolve_by": "T019",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-09",
+      "name": "可分发字体文件",
+      "first_use": "T058",
+      "resolve_by": "T058",
+      "provider": "执行 Agent"
+    },
+    {
+      "id": "EC-10",
+      "name": "Excel 参考环境",
+      "first_use": "T081",
+      "resolve_by": "T081",
+      "provider": "持授权人员"
+    },
+    {
+      "id": "EC-11",
+      "name": "Tower 只读访问与隔离样本",
+      "first_use": "T107",
+      "resolve_by": "T107",
+      "provider": "持授权人员"
+    },
+    {
+      "id": "EC-12",
+      "name": "模型服务（对话、工具调用与结构化输出）",
+      "first_use": "T110",
+      "resolve_by": "T110",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-13",
+      "name": "模型受控接收端",
+      "first_use": "T112",
+      "resolve_by": "T112",
+      "provider": "执行 Agent"
+    },
+    {
+      "id": "EC-14",
+      "name": "嵌入模型服务",
+      "first_use": "T115",
+      "resolve_by": "T115",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-15",
+      "name": "视觉模型服务",
+      "first_use": "T116",
+      "resolve_by": "T116",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-17",
+      "name": "真实 MCP 客户端（自定义认证头）",
+      "first_use": "T135",
+      "resolve_by": "T135",
+      "provider": "执行 Agent"
+    },
+    {
+      "id": "EC-18",
+      "name": "支持 OAuth 授权的 MCP 客户端",
+      "first_use": "T136",
+      "resolve_by": "T136",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-19",
+      "name": "隔离的 Webhook 收发端",
+      "first_use": "T143",
+      "resolve_by": "T143",
+      "provider": "执行 Agent"
+    },
+    {
+      "id": "EC-20",
+      "name": "独立备份介质与离线导出位置",
+      "first_use": "T148",
+      "resolve_by": "T148",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-21",
+      "name": "四类浏览器与移动真机",
+      "first_use": "T153",
+      "resolve_by": "T153",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-22",
+      "name": "单核 1 GiB 无交换空间基线测试机",
+      "first_use": "T154",
+      "resolve_by": "T154",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-23",
+      "name": "桌面参考机与独立压测机",
+      "first_use": "T154",
+      "resolve_by": "T154",
+      "provider": "用户"
+    },
+    {
+      "id": "EC-24",
+      "name": "低配挑战环境",
+      "first_use": "T157",
+      "resolve_by": "T157",
+      "provider": "用户"
+    }
+  ],
+  "ready": [
+    {
+      "id": "EC-01",
+      "name": "构建机登录与资源",
+      "first_use": "T005",
+      "verified_at": "2026-12-13T15:12:21Z"
+    },
+    {
+      "id": "EC-03",
+      "name": "容器运行时（AMD64）",
+      "first_use": "T005",
+      "verified_at": "2026-12-13T15:12:21Z"
+    },
+    {
+      "id": "EC-04",
+      "name": "本地测试数据卷",
+      "first_use": "T007",
+      "verified_at": "2026-12-13T15:12:21Z"
+    },
+    {
+      "id": "EC-16",
+      "name": "独立 REST 测试客户端",
+      "first_use": "T129",
+      "verified_at": "2026-12-13T15:12:21Z"
+    },
+    {
+      "id": "EC-25",
+      "name": "公共注册表与官方资料只读查询",
+      "first_use": "T003",
+      "verified_at": "2026-12-13T14:43:49.610Z"
+    }
+  ],
+  "costs": {
+    "total": 19,
+    "by_group": {
+      "运行": 4,
+      "验证": 15
+    },
+    "by_state": {
+      "待确认": 13,
+      "无新增费用": 6
+    }
+  },
+  "capacity": {
+    "clause": "§13/13.4#13",
+    "warn_percent": 75,
+    "pause_percent": 90,
+    "pause_scope": "暂停新增大作业",
+    "measures": [
+      "实际卷容量",
+      "配置配额"
+    ],
+    "tighter_wins": true,
+    "objects": [
+      "主库",
+      "日志",
+      "索引",
+      "审计",
+      "附件",
+      "暂存",
+      "备份"
+    ],
+    "reserve": "保留安全余量给小事务、检查点及恢复",
+    "exhausted": "耗尽时安全只读",
+    "configured_by": "实际卷容量由系统读取，配置配额来自数据及备份位置的配置；二者取更紧者",
+    "owner": [
+      "T013"
+    ],
+    "reverify": [
+      "T157",
+      "T159",
+      "T194"
+    ]
+  },
+  "quotas": [
+    "邮件（EC-08）",
+    "模型（对话）（EC-12）",
+    "模型（嵌入）（EC-14）",
+    "模型（视觉）（EC-15）",
+    "Tower（EC-11）",
+    "公共注册表（EC-25）"
+  ],
+  "clauses": 25,
+  "landing": [
+    {
+      "id": "R15/15.3#4a",
+      "block": "§15/15.3#4",
+      "sections": [
+        "运行费用构成",
+        "容量预警配置"
+      ]
+    },
+    {
+      "id": "R16#1a",
+      "block": "§16#1",
+      "sections": [
+        "服务配额与交付记录位置"
+      ]
+    }
+  ],
+  "due": {
+    "T004": {
+      "ok": true,
+      "due_missing": []
+    },
+    "T005": {
+      "ok": false,
+      "due_missing": [
+        "EC-02"
+      ]
+    },
+    "T008": {
+      "ok": false,
+      "due_missing": [
+        "EC-02",
+        "EC-05",
+        "EC-06",
+        "EC-07"
+      ]
+    },
+    "T019": {
+      "ok": false,
+      "due_missing": [
+        "EC-02",
+        "EC-05",
+        "EC-06",
+        "EC-07",
+        "EC-08"
+      ]
+    },
+    "T154": {
+      "ok": false,
+      "due_missing": [
+        "EC-02",
+        "EC-05",
+        "EC-06",
+        "EC-07",
+        "EC-08",
+        "EC-09",
+        "EC-10",
+        "EC-11",
+        "EC-12",
+        "EC-13",
+        "EC-14",
+        "EC-15",
+        "EC-17",
+        "EC-18",
+        "EC-19",
+        "EC-20",
+        "EC-21",
+        "EC-22",
+        "EC-23"
+      ]
+    }
+  },
+  "machine": {
+    "host_keys": [
+      "rsa SHA256:Nxs+ro2TUkzweYNCUBM57Ugsjupl+hwPjPYbSleOoRE",
+      "ecdsa SHA256:PsxBH1xijUl7u1js3J8mQjeeLDDJidqevAzcVOfa4vo",
+      "ed25519 SHA256:VHWlG3ZdE7rD9R9LxJcoQSU89EfNpfderQyk3zNyIWk"
+    ],
+    "runs": [
+      "precheck-1 2026-12-13T15:04:12Z 至 2026-12-13T15:04:17Z 退出 0 远端被修改 false",
+      "precheck-2 2026-12-13T15:12:15Z 至 2026-12-13T15:12:21Z 退出 0 远端被修改 false"
+    ]
+  },
+  "sources": [
+    {
+      "file": "app/docs/conditions/external-conditions.json",
+      "bytes": 50348,
+      "sha256": "596C11E3713964A36639CEB21E860D92430906D5307C1746760975C60231C746"
+    },
+    {
+      "file": "app/docs/conditions/build-machine.json",
+      "bytes": 7333,
+      "sha256": "71441554EA95DDB0BD31E3B6D69D3E4840D27FDE60879E96323DE4B9ED5D7050"
+    },
+    {
+      "file": "app/docs/conditions/budget.json",
+      "bytes": 9989,
+      "sha256": "032F401FA7B79C3504DA530EA639944B429277A5841C8C09E68F47D7128AC01E"
+    }
+  ],
+  "plan_docs": [
+    {
+      "file": "Nookrel-PRD.md",
+      "bytes": 76586,
+      "sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66"
+    },
+    {
+      "file": "Nookrel-Implementation-Plan.md",
+      "bytes": 79115,
+      "sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78"
+    },
+    {
+      "file": "Nookrel-Session-Plan.md",
+      "bytes": 32279,
+      "sha256": "40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B"
+    }
+  ]
+}

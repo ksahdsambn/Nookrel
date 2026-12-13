@@ -1,0 +1,651 @@
+{
+  "schema": "nookrel-build-machine-precheck/1",
+  "handling": "本文件含构建机地址、登录用户名与本机密钥文件路径，不含密钥内容；主机公钥与指纹为公开信息。对外发布或提交到公开仓库前由用户确认是否移除连接信息。",
+  "host": {
+    "address": "51.161.87.152",
+    "port": 22,
+    "user": "debian",
+    "hostname": "ns573869",
+    "uid": 1000,
+    "groups": [
+      "debian",
+      "adm",
+      "dialout",
+      "cdrom",
+      "floppy",
+      "sudo",
+      "audio",
+      "dip",
+      "video",
+      "plugdev",
+      "docker"
+    ]
+  },
+  "credential_ref": {
+    "kind": "file",
+    "ref": "C:\\Users\\Administrator\\OneDrive\\收藏文件\\ssh密钥\\ovh-KS-LE6-BHS\\ovh_rsa",
+    "note": "SSH 私钥文件；只引用路径，内容从未读取"
+  },
+  "host_keys": [
+    {
+      "bits": 3072,
+      "type": "rsa",
+      "fingerprint": "SHA256:Nxs+ro2TUkzweYNCUBM57Ugsjupl+hwPjPYbSleOoRE",
+      "key": "AAAAB3NzaC1yc2EAAAADAQABAAABgQDZNGKBbxatgCI0fp7wXBOk/6fXn0tUpW7nyIaPxC+KzXXt5s3QmsZfdTCLya0BxUATBVB5sCOfwpZH/SpGN9TmupNtS3VcXtreB6poi3eUXFIhJb77/K+XZTh0+wgww5i4mb1oEXtrVNaGw6kby4DNMPS9Uwg+9Pjlh03DZ+r8wPh9GYFe1AR/nV7ga7eoTZT66NzviygItuNnijFhLoDJnucrY1mflqpp7AZEltPf7lUAgNq8XRo8MDAWuUVnUE88Kmv6KU/4tBsmEgnrSmEIk0dL96SWUq7Zhl3pwu89L+gOly+7ScikkvtvTsfr+rUBKFOrFqE+tMuO4gJV77tl5mlQ0h4QpcWPGkVdORk5PtccgHlJOO2gUmyNgnhyJ1YEIkgZwN9SMju2SXbEIBFLQ5NqNfQem+Fm5NwFksr8hrYNvVt/IP1yOtJTSCQKLIXfQxkEIGie9Md1V5cOoFxBFsrKx303R/Gs84IhPuRlpTOHROsbNZJtVYjnL2GmSaE="
+    },
+    {
+      "bits": 256,
+      "type": "ecdsa",
+      "fingerprint": "SHA256:PsxBH1xijUl7u1js3J8mQjeeLDDJidqevAzcVOfa4vo",
+      "key": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPdZGuakbs1wH2592rZZ5gxpOf8cvASLkwpnI+GWr76ZJNOZAD0fofLd+vK0JQ00xZtILEinQsAbbBfhVqDL+DA="
+    },
+    {
+      "bits": 256,
+      "type": "ed25519",
+      "fingerprint": "SHA256:VHWlG3ZdE7rD9R9LxJcoQSU89EfNpfderQyk3zNyIWk",
+      "key": "AAAAC3NzaC1lZDI1NTE5AAAAIK5v/Z/yEULLJ9J1p2xqIdZaJXs/zeN59lCb+J5Gwsk3"
+    }
+  ],
+  "trust_basis": "ssh-keyscan 取得三把主机公钥，逐把与本机 ~/.ssh/known_hosts 中该主机已有的三条记录比对，摘要完全一致；随后以 StrictHostKeyChecking=yes 与固定的公钥文件登录（不是首次信任）。",
+  "runs": [
+    {
+      "id": "precheck-1",
+      "started_at": "2026-12-13T15:04:12Z",
+      "ended_at": "2026-12-13T15:04:17Z",
+      "remote_clock": "2026-12-13T15:04:15Z",
+      "exit_code": 0,
+      "remote_modified": false,
+      "mode": "ssh 批处理（BatchMode、IdentitiesOnly、StrictHostKeyChecking=yes、固定公钥文件）以 bash -s 执行只读脚本",
+      "scope": "身份、系统、CPU、内存、交换空间、磁盘、运行时长、家目录、已装工具与版本、免密 sudo、容器守护进程、四个出站端点",
+      "side_effects": "只读命令；其中 sudo -n true 只做凭据检查，不执行特权命令，会在系统认证日志中留下一条记录。未安装、未修改、未启动任何内容。",
+      "stderr": "getconf: Unrecognized variable `_NPROCESSS_ONLN'",
+      "note": "swapon --show 一栏没有列出设备而输出了“(none)”，原因未查明；交换空间以预检 2 的 /proc/swaps 为准。"
+    },
+    {
+      "id": "precheck-2",
+      "started_at": "2026-12-13T15:12:15Z",
+      "ended_at": "2026-12-13T15:12:21Z",
+      "remote_clock": "2026-12-13T15:12:19Z",
+      "exit_code": 0,
+      "remote_modified": false,
+      "mode": "同预检 1",
+      "scope": "容器运行时细节、内核可执行格式登记、/dev/kvm、家目录挂载、活动交换设备、虚拟化类型、shell 限制",
+      "side_effects": "只读命令；未启动容器，未读取其他用户的容器与镜像。未安装、未修改任何内容。",
+      "stderr": null
+    },
+    {
+      "id": "precheck-3",
+      "kind": "precheck",
+      "started_at": "2026-12-13T15:47:22Z",
+      "ended_at": "2026-12-13T15:47:28Z",
+      "remote_clock": "2026-12-13T15:47:28Z",
+      "exit_code": 0,
+      "remote_modified": false,
+      "mode": "同预检 1；起止时间取自构建机时钟，本机没有单独记录开始时间",
+      "scope": "容器守护进程概况、主机现有镜像清单与占用、Docker Hub 三个端点的出站、官方 Rust 1.100.1 与 Node 24 镜像的标签清单与摘要",
+      "side_effects": "只读命令与只读的注册表查询；没有拉取镜像，没有启动容器，没有写入任何文件。",
+      "stderr": null,
+      "note": "主机现有镜像清单里已有官方 node:24-bookworm，其镜像标识与注册表 24.23.0 的摘要前缀相同；是否为同一内容在拉取时按摘要核对。"
+    },
+    {
+      "id": "change-1",
+      "kind": "change",
+      "change": "CH-01",
+      "started_at": "2026-12-13T15:56:06Z",
+      "ended_at": "2026-12-13T15:56:20Z",
+      "remote_clock": "2026-12-13T15:56:20Z",
+      "exit_code": 0,
+      "remote_modified": true,
+      "mode": "ssh 批处理（同预检 1）以 bash 执行已登记的脚本；容器不带网络、以 uid 1000 运行、限 16 核、内存 32 GiB 且不用交换空间，用后即删",
+      "scope": "建立 /home/debian/nookrel-build/ 下的 src、cache、out、build 目录；docker pull rust@sha256:391b75c3…；docker pull node@sha256:9a870218…（主机已有该内容）；在不挂载目录、断网的一次性容器内读取两份镜像的系统、工具链与工具清单",
+      "side_effects": "主机镜像清单新增 1 项（rust:<none>），减少 0 项（无）（Images 16 6.047GB → 17 7.21GB）；Node 镜像只新增了按摘要的引用，原有的 node:24-bookworm 标签未变；新增目录 /home/debian/nookrel-build/（约 20 KiB）。主机系统软件包、内核与 systemd 未改动；一次性容器用后即删，没有遗留进程。",
+      "stderr": "template parsing error: template: :1:100: executing \"\" at <.Config.Labels>: map has no entry for key \"Labels\"",
+      "note": "读取主机已有 node:24-bookworm 的摘要，用于确认只添加摘要引用、不改动原有标签；检查该镜像的元数据时有一行标签字段不存在，模板报错（见标准错误），Node 镜像的元数据在变更运行 2 中重新读取。"
+    },
+    {
+      "id": "change-2",
+      "kind": "change",
+      "change": "CH-01",
+      "started_at": "2026-12-13T16:02:34Z",
+      "ended_at": "2026-12-13T16:03:00Z",
+      "remote_clock": "2026-12-13T16:03:00Z",
+      "exit_code": 0,
+      "remote_modified": true,
+      "mode": "ssh 批处理（同预检 1）以 bash 执行已登记的脚本；容器不带网络、以 uid 1000 运行、限 16 核、内存 32 GiB 且不用交换空间，用后即删",
+      "scope": "docker build：以 rust@sha256:391b75c3… 为基础，在镜像层内 apt 安装 cmake 与 make，并加装 rustfmt、clippy 组件，得到 nookrel-build/rust:1.100.1-slim-trixie；在断网、不挂载目录、以 uid 1000 运行的一次性容器内读取 rustc、cargo、clippy、rustfmt、rustup、cmake、make、gcc、ld 的版本；重新读取 Node 镜像的元数据",
+      "side_effects": "主机镜像清单新增 1 项（nookrel-build/rust:1.100.1-slim-trixie），减少 0 项（无）；守护进程占用（自 change-1 后）：Images 17 7.21GB → 18 7.353GB，Build Cache 38 3.848GB → 44 5.268GB；把 Dockerfile 与执行脚本放入 /home/debian/nookrel-build/build/image/。apt 与 rustup 只在镜像层内运行，主机系统软件包、内核与 systemd 未改动；守护进程的构建缓存新增本镜像的层记录；一次性容器用后即删，没有遗留进程。",
+      "stderr": null,
+      "note": "验证容器的输出只保留了组件清单的前 4 行；完整的 5 个组件以随后的只读核对 precheck-4 为准。"
+    },
+    {
+      "id": "precheck-4",
+      "kind": "precheck",
+      "started_at": "2026-12-13T16:03:45Z",
+      "ended_at": "2026-12-13T16:03:51Z",
+      "remote_clock": "2026-12-13T16:03:51Z",
+      "exit_code": 0,
+      "remote_modified": false,
+      "mode": "同预检 1；容器不带网络、以 uid 1000 运行、限 16 核、内存 32 GiB 且不用交换空间，用后即删",
+      "scope": "派生构建镜像内完整的工具链、组件与目标清单；主机镜像清单与守护进程占用的前后对照",
+      "side_effects": "只读命令；启动了一个断网、不挂载目录的一次性容器并已自动删除，镜像清单与守护进程占用前后一致。未安装、未修改任何内容。",
+      "stderr": null,
+      "note": "ssh 退出码没有单独落盘；以脚本输出完整走到结束标记、components_exit=0 且前后对照一致为准。"
+    },
+    {
+      "id": "precheck-5",
+      "kind": "precheck",
+      "started_at": "2026-12-13T17:17:04Z",
+      "ended_at": "2026-12-13T17:17:12Z",
+      "remote_clock": "2026-12-13T17:17:12Z",
+      "exit_code": 0,
+      "remote_modified": false,
+      "mode": "同预检 1；容器以 uid 1000、限 16 核、内存 32 GiB 且不用交换空间、不挂载目录运行，用后即删",
+      "scope": "在派生 Rust 构建镜像内以 cargo search 探测 crates.io，在固定 Node 镜像内探测 registry.npmjs.org、index.crates.io 与 crates.io 出站；前后核对主机镜像与容器数无变化",
+      "side_effects": "只读网络探测；两个一次性容器均已自动删除，主机镜像清单、容器数与守护进程占用前后一致。未安装、未修改任何内容。",
+      "stderr": null
+    }
+  ],
+  "local_prerequisites": {
+    "client": "OpenSSH_10.2p1（Git Bash 自带）",
+    "key_dir": "密钥目录含私钥文件与同名 .pub 公钥文件；私钥权限未改动，MSYS ssh 直接接受",
+    "ssh_config_entry": "本机 ~/.ssh/config 没有该主机的条目，全部参数写在命令行"
+  },
+  "disks": {
+    "members": [
+      [
+        "nvme0n1",
+        "1.7T"
+      ],
+      [
+        "nvme1n1",
+        "1.7T"
+      ]
+    ],
+    "raid": [
+      {
+        "name": "md1",
+        "size": "510.9M",
+        "level": "raid1",
+        "fstype": "vfat",
+        "mount": "/boot/efi"
+      },
+      {
+        "name": "md2",
+        "size": "1020M",
+        "level": "raid0",
+        "fstype": "ext4",
+        "mount": "/boot"
+      },
+      {
+        "name": "md3",
+        "size": "3.5T",
+        "level": "raid0",
+        "fstype": "ext4",
+        "mount": "/"
+      }
+    ],
+    "swap_partitions": 2
+  },
+  "egress": {
+    "https://crates.io/api/v1/crates/serde": {
+      "status": 200,
+      "seconds": 0.333675
+    },
+    "https://registry.npmjs.org/svelte/latest": {
+      "status": 200,
+      "seconds": 0.155733
+    },
+    "https://static.rust-lang.org/dist/channel-rust-stable.toml.sha256": {
+      "status": 200,
+      "seconds": 0.057983
+    },
+    "https://github.com": {
+      "status": 200,
+      "seconds": 0.121762
+    },
+    "https://hub.docker.com/v2/repositories/library/rust/tags?name=1.100.1&page_size=100": {
+      "status": 200,
+      "seconds": 0.206901
+    },
+    "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/rust:pull": {
+      "status": 200,
+      "seconds": 0.133287
+    },
+    "https://registry-1.docker.io/v2/": {
+      "status": 401,
+      "seconds": 0.070409
+    }
+  },
+  "facts": {
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "kernel": "Linux 6.12.116+deb13-amd64",
+    "arch": "x86_64",
+    "virtualization": "none",
+    "cpu_model": "AMD EPYC 7351P 16-Core Processor",
+    "cpu_cores": 16,
+    "cpu_threads": 32,
+    "mem_total_mib": 128778,
+    "mem_used_mib": 53557,
+    "mem_available_mib": 75220,
+    "swap_total_kib": 1048568,
+    "swap_used_kib": 1019696,
+    "root_fs_type": "ext4",
+    "root_device": "/dev/md3",
+    "root_size": "3.5T",
+    "root_used": "600G",
+    "root_avail": "2.7T",
+    "root_use_percent": 18,
+    "home": "/home/debian",
+    "home_mount_target": "/",
+    "home_fs_type": "ext4",
+    "home_writable": true,
+    "login_shell": "/bin/bash",
+    "logged_in_users": 9,
+    "load_average_1m": 0.27,
+    "sudo_without_password": true,
+    "open_files_soft_limit": 1024,
+    "kvm_device": true,
+    "kvm_group_member": false,
+    "docker_group_member": true,
+    "qemu_aarch64_registered": false,
+    "tools": {
+      "rustup": null,
+      "cargo": null,
+      "rustc": null,
+      "rustfmt": null,
+      "cargo-clippy": null,
+      "node": "/usr/bin/node",
+      "npm": "/usr/bin/npm",
+      "pnpm": "/usr/bin/pnpm",
+      "docker": "/usr/bin/docker",
+      "podman": null,
+      "git": "/usr/bin/git",
+      "curl": "/usr/bin/curl",
+      "gcc": null,
+      "cc": null,
+      "make": null,
+      "cmake": null,
+      "pkg-config": null,
+      "python3": "/usr/bin/python3",
+      "jq": "/usr/bin/jq",
+      "tar": "/usr/bin/tar"
+    },
+    "versions": {
+      "node": "v24.23.0",
+      "npm": "11.21.3",
+      "pnpm": null,
+      "docker": "29.9.1",
+      "docker_build": "dfc520d",
+      "buildx": "v0.38.0",
+      "git": "2.47.3"
+    },
+    "docker": {
+      "client_version": "29.9.1",
+      "server_version": "29.9.1",
+      "os": "linux",
+      "arch": "amd64",
+      "storage_driver": "overlayfs",
+      "root_dir": "/var/lib/docker",
+      "cgroup_driver": "systemd",
+      "cgroup_version": "2",
+      "cpus": 32,
+      "mem_total_bytes": 135033556992,
+      "security": [
+        "apparmor",
+        "seccomp",
+        "cgroupns"
+      ]
+    },
+    "egress_all_ok": true,
+    "docker_images_before": [
+      "argus-minio-test:60957b05e6055b6cecd28ee2e016e86d d3b5af87c5ef 158MB",
+      "casbin/casdoor:v2.65.0 f84e59ea8667 218MB",
+      "mirror.gcr.io/library/golang:<none> ce59b41415e2 1.25GB",
+      "mirror.gcr.io/library/python:<none> 191083cdf6c7 179MB",
+      "nginx:1.27-alpine 65645c7bb6a0 74.5MB",
+      "nginxinc/nginx-unprivileged:<none> 5d8bb9437d74 29.2MB",
+      "node:24-bookworm 9a870218441c 1.65GB",
+      "pgvector/pgvector:<none> 1d533553fefe 621MB",
+      "pgvector/pgvector:pg16 484e838076e0 647MB",
+      "postgres:18.7 64c8b0d31e4a 676MB",
+      "prom/alertmanager:v0.28.1 27c475db5fb1 110MB",
+      "prom/prometheus:v3.12.0 69f524141883 593MB",
+      "redis:7-alpine 7f7d30b7fdd0 58.5MB",
+      "redis:7.4-alpine 7f7d30b7fdd0 58.5MB",
+      "redis:<none> 6ab0b6e73817 57.8MB",
+      "reefbeacon/postgres-postgis-vector:ci e18ad3870f13 978MB",
+      "testcontainers/ryuk:0.8.1 bf3f74a47dee 23.9MB"
+    ],
+    "docker_disk_before": "Images 16 6.047GB；Containers 28 7.787GB；Local Volumes 31 441.9MB；Build Cache 38 3.848GB",
+    "egress_registry_ok": true,
+    "rust_image_tags": {
+      "1.100.1-alpine3.25": {
+        "digest": "sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b",
+        "updated": "2026-12-13T13:44:44.891146Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-alpine": {
+        "digest": "sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b",
+        "updated": "2026-12-13T13:44:40.633571Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-trixie": {
+        "digest": "sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2",
+        "updated": "2026-12-07T04:44:50.079987Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/s390x",
+          "linux/arm/v7",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1": {
+        "digest": "sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2",
+        "updated": "2026-12-07T04:44:39.889368Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/s390x",
+          "linux/arm/v7",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-bookworm": {
+        "digest": "sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85",
+        "updated": "2026-12-05T04:44:51.562796Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/arm/v7",
+          "linux/arm64/v8"
+        ]
+      },
+      "1.100.1-alpine3.24": {
+        "digest": "sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915",
+        "updated": "2026-12-01T04:45:01.03508Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-alpine3.23": {
+        "digest": "sha256:b9b9d6f45c5f82e9e4fa064028381e9fda9092f38dd880f90d5471355b4711ee",
+        "updated": "2026-12-01T04:44:58.775468Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-alpine3.22": {
+        "digest": "sha256:419cec9d3164c20ff947f01dc63ac3f0c826d8dadb04946099353b05526ebfb5",
+        "updated": "2026-12-01T04:44:56.478402Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-slim-trixie": {
+        "digest": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+        "updated": "2026-12-01T01:44:57.709379Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/s390x",
+          "linux/arm/v7",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-slim": {
+        "digest": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+        "updated": "2026-12-01T01:44:54.06573Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/s390x",
+          "linux/arm/v7",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-alpine3.21": {
+        "digest": "sha256:ee8a7478373f5dd94e46fdea48778a0f01714a98c87103fe3906613aa39eca35",
+        "updated": "2026-12-01T01:44:48.019903Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/arm64/v8",
+          "linux/riscv64"
+        ]
+      },
+      "1.100.1-slim-bookworm": {
+        "digest": "sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc",
+        "updated": "2026-11-30T22:46:52.086301Z",
+        "platforms": [
+          "linux/amd64",
+          "linux/ppc64le",
+          "linux/386",
+          "linux/arm/v7",
+          "linux/arm64/v8"
+        ]
+      }
+    },
+    "project_dir": "/home/debian/nookrel-build",
+    "project_dir_fs_avail_kib": 2864217172,
+    "images_added": [
+      "rust:<none>"
+    ],
+    "images_removed": [],
+    "base_rust_image": {
+      "digest": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+      "os": "linux",
+      "arch": "amd64",
+      "size_bytes": 1276394791,
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "rustup": "rustup 1.29.3 (edbc831ce 2026-11-02)",
+      "active_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+      "components": [
+        "cargo-x86_64-unknown-linux-gnu",
+        "rust-std-x86_64-unknown-linux-gnu",
+        "rustc-x86_64-unknown-linux-gnu"
+      ],
+      "os_release": "Debian GNU/Linux 13 (trixie)",
+      "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+      "binutils": "GNU ld (GNU Binutils for Debian) 2.44",
+      "tools": {
+        "gcc": "/usr/bin/gcc",
+        "cc": "/usr/bin/cc",
+        "make": null,
+        "cmake": null,
+        "pkg-config": null
+      }
+    },
+    "node_image": {
+      "digest": "sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc",
+      "version": "v24.23.0",
+      "npm": "11.21.3",
+      "corepack": "0.36.0",
+      "os_release": "Debian GNU/Linux 12 (bookworm)",
+      "present_before": true,
+      "already_on_host": true,
+      "os": "linux",
+      "arch": "amd64",
+      "size_bytes": 1632528423
+    },
+    "docker_after_change_2": {
+      "Images": "18 7.353GB",
+      "Containers": "28 7.787GB",
+      "Local Volumes": "31 441.9MB",
+      "Build Cache": "44 5.268GB"
+    },
+    "build_image": {
+      "reference": "nookrel-build/rust:1.100.1-slim-trixie",
+      "id": "sha256:cbfcf062c62d5bdd88e5b8aaf01f90799ddc18c7f762d1df2376a40f3a4adc8c",
+      "os": "linux",
+      "arch": "amd64",
+      "size_bytes": 1419668239,
+      "base_reference": "rust@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+      "base_digest": "sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578",
+      "dockerfile": "app/packaging/build-image.Dockerfile",
+      "dockerfile_sha256": "89dad6dd8929e966162aba178b2487bfdda1af9089a921434014af84057d602d",
+      "apt_packages": [
+        "cmake",
+        "make"
+      ],
+      "rustup_components_added": [
+        "rustfmt",
+        "clippy"
+      ]
+    },
+    "toolchain": {
+      "rustc": "1.100.1 (20ddd0171 2026-11-25)",
+      "cargo": "1.100.1 (3acc79c0c 2026-11-05)",
+      "clippy": "0.1.100 (20ddd01716 2026-11-25)",
+      "rustfmt": "1.11.0-stable (20ddd01716 2026-11-25)",
+      "rustup": "1.29.3 (edbc831ce 2026-11-02)",
+      "active_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+      "components": [
+        "cargo",
+        "clippy",
+        "rust-std",
+        "rustc",
+        "rustfmt"
+      ],
+      "cmake": "3.31.6",
+      "make": "4.4.1",
+      "gcc": "gcc (Debian 14.2.0-19) 14.2.0",
+      "binutils": "GNU ld (GNU Binutils for Debian) 2.44",
+      "user": "uid=1000 gid=1000 groups=1000",
+      "extra_tools": {
+        "g++": null,
+        "pkg-config": null,
+        "git": null,
+        "python3": null,
+        "nasm": null
+      },
+      "debian_version": "13.8",
+      "targets": [
+        "x86_64-unknown-linux-gnu"
+      ],
+      "toolchains": [
+        "1.100.1-x86_64-unknown-linux-gnu (active, default)"
+      ]
+    },
+    "container_egress": {
+      "rust_container_crates_io_ok": true,
+      "node_container": {
+        "registry.npmjs.org": {
+          "status": 200,
+          "seconds": 0.118
+        },
+        "index.crates.io": {
+          "status": 200,
+          "seconds": 0.016
+        },
+        "crates.io": {
+          "status": 200,
+          "seconds": 0.1
+        }
+      }
+    }
+  },
+  "changes": [
+    {
+      "id": "CH-01",
+      "registered_at": "2026-12-13T15:54:18Z",
+      "task": "T005",
+      "what": [
+        "拉取官方镜像 rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578（按摘要固定；只读探测到 1.100.1 共 12 个标签，trixie 是当前默认的 Debian 版本）",
+        "为主机上已有的官方 Node 镜像按摘要登记引用：node:24.23.0-bookworm@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc（内容已在主机上，不改动已有的 node:24-bookworm 标签）",
+        "以该 Rust 官方镜像为基础，在本项目目录内派生构建镜像 nookrel-build/rust:1.100.1-slim-trixie：只在镜像层内用 apt 安装 cmake（基础镜像缺少 gcc、libc6-dev、make、pkg-config 时一并安装，以镜像内实测为准），并加装 rustfmt 与 clippy 组件",
+        "在家目录建立 /home/debian/nookrel-build/，含 src（每次构建的干净副本）、cache（Cargo 与 npm 缓存、编译中间产物）、out（登记了摘要的产物）、build（派生镜像的 Dockerfile 与构建上下文）"
+      ],
+      "limits": [
+        "目录、缓存与镜像合计不超过 20 GiB，其中镜像不超过 10 GiB",
+        "构建容器以 uid 1000 运行：--cpus 16、CPU 权重 256、内存上限 32 GiB 且不使用交换空间，容器内再以 nice 10 运行",
+        "容器不使用特权模式，只挂载 /home/debian/nookrel-build/ 下的子目录，不挂载家目录本身与系统目录；不挂载任何密钥文件",
+        "只在镜像层内安装软件包：不安装、不升级、不删除主机系统软件包，不登记内核可执行格式，不安装 systemd 服务",
+        "不读取、不改动、不删除其他用户的容器、镜像、卷与文件",
+        "容器出站只访问官方镜像仓库（Docker Hub）、deb.debian.org、crates.io、static.rust-lang.org 与 registry.npmjs.org"
+      ],
+      "cleanup": [
+        "删除派生镜像 nookrel-build/rust:1.100.1-slim-trixie 与为构建拉取的 Rust 基础镜像",
+        "Node 镜像只删除本项目添加的摘要引用，不删除主机原有的 node:24-bookworm",
+        "删除 /home/debian/nookrel-build/ 整个目录；删除前清点并登记",
+        "不遗留后台进程、定时任务与临时文件"
+      ]
+    },
+    {
+      "id": "CH-02",
+      "registered_at": "2026-12-13T17:40:00Z",
+      "task": "T006",
+      "what": [
+        "以已按摘要固定的 node@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc 为基础，按 app/packaging/web-test-image.Dockerfile 在镜像层内派生 nookrel-build/web:24.23.0-playwright（仅在镜像层内安装 Playwright 1.66.0 Chromium 及运行库，不改动主机系统软件包）"
+      ],
+      "limits": [
+        "全部构建与测试镜像合计不超过 10 GiB",
+        "容器以 uid 1000、--cpus 16、CPU 权重 256、内存上限 32 GiB 且不使用交换空间运行，不使用特权模式，用后即删",
+        "不改动主机系统软件包、内核与 systemd，不读取或影响其他用户资源"
+      ],
+      "cleanup": [
+        "删除派生测试镜像 nookrel-build/web:24.23.0-playwright 及 /home/debian/nookrel-build/build/web-test/ 临时上下文"
+      ]
+    },
+    {
+      "id": "CH-03",
+      "registered_at": "2026-12-13T20:54:00Z",
+      "task": "T008",
+      "what": [
+        "经用户明确授权，在构建机宿主机经官方 tonistiigi/binfmt --install arm64 登记 ARM64 内核 binfmt_misc / qemu-user-static 模拟，使 Docker 可构建并运行 linux/arm64 容器及在 T008 阶段运行交叉编译的 ARM64 原生二进制（注明：不替代 T158/T182 真实 ARM64 硬件验收）",
+        "按 app/packaging/cross-build-image.Dockerfile 在镜像层内派生 nookrel-build/rust:1.100.1-cross（加装 musl-tools、gcc-aarch64-linux-gnu、libc6-dev-arm64-cross 与 x86_64-unknown-linux-musl、aarch64-unknown-linux-gnu 目标，不改动主机系统软件包）"
+      ],
+      "limits": [
+        "仅登记 arm64 binfmt 处理程序，不改动主机系统软件包或 systemd 服务",
+        "构建与测试容器仍遵循 uid 1000、--cpus 16、内存 32 GiB 且不使用交换空间（仅 binfmt 登记一次性容器按官方要求带 --privileged 并立即 --rm 删除）"
+      ],
+      "cleanup": [
+        "不再续做时执行 tonistiigi/binfmt --uninstall arm64 并删除派生镜像 nookrel-build/rust:1.100.1-cross 与测试镜像"
+      ]
+    },
+    {
+      "id": "CH-04",
+      "registered_at": "2026-12-13T22:14:26Z",
+      "task": "T019",
+      "what": [
+        "经用户明确授权（方案 A），在构建机拉取隔离测试邮件捕获镜像 axllent/mailpit（仅绑定 127.0.0.1 回环 SMTP 与 HTTP 读取接口，绝不外发公网邮件），用于 T019 与后续邮件场景的一次性容器实测"
+      ],
+      "limits": [
+        "仅绑定 127.0.0.1 回环端口，不对外暴露，不配置真实外发中继，每轮合成邮件不超过 100 封",
+        "容器以 --rm 一次性运行或测试结束立即停止删除，不改动主机系统软件包或 systemd 服务"
+      ],
+      "cleanup": [
+        "测试结束后立即删除一次性 mailpit 容器；不再续做时删除 axllent/mailpit 镜像"
+      ]
+    }
+  ]
+}
