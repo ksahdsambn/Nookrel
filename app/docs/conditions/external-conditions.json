@@ -451,14 +451,21 @@
         "不用的字体文件与下载缓存不进入分发目录"
       ],
       "missing_impact": "中文文档的预览与 PDF 导出无法正确排版，T058 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "执行 Agent",
       "authorization": "开源字体按其许可再分发；下载只读公开仓库，不需要额外授权",
       "resolve_by": "T058",
       "clauses": [
         "§13/13.2#4",
         "§13/13.3#3"
-      ]
+      ],
+      "verified": {
+        "at": "2026-12-14T05:27:05Z",
+        "summary": "已将可分发中英文字体 app/assets/fonts/unifont.otf（4.9 MiB，OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0，SHA-256: 2498B80F9664FEF91E6988D7E082146A2082A7E7BB4A2DEB2FBF9A365AA2970C）连同 FONT-MANIFEST.json 与 OFL-1.1-NOTICE.txt 纳入源码分发目录，离线核验通过。",
+        "evidence": [
+          "ec09-font-verify.txt"
+        ]
+      }
     },
     {
       "id": "EC-10",

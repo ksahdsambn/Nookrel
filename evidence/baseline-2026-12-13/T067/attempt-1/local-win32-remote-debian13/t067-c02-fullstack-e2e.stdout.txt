@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T10:44:02Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t067-grid-ops-format-summary.spec.ts:57:3 › T067 Grid Row/Col Ops, Freeze/Resize/Wrap, Show/Hide, Hidden-Row Paste, Conditional Formatting & Summary Footer › verifies row/col CRUD & drag-reorder persistence, freeze/resize/height/wrap persistence, hidden-col authz notice & sensitive masking, T066xT067 hidden-row paste guard, stable conditional formatting, multi-currency summary footer, bilingual switch & 0 axe violations (16.5s)
+
+  1 passed (17.8s)
+## fullstack-e2e=OK

@@ -128,7 +128,9 @@
     await applyLocale(nextLoc, false, false);
     if (!user.must_change_password) {
       await ensureAppShell();
-      navigate("/");
+      if (!routePath.startsWith("/projects/")) {
+        navigate("/");
+      }
     }
   }
 

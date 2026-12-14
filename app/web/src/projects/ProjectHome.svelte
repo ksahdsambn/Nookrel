@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
+  import type { Locale } from "../i18n/index";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
@@ -24,11 +25,15 @@
 
   let {
     t,
+    locale = "zh-CN",
+    userUid = "",
     projectUid,
     routePath,
     onNavigate,
   }: {
     t: Translator;
+    locale?: Locale;
+    userUid?: string;
     projectUid: string;
     routePath: string;
     onNavigate: (path: string) => void;
@@ -47,6 +52,8 @@
   let ProgressViewComp = $state<Component<any> | null>(null);
   let ActivityViewComp = $state<Component<any> | null>(null);
   let FileCenterComp = $state<Component<any> | null>(null);
+  let DocsWorkspaceComp = $state<Component<any> | null>(null);
+  let TablesWorkspaceComp = $state<Component<any> | null>(null);
 
   // Add module controls
   let newModKind = $state<HomeModule["kind"]>("tables");
@@ -79,6 +86,48 @@
     return "home";
   });
 
+  const tableRecordRoute = $derived.by(() => {
+    const rest = routePath.slice(`/projects/${projectUid}`.length);
+    const m = /^\/tables\/([^/]+)\/records\/([^/]+)\/?$/.exec(rest);
+    if (!m || !m[1] || !m[2]) return null;
+    return {
+      tableUid: decodeURIComponent(m[1]),
+      recordUid: decodeURIComponent(m[2]),
+    };
+  });
+
+  const taskRouteUid = $derived.by(() => {
+    const rest = routePath.slice(`/projects/${projectUid}`.length);
+    const m = /^\/tasks\/([^/]+)\/?$/.exec(rest);
+    return m && m[1] ? decodeURIComponent(m[1]) : null;
+  });
+
+  let recordReturnPath = $state<string | null>(null);
+  let recordReturnKind = $state<"task" | "other" | null>(null);
+
+  function handleOpenRecordFromTask(deepLink: string, fromTaskUid: string): void {
+    recordReturnPath = `/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(fromTaskUid)}`;
+    recordReturnKind = "task";
+    onNavigate(deepLink);
+  }
+
+  function handleReturnFromRecord(): void {
+    const dest = recordReturnPath;
+    recordReturnPath = null;
+    recordReturnKind = null;
+    if (dest) {
+      onNavigate(dest);
+    } else {
+      window.history.back();
+    }
+  }
+
+  function handleOpenTaskFromTable(taskUid: string): void {
+    recordReturnPath = null;
+    recordReturnKind = null;
+    onNavigate(`/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(taskUid)}`);
+  }
+
   $effect(() => {
     if (activeSubTab === "tasks" && !TasksWorkspaceComp) {
       void import("../tasks/TasksWorkspace.svelte").then((m) => {
@@ -95,6 +144,14 @@
     } else if (activeSubTab === "files" && !FileCenterComp) {
       void import("../files/FileCenterView.svelte").then((m) => {
         FileCenterComp = m.default;
+      });
+    } else if (activeSubTab === "docs" && !DocsWorkspaceComp) {
+      void import("../docs/DocsWorkspace.svelte").then((m) => {
+        DocsWorkspaceComp = m.default;
+      });
+    } else if (activeSubTab === "tables" && !TablesWorkspaceComp) {
+      void import("../tables/TablesWorkspace.svelte").then((m) => {
+        TablesWorkspaceComp = m.default;
       });
     }
   });
@@ -129,7 +186,9 @@
       modules = hRes.modules;
       collapsedIds = hRes.collapsed_ids;
     } catch (e) {
-      if (e && typeof e === "object" && "status" in e && (e as ApiError).status === 404) {
+      const status = e && typeof e === "object" && "status" in e ? (e as ApiError).status : 0;
+      if (status === 404 || status === 403) {
+        project = null;
         notFound = true;
       } else {
         errorMsg = formatErr(e);
@@ -311,7 +370,13 @@
 {#if loading}
   <ViewStateBanner {t} state="loading" />
 {:else if notFound || !project}
-  <ViewStateBanner {t} state="not_found" />
+  {#if tableRecordRoute}
+    <section class="nk-card" data-testid="record-deep-link-denied">
+      <ViewStateBanner {t} state="not_found" />
+    </section>
+  {:else}
+    <ViewStateBanner {t} state="not_found" />
+  {/if}
 {:else}
   <section class="nk-card" data-testid="project-workspace">
     <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
@@ -506,7 +571,13 @@
   {:else if activeSubTab === "tasks"}
     <section data-testid="project-tab-tasks">
       {#if TasksWorkspaceComp}
-        <TasksWorkspaceComp {t} projectUid={project.project_uid} />
+        <TasksWorkspaceComp
+          {t}
+          {locale}
+          projectUid={project.project_uid}
+          initialTaskUid={taskRouteUid}
+          onOpenRecord={handleOpenRecordFromTask}
+        />
       {:else}
         <ViewStateBanner {t} state="loading" />
       {/if}
@@ -531,6 +602,43 @@
           {t}
           projectUid={project.project_uid}
           canWrite={project.my_role !== "viewer" && project.status === "active"}
+        />
+      {:else}
+        <ViewStateBanner {t} state="loading" />
+      {/if}
+    </section>
+  {:else if activeSubTab === "docs"}
+    <section data-testid="project-tab-docs">
+      {#if DocsWorkspaceComp}
+        <DocsWorkspaceComp
+          {t}
+          {locale}
+          {userUid}
+          projectUid={project.project_uid}
+          canWrite={project.my_role !== "viewer" && project.status === "active"}
+          isProjectAdmin={project.my_role === "project_admin" && project.status === "active"}
+        />
+      {:else}
+        <ViewStateBanner {t} state="loading" />
+      {/if}
+    </section>
+  {:else if activeSubTab === "tables"}
+    <section data-testid="project-tab-tables">
+      {#if TablesWorkspaceComp}
+        <TablesWorkspaceComp
+          {t}
+          {locale}
+          {userUid}
+          projectUid={project.project_uid}
+          canWrite={project.my_role !== "viewer" && project.status === "active"}
+          isProjectAdmin={project.my_role === "project_admin" && project.status === "active"}
+          initialTableUid={tableRecordRoute?.tableUid ?? null}
+          initialRecordUid={tableRecordRoute?.recordUid ?? null}
+          returnPath={recordReturnPath}
+          returnKind={recordReturnKind}
+          {onNavigate}
+          onReturnToOrigin={handleReturnFromRecord}
+          onOpenTask={handleOpenTaskFromTable}
         />
       {:else}
         <ViewStateBanner {t} state="loading" />

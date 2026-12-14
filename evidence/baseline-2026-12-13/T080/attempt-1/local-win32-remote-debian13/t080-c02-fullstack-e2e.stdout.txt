@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T15:52:20Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t080-doc-table-refs.spec.ts:19:3 › T080 Document live & snapshot table record/view references & revocation export blocking › embeds live & snapshot record/view refs, tracks source updates & snapshot refresh, blocks unauthorized & revoked exports, and passes bilingual axe-core (7.7s)
+
+  1 passed (8.8s)
+## fullstack-e2e=OK

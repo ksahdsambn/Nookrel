@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T10:00:13Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t065-virtual-grid.spec.ts:19:3 › T065 Custom 2D Row+Column Virtual Grid › verifies 42x520 bounded 2D DOM & LRU page cache, stable selection across scroll, keyboard/IME/readonly guards, fullscreen, bilingual switch, zero workbook chunks & 0 axe violations (9.3s)
+
+  1 passed (10.4s)
+## fullstack-e2e=OK

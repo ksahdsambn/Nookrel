@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T11:03:25Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t068-record-detail-links.spec.ts:76:3 › T068 Record Detail Drawer, Attachments, Comments, History, Deep Link & Task Linkage › verifies drawer detail edits/comments/attachments/history, bidirectional task links, deep-link revocation without leak, bilingual UI & 0 axe violations (8.4s)
+
+  1 passed (9.6s)
+## fullstack-e2e=OK

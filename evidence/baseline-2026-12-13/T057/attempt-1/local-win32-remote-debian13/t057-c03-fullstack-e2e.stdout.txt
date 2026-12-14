@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T05:23:54Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t057-doc-exchange.spec.ts:19:3 › T057 Markdown & DOCX import preview, sanitization diff list & export › previews Markdown with sanitization warning, commits preserving original, exports MD & DOCX with 0 axe violations (3.4s)
+
+  1 passed (4.5s)
+## fullstack-e2e=OK

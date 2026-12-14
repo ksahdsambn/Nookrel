@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T12:00:59Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t071-saved-views.spec.ts:61:3 › T071 Personal & Shared Saved Views Lifecycle › verifies shared view lifecycle, dual-member personal filter isolation, unauthorized shared view protection, per-user favorites, bilingual UI & 0 axe violations (11.5s)
+
+  1 passed (12.6s)
+## fullstack-e2e=OK

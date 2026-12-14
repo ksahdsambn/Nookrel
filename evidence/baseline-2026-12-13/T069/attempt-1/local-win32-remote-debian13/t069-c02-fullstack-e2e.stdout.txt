@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T11:22:37Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t069-filter-sort-group-paste.spec.ts:64:3 › T069 Filter Condition Groups, Multi-Level Sort, Nested Grouping & T066xT069 Paste › verifies nested AND/OR + is_empty + $me + relative_date filters, multi-level sort, 2-level nested groups with currency-segregated totals, filtered+sorted paste safety, bilingual switch & 0 axe violations (7.9s)
+
+  1 passed (9.1s)
+## fullstack-e2e=OK

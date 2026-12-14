@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T14:27:01Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t077-formula-editor.spec.ts:36:3 › T077 Formula Editor Modal (Catalog, Fullscreen, Bilingual Draft Preservation, Syntax Line:Col, Rename Persistence, Cycle Detection & Axe) › verifies formula catalog, fullscreen & in-place return, bilingual switch preserving unsaved draft, syntax line:col error, rename reference persistence, cycle path blocking, and axe-core (7.0s)
+
+  1 passed (8.2s)
+## fullstack-e2e=OK

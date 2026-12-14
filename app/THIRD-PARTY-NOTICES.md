@@ -1,6 +1,6 @@
 # Nookrel 第三方依赖许可与归属声明
 
-本文件由锁文件自动生成（Cargo 303 项，npm 91 项，合计 394 项）。
+本文件由锁文件自动生成（Cargo 303 项，npm 102 项，合计 405 项）。
 所有依赖许可均已核对与仓库许可 GNU AGPL-3.0-only 兼容，不含禁止许可。
 
 ## 补充传递依赖许可族说明
@@ -384,13 +384,23 @@
 | npm | nanoid | 3.3.20 | MIT |
 | npm | napi-windows-process-start-time | 0.1.0 | MIT |
 | npm | obug | 3.0.0 | MIT |
+| npm | orderedmap | 2.1.1 | MIT |
 | npm | picocolors | 1.1.1 | ISC |
 | npm | picomatch | 4.0.7 | MIT |
 | npm | playwright-core | 1.66.0 | Apache-2.0 |
 | npm | playwright | 1.66.0 | Apache-2.0 |
 | npm | postcss | 8.5.35 | MIT |
+| npm | prosemirror-commands | 1.7.2 | MIT |
+| npm | prosemirror-history | 1.5.3 | MIT |
+| npm | prosemirror-inputrules | 1.7.0 | MIT |
+| npm | prosemirror-keymap | 1.2.3 | MIT |
+| npm | prosemirror-model | 1.25.13 | MIT |
+| npm | prosemirror-state | 1.4.4 | MIT |
+| npm | prosemirror-transform | 1.13.0 | MIT |
+| npm | prosemirror-view | 1.44.3 | MIT |
 | npm | readdirp | 4.1.2 | MIT |
 | npm | rolldown | 1.4.0 | MIT |
+| npm | rope-sequence | 1.3.4 | MIT |
 | npm | sade | 1.8.1 | MIT |
 | npm | source-map-js | 1.3.0 | BSD-3-Clause |
 | npm | std-env | 4.3.0 | MIT |
@@ -403,5 +413,6 @@
 | npm | vite | 8.4.2 | MIT |
 | npm | vitefu | 1.1.4 | MIT |
 | npm | vitest | 5.1.2 | MIT |
+| npm | w3c-keyname | 2.2.8 | MIT |
 | npm | why-is-node-running | 3.2.1 | MIT |
 | npm | zimmerframe | 1.1.5 | MIT |

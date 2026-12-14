@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T13:07:12Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t074-gallery-form-views.spec.ts:131:3 › T074 Structured Table Gallery & Form Views, 5-View Cross-Identity & T071 View Ops Regression › verifies form validation/receipt/idempotency, 5-view record_uid parity with gallery cover & detail drawer, common view ops, viewer readonly, bilingual & axe (9.9s)
+
+  1 passed (11.0s)
+## fullstack-e2e=OK

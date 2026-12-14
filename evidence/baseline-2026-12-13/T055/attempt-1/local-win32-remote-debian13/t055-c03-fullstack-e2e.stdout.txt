@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T04:49:10Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t055-editor-controls.spec.ts:19:3 › T055 Full PRD §06 editor controls, slash menu, TOC, simple table, image paste & Chinese IME › inserts all block types, tests undo/redo, TOC, save/reopen, clipboard image paste & IME guard with 0 axe violations (4.5s)
+
+  1 passed (5.5s)
+## fullstack-e2e=OK

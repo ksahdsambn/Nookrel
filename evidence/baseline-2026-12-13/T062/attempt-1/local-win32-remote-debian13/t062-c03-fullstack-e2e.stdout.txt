@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T09:04:05Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t062-table-temporal-select.spec.ts:50:3 › T062 Structured data table temporal, select & option lifecycle › preserves pure date across Shanghai and New York timezones, renames and merges options with impact preview, 0 axe violations (6.3s)
+
+  1 passed (7.4s)
+## fullstack-e2e=OK

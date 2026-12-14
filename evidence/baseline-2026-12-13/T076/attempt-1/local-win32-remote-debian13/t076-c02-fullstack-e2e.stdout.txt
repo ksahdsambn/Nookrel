@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T13:53:42Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t076-lookup-rollup.spec.ts:67:3 › T076 Lookup & Rollup Derived Fields (PRD §7.4, Sensitive Anti-Leakage, Bilingual & Axe) › verifies UI lookup/rollup creation, rename propagation, +$30 add & transfer arithmetic, dual-context sensitive anti-leakage, bilingual switch & axe (9.9s)
+
+  1 passed (11.0s)
+## fullstack-e2e=OK

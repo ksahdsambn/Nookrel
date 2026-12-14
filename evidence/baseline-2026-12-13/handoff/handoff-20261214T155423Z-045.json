@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-14T15:54:23.313Z",
+  "reason": "会话 03（T054–T080）全部逐项实测通过，按边界止于 T080 并放行下一段（T081），不领取 T081、不发布生产",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261214T155423Z-045.md",
+  "session": "03",
+  "task": "T080",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T080",
+  "first_unpassed": "T081",
+  "ledger_last_record_id": "REC-T080-0488",
+  "ledger_sha256": "CFF7489228750862BC9433D8EA389A7237E82192987DD7AA01E9C492FB8C8819",
+  "traceability_sha256": "4CBC4F10787A6C65CB2414B3881CD9297AFE3476F419A79D8596B9937285B3B5",
+  "trace_verify": true,
+  "evidence_digest": "3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F",
+  "evidence_files": 559,
+  "workspace_digest": "7C3830D9179D2B2A979F765055CF5F95C47EE8B9A4667C44EBB680C0B50A5B1B",
+  "workspace_file_count": 435,
+  "git_head": "701b3d46f255c00d7d7de0e297e5e82e7f1f22d5",
+  "dispatch": "接续下一段"
+}

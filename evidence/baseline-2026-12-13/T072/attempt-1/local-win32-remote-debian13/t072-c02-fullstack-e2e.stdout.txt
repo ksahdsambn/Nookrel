@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T12:22:22Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t072-kanban-view.spec.ts:61:3 › T072 Structured Table Kanban View & T071 View Ops Regression › verifies kanban creation, drag write-back with single-record grid sync, group-by switching, common view ops regression, viewer readonly protection, bilingual UI & 0 axe violations (8.2s)
+
+  1 passed (9.4s)
+## fullstack-e2e=OK

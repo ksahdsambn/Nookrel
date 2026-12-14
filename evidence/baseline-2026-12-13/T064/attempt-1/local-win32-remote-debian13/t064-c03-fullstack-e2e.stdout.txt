@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T09:43:12Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t064-table-constraints-sensitive.spec.ts:19:3 › T064 Table constraints, type conversion, field deletion & sensitive columns › verifies delete preview/cancel/replace, type conversion preserving failed values, sensitive redaction, and 0 axe violations (6.3s)
+
+  1 passed (7.3s)
+## fullstack-e2e=OK

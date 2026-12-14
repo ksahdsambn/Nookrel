@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T13:30:40Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t075-cross-table-relations.spec.ts:44:3 › T075 Same-Project Cross-Table Relations (1:N Bidirectional, Transfer, Soft-Delete Stale & Restore, Cross-Project 403) › verifies bidirectional relation creation, linking/transfer/unlink consistency, soft-delete stale redaction & restore zero-duplicate reconnect, cross-project 403, bilingual & axe (7.7s)
+
+  1 passed (8.9s)
+## fullstack-e2e=OK

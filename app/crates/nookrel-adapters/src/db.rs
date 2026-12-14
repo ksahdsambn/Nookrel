@@ -940,6 +940,596 @@ pub const MIGRATIONS: &[Migration] = &[
             );
         ",
     },
+    Migration {
+        version: 30,
+        name: "030_documents_core",
+        sql: "
+            CREATE TABLE IF NOT EXISTS doc_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                folder_id INTEGER,
+                title TEXT NOT NULL,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                is_template INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                current_version INTEGER NOT NULL DEFAULT 1,
+                plain_text TEXT NOT NULL DEFAULT '',
+                block_order_json TEXT NOT NULL DEFAULT '[]',
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_documents_proj ON doc_documents(project_id, deleted_at_ms, is_pinned DESC, updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS doc_blocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                block_uid TEXT NOT NULL,
+                block_type TEXT NOT NULL,
+                attrs_json TEXT NOT NULL DEFAULT '{}',
+                content_json TEXT NOT NULL DEFAULT '[]',
+                plain_text TEXT NOT NULL DEFAULT '',
+                position INTEGER NOT NULL DEFAULT 0,
+                content_hash TEXT NOT NULL,
+                created_version INTEGER NOT NULL DEFAULT 1,
+                updated_version INTEGER NOT NULL DEFAULT 1,
+                deleted_at_version INTEGER,
+                UNIQUE (doc_id, block_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_blocks_doc_active ON doc_blocks(doc_id, deleted_at_version, position);
+
+            CREATE TABLE IF NOT EXISTS doc_deltas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                version_no INTEGER NOT NULL,
+                base_version INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                ops_json TEXT NOT NULL,
+                author_uid TEXT NOT NULL,
+                save_kind TEXT NOT NULL DEFAULT 'manual' CHECK (save_kind IN ('initial', 'manual', 'auto', 'named', 'restore')),
+                snapshot_name TEXT,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (doc_id, version_no)
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_deltas_doc_ver ON doc_deltas(doc_id, version_no ASC);
+
+            CREATE TABLE IF NOT EXISTS doc_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                version_no INTEGER NOT NULL,
+                snapshot_name TEXT,
+                compression TEXT NOT NULL DEFAULT 'zstd',
+                compressed_blob BLOB NOT NULL,
+                uncompressed_bytes INTEGER NOT NULL,
+                blake3_hex TEXT NOT NULL,
+                author_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (doc_id, version_no)
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_snapshots_doc_ver ON doc_snapshots(doc_id, version_no DESC);
+        ",
+    },
+    Migration {
+        version: 31,
+        name: "031_document_org_links_comments",
+        sql: "
+            CREATE TABLE IF NOT EXISTS doc_folders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                folder_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                parent_folder_id INTEGER REFERENCES doc_folders(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_folders_proj ON doc_folders(project_id, parent_folder_id, sort_order);
+
+            CREATE TABLE IF NOT EXISTS doc_favorites (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (user_id, doc_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS doc_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                link_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                source_doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                source_block_uid TEXT,
+                target_type TEXT NOT NULL CHECK (target_type IN ('document', 'task', 'record', 'view', 'workbook_range')),
+                target_uid TEXT NOT NULL,
+                ref_mode TEXT NOT NULL DEFAULT 'live' CHECK (ref_mode IN ('live', 'snapshot')),
+                snapshot_version INTEGER,
+                snapshot_title TEXT NOT NULL DEFAULT '',
+                snapshot_excerpt TEXT NOT NULL DEFAULT '',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_links_src ON doc_links(source_doc_id);
+            CREATE INDEX IF NOT EXISTS idx_doc_links_tgt ON doc_links(target_type, target_uid);
+
+            CREATE TABLE IF NOT EXISTS doc_block_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                comment_uid TEXT NOT NULL UNIQUE,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                block_uid TEXT NOT NULL,
+                quote_excerpt TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL,
+                author_uid TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+                resolved_by_uid TEXT,
+                resolved_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_comments_doc ON doc_block_comments(doc_id, block_uid, created_at_ms);
+
+            ALTER TABLE tasks ADD COLUMN description_rich_json TEXT NOT NULL DEFAULT '';
+        ",
+    },
+    Migration {
+        version: 32,
+        name: "032_structured_tables_core",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_tables (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                table_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                primary_field_uid TEXT NOT NULL DEFAULT '',
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                auto_number_seq INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_tables_project ON tbl_tables(project_id, deleted_at_ms, id);
+
+            CREATE TABLE IF NOT EXISTS tbl_fields (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                field_uid TEXT NOT NULL UNIQUE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                field_type TEXT NOT NULL DEFAULT 'text',
+                description TEXT NOT NULL DEFAULT '',
+                position INTEGER NOT NULL DEFAULT 0,
+                is_primary INTEGER NOT NULL DEFAULT 0,
+                is_required INTEGER NOT NULL DEFAULT 0,
+                is_unique INTEGER NOT NULL DEFAULT 0,
+                is_indexed INTEGER NOT NULL DEFAULT 0,
+                default_value_json TEXT,
+                config_json TEXT NOT NULL DEFAULT '{}',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_fields_table ON tbl_fields(table_id, deleted_at_ms, position, id);
+
+            CREATE TABLE IF NOT EXISTS tbl_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                record_uid TEXT NOT NULL UNIQUE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL DEFAULT 1,
+                position INTEGER NOT NULL DEFAULT 0,
+                values_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_records_table_cursor ON tbl_records(table_id, deleted_at_ms, id);
+
+            CREATE TABLE IF NOT EXISTS tbl_typed_indexes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                field_id INTEGER NOT NULL REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                text_val TEXT,
+                num_val REAL,
+                int_val INTEGER,
+                UNIQUE(field_id, record_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_typed_text ON tbl_typed_indexes(table_id, field_id, text_val, record_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_typed_num ON tbl_typed_indexes(table_id, field_id, num_val, record_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_typed_int ON tbl_typed_indexes(table_id, field_id, int_val, record_id);
+        ",
+    },
+    Migration {
+        version: crate::table_fields::MIGRATION_V033_VERSION,
+        name: crate::table_fields::MIGRATION_V033_NAME,
+        sql: crate::table_fields::MIGRATION_V033_SQL,
+    },
+    Migration {
+        version: 34,
+        name: "034_table_grid_layouts",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_grid_layouts (
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                layout_json TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (table_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_records_table_pos ON tbl_records(table_id, deleted_at_ms, position, id);
+        ",
+    },
+    Migration {
+        version: 35,
+        name: "035_table_views_detail_batch",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_record_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                comment_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                parent_comment_uid TEXT,
+                body TEXT NOT NULL,
+                author_uid TEXT NOT NULL,
+                author_kind TEXT NOT NULL DEFAULT 'human' CHECK (author_kind IN ('human', 'agent')),
+                edited_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_comments_record
+                ON tbl_record_comments(table_id, record_id, deleted_at_ms, created_at_ms, id);
+
+            CREATE TABLE IF NOT EXISTS tbl_record_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                history_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                action TEXT NOT NULL CHECK (action IN (
+                    'create',
+                    'update',
+                    'delete',
+                    'restore',
+                    'batch_update',
+                    'kanban_move',
+                    'calendar_reschedule',
+                    'form_submit'
+                )),
+                changed_fields_json TEXT NOT NULL DEFAULT '[]',
+                before_values_json TEXT NOT NULL DEFAULT '{}',
+                after_values_json TEXT NOT NULL DEFAULT '{}',
+                batch_job_uid TEXT,
+                actor_uid TEXT NOT NULL,
+                actor_kind TEXT NOT NULL DEFAULT 'human' CHECK (actor_kind IN ('human', 'agent')),
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_history_record
+                ON tbl_record_history(table_id, record_id, version DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_history_batch
+                ON tbl_record_history(batch_job_uid) WHERE batch_job_uid IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS tbl_record_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                attachment_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                field_uid TEXT,
+                file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                file_uid TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE(record_id, file_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_attachments_record
+                ON tbl_record_attachments(table_id, record_id, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_attachments_file
+                ON tbl_record_attachments(file_id);
+
+            CREATE TABLE IF NOT EXISTS tbl_record_task_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                link_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                table_uid TEXT NOT NULL,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                task_uid TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE(record_id, task_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_task_links_record
+                ON tbl_record_task_links(table_id, record_id, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_task_links_task
+                ON tbl_record_task_links(task_id, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS tbl_views (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                view_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                view_type TEXT NOT NULL DEFAULT 'grid' CHECK (view_type IN (
+                    'grid',
+                    'kanban',
+                    'calendar',
+                    'gallery',
+                    'form'
+                )),
+                scope TEXT NOT NULL DEFAULT 'shared' CHECK (scope IN ('shared', 'personal')),
+                owner_uid TEXT NOT NULL,
+                config_json TEXT NOT NULL DEFAULT '{}',
+                position INTEGER NOT NULL DEFAULT 0,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                allow_editor_update INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_views_table_scope
+                ON tbl_views(table_id, deleted_at_ms, scope, owner_uid, position, id);
+
+            CREATE TABLE IF NOT EXISTS tbl_view_user_prefs (
+                view_id INTEGER NOT NULL REFERENCES tbl_views(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                user_uid TEXT NOT NULL,
+                is_favorite INTEGER NOT NULL DEFAULT 0,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (view_id, user_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_view_user_prefs_table_user
+                ON tbl_view_user_prefs(table_id, user_uid, is_default, is_favorite);
+
+            CREATE TABLE IF NOT EXISTS tbl_batch_jobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                table_uid TEXT NOT NULL,
+                schema_version INTEGER NOT NULL,
+                scope TEXT NOT NULL CHECK (scope IN ('current_page', 'selected', 'all_filtered')),
+                view_uid TEXT,
+                filter_spec_json TEXT,
+                patch_values_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'previewed' CHECK (status IN (
+                    'previewed',
+                    'committed',
+                    'partial_failed',
+                    'failed',
+                    'expired'
+                )),
+                total_count INTEGER NOT NULL DEFAULT 0,
+                succeeded_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                committed_at_ms INTEGER,
+                expires_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_batch_jobs_table_actor
+                ON tbl_batch_jobs(table_id, created_by_uid, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS tbl_batch_job_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id INTEGER NOT NULL REFERENCES tbl_batch_jobs(id) ON DELETE CASCADE,
+                item_index INTEGER NOT NULL,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                expected_version INTEGER NOT NULL,
+                before_values_json TEXT NOT NULL DEFAULT '{}',
+                after_values_json TEXT NOT NULL DEFAULT '{}',
+                diff_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN (
+                    'pending',
+                    'succeeded',
+                    'failed',
+                    'skipped'
+                )),
+                error_code TEXT,
+                error_message TEXT,
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                applied_version INTEGER,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE(job_id, record_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_batch_job_items_job_status
+                ON tbl_batch_job_items(job_id, status, item_index);
+
+            CREATE TABLE IF NOT EXISTS tbl_form_submissions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                submission_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                view_id INTEGER NOT NULL REFERENCES tbl_views(id) ON DELETE CASCADE,
+                view_uid TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                receipt_code TEXT NOT NULL,
+                submitted_by_uid TEXT NOT NULL,
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE(table_id, view_uid, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_form_submissions_view
+                ON tbl_form_submissions(table_id, view_id, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 36,
+        name: "036_table_relations_formulas_docrefs",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_relation_defs (
+                relation_field_id INTEGER PRIMARY KEY REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                relation_field_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                source_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                target_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                cardinality TEXT NOT NULL CHECK (cardinality IN ('one_to_one', 'one_to_many', 'many_to_one', 'many_to_many')),
+                is_bidirectional INTEGER NOT NULL DEFAULT 0 CHECK (is_bidirectional IN (0, 1)),
+                inverse_field_id INTEGER REFERENCES tbl_fields(id) ON DELETE SET NULL,
+                inverse_field_uid TEXT,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_defs_project
+                ON tbl_relation_defs(project_id, source_table_id, target_table_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_defs_target
+                ON tbl_relation_defs(target_table_id);
+
+            CREATE TABLE IF NOT EXISTS tbl_relation_links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                relation_field_id INTEGER NOT NULL REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                relation_field_uid TEXT NOT NULL,
+                source_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                source_record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                source_record_uid TEXT NOT NULL,
+                target_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                target_record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                target_record_uid TEXT NOT NULL,
+                stale_flag INTEGER NOT NULL DEFAULT 0 CHECK (stale_flag IN (0, 1)),
+                stale_reason TEXT NOT NULL DEFAULT '',
+                position INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (relation_field_id, source_record_id, target_record_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_links_src
+                ON tbl_relation_links(relation_field_id, source_record_id, stale_flag, position, id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_links_tgt
+                ON tbl_relation_links(relation_field_id, target_record_id, stale_flag);
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_links_tgt_record
+                ON tbl_relation_links(target_record_id, stale_flag);
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_links_tgt_uid
+                ON tbl_relation_links(target_record_uid, stale_flag);
+            CREATE INDEX IF NOT EXISTS idx_tbl_rel_links_src_record
+                ON tbl_relation_links(source_record_id, stale_flag);
+
+            CREATE TABLE IF NOT EXISTS tbl_formula_defs (
+                formula_field_id INTEGER PRIMARY KEY REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                formula_field_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                expression_canonical TEXT NOT NULL,
+                expression_display TEXT NOT NULL,
+                ast_json TEXT NOT NULL,
+                inferred_type TEXT NOT NULL DEFAULT 'any',
+                currency_code TEXT,
+                depends_on_sensitive INTEGER NOT NULL DEFAULT 0 CHECK (depends_on_sensitive IN (0, 1)),
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_formula_defs_table
+                ON tbl_formula_defs(table_id);
+
+            CREATE TABLE IF NOT EXISTS tbl_formula_deps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                consumer_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                consumer_field_id INTEGER NOT NULL REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                consumer_field_uid TEXT NOT NULL,
+                dependency_table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                dependency_field_id INTEGER NOT NULL REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                dependency_field_uid TEXT NOT NULL,
+                dep_kind TEXT NOT NULL CHECK (dep_kind IN ('formula', 'lookup', 'rollup', 'relation')),
+                via_relation_field_id INTEGER REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (consumer_field_id, dependency_field_id, dep_kind)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_formula_deps_dep
+                ON tbl_formula_deps(dependency_field_id, consumer_field_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_formula_deps_consumer
+                ON tbl_formula_deps(consumer_field_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_formula_deps_project
+                ON tbl_formula_deps(project_id);
+
+            CREATE TABLE IF NOT EXISTS tbl_recalc_seq (
+                project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                last_seq INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS tbl_computed_cache (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                field_id INTEGER NOT NULL REFERENCES tbl_fields(id) ON DELETE CASCADE,
+                field_uid TEXT NOT NULL,
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                recalc_seq INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'fresh' CHECK (status IN ('fresh', 'stale', 'error')),
+                value_json TEXT NOT NULL DEFAULT 'null',
+                value_type TEXT NOT NULL DEFAULT 'null',
+                currency_code TEXT,
+                last_valid_value_json TEXT,
+                last_valid_type TEXT,
+                last_valid_currency_code TEXT,
+                last_valid_at_ms INTEGER,
+                last_valid_seq INTEGER,
+                error_code TEXT NOT NULL DEFAULT '',
+                error_detail TEXT NOT NULL DEFAULT '',
+                depends_on_sensitive INTEGER NOT NULL DEFAULT 0 CHECK (depends_on_sensitive IN (0, 1)),
+                computed_at_ms INTEGER NOT NULL,
+                UNIQUE (field_id, record_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_computed_record
+                ON tbl_computed_cache(table_id, record_id);
+            CREATE INDEX IF NOT EXISTS idx_tbl_computed_field_status
+                ON tbl_computed_cache(field_id, status);
+            CREATE INDEX IF NOT EXISTS idx_tbl_computed_seq
+                ON tbl_computed_cache(field_id, record_id, recalc_seq);
+
+            CREATE TABLE IF NOT EXISTS doc_table_refs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ref_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                doc_id INTEGER NOT NULL REFERENCES doc_documents(id) ON DELETE CASCADE,
+                doc_uid TEXT NOT NULL,
+                block_uid TEXT NOT NULL,
+                target_kind TEXT NOT NULL CHECK (target_kind IN ('record', 'view')),
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                table_uid TEXT NOT NULL,
+                target_uid TEXT NOT NULL,
+                ref_mode TEXT NOT NULL DEFAULT 'live' CHECK (ref_mode IN ('live', 'snapshot')),
+                source_version INTEGER NOT NULL DEFAULT 1,
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                snapshot_json TEXT NOT NULL DEFAULT '{}',
+                snapshot_hash TEXT NOT NULL DEFAULT '',
+                referenced_fields_json TEXT NOT NULL DEFAULT '[]',
+                captured_by_uid TEXT NOT NULL,
+                captured_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_doc_table_refs_doc
+                ON doc_table_refs(doc_id, block_uid);
+            CREATE INDEX IF NOT EXISTS idx_doc_table_refs_target
+                ON doc_table_refs(target_kind, target_uid);
+            CREATE INDEX IF NOT EXISTS idx_doc_table_refs_table
+                ON doc_table_refs(project_id, table_id);
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.

@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T12:44:41Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t073-calendar-view.spec.ts:58:3 › T073 Structured Table Calendar View & T071 View Ops Regression › verifies single/range calendar, month/week switch, unscheduled drag, reschedule & Grid parity, end<start rejection, common view ops, viewer readonly, bilingual & axe (9.4s)
+
+  1 passed (10.6s)
+## fullstack-e2e=OK

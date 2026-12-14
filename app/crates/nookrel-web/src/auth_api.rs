@@ -17,6 +17,11 @@ use nookrel_adapters::governance::{GovernanceError, GovernanceService};
 use nookrel_adapters::identity::{BoundedArgon2Hasher, IdentityError};
 use nookrel_adapters::onboarding::{OnboardingError, OnboardingService};
 use nookrel_adapters::comments::CommentService;
+use nookrel_adapters::doc_org::DocOrgService;
+use nookrel_adapters::doc_pdf::TypesetCoordinator;
+use nookrel_adapters::doc_table_refs::DocTableRefService;
+use nookrel_adapters::documents::DocumentService;
+use nookrel_adapters::edit_lock::EditLockService;
 use nookrel_adapters::file_center::FileCenterService;
 use nookrel_adapters::file_security::FileBudget;
 use nookrel_adapters::file_store::FileStore;
@@ -26,6 +31,10 @@ use nookrel_adapters::offboarding::OffboardingService;
 use nookrel_adapters::notifications::NotificationService;
 use nookrel_adapters::progress::ProgressService;
 use nookrel_adapters::projects::ProjectService;
+use nookrel_adapters::table_formula::FormulaService;
+use nookrel_adapters::table_relations::RelationService;
+use nookrel_adapters::table_views::TableViewsService;
+use nookrel_adapters::tables::TableService;
 use nookrel_adapters::tasks::TaskService;
 use nookrel_adapters::session::{
     ActiveSession, COOKIE_NAME_DEV, COOKIE_NAME_SECURE, SessionError, SessionService,
@@ -62,6 +71,15 @@ pub struct AppServices {
     pub file_store: FileStore,
     pub file_uploads: FileUploadService,
     pub file_center: FileCenterService,
+    pub documents: DocumentService,
+    pub doc_org: DocOrgService,
+    pub doc_table_refs: DocTableRefService,
+    pub typeset: TypesetCoordinator,
+    pub tables: TableService,
+    pub table_formula: Arc<FormulaService>,
+    pub table_relations: Arc<RelationService>,
+    pub table_views: Arc<TableViewsService>,
+    pub edit_lock: EditLockService,
     pub recovery: AccountRecoveryService,
     pub governance: GovernanceService,
     pub smtp: Option<SmtpConfig>,
@@ -100,6 +118,15 @@ impl AppServices {
         let file_uploads =
             FileUploadService::new(pool.clone(), file_store.clone(), FileBudget::default());
         let file_center = FileCenterService::new(pool.clone());
+        let documents = DocumentService::new(pool.clone());
+        let doc_org = DocOrgService::new(pool.clone(), documents.clone());
+        let doc_table_refs = DocTableRefService::new(pool.clone());
+        let typeset = TypesetCoordinator::new();
+        let tables = TableService::new(pool.clone());
+        let table_formula = Arc::new(FormulaService::new(pool.clone()));
+        let table_relations = Arc::new(RelationService::new(pool.clone()));
+        let table_views = Arc::new(TableViewsService::new(pool.clone()));
+        let edit_lock = EditLockService::new(pool.clone());
         let recovery = AccountRecoveryService::new(
             pool.clone(),
             hasher.clone(),
@@ -126,6 +153,15 @@ impl AppServices {
             file_store,
             file_uploads,
             file_center,
+            documents,
+            doc_org,
+            doc_table_refs,
+            typeset,
+            tables,
+            table_formula,
+            table_relations,
+            table_views,
+            edit_lock,
             recovery,
             governance,
             smtp,

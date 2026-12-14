@@ -98,9 +98,17 @@ try {
     check("G06 重复领取进行中项 T006 被拦截", r2.status !== 0 && r2.stdout.includes("DUPLICATE_CLAIM"), r2.stdout);
   }
 
-  // G07: 到期外部条件缺口被拦截（T058 缺 EC-09 字体条件）
+  // G07: 到期外部条件缺口被拦截（在隔离副本将 EC-09 置为待提供，模拟 T058 缺字体条件）
   {
     const sb = makeSandbox();
+    const condPath = path.join(sb, "app/docs/conditions/external-conditions.json");
+    const cond = JSON.parse(fs.readFileSync(condPath, "utf8"));
+    const ec09 = cond.conditions.find((c) => c.id === "EC-09");
+    if (ec09) {
+      ec09.status = "待提供";
+      delete ec09.verified;
+    }
+    fs.writeFileSync(condPath, JSON.stringify(cond, null, 2) + "\n");
     const r = runGate(sb, "T058", "claim");
     check("G07 到期外部条件缺口（T058）被并入拦截", r.status !== 0 && r.stdout.includes("EXTERNAL_CONDITION_DUE"), r.stdout);
   }

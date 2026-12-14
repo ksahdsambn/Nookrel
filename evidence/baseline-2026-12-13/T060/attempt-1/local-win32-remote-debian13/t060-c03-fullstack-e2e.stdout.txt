@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T08:42:25Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t060-table-leases.spec.ts:19:3 › T060 Table schema lease, record lease & conflict rejection › enforces row lease isolation, schema lease takeover, and stale schema rejection with 0 axe violations (6.3s)
+
+  1 passed (7.4s)
+## fullstack-e2e=OK

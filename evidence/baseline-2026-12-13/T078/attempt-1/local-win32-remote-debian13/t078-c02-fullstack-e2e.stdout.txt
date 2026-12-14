@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T14:56:56Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t078-formula-eval-ui.spec.ts:135:3 › T078 Formula Evaluation Engine UI & Sensitive Anti-Leakage (Exact Precision, Errors, CJK/Date/Null, Relations, Bilingual & Axe) › verifies all 8 formula categories, REL_SUM, Grid & RecordDetailDrawer, dual-context Viewer anti-leakage, bilingual switch & axe-core (13.1s)
+
+  1 passed (14.2s)
+## fullstack-e2e=OK

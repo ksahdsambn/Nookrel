@@ -6,9 +6,9 @@
     "app/web/package-lock.json"
   ],
   "counts": {
-    "total": 394,
+    "total": 405,
     "cargo": 303,
-    "npm": 91
+    "npm": 102
   },
   "packages": [
     {
@@ -2624,6 +2624,13 @@
     },
     {
       "ecosystem": "npm",
+      "name": "orderedmap",
+      "version": "2.1.1",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
       "name": "picocolors",
       "version": "1.1.1",
       "license": "ISC",
@@ -2659,6 +2666,62 @@
     },
     {
       "ecosystem": "npm",
+      "name": "prosemirror-commands",
+      "version": "1.7.2",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-history",
+      "version": "1.5.3",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-inputrules",
+      "version": "1.7.0",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-keymap",
+      "version": "1.2.3",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-model",
+      "version": "1.25.13",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-state",
+      "version": "1.4.4",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-transform",
+      "version": "1.13.0",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "prosemirror-view",
+      "version": "1.44.3",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
       "name": "readdirp",
       "version": "4.1.2",
       "license": "MIT",
@@ -2668,6 +2731,13 @@
       "ecosystem": "npm",
       "name": "rolldown",
       "version": "1.4.0",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "rope-sequence",
+      "version": "1.3.4",
       "license": "MIT",
       "repository": null
     },
@@ -2752,6 +2822,13 @@
       "ecosystem": "npm",
       "name": "vitest",
       "version": "5.1.2",
+      "license": "MIT",
+      "repository": null
+    },
+    {
+      "ecosystem": "npm",
+      "name": "w3c-keyname",
+      "version": "2.2.8",
       "license": "MIT",
       "repository": null
     },

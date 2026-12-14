@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T05:05:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t056-doc-org-links.spec.ts:19:3 › T056 Doc folders, duplicate/template/pin/favorite, bidirectional links & paragraph comments › creates folder, pins/favorites/duplicates doc, links doc<->task with backlinks & resolves/reopens paragraph comment (3.5s)
+
+  1 passed (4.6s)
+## fullstack-e2e=OK

@@ -1,0 +1,5179 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
+  import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
+  import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
+  import ViewStateBanner from "../ui/ViewStateBanner.svelte";
+  import BatchUpdateModal from "./BatchUpdateModal.svelte";
+  import CalendarView from "./CalendarView.svelte";
+  import FilterSortGroupBar from "./FilterSortGroupBar.svelte";
+  import FormulaEditorModal from "./FormulaEditorModal.svelte";
+  import FormView from "./FormView.svelte";
+  import GalleryView from "./GalleryView.svelte";
+  import KanbanView from "./KanbanView.svelte";
+  import RecordDetailDrawer from "./RecordDetailDrawer.svelte";
+  import SavedViewsBar from "./SavedViewsBar.svelte";
+  import {
+    formatComputedTimestamp,
+    formatDerivedCellValue,
+    formatDerivedErrorLabel,
+    formatDerivedValue,
+    getComputedError,
+    getComputedStatus,
+    getDerivedError,
+    hasLastValidValue,
+    isRedactedCell,
+  } from "./derivedFormat";
+  import type {
+    ComputedCellMeta,
+    CreateRelationResponse,
+    DerivedFieldKind,
+    FieldAggregateSummary,
+    FieldDef,
+    FilterGroup,
+    FormSubmissionReceipt,
+    GroupLevelSpec,
+    RecordGroupBucket,
+    RecordItem as SharedRecordItem,
+    RecordQueryResult,
+    RelationCardinality,
+    RollupOp,
+    SortSpec,
+    TableViewScope,
+    TableViewSummary,
+    TableViewType,
+  } from "./types";
+  import VirtualTableGrid, {
+    type GridBatchOp,
+    type GridLayoutConfig,
+  } from "./VirtualTableGrid.svelte";
+
+  type Translator = (id: string, params?: MessageParams) => string;
+
+  interface TableSummary {
+    table_uid: string;
+    project_uid: string;
+    name: string;
+    description: string;
+    primary_field_uid: string;
+    schema_version: number;
+    field_count: number;
+    record_count: number;
+  }
+
+  interface SensitiveColumnPolicy {
+    enabled: boolean;
+    classification?: string;
+    allow_view_roles?: string[];
+    allow_edit_roles?: string[];
+    allow_export_roles?: string[];
+    view_roles?: string[];
+    edit_roles?: string[];
+    export_roles?: string[];
+    allow_outbound?: boolean;
+    allow_model?: boolean;
+    allow_agent?: boolean;
+  }
+
+  interface ConversionSample {
+    record_uid: string;
+    old_value: unknown;
+    new_value?: unknown;
+    status: string;
+    reason?: string | null;
+  }
+
+  interface TypeConversionPreview {
+    field_uid?: string;
+    from_type?: string;
+    to_type?: string;
+    ok_count?: number;
+    success_count?: number;
+    lossy_count: number;
+    failed_count: number;
+    total_non_empty?: number;
+    non_empty_count?: number;
+    samples: ConversionSample[];
+  }
+
+  interface FieldDependencyItem {
+    dep_uid?: string;
+    field_uid?: string;
+    consumer_kind: string;
+    consumer_uid: string;
+    consumer_name?: string;
+    consumer_label?: string;
+    detail?: string | null;
+    created_at_ms?: number;
+  }
+
+  interface FieldDeletePreview {
+    field_uid: string;
+    field_name?: string;
+    is_primary?: boolean;
+    non_empty_record_count: number;
+    dependencies: FieldDependencyItem[];
+    replacement_candidates?: string[];
+    can_delete_directly?: boolean;
+  }
+
+  interface CurrencyValue {
+    amount: string;
+    currency: string;
+  }
+
+  interface SelectOption {
+    id: string;
+    label: string;
+    color?: string;
+    order?: number;
+  }
+
+  interface OptionImpactPreview {
+    field_uid: string;
+    option_id: string;
+    option_label?: string;
+    affected_record_count: number;
+    sample_record_uids: string[];
+  }
+
+  interface CurrencyAggregateResult {
+    sums_by_currency: Record<string, string>;
+    grand_total: CurrencyValue | null;
+    mixed_currencies: boolean;
+    error_code: string | null;
+  }
+
+  interface ReferenceCandidate {
+    uid: string;
+    label: string;
+    kind: string;
+  }
+
+  interface ResolvedReferenceValue {
+    ref_uid: string;
+    stale: boolean;
+    label?: string;
+    kind?: string;
+  }
+
+  interface TableDetail {
+    table_uid: string;
+    project_uid: string;
+    name: string;
+    description: string;
+    primary_field_uid: string;
+    schema_version: number;
+    record_count: number;
+    fields: FieldDef[];
+  }
+
+  interface RecordItem {
+    record_uid: string;
+    table_uid: string;
+    version: number;
+    position: number;
+    values: Record<string, unknown>;
+    computed_meta?: Record<string, ComputedCellMeta>;
+  }
+
+  interface RecordPage {
+    table_uid: string;
+    schema_version: number;
+    records: RecordItem[];
+    next_cursor: string | null;
+    has_more: boolean;
+  }
+
+  interface LeaseSnapshot {
+    resource_key: string;
+    holder_uid: string;
+    holder_kind: string;
+    expires_at_ms: number;
+  }
+
+  interface TableLeasesView {
+    table_uid: string;
+    schema_version: number;
+    schema_lease: LeaseSnapshot | null;
+    record_leases: LeaseSnapshot[];
+  }
+
+  let {
+    t,
+    locale = "zh-CN",
+    userUid = "",
+    projectUid,
+    canWrite = true,
+    isProjectAdmin = false,
+    initialTableUid = null,
+    initialRecordUid = null,
+    returnPath = null,
+    returnKind = null,
+    onNavigate,
+    onReturnToOrigin,
+    onOpenTask,
+  }: {
+    t: Translator;
+    locale?: Locale;
+    userUid?: string;
+    projectUid: string;
+    canWrite?: boolean;
+    isProjectAdmin?: boolean;
+    initialTableUid?: string | null;
+    initialRecordUid?: string | null;
+    returnPath?: string | null;
+    returnKind?: "task" | "other" | null;
+    onNavigate?: (path: string) => void;
+    onReturnToOrigin?: () => void;
+    onOpenTask?: (taskUid: string) => void;
+  } = $props();
+
+  let featCatalog = $state<MessageCatalog>({});
+  const ft = (id: string, params?: MessageParams): string =>
+    formatFeatureMessage(locale, featCatalog, t, id, params);
+
+  $effect(() => {
+    const loc = locale;
+    void loadFeatureCatalog("tables", loc).then((cat) => {
+      featCatalog = cat;
+    });
+  });
+
+  let tables = $state<TableSummary[]>([]);
+  let activeTable = $state<TableDetail | null>(null);
+  let records = $state<RecordItem[]>([]);
+  let nextCursor = $state<string | null>(null);
+  let hasMore = $state(false);
+  let loading = $state(true);
+  let busy = $state(false);
+  let loadingMoreRecords = $state(false);
+  let recordsViewMode = $state<"grid" | "classic" | "kanban" | "calendar" | "gallery" | "form">("grid");
+  let gridLayout = $state<Partial<GridLayoutConfig> | null>(null);
+  let layoutSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingLayoutSave: { tableUid: string; layout: GridLayoutConfig } | null = null;
+  let errorMsg = $state<string | null>(null);
+  let infoMsg = $state<string | null>(null);
+
+  // T069 Filter Condition Groups, Multi-Level Sort & Nested Grouping state
+  let activeFilter = $state<FilterGroup>({ logic: "and", nodes: [] });
+  let activeSorts = $state<SortSpec[]>([]);
+  let activeGroups = $state<GroupLevelSpec[]>([]);
+  let queryGroupsResult = $state<RecordGroupBucket[]>([]);
+  let queryTotalsResult = $state<FieldAggregateSummary[]>([]);
+  let queryTotalMatched = $state<number | null>(null);
+
+  // T071 Personal & Shared Saved Views state
+  let savedViews = $state<TableViewSummary[]>([]);
+  let activeViewUid = $state<string | null>(null);
+  const activeSavedView = $derived(
+    savedViews.find((v) => v.view_uid === activeViewUid) ?? null,
+  );
+
+  // T072 Kanban View state
+  let activeKanbanGroupByFieldUid = $state<string>("");
+  let kanbanRefreshSeq = $state(0);
+
+  // T073 Calendar View state
+  let activeCalendarStartFieldUid = $state<string>("");
+  let activeCalendarEndFieldUid = $state<string>("");
+  let activeCalendarMode = $state<"month" | "week">("month");
+  let calendarRefreshSeq = $state(0);
+
+  // T074 Gallery & Form View state
+  let galleryRefreshSeq = $state(0);
+
+  // T070 Frozen-Snapshot Batch Update state
+  let batchModalOpen = $state(false);
+  let selectedGridRecordUids = $state<string[]>([]);
+  const currentPageRecordUids = $derived(records.map((r) => r.record_uid));
+
+  function handleGridSelectionChange(uids: string[]): void {
+    selectedGridRecordUids = uids;
+  }
+
+  function openBatchUpdateModal(): void {
+    if (!activeTable || !canWrite) return;
+    batchModalOpen = true;
+  }
+
+  function closeBatchUpdateModal(): void {
+    batchModalOpen = false;
+  }
+
+  async function handleBatchJobCompleted(): Promise<void> {
+    if (!activeTable) return;
+    const limit = Math.min(200, Math.max(50, records.length));
+    await loadActiveRecords(activeTable.table_uid, null, false, limit);
+    void refreshCurrencyAggregates(activeTable);
+    kanbanRefreshSeq += 1;
+    calendarRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+  }
+
+  function hasFilterConditions(group: FilterGroup): boolean {
+    for (const node of group.nodes) {
+      if (node.kind === "condition") return true;
+      if (hasFilterConditions(node)) return true;
+    }
+    return false;
+  }
+
+  function hasActiveQuery(): boolean {
+    return hasFilterConditions(activeFilter) || activeSorts.length > 0 || activeGroups.length > 0;
+  }
+
+  function resetQueryState(): void {
+    activeFilter = { logic: "and", nodes: [] };
+    activeSorts = [];
+    activeGroups = [];
+    queryGroupsResult = [];
+    queryTotalsResult = [];
+    queryTotalMatched = null;
+  }
+
+  function cloneFilterGroupSafe(group: FilterGroup | null | undefined): FilterGroup {
+    if (!group || !Array.isArray(group.nodes)) {
+      return { logic: "and", nodes: [] };
+    }
+    return {
+      logic: group.logic === "or" ? "or" : "and",
+      nodes: group.nodes.map((node) => {
+        if (node.kind === "condition") {
+          return {
+            kind: "condition",
+            field_uid: node.field_uid,
+            operator: node.operator,
+            value: node.value ?? null,
+            values: Array.isArray(node.values) ? [...node.values] : [],
+            relative_date: node.relative_date ?? null,
+          };
+        }
+        const child = cloneFilterGroupSafe(node);
+        return { kind: "group", logic: child.logic, nodes: child.nodes };
+      }),
+    };
+  }
+
+  function applySavedViewConfig(view: TableViewSummary | null): void {
+    if (!view) {
+      resetQueryState();
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      if (
+        recordsViewMode === "kanban" ||
+        recordsViewMode === "calendar" ||
+        recordsViewMode === "gallery" ||
+        recordsViewMode === "form"
+      ) {
+        recordsViewMode = "grid";
+      }
+      return;
+    }
+    activeFilter = cloneFilterGroupSafe(view.config?.filter);
+    activeSorts = Array.isArray(view.config?.sorts)
+      ? view.config.sorts.map((s) => ({ ...s }))
+      : [];
+    activeGroups = Array.isArray(view.config?.groups)
+      ? view.config.groups.map((g) => ({ ...g }))
+      : [];
+    queryGroupsResult = [];
+    queryTotalsResult = [];
+    queryTotalMatched = null;
+    if (view.view_type === "kanban") {
+      activeKanbanGroupByFieldUid = view.config?.kanban?.group_by_field_uid ?? "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      recordsViewMode = "kanban";
+    } else if (view.view_type === "calendar") {
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = view.config?.calendar?.start_field_uid ?? "";
+      activeCalendarEndFieldUid = view.config?.calendar?.end_field_uid ?? "";
+      activeCalendarMode = view.config?.calendar?.default_mode === "week" ? "week" : "month";
+      recordsViewMode = "calendar";
+    } else if (view.view_type === "gallery") {
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      recordsViewMode = "gallery";
+    } else if (view.view_type === "form") {
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      recordsViewMode = "form";
+    } else {
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      if (
+        recordsViewMode === "kanban" ||
+        recordsViewMode === "calendar" ||
+        recordsViewMode === "gallery" ||
+        recordsViewMode === "form"
+      ) {
+        recordsViewMode = "grid";
+      }
+    }
+  }
+
+  function handleKanbanGroupByChange(fieldUid: string): void {
+    activeKanbanGroupByFieldUid = fieldUid;
+  }
+
+  function handleKanbanRecordMoved(updated: SharedRecordItem): void {
+    let matched = false;
+    records = records.map((r) => {
+      if (r.record_uid !== updated.record_uid) return r;
+      matched = true;
+      return {
+        ...r,
+        version: updated.version,
+        position: updated.position,
+        values: { ...updated.values },
+        ...(updated.computed_meta ? { computed_meta: { ...updated.computed_meta } } : {}),
+      };
+    });
+    calendarRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+    if (activeTable) {
+      void refreshCurrencyAggregates(activeTable);
+      if (!matched || hasActiveQuery()) {
+        const limit = Math.min(200, Math.max(50, records.length));
+        void loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+    }
+  }
+
+  function handleCalendarConfigChange(cfg: {
+    start_field_uid: string;
+    end_field_uid: string | null;
+    default_mode: "month" | "week";
+  }): void {
+    activeCalendarStartFieldUid = cfg.start_field_uid;
+    activeCalendarEndFieldUid = cfg.end_field_uid ?? "";
+    activeCalendarMode = cfg.default_mode;
+  }
+
+  function handleCalendarRecordRescheduled(updated: SharedRecordItem): void {
+    let matched = false;
+    records = records.map((r) => {
+      if (r.record_uid !== updated.record_uid) return r;
+      matched = true;
+      return {
+        ...r,
+        version: updated.version,
+        position: updated.position,
+        values: { ...updated.values },
+        ...(updated.computed_meta ? { computed_meta: { ...updated.computed_meta } } : {}),
+      };
+    });
+    kanbanRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+    if (activeTable) {
+      void refreshCurrencyAggregates(activeTable);
+      if (!matched || hasActiveQuery()) {
+        const limit = Math.min(200, Math.max(50, records.length));
+        void loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+    }
+  }
+
+  async function handleFormSubmitted(receipt: FormSubmissionReceipt): Promise<void> {
+    if (!activeTable) return;
+    const limit = Math.min(200, Math.max(50, records.length + 1));
+    await loadActiveRecords(activeTable.table_uid, null, false, limit);
+    if (!receipt.deduplicated) {
+      const nextCount = activeTable.record_count + 1;
+      activeTable = { ...activeTable, record_count: nextCount };
+      tables = tables.map((tItem) =>
+        tItem.table_uid === activeTable!.table_uid
+          ? { ...tItem, record_count: nextCount }
+          : tItem,
+      );
+    }
+    void refreshCurrencyAggregates(activeTable);
+    kanbanRefreshSeq += 1;
+    calendarRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+  }
+
+  async function fetchTableViews(tableUid: string): Promise<TableViewSummary[]> {
+    const res = await apiRequest<{ views: TableViewSummary[] }>(
+      `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/views`,
+    );
+    return Array.isArray(res.views) ? res.views : [];
+  }
+
+  async function handleSelectSavedView(viewUid: string | null): Promise<void> {
+    if (!activeTable) return;
+    const nextView = viewUid ? (savedViews.find((v) => v.view_uid === viewUid) ?? null) : null;
+    activeViewUid = nextView?.view_uid ?? null;
+    applySavedViewConfig(nextView);
+    busy = true;
+    errorMsg = null;
+    try {
+      await loadActiveRecords(activeTable.table_uid, null, false, 50);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateSavedView(input: {
+    name: string;
+    viewType: TableViewType;
+    scope: TableViewScope;
+  }): Promise<void> {
+    if (!activeTable) return;
+    const trimmed = input.name.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const nextConfig: Record<string, unknown> = {
+        filter: hasFilterConditions(activeFilter) ? activeFilter : null,
+        sorts: activeSorts,
+        groups: activeGroups,
+      };
+      if (input.viewType === "kanban") {
+        const defaultGroupBy =
+          activeKanbanGroupByFieldUid ||
+          activeTable.fields.find(
+            (f) => f.field_type === "status" || f.field_type === "single_select",
+          )?.field_uid ||
+          "";
+        if (defaultGroupBy) {
+          nextConfig.kanban = {
+            group_by_field_uid: defaultGroupBy,
+            summary_field_uids: [],
+            hide_empty_columns: false,
+          };
+        }
+      } else if (input.viewType === "calendar") {
+        const dateFields = activeTable.fields.filter(
+          (f) => f.field_type === "date" || f.field_type === "datetime",
+        );
+        const defaultStart = activeCalendarStartFieldUid || dateFields[0]?.field_uid || "";
+        const defaultEnd =
+          activeCalendarEndFieldUid && activeCalendarEndFieldUid !== defaultStart
+            ? activeCalendarEndFieldUid
+            : null;
+        if (defaultStart) {
+          nextConfig.calendar = {
+            start_field_uid: defaultStart,
+            end_field_uid: defaultEnd,
+            default_mode: activeCalendarMode,
+          };
+        }
+      }
+      const res = await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: trimmed,
+            view_type: input.viewType,
+            scope: isProjectAdmin ? input.scope : "personal",
+            config: nextConfig,
+          },
+        },
+      );
+      const refreshed = await fetchTableViews(activeTable.table_uid);
+      savedViews = refreshed;
+      const created = refreshed.find((v) => v.view_uid === res.view.view_uid) ?? res.view;
+      activeViewUid = created.view_uid;
+      applySavedViewConfig(created);
+      await loadActiveRecords(activeTable.table_uid, null, false, 50);
+      infoMsg = ft("tables.views.created_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleSaveSavedViewConfig(view: TableViewSummary): Promise<void> {
+    if (!activeTable || !view.can_edit) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const nextConfig: Record<string, unknown> = {
+        ...(view.config ?? {}),
+        filter: hasFilterConditions(activeFilter) ? activeFilter : null,
+        sorts: activeSorts,
+        groups: activeGroups,
+      };
+      if (view.view_type === "kanban") {
+        const existingKanban = view.config?.kanban;
+        const resolvedGroupBy =
+          activeKanbanGroupByFieldUid ||
+          existingKanban?.group_by_field_uid ||
+          activeTable.fields.find(
+            (f) => f.field_type === "status" || f.field_type === "single_select",
+          )?.field_uid ||
+          "";
+        nextConfig.kanban = {
+          group_by_field_uid: resolvedGroupBy,
+          summary_field_uids: existingKanban?.summary_field_uids ?? [],
+          hide_empty_columns: existingKanban?.hide_empty_columns ?? false,
+        };
+      } else if (view.view_type === "calendar") {
+        const existingCalendar = view.config?.calendar;
+        const dateFields = activeTable.fields.filter(
+          (f) => f.field_type === "date" || f.field_type === "datetime",
+        );
+        const resolvedStart =
+          activeCalendarStartFieldUid ||
+          existingCalendar?.start_field_uid ||
+          dateFields[0]?.field_uid ||
+          "";
+        const resolvedEnd =
+          activeCalendarEndFieldUid && activeCalendarEndFieldUid !== resolvedStart
+            ? activeCalendarEndFieldUid
+            : null;
+        nextConfig.calendar = {
+          start_field_uid: resolvedStart,
+          end_field_uid: resolvedEnd,
+          title_field_uid: existingCalendar?.title_field_uid ?? null,
+          default_mode: activeCalendarMode,
+        };
+      }
+      await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            config: nextConfig,
+          },
+        },
+      );
+      savedViews = await fetchTableViews(activeTable.table_uid);
+      infoMsg = ft("tables.views.saved_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleRenameSavedView(view: TableViewSummary, nextName: string): Promise<void> {
+    if (!activeTable || !view.can_edit) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: { name: trimmed },
+        },
+      );
+      savedViews = await fetchTableViews(activeTable.table_uid);
+      infoMsg = ft("tables.views.renamed_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDuplicateSavedView(view: TableViewSummary): Promise<void> {
+    if (!activeTable) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const copyName = `${view.name}${ft("tables.duplicate_suffix")}`;
+      const targetScope: TableViewScope = isProjectAdmin ? view.scope : "personal";
+      const res = await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}/duplicate`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: copyName,
+            scope: targetScope,
+          },
+        },
+      );
+      const refreshed = await fetchTableViews(activeTable.table_uid);
+      savedViews = refreshed;
+      const duplicated = refreshed.find((v) => v.view_uid === res.view.view_uid) ?? res.view;
+      activeViewUid = duplicated.view_uid;
+      applySavedViewConfig(duplicated);
+      await loadActiveRecords(activeTable.table_uid, null, false, 50);
+      infoMsg = ft("tables.views.duplicated_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleToggleFavoriteSavedView(view: TableViewSummary): Promise<void> {
+    if (!activeTable) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}/favorite`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {},
+        },
+      );
+      savedViews = await fetchTableViews(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleSetDefaultSavedView(view: TableViewSummary): Promise<void> {
+    if (!activeTable) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest<{ view: TableViewSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}/default`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {},
+        },
+      );
+      savedViews = await fetchTableViews(activeTable.table_uid);
+      infoMsg = ft("tables.views.default_set_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDeleteSavedView(view: TableViewSummary): Promise<void> {
+    if (!activeTable || !view.can_edit) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest<{ deleted: boolean }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/views/${encodeURIComponent(view.view_uid)}`,
+        {
+          method: "DELETE",
+          csrf: true,
+        },
+      );
+      const refreshed = await fetchTableViews(activeTable.table_uid);
+      savedViews = refreshed;
+      if (activeViewUid === view.view_uid) {
+        const nextDefault = refreshed.find((v) => v.is_default) ?? null;
+        activeViewUid = nextDefault?.view_uid ?? null;
+        applySavedViewConfig(nextDefault);
+        await loadActiveRecords(activeTable.table_uid, null, false, 50);
+      }
+      infoMsg = ft("tables.views.deleted_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function unwrapQueryResult(
+    raw: RecordQueryResult | { result?: RecordQueryResult; query?: RecordQueryResult },
+  ): RecordQueryResult {
+    if (raw && typeof raw === "object") {
+      if ("result" in raw && raw.result && typeof raw.result === "object") {
+        return raw.result;
+      }
+      if ("query" in raw && raw.query && typeof raw.query === "object") {
+        return raw.query;
+      }
+    }
+    return raw as RecordQueryResult;
+  }
+
+  function formatAggNumber(val: number): string {
+    if (!Number.isFinite(val)) return "0";
+    if (Number.isInteger(val)) return String(val);
+    return String(Number(val.toFixed(4)));
+  }
+
+  function getFieldByUid(fieldUid: string): FieldDef | undefined {
+    return activeTable?.fields.find((f) => f.field_uid === fieldUid);
+  }
+
+  function formatGroupBucketValue(bucket: RecordGroupBucket): string {
+    if (
+      bucket.group_key === "__empty__" ||
+      bucket.group_value === null ||
+      bucket.group_value === undefined
+    ) {
+      return ft("tables.query.group_empty_value");
+    }
+    const field = getFieldByUid(bucket.field_uid);
+    const label = displayCellValue(bucket.group_value, field);
+    return label !== "" ? label : bucket.group_key;
+  }
+
+  function sortedCurrencyEntries(agg: FieldAggregateSummary): Array<[string, number]> {
+    if (!agg.currency_sums) return [];
+    return Object.entries(agg.currency_sums).sort(([a], [b]) => a.localeCompare(b));
+  }
+
+  function hasRenderableAggregate(agg: FieldAggregateSummary): boolean {
+    const field = getFieldByUid(agg.field_uid);
+    if (!field) return false;
+    if (field.field_type === "currency") {
+      return sortedCurrencyEntries(agg).length > 0;
+    }
+    return agg.sum !== null && agg.sum !== undefined;
+  }
+
+  // T068 Record Detail Drawer & deep-link state
+  let detailTableUid = $state<string | null>(null);
+  let detailRecordUid = $state<string | null>(null);
+  let lastSyncedDeepLinkKey = $state<string>("");
+
+  $effect(() => {
+    const tuid = initialTableUid;
+    const ruid = initialRecordUid;
+    const key = tuid && ruid ? `${tuid}:${ruid}` : "";
+    if (key === lastSyncedDeepLinkKey) return;
+    lastSyncedDeepLinkKey = key;
+    if (tuid && ruid) {
+      detailTableUid = tuid;
+      detailRecordUid = ruid;
+      if (!loading && activeTable?.table_uid !== tuid && tables.some((x) => x.table_uid === tuid)) {
+        void openTable(tuid);
+      }
+    } else {
+      detailRecordUid = null;
+      detailTableUid = null;
+    }
+  });
+
+  function openRecordDetail(recordUid: string): void {
+    if (!activeTable) return;
+    const tuid = activeTable.table_uid;
+    detailTableUid = tuid;
+    detailRecordUid = recordUid;
+    lastSyncedDeepLinkKey = `${tuid}:${recordUid}`;
+    onNavigate?.(
+      `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tuid)}/records/${encodeURIComponent(recordUid)}`,
+    );
+  }
+
+  function closeRecordDetail(): void {
+    detailRecordUid = null;
+    detailTableUid = null;
+    lastSyncedDeepLinkKey = "";
+    if (initialRecordUid) {
+      onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/tables`);
+    }
+  }
+
+  function handleDetailRecordUpdated(updated: SharedRecordItem): void {
+    records = records.map((r) =>
+      r.record_uid === updated.record_uid
+        ? {
+            ...r,
+            version: updated.version,
+            position: updated.position,
+            values: { ...updated.values },
+            ...(updated.computed_meta ? { computed_meta: { ...updated.computed_meta } } : {}),
+          }
+        : r,
+    );
+    if (activeTable) {
+      void refreshCurrencyAggregates(activeTable);
+      if (hasActiveQuery()) {
+        const limit = Math.min(200, Math.max(50, records.length));
+        void loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+    }
+  }
+
+  function handleDetailRelationsUpdated(): void {
+    if (!activeTable) return;
+    const limit = Math.min(200, Math.max(50, records.length));
+    void loadActiveRecords(activeTable.table_uid, null, false, limit);
+    kanbanRefreshSeq += 1;
+    calendarRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+  }
+
+  function handleDrawerOpenTask(taskUid: string): void {
+    detailRecordUid = null;
+    detailTableUid = null;
+    lastSyncedDeepLinkKey = "";
+    onOpenTask?.(taskUid);
+  }
+
+  // Create table form
+  let newTableName = $state("");
+
+  const CURRENCY_CODES = ["CNY", "USD", "EUR", "JPY"] as const;
+  const ROUNDING_MODES = ["half_up", "half_even", "floor", "ceil"] as const;
+  const CONVERTIBLE_FIELD_TYPES = [
+    "text",
+    "url",
+    "email",
+    "phone",
+    "integer",
+    "decimal",
+    "currency",
+    "percent",
+    "date",
+    "datetime",
+    "duration",
+    "status",
+    "single_select",
+    "multi_select",
+    "checkbox",
+  ] as const;
+
+  // Add / rename field state
+  let newFieldName = $state("");
+  let newFieldType = $state("text");
+  let newFieldMultiline = $state(false);
+  let newFieldScale = $state("2");
+  let newFieldRounding = $state("half_up");
+  let newFieldDefaultCurrency = $state("CNY");
+  let newFieldOptionsInput = $state("");
+  let newFieldAutoPrefix = $state("");
+  let renamingFieldUid = $state<string | null>(null);
+  let renameFieldDraft = $state("");
+
+  // T075 Cross-table relation creator state
+  const RELATION_CARDINALITIES: RelationCardinality[] = [
+    "one_to_one",
+    "one_to_many",
+    "many_to_one",
+    "many_to_many",
+  ];
+  let relationFormOpen = $state(false);
+  let relationName = $state("");
+  let relationTargetTableUid = $state("");
+  let relationCardinality = $state<RelationCardinality>("one_to_many");
+  let relationBidirectional = $state(false);
+  let relationReverseName = $state("");
+
+  // T076 Lookup & Rollup derived field creator state
+  const ROLLUP_OPS: RollupOp[] = ["count", "count_unique", "sum", "avg", "min", "max"];
+  let derivedFormOpen = $state(false);
+  let derivedKind = $state<DerivedFieldKind>("lookup");
+  let derivedName = $state("");
+  let derivedRelationFieldUid = $state("");
+  let derivedTargetFieldUid = $state("");
+  let derivedRollupOp = $state<RollupOp>("sum");
+  let derivedTargetFields = $state<FieldDef[]>([]);
+  let derivedTargetLoading = $state(false);
+  let derivedTargetLoadSeq = 0;
+
+  const activeRelationFields = $derived(
+    activeTable ? activeTable.fields.filter((f) => f.field_type === "relation") : [],
+  );
+
+  // T077 Formula field creator & editor modal state
+  let formulaFormOpen = $state(false);
+  let formulaNewFieldName = $state("");
+  let formulaEditorFieldUid = $state<string | null>(null);
+  const formulaEditorField = $derived(
+    activeTable && formulaEditorFieldUid
+      ? (activeTable.fields.find((f) => f.field_uid === formulaEditorFieldUid) ?? null)
+      : null,
+  );
+
+  // Option manager state (status / single_select / multi_select)
+  let managingOptionsFieldUid = $state<string | null>(null);
+  let newOptionLabel = $state("");
+  let renamingOptionKey = $state<string | null>(null);
+  let renameOptionDraft = $state("");
+  let pendingDeleteOption = $state<OptionImpactPreview | null>(null);
+  let mergeTargetOptionId = $state("");
+
+  // Field settings, conversion, deletion & sensitive policy state (T064)
+  let settingsFieldUid = $state<string | null>(null);
+  let settingsDescDraft = $state("");
+  let settingsDefaultDraft = $state("");
+  let settingsRequiredDraft = $state(false);
+  let settingsUniqueDraft = $state(false);
+  let settingsSensitiveEnabled = $state(false);
+  let settingsAllowEditorView = $state(false);
+  let settingsAllowViewerView = $state(false);
+  let settingsAllowEditorEdit = $state(false);
+  let settingsAllowOutbound = $state(false);
+  let settingsAllowModel = $state(false);
+  let settingsAllowAgent = $state(false);
+  let convertTargetType = $state("text");
+  let convertPreview = $state<TypeConversionPreview | null>(null);
+  let convertPreviewFieldUid = $state<string | null>(null);
+  let pendingDeleteField = $state<FieldDeletePreview | null>(null);
+  let deleteReplacementFieldUid = $state("");
+
+  // Create / edit record state & leases
+  let creatingRecord = $state(false);
+  let editingRecordUid = $state<string | null>(null);
+  let editingRecordLeaseToken = $state<string | null>(null);
+  let editingRedactedFields = $state<Record<string, boolean>>({});
+  let recordDraft = $state<Record<string, string>>({});
+  let recordCurrencyDraft = $state<Record<string, string>>({});
+  let recordBoolDraft = $state<Record<string, boolean>>({});
+  let recordMultiDraft = $state<Record<string, string[]>>({});
+
+  // Currency field aggregates & reference candidates
+  let currencyAggregates = $state<Record<string, CurrencyAggregateResult>>({});
+  let refCandidatesByKind = $state<Record<string, ReferenceCandidate[]>>({});
+  const currencyFields = $derived(
+    activeTable ? activeTable.fields.filter((f) => f.field_type === "currency") : [],
+  );
+
+  // Schema & record leases view
+  let schemaLeaseToken = $state<string | null>(null);
+  let schemaLeaseTableUid = $state<string | null>(null);
+  let schemaLeaseSnapshot = $state<LeaseSnapshot | null>(null);
+  let recordLeasesByUid = $state<Record<string, LeaseSnapshot>>({});
+  let takeoverReason = $state("");
+
+  function formatErr(err: unknown): string {
+    if (err && typeof err === "object" && "message_id" in err) {
+      const apiErr = err as ApiError;
+      const translated = ft(apiErr.message_id);
+      if (apiErr.code === "VALIDATION_ERROR" || apiErr.code === "CONFLICT") {
+        const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
+        if (translated !== apiErr.message_id && apiErr.message_id !== "system.error.internal") {
+          return detail && detail !== translated ? `${translated} (${detail})` : translated;
+        }
+        if (detail) {
+          return ft("tables.validation.failed", { detail });
+        }
+      }
+      return translated;
+    }
+    return ft("system.error.internal");
+  }
+
+  async function refreshLeases(tableUid: string): Promise<void> {
+    try {
+      const res = await apiRequest<{ leases: TableLeasesView }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/leases`,
+      );
+      schemaLeaseSnapshot = res.leases.schema_lease;
+      const map: Record<string, LeaseSnapshot> = {};
+      const prefix = `table_record:${tableUid}:`;
+      for (const l of res.leases.record_leases) {
+        if (l.resource_key.startsWith(prefix)) {
+          map[l.resource_key.slice(prefix.length)] = l;
+        }
+      }
+      recordLeasesByUid = map;
+    } catch {
+      // non-fatal poll refresh
+    }
+  }
+
+  async function releaseActiveLeasesQuiet(keepalive = false): Promise<void> {
+    if (editingRecordUid && editingRecordLeaseToken && activeTable) {
+      const url = `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(editingRecordUid)}/lease/release`;
+      const tok = editingRecordLeaseToken;
+      editingRecordLeaseToken = null;
+      if (keepalive) {
+        const csrf = getCsrfToken();
+        const hdrs: Record<string, string> = { "content-type": "application/json" };
+        if (csrf) hdrs["x-csrf-token"] = csrf;
+        await fetch(url, {
+          method: "POST",
+          headers: hdrs,
+          body: JSON.stringify({ lease_token: tok }),
+          keepalive: true,
+        }).catch(() => {});
+      } else {
+        await apiRequest(url, { method: "POST", csrf: true, body: { lease_token: tok } }).catch(
+          () => {},
+        );
+      }
+    }
+    if (schemaLeaseToken && schemaLeaseTableUid) {
+      const url = `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(schemaLeaseTableUid)}/schema-lease/release`;
+      const tok = schemaLeaseToken;
+      schemaLeaseToken = null;
+      schemaLeaseTableUid = null;
+      if (keepalive) {
+        const csrf = getCsrfToken();
+        const hdrs: Record<string, string> = { "content-type": "application/json" };
+        if (csrf) hdrs["x-csrf-token"] = csrf;
+        await fetch(url, {
+          method: "POST",
+          headers: hdrs,
+          body: JSON.stringify({ lease_token: tok }),
+          keepalive: true,
+        }).catch(() => {});
+      } else {
+        await apiRequest(url, { method: "POST", csrf: true, body: { lease_token: tok } }).catch(
+          () => {},
+        );
+      }
+    }
+  }
+
+  function isCurrencyValue(val: unknown): val is CurrencyValue {
+    if (!val || typeof val !== "object" || Array.isArray(val)) return false;
+    const obj = val as Record<string, unknown>;
+    return (
+      (typeof obj.amount === "string" || typeof obj.amount === "number") &&
+      typeof obj.currency === "string"
+    );
+  }
+
+  function getDefaultCurrency(field: FieldDef): string {
+    const raw = field.config?.default_currency;
+    return typeof raw === "string" && raw.trim() !== "" ? raw.trim().toUpperCase() : "CNY";
+  }
+
+  function isSelectFieldType(fieldType: string): boolean {
+    return (
+      fieldType === "status" ||
+      fieldType === "single_select" ||
+      fieldType === "multi_select"
+    );
+  }
+
+  function isSystemReadonlyField(fieldType: string): boolean {
+    return (
+      fieldType === "auto_number" ||
+      fieldType === "created_at" ||
+      fieldType === "created_by" ||
+      fieldType === "updated_at" ||
+      fieldType === "updated_by"
+    );
+  }
+
+  function isDerivedField(fieldType: string): boolean {
+    return fieldType === "lookup" || fieldType === "rollup" || fieldType === "formula";
+  }
+
+  function isReferenceField(fieldType: string): boolean {
+    return (
+      fieldType === "member" ||
+      fieldType === "agent" ||
+      fieldType === "task" ||
+      fieldType === "document" ||
+      fieldType === "attachment"
+    );
+  }
+
+  function isRedactedValue(val: unknown): boolean {
+    return isRedactedCell(val);
+  }
+
+  function getSensitivePolicy(field: FieldDef): SensitiveColumnPolicy | null {
+    const raw = field.config?.sensitive_policy;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    return raw as SensitiveColumnPolicy;
+  }
+
+  function isSensitiveField(field: FieldDef): boolean {
+    return getSensitivePolicy(field)?.enabled === true;
+  }
+
+  function isResolvedReferenceValue(val: unknown): val is ResolvedReferenceValue {
+    if (!val || typeof val !== "object" || Array.isArray(val)) return false;
+    const obj = val as Record<string, unknown>;
+    return typeof obj.ref_uid === "string" && typeof obj.stale === "boolean";
+  }
+
+  function getFieldOptions(field: FieldDef): SelectOption[] {
+    const raw = field.config?.options;
+    if (!Array.isArray(raw)) return [];
+    const out: SelectOption[] = [];
+    for (const item of raw) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const obj = item as Record<string, unknown>;
+        if (typeof obj.id === "string" && typeof obj.label === "string") {
+          const opt: SelectOption = {
+            id: obj.id,
+            label: obj.label,
+          };
+          if (typeof obj.color === "string") opt.color = obj.color;
+          if (typeof obj.order === "number") opt.order = obj.order;
+          out.push(opt);
+        }
+      }
+    }
+    return out;
+  }
+
+  function parseCommaOptions(raw: string): Array<{ id: string; label: string; order: number }> {
+    return raw
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0)
+      .map((label, order) => ({ id: "", label, order }));
+  }
+
+  function formatDurationHms(val: unknown): string {
+    let secs: number | null = null;
+    if (typeof val === "number" && Number.isFinite(val)) {
+      secs = Math.max(0, Math.trunc(val));
+    } else if (typeof val === "string" && /^\d+$/.test(val.trim())) {
+      secs = Math.max(0, Number.parseInt(val.trim(), 10));
+    }
+    if (secs === null) return String(val);
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function editCellValue(val: unknown): string {
+    if (val === null || val === undefined) return "";
+    if (typeof val === "object") return JSON.stringify(val);
+    return String(val);
+  }
+
+  function displayCellValue(val: unknown, field?: FieldDef): string {
+    if (val === null || val === undefined) return "";
+    if (isRedactedValue(val)) return ft("tables.sensitive.redacted");
+    const derivedErr = getDerivedError(val);
+    if (derivedErr) return formatDerivedErrorLabel(ft, derivedErr);
+    if (
+      field?.field_type === "lookup" ||
+      field?.field_type === "rollup" ||
+      field?.field_type === "formula"
+    ) {
+      return formatDerivedValue(val, ft);
+    }
+    if (isCurrencyValue(val)) return `${val.currency} ${val.amount}`;
+    if (field?.field_type === "percent") return `${String(val)}%`;
+    if (field?.field_type === "date") return String(val);
+    if (field?.field_type === "duration") return formatDurationHms(val);
+    if (field?.field_type === "checkbox") {
+      return val === true ? ft("tables.bool.yes") : ft("tables.bool.no");
+    }
+    if (field && (field.field_type === "status" || field.field_type === "single_select")) {
+      const optId = String(val);
+      const match = getFieldOptions(field).find((o) => o.id === optId);
+      return match ? match.label : optId;
+    }
+    if (field?.field_type === "multi_select" && Array.isArray(val)) {
+      const opts = getFieldOptions(field);
+      const labelMap = new Map(opts.map((o) => [o.id, o.label]));
+      return val
+        .map((item) => {
+          const id = String(item);
+          return labelMap.get(id) ?? id;
+        })
+        .join(", ");
+    }
+    if (field?.field_type === "created_by" || field?.field_type === "updated_by") {
+      if (typeof val === "string") return val;
+      if (typeof val === "object" && !Array.isArray(val)) {
+        const obj = val as Record<string, unknown>;
+        if (typeof obj.label === "string" && obj.label.trim() !== "") return obj.label;
+        if (typeof obj.uid === "string" && obj.uid.trim() !== "") return obj.uid;
+        if (typeof obj.ref_uid === "string" && obj.ref_uid.trim() !== "") return obj.ref_uid;
+      }
+      return String(val);
+    }
+    if (field?.field_type === "relation") {
+      const formatRelItem = (item: unknown): string => {
+        if (item === null || item === undefined) return "";
+        if (typeof item === "string") return item;
+        if (typeof item === "object" && !Array.isArray(item)) {
+          const obj = item as Record<string, unknown>;
+          if (obj.stale === true) return ft("tables.relation.stale_badge");
+          if (typeof obj.display_label === "string" && obj.display_label.trim() !== "") {
+            return obj.display_label;
+          }
+          if (typeof obj.label === "string" && obj.label.trim() !== "") {
+            return obj.label;
+          }
+          if (typeof obj.target_record_uid === "string" && obj.target_record_uid.trim() !== "") {
+            return obj.target_record_uid;
+          }
+          if (typeof obj.record_uid === "string" && obj.record_uid.trim() !== "") {
+            return obj.record_uid;
+          }
+        }
+        return String(item);
+      };
+      if (Array.isArray(val)) {
+        return val.map(formatRelItem).filter((s) => s.length > 0).join(", ");
+      }
+      return formatRelItem(val);
+    }
+    if (field && isReferenceField(field.field_type)) {
+      if (isResolvedReferenceValue(val)) {
+        if (val.stale) return `${ft("tables.ref.stale")} (${val.ref_uid})`;
+        return val.label && val.label.trim() !== "" ? val.label : val.ref_uid;
+      }
+      if (Array.isArray(val)) {
+        return val
+          .map((item) => {
+            if (isResolvedReferenceValue(item)) {
+              if (item.stale) return `${ft("tables.ref.stale")} (${item.ref_uid})`;
+              return item.label && item.label.trim() !== "" ? item.label : item.ref_uid;
+            }
+            return String(item);
+          })
+          .join(", ");
+      }
+      return String(val);
+    }
+    if (typeof val === "object") return JSON.stringify(val);
+    return String(val);
+  }
+
+  async function refreshReferenceCandidates(table: TableDetail): Promise<void> {
+    const kinds = Array.from(
+      new Set(table.fields.filter((f) => isReferenceField(f.field_type)).map((f) => f.field_type)),
+    );
+    if (kinds.length === 0) {
+      refCandidatesByKind = {};
+      return;
+    }
+    const next: Record<string, ReferenceCandidate[]> = {};
+    await Promise.all(
+      kinds.map(async (kind) => {
+        try {
+          const res = await apiRequest<{ candidates: ReferenceCandidate[] }>(
+            `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(table.table_uid)}/reference-candidates?kind=${encodeURIComponent(kind)}`,
+          );
+          next[kind] = Array.isArray(res.candidates) ? res.candidates : [];
+        } catch {
+          next[kind] = [];
+        }
+      }),
+    );
+    refCandidatesByKind = next;
+  }
+
+  async function refreshCurrencyAggregates(table: TableDetail): Promise<void> {
+    const cFields = table.fields.filter((f) => f.field_type === "currency");
+    if (cFields.length === 0) {
+      currencyAggregates = {};
+      return;
+    }
+    const next: Record<string, CurrencyAggregateResult> = {};
+    await Promise.all(
+      cFields.map(async (f) => {
+        try {
+          const res = await apiRequest<{ aggregate: CurrencyAggregateResult }>(
+            `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(table.table_uid)}/fields/${encodeURIComponent(f.field_uid)}/aggregate`,
+          );
+          next[f.field_uid] = res.aggregate;
+        } catch {
+          // non-fatal aggregate refresh
+        }
+      }),
+    );
+    currencyAggregates = next;
+  }
+
+  function fieldTypeLabel(fieldType: string): string {
+    const key = `tables.type.${fieldType}`;
+    const label = ft(key);
+    return label === key ? fieldType : label;
+  }
+
+  async function loadTables(selectUid?: string): Promise<void> {
+    loading = true;
+    errorMsg = null;
+    try {
+      const res = await apiRequest<{ tables: TableSummary[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables`,
+      );
+      tables = res.tables;
+      const targetUid =
+        selectUid ??
+        (activeTable && tables.some((x) => x.table_uid === activeTable!.table_uid)
+          ? activeTable.table_uid
+          : tables[0]?.table_uid);
+      if (targetUid) {
+        await openTable(targetUid);
+      } else {
+        activeTable = null;
+        gridLayout = null;
+        records = [];
+        currencyAggregates = {};
+        refCandidatesByKind = {};
+        nextCursor = null;
+        hasMore = false;
+        selectedGridRecordUids = [];
+        batchModalOpen = false;
+        formulaFormOpen = false;
+        formulaEditorFieldUid = null;
+        savedViews = [];
+        activeViewUid = null;
+        activeKanbanGroupByFieldUid = "";
+        activeCalendarStartFieldUid = "";
+        activeCalendarEndFieldUid = "";
+        activeCalendarMode = "month";
+        if (
+          recordsViewMode === "kanban" ||
+          recordsViewMode === "calendar" ||
+          recordsViewMode === "gallery" ||
+          recordsViewMode === "form"
+        ) {
+          recordsViewMode = "grid";
+        }
+        resetQueryState();
+      }
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function flushGridLayoutSave(keepalive = false): Promise<void> {
+    if (layoutSaveTimer !== null) {
+      clearTimeout(layoutSaveTimer);
+      layoutSaveTimer = null;
+    }
+    const pending = pendingLayoutSave;
+    if (!pending) return;
+    pendingLayoutSave = null;
+    const url = `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(pending.tableUid)}/grid-layout`;
+    if (keepalive) {
+      const csrf = getCsrfToken();
+      const hdrs: Record<string, string> = { "content-type": "application/json" };
+      if (csrf) hdrs["x-csrf-token"] = csrf;
+      await fetch(url, {
+        method: "PUT",
+        headers: hdrs,
+        body: JSON.stringify({ layout: pending.layout }),
+        keepalive: true,
+      }).catch(() => {});
+      return;
+    }
+    try {
+      await apiRequest<{ layout: GridLayoutConfig }>(url, {
+        method: "PUT",
+        csrf: true,
+        body: { layout: pending.layout },
+      });
+    } catch {
+      // Non-fatal layout persistence failure
+    }
+  }
+
+  function handleGridLayoutChange(layout: GridLayoutConfig): void {
+    if (!activeTable) return;
+    const targetTableUid = activeTable.table_uid;
+    gridLayout = layout;
+    pendingLayoutSave = { tableUid: targetTableUid, layout };
+    if (layoutSaveTimer !== null) {
+      clearTimeout(layoutSaveTimer);
+    }
+    layoutSaveTimer = setTimeout(() => {
+      layoutSaveTimer = null;
+      void flushGridLayoutSave(false);
+    }, 250);
+  }
+
+  async function openTable(tableUid: string): Promise<void> {
+    errorMsg = null;
+    const sameTableRefresh = Boolean(activeTable && activeTable.table_uid === tableUid);
+    const switchedTable = Boolean(activeTable && activeTable.table_uid !== tableUid);
+    if (switchedTable) {
+      await flushGridLayoutSave(false);
+      await releaseActiveLeasesQuiet(false);
+      gridLayout = null;
+      selectedGridRecordUids = [];
+      batchModalOpen = false;
+      savedViews = [];
+      activeViewUid = null;
+      activeKanbanGroupByFieldUid = "";
+      activeCalendarStartFieldUid = "";
+      activeCalendarEndFieldUid = "";
+      activeCalendarMode = "month";
+      if (
+        recordsViewMode === "kanban" ||
+        recordsViewMode === "calendar" ||
+        recordsViewMode === "gallery" ||
+        recordsViewMode === "form"
+      ) {
+        recordsViewMode = "grid";
+      }
+      resetQueryState();
+    } else if (pendingLayoutSave && pendingLayoutSave.tableUid === tableUid) {
+      await flushGridLayoutSave(false);
+    }
+    try {
+      const [detailRes, layoutRes, viewsList] = await Promise.all([
+        apiRequest<{ table: TableDetail }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}`,
+        ),
+        apiRequest<{ layout: Partial<GridLayoutConfig> | null }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/grid-layout`,
+        ).catch(() => ({ layout: null })),
+        fetchTableViews(tableUid).catch(() => [] as TableViewSummary[]),
+      ]);
+      gridLayout = layoutRes.layout ?? null;
+      activeTable = detailRes.table;
+      savedViews = viewsList;
+      if (!sameTableRefresh) {
+        const defaultView = viewsList.find((v) => v.is_default) ?? null;
+        if (defaultView) {
+          activeViewUid = defaultView.view_uid;
+          applySavedViewConfig(defaultView);
+        } else {
+          activeViewUid = null;
+          resetQueryState();
+        }
+      } else if (activeViewUid && !viewsList.some((v) => v.view_uid === activeViewUid)) {
+        const defaultView = viewsList.find((v) => v.is_default) ?? null;
+        activeViewUid = defaultView?.view_uid ?? null;
+        applySavedViewConfig(defaultView);
+      }
+      creatingRecord = false;
+      editingRecordUid = null;
+      editingRecordLeaseToken = null;
+      renamingFieldUid = null;
+      if (switchedTable) {
+        relationFormOpen = false;
+        derivedFormOpen = false;
+        derivedRelationFieldUid = "";
+        derivedTargetFieldUid = "";
+        derivedTargetFields = [];
+        formulaFormOpen = false;
+        formulaEditorFieldUid = null;
+      } else if (
+        formulaEditorFieldUid &&
+        !detailRes.table.fields.some((f) => f.field_uid === formulaEditorFieldUid)
+      ) {
+        formulaEditorFieldUid = null;
+      }
+      if (
+        switchedTable ||
+        (managingOptionsFieldUid &&
+          !detailRes.table.fields.some((f) => f.field_uid === managingOptionsFieldUid))
+      ) {
+        managingOptionsFieldUid = null;
+        renamingOptionKey = null;
+        pendingDeleteOption = null;
+        mergeTargetOptionId = "";
+        newOptionLabel = "";
+      }
+      if (
+        switchedTable ||
+        (settingsFieldUid &&
+          !detailRes.table.fields.some((f) => f.field_uid === settingsFieldUid))
+      ) {
+        settingsFieldUid = null;
+        convertPreview = null;
+        convertPreviewFieldUid = null;
+        pendingDeleteField = null;
+        deleteReplacementFieldUid = "";
+      }
+      await Promise.all([
+        loadActiveRecords(tableUid, null, false),
+        refreshLeases(tableUid),
+        refreshCurrencyAggregates(detailRes.table),
+        refreshReferenceCandidates(detailRes.table),
+      ]);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    }
+  }
+
+  async function acquireSchemaLease(): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ lease: { lease_token: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      schemaLeaseToken = res.lease.lease_token;
+      schemaLeaseTableUid = activeTable.table_uid;
+      await refreshLeases(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+      await refreshLeases(activeTable.table_uid);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function releaseSchemaLease(): Promise<void> {
+    if (!activeTable || !schemaLeaseToken) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease/release`,
+        { method: "POST", csrf: true, body: { lease_token: schemaLeaseToken } },
+      );
+      schemaLeaseToken = null;
+      schemaLeaseTableUid = null;
+      await refreshLeases(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleTakeoverSchemaLease(): Promise<void> {
+    if (!activeTable || !isProjectAdmin) return;
+    const reason = takeoverReason.trim();
+    if (!reason) {
+      errorMsg = ft("tables.lease.takeover_reason_required");
+      return;
+    }
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ lease: { lease_token: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease/takeover`,
+        { method: "POST", csrf: true, body: { reason } },
+      );
+      schemaLeaseToken = res.lease.lease_token;
+      schemaLeaseTableUid = activeTable.table_uid;
+      takeoverReason = "";
+      infoMsg = ft("tables.lease.takeover_success");
+      await refreshLeases(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleTakeoverRecordLease(recordUid: string): Promise<void> {
+    if (!activeTable || !isProjectAdmin) return;
+    const reason = takeoverReason.trim();
+    if (!reason) {
+      errorMsg = ft("tables.lease.takeover_reason_required");
+      return;
+    }
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(recordUid)}/lease/takeover`,
+        { method: "POST", csrf: true, body: { reason } },
+      );
+      takeoverReason = "";
+      await refreshLeases(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  interface BatchRecordsResponse {
+    batch: {
+      table_uid: string;
+      schema_version: number;
+      created: RecordItem[];
+      updated: RecordItem[];
+      deleted_record_uids: string[];
+    };
+  }
+
+  async function loadRecordsPage(
+    tableUid: string,
+    cursor: string | null,
+    append: boolean,
+    limit = 50,
+  ): Promise<void> {
+    if (append && loadingMoreRecords) return;
+    if (append) loadingMoreRecords = true;
+    try {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (cursor) params.set("cursor", cursor);
+      const page = await apiRequest<RecordPage>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/records?${params.toString()}`,
+      );
+      if (append) {
+        const existingUids = new Set(records.map((r) => r.record_uid));
+        const fresh = page.records.filter((r) => !existingUids.has(r.record_uid));
+        records = [...records, ...fresh];
+      } else {
+        records = page.records;
+      }
+      nextCursor = page.next_cursor;
+      hasMore = page.has_more;
+    } finally {
+      if (append) loadingMoreRecords = false;
+    }
+  }
+
+  async function queryRecordsPage(
+    tableUid: string,
+    cursor: string | null,
+    append: boolean,
+    limit = 50,
+  ): Promise<void> {
+    if (append && loadingMoreRecords) return;
+    if (append) loadingMoreRecords = true;
+    try {
+      const body: Record<string, unknown> = {
+        filter: hasFilterConditions(activeFilter) ? activeFilter : null,
+        sorts: activeSorts,
+        groups: activeGroups,
+        limit,
+      };
+      if (cursor) body.cursor = cursor;
+      const raw = await apiRequest<
+        RecordQueryResult | { result?: RecordQueryResult; query?: RecordQueryResult }
+      >(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/records/query`,
+        {
+          method: "POST",
+          csrf: true,
+          body,
+        },
+      );
+      const res = unwrapQueryResult(raw);
+      const incoming = Array.isArray(res.records) ? res.records : [];
+      if (append) {
+        const existingUids = new Set(records.map((r) => r.record_uid));
+        const fresh = incoming.filter((r) => !existingUids.has(r.record_uid));
+        records = [...records, ...fresh];
+      } else {
+        records = incoming;
+      }
+      nextCursor = res.next_cursor ?? null;
+      hasMore = Boolean(res.has_more);
+      queryTotalMatched = typeof res.total_matched === "number" ? res.total_matched : incoming.length;
+      queryGroupsResult = Array.isArray(res.groups) ? res.groups : [];
+      queryTotalsResult = Array.isArray(res.totals) ? res.totals : [];
+    } finally {
+      if (append) loadingMoreRecords = false;
+    }
+  }
+
+  async function loadActiveRecords(
+    tableUid: string,
+    cursor: string | null,
+    append: boolean,
+    limit = 50,
+  ): Promise<void> {
+    if (hasActiveQuery() || activeViewUid !== null) {
+      await queryRecordsPage(tableUid, cursor, append, limit);
+    } else {
+      queryGroupsResult = [];
+      queryTotalsResult = [];
+      queryTotalMatched = null;
+      await loadRecordsPage(tableUid, cursor, append, limit);
+    }
+  }
+
+  async function handleQueryParamsChanged(params: {
+    filter: FilterGroup;
+    sorts: SortSpec[];
+    groups: GroupLevelSpec[];
+  }): Promise<void> {
+    activeFilter = params.filter;
+    activeSorts = params.sorts;
+    activeGroups = params.groups;
+    if (!activeTable) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await loadActiveRecords(activeTable.table_uid, null, false, 50);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleGridBatch(ops: GridBatchOp[]): Promise<boolean> {
+    if (!activeTable || !canWrite || ops.length === 0) return false;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<BatchRecordsResponse>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/batch`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            expected_schema_version: activeTable.schema_version,
+            items: ops,
+          },
+        },
+      );
+      const batch = res.batch;
+      const deletedSet = new Set(batch.deleted_record_uids ?? []);
+      const updatedByUid = new Map<string, RecordItem>();
+      for (const u of batch.updated ?? []) {
+        updatedByUid.set(u.record_uid, u);
+      }
+      const nextRecords: RecordItem[] = [];
+      for (const r of records) {
+        if (deletedSet.has(r.record_uid)) continue;
+        const upd = updatedByUid.get(r.record_uid);
+        nextRecords.push(upd ?? r);
+      }
+      for (const c of batch.created ?? []) {
+        nextRecords.push(c);
+      }
+      records = nextRecords;
+      const delta = (batch.created?.length ?? 0) - deletedSet.size;
+      if (delta !== 0) {
+        const nextCount = Math.max(0, activeTable.record_count + delta);
+        activeTable = { ...activeTable, record_count: nextCount };
+        tables = tables.map((tItem) =>
+          tItem.table_uid === activeTable!.table_uid
+            ? { ...tItem, record_count: nextCount }
+            : tItem,
+        );
+      }
+      if (hasActiveQuery()) {
+        const limit = Math.min(200, Math.max(50, nextRecords.length));
+        await loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+      void refreshCurrencyAggregates(activeTable);
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+      return true;
+    } catch (e) {
+      errorMsg = formatErr(e);
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleGridCreateRecord(values?: Record<string, unknown>): Promise<void> {
+    await handleGridBatch([{ op: "create", values: values ?? {} }]);
+  }
+
+  async function handleGridLoadMore(): Promise<void> {
+    if (!activeTable || !hasMore || !nextCursor || loadingMoreRecords) return;
+    try {
+      await loadActiveRecords(activeTable.table_uid, nextCursor, true, 50);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    }
+  }
+
+  async function handleGridAddField(
+    name: string,
+    fieldType: string,
+    config?: Record<string, unknown>,
+  ): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: trimmed,
+            field_type: fieldType,
+            config,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleGridRenameField(fieldUid: string, nextName: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(fieldUid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            name: trimmed,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleGridReorderFields(fieldUids: string[]): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/reorder`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            field_uids: fieldUids,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleGridDeleteField(fieldUid: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const field = activeTable.fields.find((f) => f.field_uid === fieldUid);
+    if (!field || field.is_primary) return;
+    settingsFieldUid = field.field_uid;
+    syncSettingsDraftFromField(field);
+    await handleStartDeleteField(field);
+  }
+
+  async function handleGridReorderRecords(recordUids: string[]): Promise<void> {
+    if (!activeTable || !canWrite || recordUids.length === 0) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/reorder`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            record_uids: recordUids,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      const byUid = new Map(records.map((r) => [r.record_uid, r]));
+      const reordered: RecordItem[] = [];
+      const seen = new Set<string>();
+      for (let i = 0; i < recordUids.length; i += 1) {
+        const uid = recordUids[i];
+        if (!uid) continue;
+        const rec = byUid.get(uid);
+        if (rec) {
+          reordered.push({ ...rec, position: i });
+          seen.add(uid);
+        }
+      }
+      for (const rec of records) {
+        if (!seen.has(rec.record_uid)) {
+          reordered.push(rec);
+        }
+      }
+      records = reordered;
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateTable(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    const trimmed = newTableName.trim();
+    if (!trimmed || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ table: TableDetail }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { name: trimmed },
+        },
+      );
+      newTableName = "";
+      await loadTables(res.table.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDuplicateStructure(): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const copyName = `${activeTable.name}${ft("tables.duplicate_suffix")}`;
+      const res = await apiRequest<{ table: TableDetail }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/duplicate-structure`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { name: copyName },
+        },
+      );
+      infoMsg = ft("tables.duplicated_notice");
+      await loadTables(res.table.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleAddField(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!activeTable || !canWrite) return;
+    const trimmed = newFieldName.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      let config: Record<string, unknown> | undefined;
+      if (newFieldType === "text" && newFieldMultiline) {
+        config = { multiline: true };
+      } else if (
+        newFieldType === "decimal" ||
+        newFieldType === "percent" ||
+        newFieldType === "currency"
+      ) {
+        const cfg: Record<string, unknown> = {
+          rounding: newFieldRounding,
+        };
+        const parsedScale = Number.parseInt(newFieldScale, 10);
+        if (!Number.isNaN(parsedScale) && parsedScale >= 0) {
+          cfg.scale = parsedScale;
+        }
+        if (newFieldType === "currency") {
+          cfg.default_currency = newFieldDefaultCurrency;
+        }
+        config = cfg;
+      } else if (isSelectFieldType(newFieldType)) {
+        config = {
+          options: parseCommaOptions(newFieldOptionsInput),
+        };
+      } else if (newFieldType === "auto_number") {
+        const trimmedPrefix = newFieldAutoPrefix.trim();
+        if (trimmedPrefix !== "") {
+          config = { prefix: trimmedPrefix };
+        }
+      }
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: trimmed,
+            field_type: newFieldType,
+            config,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      newFieldName = "";
+      newFieldMultiline = false;
+      newFieldScale = "2";
+      newFieldRounding = "half_up";
+      newFieldDefaultCurrency = "CNY";
+      newFieldOptionsInput = "";
+      newFieldAutoPrefix = "";
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function startRenameField(field: FieldDef): void {
+    renamingFieldUid = field.field_uid;
+    renameFieldDraft = field.name;
+  }
+
+  async function saveRenameField(fieldUid: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const trimmed = renameFieldDraft.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(fieldUid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            name: trimmed,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      renamingFieldUid = null;
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function toggleFieldIndex(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            is_indexed: !field.is_indexed,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function moveField(index: number, delta: number): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= activeTable.fields.length) return;
+    const uids = activeTable.fields.map((f) => f.field_uid);
+    const [moved] = uids.splice(index, 1);
+    if (!moved) return;
+    uids.splice(nextIdx, 0, moved);
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/reorder`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            field_uids: uids,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function toggleOptionManager(fieldUid: string): void {
+    errorMsg = null;
+    if (managingOptionsFieldUid === fieldUid) {
+      managingOptionsFieldUid = null;
+      renamingOptionKey = null;
+      pendingDeleteOption = null;
+      mergeTargetOptionId = "";
+      newOptionLabel = "";
+    } else {
+      managingOptionsFieldUid = fieldUid;
+      renamingOptionKey = null;
+      pendingDeleteOption = null;
+      mergeTargetOptionId = "";
+      newOptionLabel = "";
+    }
+  }
+
+  function startRenameOption(fieldUid: string, opt: SelectOption): void {
+    renamingOptionKey = `${fieldUid}:${opt.id}`;
+    renameOptionDraft = opt.label;
+    pendingDeleteOption = null;
+  }
+
+  async function saveRenameOption(fieldUid: string, optionId: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const trimmed = renameOptionDraft.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(fieldUid)}/options/${encodeURIComponent(optionId)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            label: trimmed,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      renamingOptionKey = null;
+      renameOptionDraft = "";
+      infoMsg = ft("tables.options.rename_success");
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleAddOption(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    const trimmed = newOptionLabel.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const existing = getFieldOptions(field);
+      const nextOptions = [
+        ...existing,
+        { id: "", label: trimmed, order: existing.length },
+      ];
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            config: {
+              ...(field.config ?? {}),
+              options: nextOptions,
+            },
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      newOptionLabel = "";
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function startDeleteOptionImpact(fieldUid: string, opt: SelectOption): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    renamingOptionKey = null;
+    try {
+      const res = await apiRequest<{ impact: OptionImpactPreview }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(fieldUid)}/options/${encodeURIComponent(opt.id)}/impact`,
+      );
+      pendingDeleteOption = {
+        field_uid: fieldUid,
+        option_id: res.impact.option_id,
+        option_label: res.impact.option_label ?? opt.label,
+        affected_record_count: res.impact.affected_record_count,
+        sample_record_uids: res.impact.sample_record_uids ?? [],
+      };
+      mergeTargetOptionId = "";
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function confirmDeleteOrMergeOption(): Promise<void> {
+    if (!activeTable || !canWrite || !pendingDeleteOption) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    const target = pendingDeleteOption;
+    try {
+      const res = await apiRequest<{
+        result?: { affected_record_count?: number };
+        affected_record_count?: number;
+      }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(target.field_uid)}/options/${encodeURIComponent(target.option_id)}/delete`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            merge_into_option_id: mergeTargetOptionId || undefined,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      const affected =
+        res.result?.affected_record_count ??
+        res.affected_record_count ??
+        target.affected_record_count;
+      pendingDeleteOption = null;
+      mergeTargetOptionId = "";
+      infoMsg = ft("tables.options.delete_success", { count: affected });
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function syncSettingsDraftFromField(field: FieldDef): void {
+    settingsDescDraft = field.description ?? "";
+    settingsDefaultDraft = editCellValue(field.default_value);
+    settingsRequiredDraft = Boolean(field.is_required);
+    settingsUniqueDraft = Boolean(field.is_unique);
+    const sp = getSensitivePolicy(field);
+    settingsSensitiveEnabled = Boolean(sp?.enabled);
+    const vRoles = sp?.allow_view_roles ?? sp?.view_roles ?? [];
+    const eRoles = sp?.allow_edit_roles ?? sp?.edit_roles ?? [];
+    settingsAllowEditorView = vRoles.includes("editor");
+    settingsAllowViewerView = vRoles.includes("viewer");
+    settingsAllowEditorEdit = eRoles.includes("editor");
+    settingsAllowOutbound = Boolean(sp?.allow_outbound);
+    settingsAllowModel = Boolean(sp?.allow_model);
+    settingsAllowAgent = Boolean(sp?.allow_agent);
+    convertTargetType = field.field_type;
+  }
+
+  function toggleFieldSettings(field: FieldDef): void {
+    errorMsg = null;
+    infoMsg = null;
+    if (settingsFieldUid === field.field_uid) {
+      settingsFieldUid = null;
+      convertPreview = null;
+      convertPreviewFieldUid = null;
+      pendingDeleteField = null;
+      deleteReplacementFieldUid = "";
+      return;
+    }
+    settingsFieldUid = field.field_uid;
+    syncSettingsDraftFromField(field);
+    convertPreview = null;
+    convertPreviewFieldUid = null;
+    pendingDeleteField = null;
+    deleteReplacementFieldUid = "";
+  }
+
+  async function saveFieldSettings(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const body: Record<string, unknown> = {
+        description: settingsDescDraft.trim(),
+        is_required: settingsRequiredDraft,
+        is_unique: settingsUniqueDraft,
+        schema_lease_token: schemaLeaseToken ?? undefined,
+        expected_schema_version: activeTable.schema_version,
+      };
+      const trimmedDef = settingsDefaultDraft.trim();
+      if (trimmedDef !== "") {
+        if (field.field_type === "integer") {
+          const parsed = Number.parseInt(trimmedDef, 10);
+          body.default_value = Number.isNaN(parsed) ? trimmedDef : parsed;
+        } else if (field.field_type === "checkbox") {
+          body.default_value = trimmedDef === "true" || trimmedDef === "1";
+        } else {
+          body.default_value = field.field_type === "text" ? settingsDefaultDraft : trimmedDef;
+        }
+      } else if (field.default_value !== null && field.default_value !== undefined) {
+        body.default_value = null;
+      }
+      if (isProjectAdmin) {
+        const viewRoles = ["team_owner", "team_admin", "project_admin"];
+        if (settingsAllowEditorView) viewRoles.push("editor");
+        if (settingsAllowViewerView) viewRoles.push("viewer");
+        const editRoles = ["team_owner", "team_admin", "project_admin"];
+        if (settingsAllowEditorEdit) editRoles.push("editor");
+        const exportRoles = ["team_owner", "team_admin", "project_admin"];
+        body.config = {
+          ...(field.config ?? {}),
+          sensitive_policy: {
+            enabled: settingsSensitiveEnabled,
+            classification: settingsSensitiveEnabled ? "confidential" : "",
+            allow_view_roles: viewRoles,
+            allow_edit_roles: editRoles,
+            allow_export_roles: exportRoles,
+            allow_outbound: settingsAllowOutbound,
+            allow_model: settingsAllowModel,
+            allow_agent: settingsAllowAgent,
+          },
+        };
+      }
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body,
+        },
+      );
+      infoMsg = ft("tables.field.save_settings_success");
+      await openTable(activeTable.table_uid);
+      const updated = activeTable?.fields.find((f) => f.field_uid === field.field_uid);
+      if (updated) {
+        syncSettingsDraftFromField(updated);
+      }
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleSetPrimaryField(fieldUid: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(fieldUid)}/set-primary`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      infoMsg = ft("tables.field.set_primary_success");
+      await openTable(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handlePreviewConvertField(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ preview: TypeConversionPreview }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}/convert-preview`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            to_type: convertTargetType,
+          },
+        },
+      );
+      convertPreview = res.preview;
+      convertPreviewFieldUid = field.field_uid;
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleConfirmConvertField(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{
+        result?: { converted_count?: number; preserved_failed_count?: number };
+      }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}/convert`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            to_type: convertTargetType,
+            failure_mode: "preserve_failed_cells",
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      convertPreview = null;
+      convertPreviewFieldUid = null;
+      infoMsg = ft("tables.field.convert_success", {
+        converted: res.result?.converted_count ?? 0,
+        preserved: res.result?.preserved_failed_count ?? 0,
+      });
+      await openTable(activeTable.table_uid);
+      const updated = activeTable?.fields.find((f) => f.field_uid === field.field_uid);
+      if (updated) {
+        syncSettingsDraftFromField(updated);
+      }
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function toggleRelationForm(): void {
+    relationFormOpen = !relationFormOpen;
+    if (relationFormOpen) {
+      derivedFormOpen = false;
+      formulaFormOpen = false;
+      const validExisting = tables.some((tItem) => tItem.table_uid === relationTargetTableUid);
+      if (!validExisting) {
+        const other = tables.find((tItem) => tItem.table_uid !== activeTable?.table_uid);
+        relationTargetTableUid = other?.table_uid ?? tables[0]?.table_uid ?? "";
+      }
+    }
+  }
+
+  async function handleCreateRelation(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!activeTable || !canWrite) return;
+    const trimmedName = relationName.trim();
+    const targetUid = relationTargetTableUid.trim();
+    if (!trimmedName || !targetUid) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const body: Record<string, unknown> = {
+        name: trimmedName,
+        target_table_uid: targetUid,
+        cardinality: relationCardinality,
+        is_bidirectional: relationBidirectional,
+      };
+      const trimmedReverse = relationReverseName.trim();
+      if (relationBidirectional && trimmedReverse) {
+        body.reverse_field_name = trimmedReverse;
+      }
+      await apiRequest<CreateRelationResponse>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/relations`,
+        {
+          method: "POST",
+          csrf: true,
+          body,
+        },
+      );
+      relationName = "";
+      relationReverseName = "";
+      relationFormOpen = false;
+      const listRes = await apiRequest<{ tables: TableSummary[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables`,
+      );
+      tables = listRes.tables;
+      await openTable(activeTable.table_uid);
+      infoMsg = ft("tables.relation.created_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function getRelationTargetTableUid(field: FieldDef): string {
+    const raw = field.config?.target_table_uid;
+    return typeof raw === "string" ? raw.trim() : "";
+  }
+
+  async function loadDerivedTargetFields(relationFieldUid: string): Promise<void> {
+    const seq = ++derivedTargetLoadSeq;
+    const relField = activeRelationFields.find((f) => f.field_uid === relationFieldUid);
+    const targetTableUid = relField ? getRelationTargetTableUid(relField) : "";
+    if (!targetTableUid) {
+      derivedTargetFields = [];
+      derivedTargetFieldUid = "";
+      derivedTargetLoading = false;
+      return;
+    }
+    derivedTargetLoading = true;
+    try {
+      const res = await apiRequest<{ table: TableDetail }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(targetTableUid)}`,
+      );
+      if (seq !== derivedTargetLoadSeq) return;
+      const fields = Array.isArray(res.table?.fields) ? res.table.fields : [];
+      derivedTargetFields = fields;
+      if (!fields.some((f) => f.field_uid === derivedTargetFieldUid)) {
+        derivedTargetFieldUid = "";
+      }
+    } catch (e) {
+      if (seq !== derivedTargetLoadSeq) return;
+      derivedTargetFields = [];
+      derivedTargetFieldUid = "";
+      errorMsg = formatErr(e);
+    } finally {
+      if (seq === derivedTargetLoadSeq) {
+        derivedTargetLoading = false;
+      }
+    }
+  }
+
+  function toggleDerivedForm(): void {
+    derivedFormOpen = !derivedFormOpen;
+    if (derivedFormOpen) {
+      relationFormOpen = false;
+      formulaFormOpen = false;
+      if (activeRelationFields.length > 0) {
+        const hasValid = activeRelationFields.some(
+          (f) => f.field_uid === derivedRelationFieldUid,
+        );
+        if (!hasValid) {
+          derivedRelationFieldUid = activeRelationFields[0]!.field_uid;
+          derivedTargetFieldUid = "";
+          void loadDerivedTargetFields(derivedRelationFieldUid);
+        } else if (derivedTargetFields.length === 0) {
+          void loadDerivedTargetFields(derivedRelationFieldUid);
+        }
+      } else {
+        derivedRelationFieldUid = "";
+        derivedTargetFieldUid = "";
+        derivedTargetFields = [];
+      }
+    }
+  }
+
+  function handleDerivedRelationChange(ev: Event): void {
+    const target = ev.currentTarget as HTMLSelectElement;
+    derivedRelationFieldUid = target.value;
+    derivedTargetFieldUid = "";
+    void loadDerivedTargetFields(derivedRelationFieldUid);
+  }
+
+  async function handleCreateDerivedField(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!activeTable || !canWrite) return;
+    const trimmedName = derivedName.trim();
+    const relUid = derivedRelationFieldUid.trim();
+    const tgtUid = derivedTargetFieldUid.trim();
+    if (!trimmedName || !relUid || !tgtUid) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const config: Record<string, unknown> =
+        derivedKind === "rollup"
+          ? {
+              relation_field_uid: relUid,
+              target_field_uid: tgtUid,
+              op: derivedRollupOp,
+            }
+          : {
+              relation_field_uid: relUid,
+              target_field_uid: tgtUid,
+            };
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: trimmedName,
+            field_type: derivedKind,
+            config,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      derivedName = "";
+      derivedTargetFieldUid = "";
+      derivedFormOpen = false;
+      const listRes = await apiRequest<{ tables: TableSummary[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables`,
+      );
+      tables = listRes.tables;
+      await openTable(activeTable.table_uid);
+      infoMsg = ft("tables.derived.created_notice");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function toggleFormulaForm(): void {
+    formulaFormOpen = !formulaFormOpen;
+    if (formulaFormOpen) {
+      relationFormOpen = false;
+      derivedFormOpen = false;
+    }
+  }
+
+  function openFormulaEditor(field: FieldDef): void {
+    errorMsg = null;
+    infoMsg = null;
+    formulaFormOpen = false;
+    formulaEditorFieldUid = field.field_uid;
+  }
+
+  function closeFormulaEditor(): void {
+    formulaEditorFieldUid = null;
+  }
+
+  async function handleCreateFormulaField(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!activeTable || !canWrite) return;
+    const trimmed = formulaNewFieldName.trim();
+    if (!trimmed) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    const targetTableUid = activeTable.table_uid;
+    try {
+      const res = await apiRequest<{ field?: FieldDef }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(targetTableUid)}/fields`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            name: trimmed,
+            field_type: "formula",
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      formulaNewFieldName = "";
+      formulaFormOpen = false;
+      const listRes = await apiRequest<{ tables: TableSummary[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables`,
+      );
+      tables = listRes.tables;
+      await openTable(targetTableUid);
+      const createdUid =
+        res?.field?.field_uid ??
+        activeTable?.fields.find((f) => f.field_type === "formula" && f.name === trimmed)
+          ?.field_uid ??
+        null;
+      if (createdUid) {
+        formulaEditorFieldUid = createdUid;
+      }
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleFormulaSaved(): Promise<void> {
+    if (!activeTable) return;
+    await openTable(activeTable.table_uid);
+    kanbanRefreshSeq += 1;
+    calendarRefreshSeq += 1;
+    galleryRefreshSeq += 1;
+    infoMsg = ft("tables.formula.saved_notice");
+  }
+
+  function formatDepConsumerKind(kind: string): string {
+    const normalized = kind.trim().toLowerCase();
+    const key = `tables.deps.kind_${normalized}`;
+    const translated = ft(key);
+    return translated === key ? kind : translated;
+  }
+
+  function getDeleteReplacementCandidates(
+    preview: FieldDeletePreview,
+    allFields: FieldDef[],
+  ): FieldDef[] {
+    const byUid = new Map(allFields.map((f) => [f.field_uid, f]));
+    if (
+      Array.isArray(preview.replacement_candidates) &&
+      preview.replacement_candidates.length > 0
+    ) {
+      const matched: FieldDef[] = [];
+      for (const uid of preview.replacement_candidates) {
+        if (uid === preview.field_uid) continue;
+        const found = byUid.get(uid);
+        if (found) matched.push(found);
+      }
+      if (matched.length > 0) return matched;
+    }
+    return allFields.filter((other) => other.field_uid !== preview.field_uid);
+  }
+
+  function cancelDeleteField(): void {
+    pendingDeleteField = null;
+    deleteReplacementFieldUid = "";
+  }
+
+  async function handleStartDeleteField(field: FieldDef): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ preview: FieldDeletePreview }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}/delete-preview`,
+      );
+      pendingDeleteField = res.preview;
+      deleteReplacementFieldUid = "";
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleConfirmDeleteField(): Promise<void> {
+    if (!activeTable || !canWrite || !pendingDeleteField) return;
+    const currentTableUid = activeTable.table_uid;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    const targetUid = pendingDeleteField.field_uid;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(currentTableUid)}/fields/${encodeURIComponent(targetUid)}`,
+        {
+          method: "DELETE",
+          csrf: true,
+          body: {
+            confirm: true,
+            replacement_field_uid: deleteReplacementFieldUid || undefined,
+            schema_lease_token: schemaLeaseToken ?? undefined,
+            expected_schema_version: activeTable.schema_version,
+          },
+        },
+      );
+      pendingDeleteField = null;
+      deleteReplacementFieldUid = "";
+      settingsFieldUid = null;
+      infoMsg = ft("tables.field.delete_success");
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+      await loadTables(currentTableUid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function convertSampleStatusLabel(status: string): string {
+    if (status === "ok") return ft("tables.field.convert_sample_status_ok");
+    if (status === "lossy") return ft("tables.field.convert_sample_status_lossy");
+    return ft("tables.field.convert_sample_status_failed");
+  }
+
+  function toggleMultiSelectOption(fieldUid: string, optionId: string, checked: boolean): void {
+    const current = recordMultiDraft[fieldUid] ?? [];
+    const next = checked
+      ? current.includes(optionId)
+        ? current
+        : [...current, optionId]
+      : current.filter((id) => id !== optionId);
+    recordMultiDraft = { ...recordMultiDraft, [fieldUid]: next };
+  }
+
+  async function startNewRecord(): Promise<void> {
+    if (!activeTable) return;
+    if (editingRecordUid && editingRecordLeaseToken) {
+      await releaseActiveRecordLease();
+    }
+    await refreshReferenceCandidates(activeTable);
+    const draft: Record<string, string> = {};
+    const ccyDraft: Record<string, string> = {};
+    const boolDraft: Record<string, boolean> = {};
+    const multiDraft: Record<string, string[]> = {};
+    for (const f of activeTable.fields) {
+      draft[f.field_uid] = "";
+      if (f.field_type === "currency") {
+        ccyDraft[f.field_uid] = getDefaultCurrency(f);
+      } else if (f.field_type === "checkbox") {
+        boolDraft[f.field_uid] = false;
+      } else if (f.field_type === "multi_select") {
+        multiDraft[f.field_uid] = [];
+      }
+    }
+    recordDraft = draft;
+    recordCurrencyDraft = ccyDraft;
+    recordBoolDraft = boolDraft;
+    recordMultiDraft = multiDraft;
+    editingRedactedFields = {};
+    editingRecordUid = null;
+    editingRecordLeaseToken = null;
+    creatingRecord = true;
+  }
+
+  async function releaseActiveRecordLease(): Promise<void> {
+    if (!activeTable || !editingRecordUid || !editingRecordLeaseToken) return;
+    const tok = editingRecordLeaseToken;
+    const ruid = editingRecordUid;
+    editingRecordLeaseToken = null;
+    await apiRequest(
+      `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(ruid)}/lease/release`,
+      { method: "POST", csrf: true, body: { lease_token: tok } },
+    ).catch(() => {});
+  }
+
+  async function startEditRecord(rec: RecordItem): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    errorMsg = null;
+    if (editingRecordUid && editingRecordUid !== rec.record_uid && editingRecordLeaseToken) {
+      await releaseActiveRecordLease();
+    }
+    busy = true;
+    try {
+      const [leaseRes] = await Promise.all([
+        apiRequest<{ lease: { lease_token: string } }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(rec.record_uid)}/lease`,
+          { method: "POST", csrf: true, body: {} },
+        ),
+        refreshReferenceCandidates(activeTable),
+      ]);
+      const draft: Record<string, string> = {};
+      const ccyDraft: Record<string, string> = {};
+      const boolDraft: Record<string, boolean> = {};
+      const multiDraft: Record<string, string[]> = {};
+      const redactedMap: Record<string, boolean> = {};
+      for (const f of activeTable.fields) {
+        const cellVal = rec.values[f.field_uid];
+        if (isRedactedValue(cellVal)) {
+          redactedMap[f.field_uid] = true;
+          draft[f.field_uid] = "";
+        } else if (isSystemReadonlyField(f.field_type) || isDerivedField(f.field_type)) {
+          draft[f.field_uid] = displayCellValue(cellVal, f);
+        } else if (isReferenceField(f.field_type)) {
+          if (isResolvedReferenceValue(cellVal)) {
+            draft[f.field_uid] = cellVal.stale ? "" : cellVal.ref_uid;
+          } else if (typeof cellVal === "string") {
+            draft[f.field_uid] = cellVal;
+          } else {
+            draft[f.field_uid] = "";
+          }
+        } else if (f.field_type === "currency") {
+          if (isCurrencyValue(cellVal)) {
+            draft[f.field_uid] = String(cellVal.amount);
+            ccyDraft[f.field_uid] = cellVal.currency;
+          } else {
+            draft[f.field_uid] = editCellValue(cellVal);
+            ccyDraft[f.field_uid] = getDefaultCurrency(f);
+          }
+        } else if (f.field_type === "checkbox") {
+          boolDraft[f.field_uid] = cellVal === true;
+          draft[f.field_uid] = "";
+        } else if (f.field_type === "multi_select") {
+          multiDraft[f.field_uid] = Array.isArray(cellVal)
+            ? cellVal.filter((x): x is string => typeof x === "string")
+            : [];
+          draft[f.field_uid] = "";
+        } else if (f.field_type === "duration") {
+          draft[f.field_uid] =
+            cellVal === null || cellVal === undefined ? "" : formatDurationHms(cellVal);
+        } else if (f.field_type === "date") {
+          draft[f.field_uid] = typeof cellVal === "string" ? cellVal : "";
+        } else {
+          draft[f.field_uid] = editCellValue(cellVal);
+        }
+      }
+      recordDraft = draft;
+      recordCurrencyDraft = ccyDraft;
+      recordBoolDraft = boolDraft;
+      recordMultiDraft = multiDraft;
+      editingRedactedFields = redactedMap;
+      creatingRecord = false;
+      editingRecordUid = rec.record_uid;
+      editingRecordLeaseToken = leaseRes.lease.lease_token;
+      await refreshLeases(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+      await refreshLeases(activeTable.table_uid);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function cancelRecordEditor(): Promise<void> {
+    await releaseActiveRecordLease();
+    creatingRecord = false;
+    editingRecordUid = null;
+    editingRedactedFields = {};
+    if (activeTable) await refreshLeases(activeTable.table_uid);
+  }
+
+  async function saveRecordEditor(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      const payload: Record<string, unknown> = {};
+      for (const f of activeTable.fields) {
+        if (
+          isSystemReadonlyField(f.field_type) ||
+          f.field_type === "relation" ||
+          isDerivedField(f.field_type)
+        ) {
+          continue;
+        }
+        if (editingRecordUid && editingRedactedFields[f.field_uid]) {
+          continue;
+        }
+        const raw = recordDraft[f.field_uid] ?? "";
+        if (f.field_type === "currency") {
+          const trimmedAmt = raw.trim();
+          if (trimmedAmt === "") {
+            if (!creatingRecord) payload[f.field_uid] = null;
+          } else {
+            const ccy = (recordCurrencyDraft[f.field_uid] ?? getDefaultCurrency(f)).trim() || "CNY";
+            payload[f.field_uid] = { amount: trimmedAmt, currency: ccy };
+          }
+        } else if (f.field_type === "checkbox") {
+          const val = Boolean(recordBoolDraft[f.field_uid]);
+          if (!creatingRecord || val || !isSensitiveField(f)) {
+            payload[f.field_uid] = val;
+          }
+        } else if (f.field_type === "multi_select") {
+          const selected = recordMultiDraft[f.field_uid] ?? [];
+          if (selected.length === 0) {
+            if (!creatingRecord) payload[f.field_uid] = null;
+          } else {
+            payload[f.field_uid] = selected;
+          }
+        } else if (f.field_type === "date") {
+          const trimmed = raw.trim();
+          if (trimmed === "") {
+            if (!creatingRecord) payload[f.field_uid] = null;
+          } else {
+            payload[f.field_uid] = trimmed;
+          }
+        } else if (f.field_type === "text") {
+          if (raw === "") {
+            if (!creatingRecord) payload[f.field_uid] = null;
+          } else {
+            payload[f.field_uid] = raw;
+          }
+        } else {
+          const trimmed = raw.trim();
+          if (trimmed === "") {
+            if (!creatingRecord) payload[f.field_uid] = null;
+          } else {
+            payload[f.field_uid] = trimmed;
+          }
+        }
+      }
+      if (creatingRecord) {
+        await apiRequest(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records`,
+          {
+            method: "POST",
+            csrf: true,
+            body: {
+              values: payload,
+              expected_schema_version: activeTable.schema_version,
+            },
+          },
+        );
+      } else if (editingRecordUid) {
+        const current = records.find((r) => r.record_uid === editingRecordUid);
+        await apiRequest(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(editingRecordUid)}`,
+          {
+            method: "PATCH",
+            csrf: true,
+            body: {
+              values: payload,
+              expected_version: current?.version,
+              expected_schema_version: activeTable.schema_version,
+              lease_token: editingRecordLeaseToken ?? undefined,
+            },
+          },
+        );
+        await releaseActiveRecordLease();
+      }
+      creatingRecord = false;
+      editingRecordUid = null;
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+      await openTable(activeTable.table_uid);
+      await loadTables(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDeleteRecord(recordUid: string): Promise<void> {
+    if (!activeTable || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      const current = records.find((r) => r.record_uid === recordUid);
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(recordUid)}`,
+        {
+          method: "DELETE",
+          csrf: true,
+          body: {
+            expected_version: current?.version,
+            expected_schema_version: activeTable.schema_version,
+            lease_token: editingRecordUid === recordUid ? (editingRecordLeaseToken ?? undefined) : undefined,
+          },
+        },
+      );
+      if (editingRecordUid === recordUid) {
+        editingRecordUid = null;
+        editingRecordLeaseToken = null;
+      }
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+      await openTable(activeTable.table_uid);
+      await loadTables(activeTable.table_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  onMount(() => {
+    void loadTables(initialTableUid ?? undefined);
+    const onPageHide = () => {
+      void flushGridLayoutSave(true);
+      void releaseActiveLeasesQuiet(true);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      void flushGridLayoutSave(true);
+      void releaseActiveLeasesQuiet(false);
+    };
+  });
+</script>
+
+{#snippet renderGroupBucket(bucket: RecordGroupBucket, depth: number, keyPrefix: string)}
+  {@const field = getFieldByUid(bucket.field_uid)}
+  {@const bucketId = `${keyPrefix}${bucket.group_key}`}
+  {@const renderableAggs = bucket.aggregates.filter((a) => hasRenderableAggregate(a))}
+  <div
+    style={depth > 0 ? "margin-left: 1.25rem; margin-top: 0.45rem; padding: 0.45rem 0.65rem; border-left: 3px solid var(--nk-accent, #1d4ed8); border-top: 1px solid var(--nk-border, #d9dce3); border-right: 1px solid var(--nk-border, #d9dce3); border-bottom: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;" : "padding: 0.55rem 0.7rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"}
+    data-testid={`group-bucket-${bucketId}`}
+    data-group-level={depth + 1}
+    data-group-field={bucket.field_uid}
+    data-group-key={bucket.group_key}
+  >
+    <div class="nk-row" style="flex-wrap: wrap; justify-content: space-between; gap: 0.5rem;">
+      <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+        <strong>{field ? `${field.name}: ` : ""}{formatGroupBucketValue(bucket)}</strong>
+        <span
+          class="nk-muted"
+          style="padding: 0.05rem 0.4rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.82rem;"
+          data-testid={`group-count-${bucketId}`}
+        >
+          {ft("tables.query.group_bucket_count", { count: bucket.count })}
+        </span>
+      </div>
+      {#if renderableAggs.length > 0}
+        <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; font-variant-numeric: tabular-nums;">
+          {#each renderableAggs as agg (agg.field_uid)}
+            {@const aggField = getFieldByUid(agg.field_uid)}
+            {#if aggField && aggField.field_type === "currency"}
+              {#each sortedCurrencyEntries(agg) as [ccy, amt] (ccy)}
+                <span
+                  style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
+                  data-testid={`group-agg-${bucketId}-${agg.field_uid}-${ccy}`}
+                >
+                  {`${aggField.name} (${ccy}): ${formatAggNumber(amt)}`}
+                </span>
+              {/each}
+            {:else if aggField && agg.sum !== null && agg.sum !== undefined}
+              <span
+                style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
+                data-testid={`group-agg-${bucketId}-${agg.field_uid}`}
+              >
+                {`${aggField.name}: ${ft("tables.query.agg_sum", { value: formatAggNumber(agg.sum) })}`}
+              </span>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </div>
+    {#if bucket.subgroups && bucket.subgroups.length > 0}
+      <div style="display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.35rem;">
+        {#each bucket.subgroups as sub (sub.group_key)}
+          {@render renderGroupBucket(sub, depth + 1, `${bucketId}__`)}
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+<section class="nk-card" data-testid="tables-workspace">
+  <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
+    <h2 style="margin: 0; font-size: 1.15rem;">{ft("tables.title")}</h2>
+    {#if canWrite}
+      <form class="nk-row" onsubmit={handleCreateTable} data-testid="create-table-form">
+        <input
+          class="nk-input"
+          style="max-width: 14rem;"
+          type="text"
+          aria-label={ft("tables.create_placeholder")}
+          placeholder={ft("tables.create_placeholder")}
+          data-testid="new-table-name-input"
+          bind:value={newTableName}
+        />
+        <button
+          type="submit"
+          class="nk-button nk-button-primary"
+          disabled={busy || !newTableName.trim()}
+          data-testid="create-table-btn"
+        >
+          {ft("tables.create_btn")}
+        </button>
+      </form>
+    {/if}
+  </div>
+
+  {#if errorMsg}
+    <div class="nk-alert-error" role="alert" data-testid="tables-error">{errorMsg}</div>
+  {/if}
+  {#if infoMsg}
+    <div class="nk-alert-success" role="status" data-testid="tables-info">{infoMsg}</div>
+  {/if}
+
+  {#if loading}
+    <ViewStateBanner {t} state="loading" />
+  {:else if tables.length === 0}
+    <ViewStateBanner {t} state="empty" detail={ft("tables.empty")} />
+  {:else}
+    <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;" data-testid="table-list-tabs">
+      {#each tables as item (item.table_uid)}
+        <button
+          type="button"
+          class={`nk-button ${activeTable?.table_uid === item.table_uid ? "nk-button-primary" : ""}`}
+          data-testid={`table-tab-${item.table_uid}`}
+          onclick={() => void openTable(item.table_uid)}
+        >
+          {item.name} ({item.record_count})
+        </button>
+      {/each}
+    </div>
+
+    {#if activeTable}
+      <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;" data-testid="active-table-header">
+        <div>
+          <strong data-testid="active-table-name">{activeTable.name}</strong>
+          <span class="nk-muted" style="margin-left: 0.5rem;" data-testid="active-table-schema-ver">
+            {ft("tables.schema_version", { version: activeTable.schema_version })}
+          </span>
+          <span class="nk-muted" style="margin-left: 0.5rem;" data-testid="active-table-record-count">
+            {ft("tables.record_count", { count: activeTable.record_count })}
+          </span>
+        </div>
+        {#if canWrite}
+          <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem;">
+            <button
+              type="button"
+              class="nk-button"
+              disabled={busy}
+              data-testid="refresh-table-btn"
+              onclick={() => void openTable(activeTable!.table_uid)}
+            >
+              {ft("tables.refresh_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              disabled={busy}
+              data-testid="duplicate-structure-btn"
+              onclick={() => void handleDuplicateStructure()}
+            >
+              {ft("tables.duplicate_btn")}
+            </button>
+          </div>
+        {/if}
+      </div>
+
+      {#if canWrite}
+        <div
+          class="nk-row"
+          style="flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.5rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"
+          data-testid="schema-lease-bar"
+        >
+          {#if schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid}
+            <span class="nk-muted" data-testid="schema-lease-self-badge">{ft("tables.lease.schema_held_self")}</span>
+            <button
+              type="button"
+              class="nk-button"
+              disabled={busy}
+              data-testid="release-schema-lease-btn"
+              onclick={() => void releaseSchemaLease()}
+            >
+              {ft("tables.lease.schema_release_btn")}
+            </button>
+          {:else if schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid}
+            <span class="nk-muted" data-testid="schema-lease-other-badge">
+              {ft("tables.lease.schema_held_other", { holder: schemaLeaseSnapshot.holder_uid })}
+            </span>
+          {:else}
+            <button
+              type="button"
+              class="nk-button"
+              disabled={busy}
+              data-testid="acquire-schema-lease-btn"
+              onclick={() => void acquireSchemaLease()}
+            >
+              {ft("tables.lease.schema_lock_btn")}
+            </button>
+          {/if}
+          {#if isProjectAdmin && schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid}
+            <input
+              class="nk-input"
+              style="max-width: 12rem;"
+              type="text"
+              aria-label={ft("tables.lease.takeover_reason_placeholder")}
+              placeholder={ft("tables.lease.takeover_reason_placeholder")}
+              data-testid="schema-takeover-reason-input"
+              bind:value={takeoverReason}
+            />
+            <button
+              type="button"
+              class="nk-button nk-button-danger"
+              disabled={busy}
+              data-testid="takeover-schema-lease-btn"
+              onclick={() => void handleTakeoverSchemaLease()}
+            >
+              {ft("tables.lease.takeover_btn")}
+            </button>
+          {/if}
+        </div>
+      {/if}
+
+      <section class="nk-card" style="margin-bottom: 0.75rem;" data-testid="table-fields-panel">
+        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h3 style="margin: 0; font-size: 1rem;">{ft("tables.fields_heading")}</h3>
+          {#if canWrite}
+            <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem;">
+              <form
+                class="nk-row"
+                style="flex-wrap: wrap; gap: 0.4rem;"
+                onsubmit={handleAddField}
+                data-testid="add-field-form"
+              >
+                <input
+                  class="nk-input"
+                  style="max-width: 11rem;"
+                  type="text"
+                  aria-label={ft("tables.field_name_placeholder")}
+                  placeholder={ft("tables.field_name_placeholder")}
+                  data-testid="new-field-name-input"
+                  bind:value={newFieldName}
+                />
+                <select
+                  class="nk-input"
+                  style="max-width: 8rem;"
+                  aria-label={ft("tables.fields_heading")}
+                  data-testid="new-field-type-select"
+                  bind:value={newFieldType}
+                >
+                  <option value="text">{ft("tables.type.text")}</option>
+                  <option value="url">{ft("tables.type.url")}</option>
+                  <option value="email">{ft("tables.type.email")}</option>
+                  <option value="phone">{ft("tables.type.phone")}</option>
+                  <option value="integer">{ft("tables.type.integer")}</option>
+                  <option value="decimal">{ft("tables.type.decimal")}</option>
+                  <option value="currency">{ft("tables.type.currency")}</option>
+                  <option value="percent">{ft("tables.type.percent")}</option>
+                  <option value="date">{ft("tables.type.date")}</option>
+                  <option value="datetime">{ft("tables.type.datetime")}</option>
+                  <option value="duration">{ft("tables.type.duration")}</option>
+                  <option value="status">{ft("tables.type.status")}</option>
+                  <option value="single_select">{ft("tables.type.single_select")}</option>
+                  <option value="multi_select">{ft("tables.type.multi_select")}</option>
+                  <option value="checkbox">{ft("tables.type.checkbox")}</option>
+                  <option value="member">{ft("tables.type.member")}</option>
+                  <option value="agent">{ft("tables.type.agent")}</option>
+                  <option value="task">{ft("tables.type.task")}</option>
+                  <option value="document">{ft("tables.type.document")}</option>
+                  <option value="attachment">{ft("tables.type.attachment")}</option>
+                  <option value="auto_number">{ft("tables.type.auto_number")}</option>
+                  <option value="created_at">{ft("tables.type.created_at")}</option>
+                  <option value="created_by">{ft("tables.type.created_by")}</option>
+                  <option value="updated_at">{ft("tables.type.updated_at")}</option>
+                  <option value="updated_by">{ft("tables.type.updated_by")}</option>
+                  <option value="formula">{ft("tables.type.formula")}</option>
+                </select>
+                {#if newFieldType === "text"}
+                  <label class="nk-row" style="gap: 0.25rem;">
+                    <input
+                      type="checkbox"
+                      data-testid="field-cfg-multiline"
+                      bind:checked={newFieldMultiline}
+                    />
+                    <span>{ft("tables.field.cfg.multiline")}</span>
+                  </label>
+                {/if}
+                {#if newFieldType === "decimal" || newFieldType === "currency" || newFieldType === "percent"}
+                  <input
+                    class="nk-input"
+                    style="max-width: 5.5rem;"
+                    type="number"
+                    min="0"
+                    max="12"
+                    aria-label={ft("tables.field.cfg.scale")}
+                    placeholder={ft("tables.field.cfg.scale")}
+                    data-testid="field-cfg-scale"
+                    bind:value={newFieldScale}
+                  />
+                  <select
+                    class="nk-input"
+                    style="max-width: 8.5rem;"
+                    aria-label={ft("tables.field.cfg.rounding")}
+                    data-testid="field-cfg-rounding"
+                    bind:value={newFieldRounding}
+                  >
+                    {#each ROUNDING_MODES as mode (mode)}
+                      <option value={mode}>{ft(`tables.field.rounding.${mode}`)}</option>
+                    {/each}
+                  </select>
+                {/if}
+                {#if newFieldType === "currency"}
+                  <select
+                    class="nk-input"
+                    style="max-width: 6rem;"
+                    aria-label={ft("tables.field.cfg.currency")}
+                    data-testid="field-cfg-currency"
+                    bind:value={newFieldDefaultCurrency}
+                  >
+                    {#each CURRENCY_CODES as code (code)}
+                      <option value={code}>{code}</option>
+                    {/each}
+                  </select>
+                {/if}
+                {#if isSelectFieldType(newFieldType)}
+                  <input
+                    class="nk-input"
+                    style="max-width: 14rem;"
+                    type="text"
+                    aria-label={ft("tables.field.cfg.options_placeholder")}
+                    placeholder={ft("tables.field.cfg.options_placeholder")}
+                    data-testid="field-cfg-options"
+                    bind:value={newFieldOptionsInput}
+                  />
+                {/if}
+                {#if newFieldType === "auto_number"}
+                  <input
+                    class="nk-input"
+                    style="max-width: 11rem;"
+                    type="text"
+                    aria-label={ft("tables.field.auto_prefix")}
+                    placeholder={ft("tables.field.auto_prefix")}
+                    data-testid="field-cfg-auto-prefix"
+                    bind:value={newFieldAutoPrefix}
+                  />
+                {/if}
+                <button
+                  type="submit"
+                  class="nk-button"
+                  disabled={busy || !newFieldName.trim()}
+                  data-testid="add-field-btn"
+                >
+                  {ft("tables.field_add_btn")}
+                </button>
+              </form>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy || tables.length === 0}
+                aria-expanded={relationFormOpen}
+                data-testid="table-add-relation-btn"
+                onclick={toggleRelationForm}
+              >
+                {relationFormOpen ? ft("tables.relation.close_btn") : ft("tables.relation.add_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                aria-expanded={derivedFormOpen}
+                data-testid="table-add-derived-btn"
+                onclick={toggleDerivedForm}
+              >
+                {derivedFormOpen ? ft("tables.derived.close_btn") : ft("tables.derived.add_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                aria-expanded={formulaFormOpen}
+                data-testid="table-add-formula-btn"
+                onclick={toggleFormulaForm}
+              >
+                {formulaFormOpen
+                  ? ft("tables.formula.close_form_btn")
+                  : ft("tables.formula.add_btn")}
+              </button>
+            </div>
+          {/if}
+        </div>
+
+        {#if canWrite && relationFormOpen}
+          <form
+            class="nk-card"
+            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
+            onsubmit={handleCreateRelation}
+            data-testid="relation-create-form"
+          >
+            <div style="font-weight: 600; font-size: 0.92rem;">{ft("tables.relation.heading")}</div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem;">
+              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                <span>{ft("tables.relation.name_label")}</span>
+                <input
+                  class="nk-input"
+                  type="text"
+                  placeholder={ft("tables.relation.name_placeholder")}
+                  data-testid="relation-name-input"
+                  bind:value={relationName}
+                />
+              </label>
+              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                <span>{ft("tables.relation.target_table_label")}</span>
+                <select
+                  class="nk-input"
+                  data-testid="relation-target-table-select"
+                  bind:value={relationTargetTableUid}
+                >
+                  <option value="">{ft("tables.relation.target_table_placeholder")}</option>
+                  {#each tables as targetTbl (targetTbl.table_uid)}
+                    <option value={targetTbl.table_uid}>{targetTbl.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                <span>{ft("tables.relation.cardinality_label")}</span>
+                <select
+                  class="nk-input"
+                  data-testid="relation-cardinality-select"
+                  bind:value={relationCardinality}
+                >
+                  {#each RELATION_CARDINALITIES as card (card)}
+                    <option value={card}>{ft(`tables.relation.cardinality.${card}`)}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <div class="nk-row" style="flex-wrap: wrap; gap: 0.65rem; align-items: center;">
+              <label class="nk-row" style="gap: 0.35rem; align-items: center;">
+                <input
+                  type="checkbox"
+                  data-testid="relation-bidirectional-checkbox"
+                  bind:checked={relationBidirectional}
+                />
+                <span>{ft("tables.relation.bidirectional_label")}</span>
+              </label>
+              {#if relationBidirectional}
+                <label class="nk-row" style="gap: 0.35rem; align-items: center;">
+                  <span>{ft("tables.relation.reverse_name_label")}</span>
+                  <input
+                    class="nk-input"
+                    style="max-width: 14rem;"
+                    type="text"
+                    placeholder={ft("tables.relation.reverse_name_placeholder")}
+                    data-testid="relation-reverse-name-input"
+                    bind:value={relationReverseName}
+                  />
+                </label>
+              {/if}
+            </div>
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || !relationName.trim() || !relationTargetTableUid}
+                data-testid="relation-create-submit-btn"
+              >
+                {ft("tables.relation.submit_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                onclick={toggleRelationForm}
+              >
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        {#if canWrite && derivedFormOpen}
+          <form
+            class="nk-card"
+            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
+            onsubmit={handleCreateDerivedField}
+            data-testid="derived-field-form"
+          >
+            <div style="font-weight: 600; font-size: 0.92rem;">{ft("tables.derived.heading")}</div>
+            {#if activeRelationFields.length === 0}
+              <p class="nk-muted" style="margin: 0;" data-testid="derived-no-relations-hint">
+                {ft("tables.derived.no_relations_hint")}
+              </p>
+            {:else}
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem;">
+                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                  <span>{ft("tables.derived.kind_label")}</span>
+                  <select
+                    class="nk-input"
+                    data-testid="derived-kind-select"
+                    bind:value={derivedKind}
+                  >
+                    <option value="lookup">{ft("tables.derived.kind.lookup")}</option>
+                    <option value="rollup">{ft("tables.derived.kind.rollup")}</option>
+                  </select>
+                </label>
+                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                  <span>{ft("tables.derived.name_label")}</span>
+                  <input
+                    class="nk-input"
+                    type="text"
+                    placeholder={ft("tables.derived.name_placeholder")}
+                    data-testid="derived-name-input"
+                    bind:value={derivedName}
+                  />
+                </label>
+                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                  <span>{ft("tables.derived.relation_label")}</span>
+                  <select
+                    class="nk-input"
+                    data-testid="derived-relation-select"
+                    value={derivedRelationFieldUid}
+                    onchange={handleDerivedRelationChange}
+                  >
+                    <option value="">{ft("tables.derived.relation_placeholder")}</option>
+                    {#each activeRelationFields as relField (relField.field_uid)}
+                      <option value={relField.field_uid}>{relField.name}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                  <span>{ft("tables.derived.target_field_label")}</span>
+                  <select
+                    class="nk-input"
+                    disabled={derivedTargetLoading || !derivedRelationFieldUid}
+                    data-testid="derived-target-field-select"
+                    bind:value={derivedTargetFieldUid}
+                  >
+                    <option value="">
+                      {derivedTargetLoading
+                        ? ft("tables.derived.target_fields_loading")
+                        : ft("tables.derived.target_field_placeholder")}
+                    </option>
+                    {#each derivedTargetFields as tgtField (tgtField.field_uid)}
+                      <option value={tgtField.field_uid}>{tgtField.name}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if derivedKind === "rollup"}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{ft("tables.derived.rollup_op_label")}</span>
+                    <select
+                      class="nk-input"
+                      data-testid="derived-rollup-op-select"
+                      bind:value={derivedRollupOp}
+                    >
+                      {#each ROLLUP_OPS as op (op)}
+                        <option value={op}>{ft(`tables.derived.op.${op}`)}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
+            {/if}
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || derivedTargetLoading || !derivedName.trim() || !derivedRelationFieldUid || !derivedTargetFieldUid}
+                data-testid="derived-create-submit-btn"
+              >
+                {ft("tables.derived.submit_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                onclick={toggleDerivedForm}
+              >
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        {#if canWrite && formulaFormOpen}
+          <form
+            class="nk-card"
+            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
+            onsubmit={handleCreateFormulaField}
+            data-testid="formula-create-form"
+          >
+            <div style="font-weight: 600; font-size: 0.92rem;">
+              {ft("tables.formula.create_heading")}
+            </div>
+            <label style="display: flex; flex-direction: column; gap: 0.25rem; max-width: 20rem;">
+              <span>{ft("tables.formula.create_name_label")}</span>
+              <input
+                class="nk-input"
+                type="text"
+                placeholder={ft("tables.formula.create_name_placeholder")}
+                data-testid="formula-create-name-input"
+                bind:value={formulaNewFieldName}
+              />
+            </label>
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || !formulaNewFieldName.trim()}
+                data-testid="formula-create-submit-btn"
+              >
+                {ft("tables.formula.create_submit_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                onclick={toggleFormulaForm}
+              >
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem;" data-testid="field-list">
+          {#each activeTable.fields as field, idx (field.field_uid)}
+            <li
+              style="display: flex; flex-direction: column; gap: 0.45rem; padding: 0.35rem 0.5rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"
+              data-testid={`field-row-${field.field_uid}`}
+            >
+              <div class="nk-row" style="justify-content: space-between; width: 100%; flex-wrap: wrap; gap: 0.4rem;">
+                <div class="nk-row">
+                  {#if renamingFieldUid === field.field_uid}
+                    <input
+                      class="nk-input"
+                      style="max-width: 12rem;"
+                      type="text"
+                      aria-label={ft("tables.field_rename_btn")}
+                      data-testid={`rename-field-input-${field.field_uid}`}
+                      bind:value={renameFieldDraft}
+                    />
+                    <button
+                      type="button"
+                      class="nk-button nk-button-primary"
+                      disabled={busy}
+                      data-testid={`save-rename-field-${field.field_uid}`}
+                      onclick={() => void saveRenameField(field.field_uid)}
+                    >
+                      {ft("tables.field_save_btn")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-button"
+                      onclick={() => (renamingFieldUid = null)}
+                    >
+                      {ft("tables.field_cancel_btn")}
+                    </button>
+                  {:else}
+                    <strong data-testid={`field-name-${field.field_uid}`}>{field.name}</strong>
+                    <span class="nk-muted">({fieldTypeLabel(field.field_type)})</span>
+                    {#if field.is_primary}
+                      <span
+                        class="nk-muted"
+                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                        data-testid={`field-list-primary-badge-${field.field_uid}`}
+                      >
+                        {ft("tables.field.primary_badge")}
+                      </span>
+                    {/if}
+                    {#if field.is_required}
+                      <span
+                        class="nk-muted"
+                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                      >
+                        {ft("tables.field.required")}
+                      </span>
+                    {/if}
+                    {#if field.is_unique}
+                      <span
+                        class="nk-muted"
+                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                      >
+                        {ft("tables.field.unique")}
+                      </span>
+                    {/if}
+                    {#if isSensitiveField(field)}
+                      <span
+                        class="nk-muted"
+                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                        data-testid={`field-list-sensitive-badge-${field.field_uid}`}
+                      >
+                        {ft("tables.sensitive.badge")}
+                      </span>
+                    {/if}
+                    {#if field.description}
+                      <span class="nk-muted" style="font-size: 0.82rem;">— {field.description}</span>
+                    {/if}
+                  {/if}
+                </div>
+                {#if canWrite && renamingFieldUid !== field.field_uid}
+                  <div class="nk-row" style="flex-wrap: wrap;">
+                    {#if field.field_type === "formula"}
+                      <button
+                        type="button"
+                        class="nk-button nk-button-primary"
+                        disabled={busy}
+                        data-testid={`field-edit-formula-${field.field_uid}`}
+                        onclick={() => openFormulaEditor(field)}
+                      >
+                        {ft("tables.formula.edit_btn")}
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy}
+                      data-testid={`field-settings-btn-${field.field_uid}`}
+                      onclick={() => toggleFieldSettings(field)}
+                    >
+                      {settingsFieldUid === field.field_uid
+                        ? ft("tables.field.settings_close_btn")
+                        : ft("tables.field.settings_btn")}
+                    </button>
+                    {#if isSelectFieldType(field.field_type)}
+                      <button
+                        type="button"
+                        class="nk-button"
+                        disabled={busy}
+                        data-testid={`manage-options-btn-${field.field_uid}`}
+                        onclick={() => toggleOptionManager(field.field_uid)}
+                      >
+                        {managingOptionsFieldUid === field.field_uid
+                          ? ft("tables.options.close_btn")
+                          : ft("tables.options.manage_btn")}
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy}
+                      data-testid={`rename-field-btn-${field.field_uid}`}
+                      onclick={() => startRenameField(field)}
+                    >
+                      {ft("tables.field_rename_btn")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy || idx === 0}
+                      data-testid={`move-left-field-${field.field_uid}`}
+                      onclick={() => void moveField(idx, -1)}
+                    >
+                      {ft("tables.field_move_left")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy || idx === activeTable.fields.length - 1}
+                      data-testid={`move-right-field-${field.field_uid}`}
+                      onclick={() => void moveField(idx, 1)}
+                    >
+                      {ft("tables.field_move_right")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy}
+                      data-testid={`toggle-index-field-${field.field_uid}`}
+                      onclick={() => void toggleFieldIndex(field)}
+                    >
+                      {field.is_indexed ? ft("tables.field_indexed_on") : ft("tables.field_indexed_off")}
+                    </button>
+                  </div>
+                {/if}
+              </div>
+
+              {#if canWrite && settingsFieldUid === field.field_uid}
+                <div
+                  style="padding: 0.65rem; border-top: 1px dashed var(--nk-border, #d9dce3); display: flex; flex-direction: column; gap: 0.65rem;"
+                  data-testid={`field-settings-panel-${field.field_uid}`}
+                >
+                  <div style="font-weight: 600; font-size: 0.9rem;">{ft("tables.field.settings_heading")}</div>
+                  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem;">
+                    <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                      <span>{ft("tables.field.description")}</span>
+                      <input
+                        class="nk-input"
+                        type="text"
+                        placeholder={ft("tables.field.description_placeholder")}
+                        data-testid={`field-desc-input-${field.field_uid}`}
+                        bind:value={settingsDescDraft}
+                      />
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                      <span>{ft("tables.field.default_value")}</span>
+                      <input
+                        class="nk-input"
+                        type="text"
+                        placeholder={ft("tables.field.default_value_placeholder")}
+                        data-testid={`field-default-input-${field.field_uid}`}
+                        bind:value={settingsDefaultDraft}
+                      />
+                    </label>
+                  </div>
+
+                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.75rem;">
+                    <label class="nk-row" style="gap: 0.3rem;">
+                      <input
+                        type="checkbox"
+                        data-testid={`field-required-toggle-${field.field_uid}`}
+                        bind:checked={settingsRequiredDraft}
+                      />
+                      <span>{ft("tables.field.required")}</span>
+                    </label>
+                    <label class="nk-row" style="gap: 0.3rem;">
+                      <input
+                        type="checkbox"
+                        data-testid={`field-unique-toggle-${field.field_uid}`}
+                        bind:checked={settingsUniqueDraft}
+                      />
+                      <span>{ft("tables.field.unique")}</span>
+                    </label>
+                  </div>
+
+                  {#if isProjectAdmin}
+                    <div
+                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.4rem;"
+                      data-testid={`field-sensitive-section-${field.field_uid}`}
+                    >
+                      <div style="font-weight: 600; font-size: 0.88rem;">{ft("tables.sensitive.heading")}</div>
+                      <label class="nk-row" style="gap: 0.35rem;">
+                        <input
+                          type="checkbox"
+                          data-testid={`field-sensitive-toggle-${field.field_uid}`}
+                          bind:checked={settingsSensitiveEnabled}
+                        />
+                        <span>{ft("tables.sensitive.enable_toggle")}</span>
+                      </label>
+                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.75rem;">
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-editor-view-${field.field_uid}`}
+                            bind:checked={settingsAllowEditorView}
+                          />
+                          <span>{ft("tables.sensitive.allow_editor_view")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-viewer-view-${field.field_uid}`}
+                            bind:checked={settingsAllowViewerView}
+                          />
+                          <span>{ft("tables.sensitive.allow_viewer_view")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-editor-edit-${field.field_uid}`}
+                            bind:checked={settingsAllowEditorEdit}
+                          />
+                          <span>{ft("tables.sensitive.allow_editor_edit")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-outbound-${field.field_uid}`}
+                            bind:checked={settingsAllowOutbound}
+                          />
+                          <span>{ft("tables.sensitive.allow_outbound")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-model-${field.field_uid}`}
+                            bind:checked={settingsAllowModel}
+                          />
+                          <span>{ft("tables.sensitive.allow_model")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.3rem;">
+                          <input
+                            type="checkbox"
+                            disabled={!settingsSensitiveEnabled}
+                            data-testid={`field-sensitive-agent-${field.field_uid}`}
+                            bind:checked={settingsAllowAgent}
+                          />
+                          <span>{ft("tables.sensitive.allow_agent")}</span>
+                        </label>
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem;">
+                    <button
+                      type="button"
+                      class="nk-button nk-button-primary"
+                      disabled={busy}
+                      data-testid={`field-save-settings-btn-${field.field_uid}`}
+                      onclick={() => void saveFieldSettings(field)}
+                    >
+                      {ft("tables.field.save_settings_btn")}
+                    </button>
+                    {#if !field.is_primary}
+                      <button
+                        type="button"
+                        class="nk-button"
+                        disabled={busy}
+                        data-testid={`field-set-primary-btn-${field.field_uid}`}
+                        onclick={() => void handleSetPrimaryField(field.field_uid)}
+                      >
+                        {ft("tables.field.set_primary_btn")}
+                      </button>
+                    {/if}
+                  </div>
+
+                  {#if !isSystemReadonlyField(field.field_type) && field.field_type !== "relation" && !isDerivedField(field.field_type)}
+                    <div
+                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
+                    >
+                      <div style="font-weight: 600; font-size: 0.88rem;">{ft("tables.field.convert_heading")}</div>
+                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+                        <label class="nk-row" style="gap: 0.35rem; align-items: center;">
+                          <span>{ft("tables.field.convert_target_label")}</span>
+                          <select
+                            class="nk-input"
+                            style="max-width: 10rem;"
+                            data-testid={`field-convert-type-${field.field_uid}`}
+                            bind:value={convertTargetType}
+                            onchange={() => {
+                              convertPreview = null;
+                              convertPreviewFieldUid = null;
+                            }}
+                          >
+                            {#each CONVERTIBLE_FIELD_TYPES as ftype (ftype)}
+                              <option value={ftype}>{fieldTypeLabel(ftype)}</option>
+                            {/each}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          class="nk-button"
+                          disabled={busy}
+                          data-testid={`field-convert-preview-btn-${field.field_uid}`}
+                          onclick={() => void handlePreviewConvertField(field)}
+                        >
+                          {ft("tables.field.convert_preview_btn")}
+                        </button>
+                      </div>
+
+                      {#if convertPreview && convertPreviewFieldUid === field.field_uid}
+                        {@const previewOk = convertPreview.ok_count ?? convertPreview.success_count ?? 0}
+                        <div
+                          role="region"
+                          aria-label={ft("tables.field.convert_heading")}
+                          style="padding: 0.5rem; border: 1px dashed var(--nk-border, #d9dce3); border-radius: 4px; display: flex; flex-direction: column; gap: 0.4rem;"
+                        >
+                          <div data-testid="field-convert-preview-summary">
+                            {ft("tables.field.convert_summary", {
+                              ok: previewOk,
+                              lossy: convertPreview.lossy_count ?? 0,
+                              failed: convertPreview.failed_count ?? 0,
+                            })}
+                          </div>
+                          {#if convertPreview.samples && convertPreview.samples.length > 0}
+                            <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem;">
+                              {#each convertPreview.samples as samp (samp.record_uid)}
+                                <li>
+                                  <span>{editCellValue(samp.old_value)}</span>
+                                  <span> → </span>
+                                  <span>{samp.new_value !== undefined && samp.new_value !== null ? editCellValue(samp.new_value) : editCellValue(samp.old_value)}</span>
+                                  <span class="nk-muted"> ({convertSampleStatusLabel(samp.status)})</span>
+                                </li>
+                              {/each}
+                            </ul>
+                          {/if}
+                          <div class="nk-row" style="gap: 0.4rem;">
+                            <button
+                              type="button"
+                              class="nk-button nk-button-primary"
+                              disabled={busy}
+                              data-testid={`field-convert-confirm-btn-${field.field_uid}`}
+                              onclick={() => void handleConfirmConvertField(field)}
+                            >
+                              {ft("tables.field.convert_confirm_btn")}
+                            </button>
+                            <button
+                              type="button"
+                              class="nk-button"
+                              disabled={busy}
+                              onclick={() => {
+                                convertPreview = null;
+                                convertPreviewFieldUid = null;
+                              }}
+                            >
+                              {ft("tables.field_cancel_btn")}
+                            </button>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+
+                  {#if !field.is_primary}
+                    <div
+                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
+                    >
+                      <div class="nk-row" style="gap: 0.45rem;">
+                        <button
+                          type="button"
+                          class="nk-button nk-button-danger"
+                          disabled={busy}
+                          data-testid={`field-delete-btn-${field.field_uid}`}
+                          onclick={() => void handleStartDeleteField(field)}
+                        >
+                          {ft("tables.field.delete_btn")}
+                        </button>
+                      </div>
+
+                      {#if pendingDeleteField && pendingDeleteField.field_uid === field.field_uid}
+                        {@const replaceCandidates = getDeleteReplacementCandidates(
+                          pendingDeleteField,
+                          activeTable.fields,
+                        )}
+                        {@const requiresReplacement =
+                          pendingDeleteField.dependencies.length > 0 ||
+                          pendingDeleteField.can_delete_directly === false}
+                        <div
+                          role="region"
+                          aria-label={ft("tables.field.delete_preview_title")}
+                          style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
+                          data-testid="field-delete-preview-panel"
+                        >
+                          <div style="font-weight: 600;">{ft("tables.field.delete_preview_title")}</div>
+                          <div data-testid="field-delete-impact-records">
+                            {ft("tables.field.delete_impact_records", {
+                              count: pendingDeleteField.non_empty_record_count,
+                            })}
+                          </div>
+                          <div data-testid="field-delete-impact-deps">
+                            {ft("tables.field.delete_impact_deps", {
+                              count: pendingDeleteField.dependencies.length,
+                            })}
+                          </div>
+                          {#if pendingDeleteField.dependencies.length > 0}
+                            <ul
+                              style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.25rem;"
+                              data-testid="field-delete-deps-list"
+                            >
+                              {#each pendingDeleteField.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
+                                <li
+                                  data-dep-kind={dep.consumer_kind}
+                                  data-dep-uid={dep.consumer_uid}
+                                  data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}
+                                >
+                                  <span
+                                    style="display: inline-block; padding: 0.05rem 0.35rem; margin-right: 0.35rem; border-radius: 4px; background: #e2e8f0; border: 1px solid #94a3b8; color: #1e293b; font-size: 0.76rem; font-weight: 600;"
+                                  >
+                                    {formatDepConsumerKind(dep.consumer_kind)}
+                                  </span>
+                                  <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
+                                  {#if dep.detail}
+                                    <span class="nk-muted"> ({dep.detail})</span>
+                                  {/if}
+                                </li>
+                              {/each}
+                            </ul>
+                          {/if}
+                          {#if requiresReplacement && !deleteReplacementFieldUid}
+                            <div
+                              style="padding: 0.35rem 0.55rem; border-radius: 6px; background: #fef3c7; border: 1px solid #d97706; color: #78350f; font-size: 0.84rem;"
+                              data-testid="field-delete-replace-hint"
+                            >
+                              {ft("tables.field.delete_replace_required_hint")}
+                            </div>
+                          {/if}
+                          <label class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+                            <span>{ft("tables.field.delete_replace_label")}</span>
+                            <select
+                              class="nk-input"
+                              style="max-width: 16rem;"
+                              data-testid="field-delete-replacement-select"
+                              bind:value={deleteReplacementFieldUid}
+                            >
+                              <option value="">{ft("tables.field.delete_replace_none")}</option>
+                              {#each replaceCandidates as cand (cand.field_uid)}
+                                <option value={cand.field_uid}>{cand.name}</option>
+                              {/each}
+                            </select>
+                          </label>
+                          <div class="nk-row" style="gap: 0.4rem;">
+                            <button
+                              type="button"
+                              class="nk-button nk-button-danger"
+                              disabled={busy || (requiresReplacement && !deleteReplacementFieldUid)}
+                              data-testid="field-delete-confirm-btn"
+                              onclick={() => void handleConfirmDeleteField()}
+                            >
+                              {requiresReplacement
+                                ? ft("tables.field.delete_replace_confirm_btn")
+                                : ft("tables.field.delete_confirm_btn")}
+                            </button>
+                            <button
+                              type="button"
+                              class="nk-button"
+                              disabled={busy}
+                              data-testid="field-delete-cancel-btn"
+                              onclick={cancelDeleteField}
+                            >
+                              {ft("tables.field_cancel_btn")}
+                            </button>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+
+              {#if canWrite && managingOptionsFieldUid === field.field_uid && isSelectFieldType(field.field_type)}
+                {@const fieldOpts = getFieldOptions(field)}
+                <div
+                  style="padding: 0.55rem; border-top: 1px dashed var(--nk-border, #d9dce3); display: flex; flex-direction: column; gap: 0.45rem;"
+                  data-testid={`field-options-panel-${field.field_uid}`}
+                >
+                  <div style="font-weight: 600; font-size: 0.9rem;">{ft("tables.options.heading")}</div>
+                  {#if fieldOpts.length === 0}
+                    <div class="nk-muted">{ft("tables.options.empty")}</div>
+                  {:else}
+                    <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+                      {#each fieldOpts as opt (opt.id)}
+                        <div
+                          class="nk-row"
+                          style="justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0.45rem; border: 1px solid var(--nk-border, #e5e7eb); border-radius: 4px;"
+                          data-testid={`option-row-${opt.id}`}
+                        >
+                          {#if renamingOptionKey === `${field.field_uid}:${opt.id}`}
+                            <div class="nk-row" style="gap: 0.35rem;">
+                              <input
+                                class="nk-input"
+                                style="max-width: 12rem;"
+                                type="text"
+                                aria-label={ft("tables.options.rename_btn")}
+                                data-testid={`rename-option-input-${opt.id}`}
+                                bind:value={renameOptionDraft}
+                              />
+                              <button
+                                type="button"
+                                class="nk-button nk-button-primary"
+                                disabled={busy || !renameOptionDraft.trim()}
+                                data-testid={`save-rename-option-${opt.id}`}
+                                onclick={() => void saveRenameOption(field.field_uid, opt.id)}
+                              >
+                                {ft("tables.field_save_btn")}
+                              </button>
+                              <button
+                                type="button"
+                                class="nk-button"
+                                onclick={() => (renamingOptionKey = null)}
+                              >
+                                {ft("tables.field_cancel_btn")}
+                              </button>
+                            </div>
+                          {:else}
+                            <div class="nk-row" style="gap: 0.4rem; align-items: center;">
+                              <span
+                                aria-hidden="true"
+                                style={`display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: ${opt.color || "#2563eb"};`}
+                              ></span>
+                              <span data-testid={`option-label-${opt.id}`}>{opt.label}</span>
+                            </div>
+                            <div class="nk-row" style="gap: 0.35rem;">
+                              <button
+                                type="button"
+                                class="nk-button"
+                                disabled={busy}
+                                data-testid={`rename-option-btn-${opt.id}`}
+                                onclick={() => startRenameOption(field.field_uid, opt)}
+                              >
+                                {ft("tables.options.rename_btn")}
+                              </button>
+                              <button
+                                type="button"
+                                class="nk-button nk-button-danger"
+                                disabled={busy}
+                                data-testid={`delete-option-btn-${opt.id}`}
+                                onclick={() => void startDeleteOptionImpact(field.field_uid, opt)}
+                              >
+                                {ft("tables.options.delete_merge_btn")}
+                              </button>
+                            </div>
+                          {/if}
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+
+                  <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+                    <input
+                      class="nk-input"
+                      style="max-width: 12rem;"
+                      type="text"
+                      aria-label={ft("tables.options.add_placeholder")}
+                      placeholder={ft("tables.options.add_placeholder")}
+                      data-testid={`add-option-input-${field.field_uid}`}
+                      bind:value={newOptionLabel}
+                    />
+                    <button
+                      type="button"
+                      class="nk-button"
+                      disabled={busy || !newOptionLabel.trim()}
+                      data-testid={`add-option-btn-${field.field_uid}`}
+                      onclick={() => void handleAddOption(field)}
+                    >
+                      {ft("tables.options.add_btn")}
+                    </button>
+                  </div>
+
+                  {#if pendingDeleteOption && pendingDeleteOption.field_uid === field.field_uid}
+                    {@const mergeCandidates = fieldOpts.filter((o) => o.id !== pendingDeleteOption!.option_id)}
+                    <div
+                      role="region"
+                      aria-label={ft("tables.options.delete_merge_btn")}
+                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
+                      data-testid="option-impact-panel"
+                    >
+                      <div>
+                        {ft("tables.options.impact_notice", {
+                          count: pendingDeleteOption.affected_record_count,
+                        })}
+                        <span style="margin-left: 0.5rem;">
+                          {ft("tables.options.impact_count_label")}:
+                          <strong data-testid="option-impact-count">{pendingDeleteOption.affected_record_count}</strong>
+                        </span>
+                      </div>
+                      <label class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+                        <span>{ft("tables.options.merge_into")}</span>
+                        <select
+                          class="nk-input"
+                          style="max-width: 16rem;"
+                          data-testid="option-merge-target-select"
+                          bind:value={mergeTargetOptionId}
+                        >
+                          <option value="">{ft("tables.options.merge_clear")}</option>
+                          {#each mergeCandidates as target (target.id)}
+                            <option value={target.id}>{target.label}</option>
+                          {/each}
+                        </select>
+                      </label>
+                      <div class="nk-row" style="gap: 0.4rem;">
+                        <button
+                          type="button"
+                          class="nk-button nk-button-danger"
+                          disabled={busy}
+                          data-testid="confirm-delete-option-btn"
+                          onclick={() => void confirmDeleteOrMergeOption()}
+                        >
+                          {ft("tables.options.confirm_delete_btn")}
+                        </button>
+                        <button
+                          type="button"
+                          class="nk-button"
+                          disabled={busy}
+                          data-testid="cancel-delete-option-btn"
+                          onclick={() => {
+                            pendingDeleteOption = null;
+                            mergeTargetOptionId = "";
+                          }}
+                        >
+                          {ft("tables.field_cancel_btn")}
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+
+      {#if canWrite && formulaEditorField}
+        <FormulaEditorModal
+          open={true}
+          {ft}
+          {locale}
+          {projectUid}
+          tableUid={activeTable.table_uid}
+          field={formulaEditorField}
+          fields={activeTable.fields}
+          onSaved={handleFormulaSaved}
+          onClose={closeFormulaEditor}
+        />
+      {/if}
+
+      <section class="nk-card" data-testid="table-records-panel">
+        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h3 style="margin: 0; font-size: 1rem;">{ft("tables.records_heading")}</h3>
+          <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
+            <div class="nk-row" role="group" aria-label={ft("tables.records_heading")} style="gap: 0.25rem;">
+              <button
+                type="button"
+                class={`nk-button ${recordsViewMode === "grid" ? "nk-button-primary" : ""}`}
+                aria-pressed={recordsViewMode === "grid"}
+                data-testid="records-view-grid-btn"
+                onclick={() => (recordsViewMode = "grid")}
+              >
+                {ft("tables.view.grid")}
+              </button>
+              <button
+                type="button"
+                class={`nk-button ${recordsViewMode === "classic" ? "nk-button-primary" : ""}`}
+                aria-pressed={recordsViewMode === "classic"}
+                data-testid="records-view-classic-btn"
+                onclick={() => (recordsViewMode = "classic")}
+              >
+                {ft("tables.view.classic")}
+              </button>
+              <button
+                type="button"
+                class={`nk-button ${recordsViewMode === "kanban" ? "nk-button-primary" : ""}`}
+                aria-pressed={recordsViewMode === "kanban"}
+                data-testid="records-view-kanban-btn"
+                onclick={() => (recordsViewMode = "kanban")}
+              >
+                {ft("tables.view.kanban")}
+              </button>
+              <button
+                type="button"
+                class={`nk-button ${recordsViewMode === "calendar" ? "nk-button-primary" : ""}`}
+                aria-pressed={recordsViewMode === "calendar"}
+                data-testid="records-view-calendar-btn"
+                onclick={() => (recordsViewMode = "calendar")}
+              >
+                {ft("tables.view.calendar")}
+              </button>
+              <button
+                type="button"
+                class={`nk-button ${recordsViewMode === "gallery" ? "nk-button-primary" : ""}`}
+                aria-pressed={recordsViewMode === "gallery"}
+                data-testid="records-view-gallery-btn"
+                onclick={() => (recordsViewMode = "gallery")}
+              >
+                {ft("tables.view.gallery")}
+              </button>
+            </div>
+            {#if canWrite}
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                data-testid="table-batch-update-btn"
+                onclick={openBatchUpdateModal}
+              >
+                {ft("tables.batch.open_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                disabled={busy}
+                data-testid="new-record-btn"
+                onclick={startNewRecord}
+              >
+                {ft("tables.record_new_btn")}
+              </button>
+            {/if}
+          </div>
+        </div>
+
+        <SavedViewsBar
+          {ft}
+          views={savedViews}
+          {activeViewUid}
+          {isProjectAdmin}
+          {busy}
+          allowedViewTypes={["grid", "kanban", "calendar", "gallery", "form"]}
+          defaultCreateType="grid"
+          showViewTypeSelect={true}
+          onSelectView={handleSelectSavedView}
+          onCreateView={handleCreateSavedView}
+          onSaveViewConfig={handleSaveSavedViewConfig}
+          onRenameView={handleRenameSavedView}
+          onDuplicateView={handleDuplicateSavedView}
+          onToggleFavoriteView={handleToggleFavoriteSavedView}
+          onSetDefaultView={handleSetDefaultSavedView}
+          onDeleteView={handleDeleteSavedView}
+        />
+
+        {#if recordsViewMode !== "form"}
+          <FilterSortGroupBar
+            {ft}
+            tableUid={activeTable.table_uid}
+            fields={activeTable.fields}
+            filter={activeFilter}
+            sorts={activeSorts}
+            groups={activeGroups}
+            totalMatched={queryTotalMatched}
+            {busy}
+            onQueryParamsChanged={handleQueryParamsChanged}
+          />
+        {/if}
+
+        {#if activeGroups.length > 0}
+          {@const grandAggs = queryTotalsResult.filter((a) => hasRenderableAggregate(a))}
+          <section
+            class="nk-card"
+            style="margin-bottom: 0.75rem; padding: 0.6rem 0.75rem;"
+            aria-label={ft("tables.query.group_summary_heading")}
+            data-testid="table-group-summary"
+          >
+            <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.4rem;">
+              <h4 style="margin: 0; font-size: 0.95rem;">{ft("tables.query.group_summary_heading")}</h4>
+              <span class="nk-muted" data-testid="group-summary-matched">
+                {ft("tables.query.matched_count", { count: queryTotalMatched ?? records.length })}
+              </span>
+            </div>
+            {#if queryGroupsResult.length === 0}
+              <p class="nk-muted" style="margin: 0 0 0.5rem 0;">{ft("tables.query.empty_groups")}</p>
+            {:else}
+              <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.6rem;">
+                {#each queryGroupsResult as bucket (bucket.group_key)}
+                  {@render renderGroupBucket(bucket, 0, "")}
+                {/each}
+              </div>
+            {/if}
+            <div
+              class="nk-row"
+              style="flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem; border-top: 2px solid var(--nk-border, #d9dce3); font-variant-numeric: tabular-nums; align-items: center;"
+              data-testid="table-grand-totals"
+            >
+              <strong>{ft("tables.query.grand_totals_label")}</strong>
+              <span
+                class="nk-muted"
+                style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
+                data-testid="grand-totals-count"
+              >
+                {ft("tables.query.group_bucket_count", { count: queryTotalMatched ?? records.length })}
+              </span>
+              {#each grandAggs as agg (agg.field_uid)}
+                {@const aggField = getFieldByUid(agg.field_uid)}
+                {#if aggField && aggField.field_type === "currency"}
+                  {#each sortedCurrencyEntries(agg) as [ccy, amt] (ccy)}
+                    <span
+                      style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem; font-weight: 600;"
+                      data-testid={`grand-total-${agg.field_uid}-${ccy}`}
+                    >
+                      {`${aggField.name} (${ccy}): ${formatAggNumber(amt)}`}
+                    </span>
+                  {/each}
+                {:else if aggField && agg.sum !== null && agg.sum !== undefined}
+                  <span
+                    style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem; font-weight: 600;"
+                    data-testid={`grand-total-${agg.field_uid}`}
+                  >
+                    {`${aggField.name}: ${ft("tables.query.agg_sum", { value: formatAggNumber(agg.sum) })}`}
+                  </span>
+                {/if}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        {#if currencyFields.length > 0}
+          <div
+            class="nk-card"
+            style="margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;"
+            data-testid="currency-summary-bar"
+          >
+            <div style="font-weight: 600; margin-bottom: 0.35rem;">
+              {ft("tables.currency.summary_heading")}
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+              {#each currencyFields as cField (cField.field_uid)}
+                {@const agg = currencyAggregates[cField.field_uid]}
+                <div
+                  class="nk-row"
+                  style="flex-wrap: wrap; gap: 0.5rem; align-items: center;"
+                  data-testid={`currency-summary-${cField.field_uid}`}
+                >
+                  <strong>{cField.name}</strong>
+                  {#if agg && Object.keys(agg.sums_by_currency).length > 0}
+                    {#each Object.entries(agg.sums_by_currency) as [ccy, sum] (ccy)}
+                      <span
+                        style="padding: 0.15rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-variant-numeric: tabular-nums;"
+                        data-testid={`currency-sum-${cField.field_uid}-${ccy}`}
+                      >
+                        {`${ccy}: ${sum}`}
+                      </span>
+                    {/each}
+                    {#if agg.mixed_currencies && !agg.grand_total}
+                      <span
+                        class="nk-alert-error"
+                        role="status"
+                        style="padding: 0.15rem 0.5rem; margin: 0; font-size: 0.85rem;"
+                        data-testid={`currency-mixed-warning-${cField.field_uid}`}
+                      >
+                        {ft("tables.currency.mixed_forbidden")}
+                      </span>
+                    {/if}
+                  {:else}
+                    <span class="nk-muted">{ft("tables.currency.empty")}</span>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        {#if creatingRecord || editingRecordUid}
+          <form
+            class="nk-card"
+            style="margin-bottom: 0.75rem;"
+            onsubmit={saveRecordEditor}
+            data-testid="record-editor-form"
+          >
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem;">
+              {#each activeTable.fields as field (field.field_uid)}
+                {#if editingRecordUid && editingRedactedFields[field.field_uid]}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="text"
+                      disabled
+                      readonly
+                      data-testid={`record-redacted-${field.field_uid}`}
+                      value={ft("tables.sensitive.redacted")}
+                    />
+                  </label>
+                {:else if isSystemReadonlyField(field.field_type) || field.field_type === "relation" || isDerivedField(field.field_type)}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="text"
+                      disabled
+                      readonly
+                      placeholder={field.field_type === "relation"
+                        ? ft("tables.relation.detail_hint")
+                        : field.field_type === "formula"
+                          ? ft("tables.formula.readonly_hint")
+                          : isDerivedField(field.field_type)
+                            ? ft("tables.derived.readonly_hint")
+                            : ft("tables.field.system_readonly")}
+                      data-testid={`record-readonly-${field.field_uid}`}
+                      value={field.field_type === "relation" ? "" : (recordDraft[field.field_uid] ?? "")}
+                    />
+                  </label>
+                {:else if isReferenceField(field.field_type)}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <select
+                      class="nk-input"
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    >
+                      <option value="">{ft("tables.ref.none")}</option>
+                      {#each refCandidatesByKind[field.field_type] ?? [] as cand (cand.uid)}
+                        <option value={cand.uid}>{cand.label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {:else if field.field_type === "currency"}
+                  <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <div class="nk-row" style="gap: 0.25rem;">
+                      <input
+                        class="nk-input"
+                        style="flex: 1; min-width: 0;"
+                        type="text"
+                        aria-label={`${field.name} ${ft("tables.currency.amount_label")}`}
+                        data-testid={`record-input-${field.field_uid}-amount`}
+                        bind:value={recordDraft[field.field_uid]}
+                      />
+                      <select
+                        class="nk-input"
+                        style="max-width: 5.5rem;"
+                        aria-label={`${field.name} ${ft("tables.currency.code_label")}`}
+                        data-testid={`record-input-${field.field_uid}-currency`}
+                        bind:value={recordCurrencyDraft[field.field_uid]}
+                      >
+                        {#each CURRENCY_CODES as code (code)}
+                          <option value={code}>{code}</option>
+                        {/each}
+                      </select>
+                    </div>
+                  </div>
+                {:else if field.field_type === "date"}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="date"
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    />
+                  </label>
+                {:else if field.field_type === "datetime"}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="text"
+                      placeholder={ft("tables.datetime.placeholder")}
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    />
+                  </label>
+                {:else if field.field_type === "duration"}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="text"
+                      placeholder={ft("tables.duration.placeholder")}
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    />
+                  </label>
+                {:else if field.field_type === "checkbox"}
+                  <label class="nk-row" style="gap: 0.4rem; align-items: center; padding-top: 1.25rem;">
+                    <input
+                      type="checkbox"
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:checked={recordBoolDraft[field.field_uid]}
+                    />
+                    <span>{field.name}</span>
+                  </label>
+                {:else if field.field_type === "status" || field.field_type === "single_select"}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <select
+                      class="nk-input"
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    >
+                      <option value="">{ft("tables.select.none")}</option>
+                      {#each getFieldOptions(field) as opt (opt.id)}
+                        <option value={opt.id}>{opt.label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {:else if field.field_type === "multi_select"}
+                  <fieldset style="border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; padding: 0.35rem 0.5rem; margin: 0;">
+                    <legend style="font-size: 0.9rem; padding: 0 0.25rem;">{field.name}</legend>
+                    <div class="nk-row" style="flex-wrap: wrap; gap: 0.5rem;">
+                      {#each getFieldOptions(field) as opt (opt.id)}
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input
+                            type="checkbox"
+                            data-testid={`record-multi-${field.field_uid}-${opt.id}`}
+                            checked={(recordMultiDraft[field.field_uid] ?? []).includes(opt.id)}
+                            onchange={(e) =>
+                              toggleMultiSelectOption(field.field_uid, opt.id, e.currentTarget.checked)}
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      {/each}
+                    </div>
+                  </fieldset>
+                {:else}
+                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
+                    <span>{field.name}</span>
+                    <input
+                      class="nk-input"
+                      type="text"
+                      data-testid={`record-input-${field.field_uid}`}
+                      bind:value={recordDraft[field.field_uid]}
+                    />
+                  </label>
+                {/if}
+              {/each}
+            </div>
+            <div class="nk-row">
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy}
+                data-testid="save-record-btn"
+              >
+                {ft("tables.record_save_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button"
+                data-testid="cancel-record-btn"
+                onclick={cancelRecordEditor}
+              >
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        {#if recordsViewMode === "kanban"}
+          <KanbanView
+            {ft}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            viewUid={activeSavedView?.view_type === "kanban" ? activeSavedView.view_uid : null}
+            fields={activeTable.fields}
+            {activeFilter}
+            groupByFieldUid={activeKanbanGroupByFieldUid || activeSavedView?.config?.kanban?.group_by_field_uid || null}
+            refreshVersion={kanbanRefreshSeq}
+            onGroupByChange={handleKanbanGroupByChange}
+            onRecordMoved={handleKanbanRecordMoved}
+            onOpenRecordDetail={openRecordDetail}
+          />
+        {:else if recordsViewMode === "calendar"}
+          <CalendarView
+            {ft}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            viewUid={activeSavedView?.view_type === "calendar" ? activeSavedView.view_uid : null}
+            fields={activeTable.fields}
+            {activeFilter}
+            startFieldUid={activeCalendarStartFieldUid || null}
+            endFieldUid={activeCalendarEndFieldUid || null}
+            defaultMode={activeCalendarMode}
+            refreshVersion={calendarRefreshSeq}
+            onConfigChange={handleCalendarConfigChange}
+            onRecordRescheduled={handleCalendarRecordRescheduled}
+            onOpenRecordDetail={openRecordDetail}
+          />
+        {:else if recordsViewMode === "gallery"}
+          <GalleryView
+            {ft}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            viewUid={activeSavedView?.view_type === "gallery" ? activeSavedView.view_uid : null}
+            fields={activeTable.fields}
+            refreshVersion={galleryRefreshSeq}
+            onOpenRecordDetail={openRecordDetail}
+          />
+        {:else if recordsViewMode === "form" && activeSavedView && activeSavedView.view_type === "form"}
+          <FormView
+            {ft}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            viewUid={activeSavedView.view_uid}
+            fields={activeTable.fields}
+            onOpenRecordDetail={openRecordDetail}
+            onSubmitted={handleFormSubmitted}
+          />
+        {:else if recordsViewMode === "grid"}
+          <VirtualTableGrid
+            {ft}
+            {locale}
+            {userUid}
+            tableUid={activeTable.table_uid}
+            fields={activeTable.fields}
+            {records}
+            totalRecordCount={queryTotalMatched ?? activeTable.record_count}
+            {canWrite}
+            busy={busy || loadingMoreRecords}
+            {hasMore}
+            {recordLeasesByUid}
+            initialLayout={gridLayout}
+            onLayoutChange={handleGridLayoutChange}
+            onBatchRecords={handleGridBatch}
+            onCreateRecord={handleGridCreateRecord}
+            onLoadMore={handleGridLoadMore}
+            onAddField={handleGridAddField}
+            onRenameField={handleGridRenameField}
+            onDeleteField={handleGridDeleteField}
+            onReorderFields={handleGridReorderFields}
+            onReorderRecords={handleGridReorderRecords}
+            onOpenRecordDetail={openRecordDetail}
+            onSelectionChange={handleGridSelectionChange}
+          />
+        {:else if records.length === 0}
+          <p class="nk-muted" data-testid="records-empty">{ft("tables.record_empty")}</p>
+        {:else}
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse;" data-testid="basic-records-table">
+              <thead>
+                <tr>
+                  {#each activeTable.fields as field (field.field_uid)}
+                    <th
+                      style="text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #d9dce3);"
+                      data-testid={`col-header-${field.field_uid}`}
+                    >
+                      <span>{field.name}</span>
+                      {#if field.is_primary}
+                        <span
+                          class="nk-muted"
+                          style="margin-left: 0.3rem; font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                          data-testid={`primary-field-badge-${field.field_uid}`}
+                        >
+                          {ft("tables.field.primary_badge")}
+                        </span>
+                      {/if}
+                      {#if isSensitiveField(field)}
+                        <span
+                          class="nk-muted"
+                          style="margin-left: 0.3rem; font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
+                          data-testid={`sensitive-field-badge-${field.field_uid}`}
+                        >
+                          {ft("tables.sensitive.badge")}
+                        </span>
+                      {/if}
+                    </th>
+                  {/each}
+                  <th style="text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #d9dce3);">
+                    {ft("tables.actions_col")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each records as rec (rec.record_uid)}
+                  {@const recLease = recordLeasesByUid[rec.record_uid]}
+                  <tr data-testid={`record-row-${rec.record_uid}`}>
+                    {#each activeTable.fields as field (field.field_uid)}
+                      {@const cellVal = rec.values[field.field_uid]}
+                      {@const cellMeta = rec.computed_meta?.[field.field_uid]}
+                      {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
+                      {@const cellRedacted =
+                        computedStatus === "redacted" || isRedactedValue(cellVal)}
+                      {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
+                      {@const showLastValid =
+                        !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
+                      <td
+                        style="padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #eceff4);"
+                        data-testid={`cell-${rec.record_uid}-${field.field_uid}`}
+                        data-computed-status={computedStatus ?? undefined}
+                      >
+                        {#if cellRedacted}
+                          <span
+                            class="nk-muted"
+                            data-redacted="true"
+                            data-testid={`sensitive-redacted-cell-${rec.record_uid}-${field.field_uid}`}
+                          >
+                            {ft("tables.sensitive.redacted")}
+                          </span>
+                        {:else if cellErr}
+                          <span
+                            class="nk-alert-error"
+                            style="display: inline-block; padding: 0.08rem 0.4rem; margin: 0; font-size: 0.82rem;"
+                            data-derived-error={cellErr.code}
+                            data-testid={`derived-error-cell-${rec.record_uid}-${field.field_uid}`}
+                            title={cellErr.message ?? cellErr.code}
+                          >
+                            {formatDerivedErrorLabel(ft, cellErr)}
+                          </span>
+                          {#if showLastValid && cellMeta}
+                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
+                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
+                            <span
+                              style="display: inline-block; margin-left: 0.35rem; padding: 0.08rem 0.4rem; border-radius: 4px; background: #eff6ff; border: 1px solid #2563eb; color: #1e3a8a; font-size: 0.78rem; font-weight: 600;"
+                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
+                              title={lvTime
+                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
+                                : ft("tables.computed.last_valid_title", { value: lvText })}
+                            >
+                              {ft("tables.computed.last_valid_chip", { value: lvText })}
+                            </span>
+                          {/if}
+                        {:else if isReferenceField(field.field_type) && isResolvedReferenceValue(cellVal) && cellVal.stale}
+                          <span
+                            class="nk-muted"
+                            data-testid={`stale-ref-badge-${rec.record_uid}-${field.field_uid}`}
+                          >
+                            {`${ft("tables.ref.stale")} (${cellVal.ref_uid})`}
+                          </span>
+                        {:else}
+                          <span>{displayCellValue(cellVal, field)}</span>
+                          {#if computedStatus === "stale"}
+                            <span
+                              style="display: inline-block; margin-left: 0.35rem; padding: 0.08rem 0.4rem; border-radius: 4px; background: #fef3c7; border: 1px solid #d97706; color: #78350f; font-size: 0.78rem; font-weight: 600;"
+                              data-computed-status="stale"
+                              data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
+                              title={cellMeta
+                                ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
+                                : ft("tables.computed.stale")}
+                            >
+                              {ft("tables.computed.stale")}
+                            </span>
+                          {/if}
+                        {/if}
+                      </td>
+                    {/each}
+                    <td style="padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #eceff4);">
+                      <div class="nk-row" style="flex-wrap: wrap;">
+                        <button
+                          type="button"
+                          class="nk-button"
+                          disabled={busy}
+                          data-testid={`classic-row-detail-${rec.record_uid}`}
+                          onclick={() => openRecordDetail(rec.record_uid)}
+                        >
+                          {ft("tables.detail.open_btn")}
+                        </button>
+                        {#if canWrite}
+                          {#if recLease && recLease.holder_uid !== userUid}
+                            <span class="nk-muted" data-testid={`record-locked-badge-${rec.record_uid}`}>
+                              {ft("tables.lease.record_locked_badge", {
+                                holder: recLease.holder_uid,
+                              })}
+                            </span>
+                            {#if isProjectAdmin}
+                              <button
+                                type="button"
+                                class="nk-button nk-button-danger"
+                                disabled={busy}
+                                data-testid={`takeover-record-lease-${rec.record_uid}`}
+                                onclick={() => void handleTakeoverRecordLease(rec.record_uid)}
+                              >
+                                {ft("tables.lease.record_takeover_btn")}
+                              </button>
+                            {/if}
+                          {/if}
+                          <button
+                            type="button"
+                            class="nk-button"
+                            disabled={busy}
+                            data-testid={`edit-record-btn-${rec.record_uid}`}
+                            onclick={() => void startEditRecord(rec)}
+                          >
+                            {ft("tables.record_edit_btn")}
+                          </button>
+                          <button
+                            type="button"
+                            class="nk-button nk-button-danger"
+                            disabled={busy}
+                            data-testid={`delete-record-btn-${rec.record_uid}`}
+                            onclick={() => void handleDeleteRecord(rec.record_uid)}
+                          >
+                            {ft("tables.record_delete_btn")}
+                          </button>
+                        {/if}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+
+          {#if hasMore && nextCursor}
+            <div style="margin-top: 0.75rem;">
+              <button
+                type="button"
+                class="nk-button"
+                disabled={busy}
+                data-testid="load-more-records-btn"
+                onclick={() => void loadActiveRecords(activeTable!.table_uid, nextCursor, true)}
+              >
+                {ft("tables.record_load_more")}
+              </button>
+            </div>
+          {/if}
+        {/if}
+      </section>
+    {/if}
+  {/if}
+
+  {#if activeTable && canWrite}
+    <BatchUpdateModal
+      {ft}
+      open={batchModalOpen}
+      {projectUid}
+      tableUid={activeTable.table_uid}
+      fields={activeTable.fields}
+      {currentPageRecordUids}
+      selectedRecordUids={selectedGridRecordUids}
+      {activeViewUid}
+      {activeFilter}
+      totalMatched={queryTotalMatched}
+      onClose={closeBatchUpdateModal}
+      onCompleted={handleBatchJobCompleted}
+    />
+  {/if}
+
+  {#if detailRecordUid}
+    <RecordDetailDrawer
+      {ft}
+      {locale}
+      {projectUid}
+      tableUid={detailTableUid ?? activeTable?.table_uid ?? ""}
+      recordUid={detailRecordUid}
+      tableSchemaVersion={activeTable?.schema_version ?? 1}
+      {canWrite}
+      returnLabel={returnPath
+        ? returnKind === "task"
+          ? ft("tables.detail.back_to_task")
+          : ft("tables.detail.back_to_origin")
+        : null}
+      onReturn={returnPath ? onReturnToOrigin ?? null : null}
+      onClose={closeRecordDetail}
+      onRecordUpdated={handleDetailRecordUpdated}
+      onRelationsUpdated={handleDetailRelationsUpdated}
+      onOpenTask={handleDrawerOpenTask}
+    />
+  {/if}
+</section>

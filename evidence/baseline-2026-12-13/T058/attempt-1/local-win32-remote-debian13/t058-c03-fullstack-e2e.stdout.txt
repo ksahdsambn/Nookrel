@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T05:35:36Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t058-doc-pdf.spec.ts:19:3 › T058 Shared paginated preview & pure-Rust multi-page Chinese PDF export › renders shared multi-page preview and downloads matching %PDF-1.4 with 0 axe violations (3.1s)
+
+  1 passed (4.2s)
+## fullstack-e2e=OK

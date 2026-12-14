@@ -663,6 +663,8 @@
       {:else if activeProjectUid && ProjectHomeComp}
         <ProjectHomeComp
           {t}
+          {locale}
+          userUid={user.user_uid}
           projectUid={activeProjectUid}
           {routePath}
           {onNavigate}

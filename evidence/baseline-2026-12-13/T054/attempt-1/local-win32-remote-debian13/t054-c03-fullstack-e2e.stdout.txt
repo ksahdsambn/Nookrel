@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T04:41:41Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t054-documents-core.spec.ts:19:3 › T054 ProseMirror lazy-load, stable block IDs, edit lease takeover, fullscreen, bilingual & cleanup › verifies lazy-load, stable block IDs across edits/reload, takeover->draft, bilingual selection/input, fullscreen, cleanup & 0 axe violations (4.1s)
+
+  1 passed (5.2s)
+## fullstack-e2e=OK

@@ -1,6 +1,7 @@
 //! HTTP routes for task lists, milestones, tags, and tasks (T038+).
 
 use crate::auth_api::{api_err, request_id, require_active_session, require_services};
+use crate::table_api::map_table_view_err;
 use crate::{WebState, with_private_headers};
 use axum::extract::{Path, Query, State};
 use axum::http::{Extensions, HeaderMap, StatusCode};
@@ -10,6 +11,7 @@ use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
 use nookrel_adapters::activity::{BatchActivityItem, RecordActivityInput};
 use nookrel_adapters::notifications::NotifyInput;
+use nookrel_adapters::table_views::ActorContext;
 use nookrel_adapters::tasks::{
     BatchTaskInput, CreateRecurrenceInput, CreateTaskInput, TaskError, UpdateRecurrenceInput,
     UpdateTaskInput,
@@ -1034,6 +1036,42 @@ async fn run_due_recurrences(
     }
 }
 
+async fn list_task_record_links(
+    State(state): State<WebState>,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (active, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
+            .await
+        {
+            Ok(a) => a,
+            Err(r) => return r,
+        };
+    let actor = ActorContext {
+        user_id: active.user_id,
+        actor_uid: active.user_uid,
+        actor_kind: "human".to_owned(),
+    };
+    match svc
+        .table_views
+        .list_records_for_task(&project_uid, &task_uid, &actor)
+        .await
+    {
+        Ok(links) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "links": links }))).into_response(),
+        ),
+        Err(e) => map_table_view_err(e, &rid),
+    }
+}
+
 pub fn task_routes() -> Router<WebState> {
     Router::new()
         .route("/api/v1/projects/{project_uid}/tasks/workspace", get(get_workspace))
@@ -1102,5 +1140,9 @@ pub fn task_routes() -> Router<WebState> {
         .route(
             "/api/v1/projects/{project_uid}/tasks/{task_uid}/dependencies/remove",
             post(remove_dependency),
+        )
+        .route(
+            "/api/v1/projects/{project_uid}/tasks/{task_uid}/record-links",
+            get(list_task_record_links),
         )
 }

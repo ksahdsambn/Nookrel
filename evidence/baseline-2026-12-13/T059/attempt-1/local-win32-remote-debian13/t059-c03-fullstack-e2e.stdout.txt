@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T05:57:57Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t059-tables-core.spec.ts:19:3 › T059 Structured data tables core & basic record list › creates table, adds/edits records, renames & reorders fields preserving values, duplicates structure with 0 records, 0 axe violations (3.4s)
+
+  1 passed (4.5s)
+## fullstack-e2e=OK

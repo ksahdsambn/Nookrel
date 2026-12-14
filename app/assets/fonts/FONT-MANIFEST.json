@@ -1,0 +1,17 @@
+{
+  "schema": "nookrel-font-manifest/1",
+  "condition_id": "EC-09",
+  "fonts": [
+    {
+      "family": "GNU Unifont",
+      "file": "unifont.otf",
+      "format": "OpenType/CFF",
+      "license": "OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0",
+      "notice_file": "OFL-1.1-NOTICE.txt",
+      "source": "Debian 13 fonts-unifont-bin / https://unifoundry.com/unifont/",
+      "coverage": "Unicode BMP (Simplified Chinese CJK Unified Ideographs + Latin + Punctuation)",
+      "bytes": 5111456,
+      "sha256": "2498B80F9664FEF91E6988D7E082146A2082A7E7BB4A2DEB2FBF9A365AA2970C"
+    }
+  ]
+}

@@ -11,6 +11,7 @@
 pub mod activity_api;
 pub mod auth_api;
 pub mod comment_api;
+pub mod doc_api;
 pub mod events_api;
 pub mod file_api;
 pub mod generated_assets;
@@ -18,6 +19,7 @@ pub mod mine_api;
 pub mod offboarding_api;
 pub mod progress_api;
 pub mod project_api;
+pub mod table_api;
 pub mod task_api;
 
 use axum::body::Body;
@@ -297,6 +299,8 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(mine_api::mine_routes())
         .merge(offboarding_api::offboarding_routes())
         .merge(file_api::file_routes())
+        .merge(doc_api::doc_routes())
+        .merge(table_api::table_routes())
         .route("/internal", any(internal_blocked))
         .route("/internal/{*rest}", any(internal_blocked))
         .fallback(get(static_or_spa))

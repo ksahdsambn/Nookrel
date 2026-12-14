@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T08:52:45Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t061-fields-numeric.spec.ts:44:3 › T061 Structured data table basic text & numeric/currency fields › validates email, preserves leading zeros, computes exact decimal/currency sums without float drift, warns on mixed currencies, 0 axe violations (4.5s)
+
+  1 passed (5.6s)
+## fullstack-e2e=OK

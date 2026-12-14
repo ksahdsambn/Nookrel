@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-14T16:33:22.769Z",
+  "reason": "会话 03（T054–T080）全面审查修复（4 项 P0 + 12 项 P1 安全与完整性加固）与全量回归通过，完成终版交接并放行 T081",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261214T163322Z-046.md",
+  "session": "03",
+  "task": "T080",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T080",
+  "first_unpassed": "T081",
+  "ledger_last_record_id": "REC-T080-0488",
+  "ledger_sha256": "CFF7489228750862BC9433D8EA389A7237E82192987DD7AA01E9C492FB8C8819",
+  "traceability_sha256": "4432F5C3104E14F0E57B523F850C60A3D2C7AA0EABCE3800DE5C282B3A4DDC9B",
+  "trace_verify": true,
+  "evidence_digest": "3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F",
+  "evidence_files": 559,
+  "workspace_digest": "AFFD40739B4B9CA46C768B1A3C82EC25B86983643FD0CF5563309F07F5C25A14",
+  "workspace_file_count": 435,
+  "git_head": "701b3d46f255c00d7d7de0e297e5e82e7f1f22d5",
+  "dispatch": "接续下一段"
+}

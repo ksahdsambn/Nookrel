@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T11:43:50Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t070-batch-update-jobs.spec.ts:120:3 › T070 Frozen-Snapshot Batch Update, Diff Preview, Error CSV & Retry-Failed-Only › verifies frozen-snapshot all_filtered preview/commit, concurrent conflict, formula-safe errors.csv, retry-failed-only, selected scope, bilingual UI & 0 axe violations (6.9s)
+
+  1 passed (8.1s)
+## fullstack-e2e=OK

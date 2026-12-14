@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T15:26:00Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t079-recalc-recovery-deps.spec.ts:174:3 › T079 Incremental Recalc, Stale Badges, Error Recovery, Field Delete Impact/Replace & Sensitive Anti-Leakage › verifies stale->fresh recalc, error last_valid_value & timestamp recovery, viewer anti-leakage, dependency impact cancel/replace, bilingual & axe-core (13.9s)
+
+  1 passed (15.0s)
+## fullstack-e2e=OK

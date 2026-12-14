@@ -11,263 +11,603 @@ pub struct EmbeddedAsset {
 
 pub const ASSETS: &[EmbeddedAsset] = &[
     EmbeddedAsset {
-        path: "/assets/ActivityView-COXXn4qR.js",
+        path: "/assets/ActivityView-BALF8og2.js",
         content_type: "application/javascript; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/ActivityView-COXXn4qR.js"
+            "assets/ActivityView-BALF8og2.js"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/ActivityView-COXXn4qR.js.br"
+            "assets/ActivityView-BALF8og2.js.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/ActivityView-COXXn4qR.js.gz"
+            "assets/ActivityView-BALF8og2.js.gz"
         )),
     },
     EmbeddedAsset {
-        path: "/assets/AppShell-BJDYSvrm.js",
+        path: "/assets/AppShell-BZ50Gwcn.js",
         content_type: "application/javascript; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/AppShell-BJDYSvrm.js"
+            "assets/AppShell-BZ50Gwcn.js"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/AppShell-BJDYSvrm.js.br"
+            "assets/AppShell-BZ50Gwcn.js.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/AppShell-BJDYSvrm.js.gz"
+            "assets/AppShell-BZ50Gwcn.js.gz"
         )),
     },
     EmbeddedAsset {
-        path: "/assets/CommentThread-KSCgYNae.js",
+        path: "/assets/CommentThread-DMoecaRG.js",
         content_type: "application/javascript; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/CommentThread-KSCgYNae.js"
+            "assets/CommentThread-DMoecaRG.js"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/CommentThread-KSCgYNae.js.br"
+            "assets/CommentThread-DMoecaRG.js.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/CommentThread-KSCgYNae.js.gz"
+            "assets/CommentThread-DMoecaRG.js.gz"
         )),
     },
     EmbeddedAsset {
-        path: "/assets/DraftTestPage-DRxN1s3g.js",
+        path: "/assets/DocsWorkspace-BdLEDA4t.js",
         content_type: "application/javascript; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/DraftTestPage-DRxN1s3g.js"
+            "assets/DocsWorkspace-BdLEDA4t.js"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/DraftTestPage-DRxN1s3g.js.br"
+            "assets/DocsWorkspace-BdLEDA4t.js.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/DraftTestPage-DRxN1s3g.js.gz"
+            "assets/DocsWorkspace-BdLEDA4t.js.gz"
         )),
     },
     EmbeddedAsset {
-        path: "/assets/FileCenterView-SUO36QQ7.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/FileCenterView-SUO36QQ7.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/FileCenterView-SUO36QQ7.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/FileCenterView-SUO36QQ7.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/MineView-BFwcvAn7.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/MineView-BFwcvAn7.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/MineView-BFwcvAn7.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/MineView-BFwcvAn7.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/ProgressView-B_U7SVdW.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProgressView-B_U7SVdW.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProgressView-B_U7SVdW.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProgressView-B_U7SVdW.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/ProjectHome-BfDX-dpJ.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectHome-BfDX-dpJ.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectHome-BfDX-dpJ.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectHome-BfDX-dpJ.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/ProjectsView-DxL2iuHf.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectsView-DxL2iuHf.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectsView-DxL2iuHf.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/ProjectsView-DxL2iuHf.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/SettingsPage-CBWjLJaD.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/SettingsPage-CBWjLJaD.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/SettingsPage-CBWjLJaD.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/SettingsPage-CBWjLJaD.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/TasksWorkspace-WGjlr7lS.js",
-        content_type: "application/javascript; charset=utf-8",
-        fingerprinted: true,
-        raw: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/TasksWorkspace-WGjlr7lS.js"
-        )),
-        br: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/TasksWorkspace-WGjlr7lS.js.br"
-        )),
-        gz: include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/embedded/",
-            "assets/TasksWorkspace-WGjlr7lS.js.gz"
-        )),
-    },
-    EmbeddedAsset {
-        path: "/assets/index-B7udK3uI.css",
+        path: "/assets/DocsWorkspace-CMZv-L6a.css",
         content_type: "text/css; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-B7udK3uI.css"
+            "assets/DocsWorkspace-CMZv-L6a.css"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-B7udK3uI.css.br"
+            "assets/DocsWorkspace-CMZv-L6a.css.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-B7udK3uI.css.gz"
+            "assets/DocsWorkspace-CMZv-L6a.css.gz"
         )),
     },
     EmbeddedAsset {
-        path: "/assets/index-DWUsovHD.js",
+        path: "/assets/DraftTestPage-BRtqfc9v.js",
         content_type: "application/javascript; charset=utf-8",
         fingerprinted: true,
         raw: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-DWUsovHD.js"
+            "assets/DraftTestPage-BRtqfc9v.js"
         )),
         br: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-DWUsovHD.js.br"
+            "assets/DraftTestPage-BRtqfc9v.js.br"
         )),
         gz: include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
-            "assets/index-DWUsovHD.js.gz"
+            "assets/DraftTestPage-BRtqfc9v.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/FileCenterView-oOAYHYiF.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/FileCenterView-oOAYHYiF.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/FileCenterView-oOAYHYiF.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/FileCenterView-oOAYHYiF.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/MineView-CyjPmokl.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/MineView-CyjPmokl.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/MineView-CyjPmokl.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/MineView-CyjPmokl.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/ProgressView-B6ibw4Zz.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProgressView-B6ibw4Zz.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProgressView-B6ibw4Zz.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProgressView-B6ibw4Zz.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/ProjectHome-CuPdGcLa.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectHome-CuPdGcLa.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectHome-CuPdGcLa.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectHome-CuPdGcLa.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/ProjectsView-D7ww3vKh.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectsView-D7ww3vKh.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectsView-D7ww3vKh.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProjectsView-D7ww3vKh.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/ProseMirrorEditor-BCDFKXLr.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-BCDFKXLr.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-BCDFKXLr.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-BCDFKXLr.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/ProseMirrorEditor-EoabOCzU.css",
+        content_type: "text/css; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-EoabOCzU.css"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-EoabOCzU.css.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/ProseMirrorEditor-EoabOCzU.css.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/SettingsPage-CHV2BEu4.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/SettingsPage-CHV2BEu4.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/SettingsPage-CHV2BEu4.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/SettingsPage-CHV2BEu4.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/TablesWorkspace-Cd442qj0.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-Cd442qj0.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-Cd442qj0.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-Cd442qj0.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/TablesWorkspace-jM6xfTHr.css",
+        content_type: "text/css; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-jM6xfTHr.css"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-jM6xfTHr.css.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TablesWorkspace-jM6xfTHr.css.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/TasksWorkspace-Bwmry6jW.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TasksWorkspace-Bwmry6jW.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TasksWorkspace-Bwmry6jW.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/TasksWorkspace-Bwmry6jW.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-7A2QFgUL.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-7A2QFgUL.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-7A2QFgUL.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-7A2QFgUL.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-BVTJwWXo.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-BVTJwWXo.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-BVTJwWXo.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-BVTJwWXo.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-D8IC1Fqf.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8IC1Fqf.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8IC1Fqf.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8IC1Fqf.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-D8kIH5up.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8kIH5up.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8kIH5up.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-D8kIH5up.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-DQkrx3H5.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DQkrx3H5.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DQkrx3H5.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DQkrx3H5.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-DUUsLrcv.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DUUsLrcv.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DUUsLrcv.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-DUUsLrcv.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/dist-Xh4J3TUr.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-Xh4J3TUr.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-Xh4J3TUr.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/dist-Xh4J3TUr.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/docs-en-BOymt-jy.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-en-BOymt-jy.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-en-BOymt-jy.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-en-BOymt-jy.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/docs-zh-CN-BlUtK6k9.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-zh-CN-BlUtK6k9.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-zh-CN-BlUtK6k9.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/docs-zh-CN-BlUtK6k9.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/draftStore-DAWfVoOt.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/draftStore-DAWfVoOt.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/draftStore-DAWfVoOt.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/draftStore-DAWfVoOt.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/feature-CTIxuY1S.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/feature-CTIxuY1S.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/feature-CTIxuY1S.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/feature-CTIxuY1S.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/index-B53AWa8z.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-B53AWa8z.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-B53AWa8z.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-B53AWa8z.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/index-C8DDskWU.css",
+        content_type: "text/css; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-C8DDskWU.css"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-C8DDskWU.css.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/index-C8DDskWU.css.gz"
         )),
     },
     EmbeddedAsset {
@@ -308,6 +648,66 @@ pub const ASSETS: &[EmbeddedAsset] = &[
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
             "assets/locale-zh-CN-Dhgbpb5F.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/rolldown-runtime-P3Pd_6ND.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/rolldown-runtime-P3Pd_6ND.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/rolldown-runtime-P3Pd_6ND.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/rolldown-runtime-P3Pd_6ND.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/tables-en-CmYdf9oD.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-en-CmYdf9oD.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-en-CmYdf9oD.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-en-CmYdf9oD.js.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/assets/tables-zh-CN-CkL5w3Wc.js",
+        content_type: "application/javascript; charset=utf-8",
+        fingerprinted: true,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-zh-CN-CkL5w3Wc.js"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-zh-CN-CkL5w3Wc.js.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "assets/tables-zh-CN-CkL5w3Wc.js.gz"
         )),
     },
     EmbeddedAsset {

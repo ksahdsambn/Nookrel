@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
+  import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
+  import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
+  import type { TaskLinkedRecordDto } from "../tables/types";
   import CommentThread from "../ui/CommentThread.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
@@ -87,11 +90,62 @@
 
   let {
     t,
+    locale = "zh-CN",
     projectUid,
+    initialTaskUid = null,
+    onOpenRecord,
   }: {
     t: Translator;
+    locale?: Locale;
     projectUid: string;
+    initialTaskUid?: string | null;
+    onOpenRecord?: (deepLink: string, fromTaskUid: string) => void;
   } = $props();
+
+  let tablesCatalog = $state<MessageCatalog>({});
+  const ftTables = (id: string, params?: MessageParams): string =>
+    formatFeatureMessage(locale, tablesCatalog, t, id, params);
+
+  $effect(() => {
+    const loc = locale;
+    void loadFeatureCatalog("tables", loc).then((cat) => {
+      tablesCatalog = cat;
+    });
+  });
+
+  // T068 Linked table records state
+  let linkedRecords = $state<TaskLinkedRecordDto[]>([]);
+  let loadingLinkedRecords = $state(false);
+  let appliedInitialTaskUid = $state<string | null>(null);
+  let linkedRecordsSeq = 0;
+
+  async function loadLinkedRecords(taskUid: string): Promise<void> {
+    const seq = ++linkedRecordsSeq;
+    loadingLinkedRecords = true;
+    try {
+      const res = await apiRequest<{ links: TaskLinkedRecordDto[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(taskUid)}/record-links`,
+      );
+      if (seq !== linkedRecordsSeq) return;
+      linkedRecords = Array.isArray(res.links) ? res.links : [];
+    } catch {
+      if (seq !== linkedRecordsSeq) return;
+      linkedRecords = [];
+    } finally {
+      if (seq === linkedRecordsSeq) {
+        loadingLinkedRecords = false;
+      }
+    }
+  }
+
+  function handleOpenLinkedRecord(link: TaskLinkedRecordDto): void {
+    const target =
+      link.deep_link ||
+      `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(link.table_uid)}/records/${encodeURIComponent(link.record_uid)}`;
+    if (onOpenRecord && selectedTaskUid) {
+      onOpenRecord(target, selectedTaskUid);
+    }
+  }
 
   let workspace = $state<TaskWorkspaceResponse | null>(null);
   let loading = $state(true);
@@ -239,6 +293,27 @@
   function closeDetail(): void {
     selectedTaskUid = null;
   }
+
+  $effect(() => {
+    const tuid = selectedTaskUid;
+    if (tuid) {
+      void loadLinkedRecords(tuid);
+    } else {
+      linkedRecords = [];
+      loadingLinkedRecords = false;
+    }
+  });
+
+  $effect(() => {
+    const targetUid = initialTaskUid;
+    if (!targetUid || !workspace) return;
+    if (appliedInitialTaskUid === targetUid) return;
+    const found = workspace.tasks.find((x) => x.task_uid === targetUid);
+    if (found) {
+      appliedInitialTaskUid = targetUid;
+      selectTask(found);
+    }
+  });
 
   function toggleNewWatcher(uid: string): void {
     if (newWatcherUids.includes(uid)) {
@@ -1602,6 +1677,32 @@
             </button>
           </form>
         {/if}
+
+        <hr />
+        <section data-testid="task-linked-records">
+          <h3>{ftTables("tables.detail.linked_records_heading")}</h3>
+          {#if loadingLinkedRecords}
+            <p class="nk-muted">{ftTables("tables.detail.linked_records_loading")}</p>
+          {:else if linkedRecords.length === 0}
+            <p class="nk-muted">{ftTables("tables.detail.linked_records_empty")}</p>
+          {:else}
+            <ul class="nk-list">
+              {#each linkedRecords as link (link.link_uid)}
+                <li class="nk-list-item">
+                  <button
+                    type="button"
+                    class="nk-button-link"
+                    data-testid={`task-linked-record-${link.record_uid}`}
+                    onclick={() => handleOpenLinkedRecord(link)}
+                  >
+                    <strong>{link.primary_value || link.record_title || link.record_uid}</strong>
+                  </button>
+                  <span class="nk-muted">{link.table_name}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
 
         <hr />
         <CommentThread

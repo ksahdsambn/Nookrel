@@ -6,6 +6,7 @@ export default defineConfig({
   build: {
     target: "es2023",
     sourcemap: false,
+    modulePreload: false,
     outDir: "dist",
     emptyOutDir: true,
     rollupOptions: {

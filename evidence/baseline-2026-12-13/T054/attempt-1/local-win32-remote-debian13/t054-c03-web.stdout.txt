@@ -1,0 +1,119 @@
+## web-start 2026-12-14T04:41:05Z
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+## svelte-check=OK
+
+> nookrel-web@0.1.0 test
+> vitest run src
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/work[39m
+
+ [32m✓[39m src/drafts/draftStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/ui/requestGuard.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/i18n/index.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m   Start at [22m 04:41:13
+[2m   Duration [22m 330ms[2m (transform 50%, import 27%, tests 16%, worker 6%)[22m
+
+## vitest=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 151 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                              0.39 kB │ gzip:  0.26 kB
+dist/assets/DocsWorkspace-DUxLMuk4.css       0.94 kB │ gzip:  0.41 kB
+dist/assets/ProseMirrorEditor-COPNP8zP.css   0.95 kB │ gzip:  0.41 kB
+dist/assets/index-B7udK3uI.css               4.66 kB │ gzip:  1.35 kB
+dist/assets/rolldown-runtime-P3Pd_6ND.js     0.22 kB │ gzip:  0.19 kB
+dist/assets/draftStore-DAWfVoOt.js           1.58 kB │ gzip:  0.63 kB
+dist/assets/docs-en-DY76wLhd.js              2.28 kB │ gzip:  0.94 kB
+dist/assets/docs-zh-CN-Bzyb2GFH.js           2.31 kB │ gzip:  1.10 kB
+dist/assets/dist-DplIxWn7.js                 2.73 kB │ gzip:  1.34 kB
+dist/assets/DraftTestPage-BU7vbjuW.js        2.98 kB │ gzip:  1.37 kB
+dist/assets/ActivityView-JU3v56Th.js         6.01 kB │ gzip:  2.26 kB
+dist/assets/CommentThread-CoTsZPcd.js        7.12 kB │ gzip:  2.25 kB
+dist/assets/MineView-D7bIo6N6.js             8.02 kB │ gzip:  2.57 kB
+dist/assets/ProseMirrorEditor-CiGQST0R.js    8.69 kB │ gzip:  3.18 kB
+dist/assets/ProgressView-Calm74Nf.js         9.82 kB │ gzip:  3.24 kB
+dist/assets/dist-CDnGQCJX.js                 9.99 kB │ gzip:  3.34 kB
+dist/assets/FileCenterView-BHoB9gyk.js      12.08 kB │ gzip:  3.91 kB
+dist/assets/dist-C2X1Hgf5.js                12.57 kB │ gzip:  4.38 kB
+dist/assets/SettingsPage-D45z9Nu5.js        12.82 kB │ gzip:  3.76 kB
+dist/assets/ProjectsView-B-SCdZ6o.js        14.07 kB │ gzip:  4.67 kB
+dist/assets/DocsWorkspace-Dz_-Sbpz.js       15.06 kB │ gzip:  4.57 kB
+dist/assets/ProjectHome-CBRTml66.js         15.19 kB │ gzip:  4.56 kB
+dist/assets/locale-zh-CN-Dhgbpb5F.js        20.62 kB │ gzip:  7.20 kB
+dist/assets/locale-en-CM6WFDUn.js           21.00 kB │ gzip:  6.39 kB
+dist/assets/AppShell-BoJKPKRZ.js            36.45 kB │ gzip: 10.16 kB
+dist/assets/TasksWorkspace-B2I8ra5J.js      45.17 kB │ gzip: 10.56 kB
+dist/assets/dist-Dxu8K6aU.js                45.57 kB │ gzip: 13.73 kB
+dist/assets/dist-TggXI9Mv.js                46.31 kB │ gzip: 14.75 kB
+dist/assets/index-Cwins-hh.js               70.36 kB │ gzip: 25.48 kB
+dist/assets/dist-CJl8SvGe.js                99.24 kB │ gzip: 32.33 kB
+
+✓ built in 1.53s
+## prod-build=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 151 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                              0.39 kB │ gzip:  0.26 kB
+dist/assets/DocsWorkspace-DUxLMuk4.css       0.94 kB │ gzip:  0.41 kB
+dist/assets/ProseMirrorEditor-COPNP8zP.css   0.95 kB │ gzip:  0.41 kB
+dist/assets/index-B7udK3uI.css               4.66 kB │ gzip:  1.35 kB
+dist/assets/rolldown-runtime-P3Pd_6ND.js     0.22 kB │ gzip:  0.19 kB
+dist/assets/draftStore-DAWfVoOt.js           1.58 kB │ gzip:  0.63 kB
+dist/assets/docs-en-DY76wLhd.js              2.28 kB │ gzip:  0.94 kB
+dist/assets/docs-zh-CN-Bzyb2GFH.js           2.31 kB │ gzip:  1.10 kB
+dist/assets/dist-DplIxWn7.js                 2.73 kB │ gzip:  1.34 kB
+dist/assets/DraftTestPage-3hO2fKkh.js        2.98 kB │ gzip:  1.37 kB
+dist/assets/ActivityView-CExFSbLo.js         6.01 kB │ gzip:  2.26 kB
+dist/assets/CommentThread-DFN0cE0L.js        7.12 kB │ gzip:  2.26 kB
+dist/assets/MineView-CbzOkjDa.js             8.02 kB │ gzip:  2.57 kB
+dist/assets/ProseMirrorEditor-lbk-ff9o.js    8.69 kB │ gzip:  3.18 kB
+dist/assets/ProgressView-BEO9dTdY.js         9.82 kB │ gzip:  3.24 kB
+dist/assets/dist-CDnGQCJX.js                 9.99 kB │ gzip:  3.34 kB
+dist/assets/FileCenterView-DRoBHbFz.js      12.08 kB │ gzip:  3.91 kB
+dist/assets/dist-C2X1Hgf5.js                12.57 kB │ gzip:  4.38 kB
+dist/assets/SettingsPage-DO7Z1GMD.js        12.82 kB │ gzip:  3.76 kB
+dist/assets/ProjectsView-BPgnXAEU.js        14.07 kB │ gzip:  4.67 kB
+dist/assets/DocsWorkspace-PG7g9OJ5.js       15.06 kB │ gzip:  4.57 kB
+dist/assets/ProjectHome-DVEDgvRz.js         15.19 kB │ gzip:  4.57 kB
+dist/assets/locale-zh-CN-Dhgbpb5F.js        20.62 kB │ gzip:  7.20 kB
+dist/assets/locale-en-CM6WFDUn.js           21.00 kB │ gzip:  6.39 kB
+dist/assets/AppShell-BRrTuuMf.js            36.45 kB │ gzip: 10.15 kB
+dist/assets/TasksWorkspace-CYaP-0Gd.js      45.17 kB │ gzip: 10.56 kB
+dist/assets/dist-Dxu8K6aU.js                45.57 kB │ gzip: 13.73 kB
+dist/assets/dist-TggXI9Mv.js                46.31 kB │ gzip: 14.75 kB
+dist/assets/index-CrqqCj0L.js               70.39 kB │ gzip: 25.49 kB
+dist/assets/dist-CJl8SvGe.js                99.24 kB │ gzip: 32.33 kB
+
+✓ built in 1.49s
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (616ms)
+  ✓  2 e2e/t029-drafts.spec.ts:7:1 › T029: offline draft blocks auto-submit, isolates accounts, recovers on reconnect, and respects sensitive policy (671ms)
+
+  2 passed (3.6s)
+## standalone-e2e=OK
+## web-end 2026-12-14T04:41:24Z
