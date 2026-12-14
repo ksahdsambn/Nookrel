@@ -1,26 +1,39 @@
 //! Nookrel infrastructure adapters (SQLite, crypto, outbound HTTP/TLS, file exchange, MCP).
 
 pub mod account_recovery;
+pub mod activity;
 pub mod agent_identity;
 pub mod auth;
 pub mod authz;
 pub mod bootstrap;
+pub mod comments;
 pub mod config;
 pub mod credentials;
 pub mod db;
 pub mod edit_lock;
+pub mod file_center;
+pub mod file_preview;
+pub mod file_security;
+pub mod file_store;
+pub mod file_uploads;
 pub mod governance;
 pub mod idempotency;
 pub mod identity;
 pub mod limits;
+pub mod mine;
+pub mod notifications;
 pub mod observability;
+pub mod offboarding;
 pub mod onboarding;
 pub mod outbound;
+pub mod progress;
+pub mod projects;
 pub mod queue;
 pub mod recycle_bin;
 pub mod revocation_guard;
 pub mod scope_guard;
 pub mod session;
+pub mod tasks;
 pub mod versioning;
 
 use nookrel_contracts::ContractError;

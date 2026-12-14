@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:19:15Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t038-tasks-core.spec.ts:21:3 › T038 tasks core fields, subtasks, milestones, refresh persistence & bilingual a11y › creates list, milestone, full-field task, subtask, persists across reload & passes zh-CN/en a11y (5.7s)
+
+  1 passed (6.8s)
+## fullstack-e2e=OK

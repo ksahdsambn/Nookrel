@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:35:18Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t035-project-list.spec.ts:12:3 › T035 project starring, groups, search, recent, card/list toggle & personal sort › two users independently star & sort projects; unauthorized projects excluded from count (7.0s)
+
+  1 passed (8.1s)
+## fullstack-e2e=OK

@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:15:45Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t032-view-states.spec.ts:12:3 › T032 unified view states, input preservation, idempotent retry & no cached title leak › verifies empty, no_match, offline, error+retry with preserved input & same Idempotency-Key, forbidden, not_found, readonly (7.2s)
+
+  1 passed (8.2s)
+## fullstack-e2e=OK

@@ -1,0 +1,336 @@
+## start 2026-12-14T03:22:26Z
+## fmt=OK
+## clippy=OK
+
+running 1 test
+test tests::sqlite_version_is_3_55_or_newer ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 6 tests
+test c01_config_precedence_and_conflicts ... ok
+test c06_single_core_budget_and_bounded_runtime ... ok
+test c04_network_fs_and_unwritable_dir_rejected ... ok
+test c02_restricted_master_key_file ... ok
+test c05_exclusive_lock_blocks_second_instance ... ok
+test c03_volume_missing_uninitialized_wrong_and_env_mismatch ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 3 tests
+test c01_sqlite_version_fts5_pragmas_and_foreign_keys ... ok
+test c02_migrations_snapshot_upgrade_idempotency_and_rollback ... ok
+test c03_pool_concurrency_batching_wal_checkpoint_fts5_backup_and_nonblocking ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+
+running 4 tests
+test audit_agent_rbac_role_ceiling_cannot_be_bypassed ... ok
+test audit_ssrf_ipv4_mapped_ipv6_and_url_parser_differentials ... ok
+test audit_observability_redacts_json_cookies_and_nookrel_tokens ... ok
+test audit_lockout_switch_idor_smtp_crlf_agent_disable_and_version_diff ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.47s
+
+
+running 3 tests
+test c01_bilingual_error_formatting_and_validation ... ok
+test c03_default_deny_outbound_and_redirect_ssrf_guard ... ok
+test c02_idempotency_cursor_pagination_and_version_conflict ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+
+running 2 tests
+test c02_transactional_commit_rollback_outbox_and_append_only_audit ... ok
+test c01_rotating_redacted_logs_preserve_audit_and_hide_secrets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 3 tests
+test c03_outbox_delivery_idempotency_across_crash_and_replay ... ok
+test c02_lease_checkpoint_waiting_cancel_backoff_dead_letter_and_restart ... ok
+test c01_idle_zero_polling_and_early_insertion_wakeup ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+
+running 3 tests
+test c03_process_meter_reports_nonzero_rss_on_linux ... ok
+test c01_bounded_cache_lru_eviction_and_queue_concurrency_backpressure ... ok
+test c02_storage_thresholds_reserved_auth_headroom_readonly_and_zero_partial_publish ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test c01_username_email_normalization_uniqueness_and_password_bounds ... ok
+test c02_argon2id_random_salt_long_password_single_core_limit_and_nonblocking ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.74s
+
+
+running 2 tests
+test c01_token_guard_concurrent_init_once_and_closed_afterward ... ok
+test c02_recovery_credential_hash_only_and_bilingual_admin_locale_persistence ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.79s
+
+
+running 2 tests
+test c02_account_and_ip_rate_limiting_with_recovery ... ok
+test c01_unified_identifier_no_email_and_non_enumerating_errors ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.23s
+
+
+running 2 tests
+test c01_dual_client_login_secure_cookie_single_and_all_logout_and_expiry ... ok
+test c02_csrf_origin_rotation_reauth_and_bilingual_locale_isolation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.20s
+
+
+running 2 tests
+test c02_target_bound_invite_accept_reuse_mismatch_expire_and_revoke ... ok
+test c01_public_registration_disabled_and_mail_free_admin_user_creation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.61s
+
+
+running 2 tests
+test c02_bilingual_smtp_invite_and_reset_for_known_and_unknown_recipients ... ok
+test c01_mail_free_admin_reset_forced_change_reauth_and_unverified_email_block ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.22s
+
+
+running 2 tests
+test c01_last_admin_protection_concurrent_removal_and_disable_revocation ... ok
+test c02_local_owner_recovery_auth_generation_and_reopen_persistence ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.02s
+
+
+running 2 tests
+test c01_prd_3_2_full_role_matrix_verification ... ok
+test c02_independent_team_create_project_and_explicit_deny_in_db ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+
+
+running 2 tests
+test c01_resource_field_channel_and_delegation_intersection_modes ... ok
+test c02_cross_project_uniform_not_found_and_non_leaking_aggregation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test c01_and_c02_agent_default_web_disabled_dedicated_login_and_no_root_admin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
+
+running 1 test
+test c01_and_c02_agent_tokens_channel_isolation_and_envelope_key_rotation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+
+running 1 test
+test c01_and_c02_revocation_propagates_to_sessions_tokens_and_claimed_jobs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+
+
+running 1 test
+test c01_and_c02_three_way_contention_expiry_release_takeover_and_version_check ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 1 test
+test c01_and_c02_immutable_versions_named_snapshots_diff_and_conditional_batch_restore ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+running 1 test
+test c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_preservation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.45s
+
+
+running 1 test
+test t049_immutable_versions_dedup_traversal_symlink_and_fault_injection ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 1 test
+test t050_wrong_ext_corrupt_encrypted_external_ref_bomb_and_verifiable_originals ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+running 1 test
+test tests::default_locale_is_zh_cn ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test tests::constant_time_compare_works ... ok
+test tests::decimal_sum_is_exact ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+test compression_negotiation_and_deep_link_fallback ... ok
+test health_live_and_ready_are_private_no_store ... ok
+test internal_paths_are_unreachable_and_trusted_proxy_checked ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 1 test
+test t030_full_auth_onboarding_sessions_and_local_recovery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.04s
+
+
+running 1 test
+test t031_default_home_preferences_persistence_and_guards ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+
+
+running 1 test
+test t033_role_changes_take_effect_immediately_and_block_member_direct_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.06s
+
+
+running 1 test
+test t034_projects_duplicate_names_private_isolation_invite_grants_and_agent_auth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.02s
+
+
+running 1 test
+test t035_two_users_independent_star_and_sort_without_counting_unauthorized ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+
+running 1 test
+test t036_project_home_layout_duplicate_modules_and_personal_collapse_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.30s
+
+
+running 1 test
+test t037_archive_blocks_writes_and_jobs_restore_keeps_jobs_paused_and_purge_preserves_audit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
+
+
+running 1 test
+test t038_tasks_core_fields_agent_assignee_and_guards ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.30s
+
+
+running 1 test
+test t039_states_block_unblock_cancel_restore_reminders_and_dependency_cycles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.41s
+
+
+running 1 test
+test t040_batch_ops_and_conflict_aware_undo_preserve_manual_edits_and_list_counts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.73s
+
+
+running 2 tests
+test t042_calendar_math_month_end_leap_day_and_dst_transitions ... ok
+test t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_end ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.66s
+
+
+running 1 test
+test t043_comments_mentions_anchors_invalidation_and_outsider_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.05s
+
+
+running 1 test
+test t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.13s
+
+
+running 2 tests
+test t045_timezone_end_of_day_and_monday_week_boundary ... ok
+test t045_weighted_progress_zero_tasks_cancel_reopen_subtasks_due_window_and_card_match ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.70s
+
+
+running 1 test
+test t046_activity_reverse_order_single_batch_expansion_and_audit_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.33s
+
+
+running 1 test
+test t047_mine_subtasks_counts_default_home_and_revoked_favorite ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.41s
+
+
+running 1 test
+test t048_offboarding_preserves_attribution_and_agent_governance ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.08s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## test=OK
+## end 2026-12-14T03:25:25Z

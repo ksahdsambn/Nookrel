@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:32:55Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t040-task-batch.spec.ts:21:3 › T040 list view batch operations & conflict-aware undo › batch moves 3 tasks, manually edits 1, undoes batch restoring only 2 non-conflicting & preserving exact list counts (5.5s)
+
+  1 passed (6.5s)
+## fullstack-e2e=OK

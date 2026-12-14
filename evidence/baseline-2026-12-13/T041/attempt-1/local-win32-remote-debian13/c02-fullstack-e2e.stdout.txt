@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:39:50Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t041-task-views.spec.ts:21:3 › T041 Kanban board & Calendar drag-drop views, rollback on failure & viewer read-only › shares task across 3 views, drags status & date with failure rollback, and blocks viewer writes (8.7s)
+
+  1 passed (9.7s)
+## fullstack-e2e=OK

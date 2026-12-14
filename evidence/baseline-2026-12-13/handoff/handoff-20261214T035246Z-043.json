@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-14T03:52:46.632Z",
+  "reason": "会话 02（T030–T053）全部实测通过，按边界停止并放行下一段（T054）",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261214T035246Z-043.md",
+  "session": "02",
+  "task": "T046",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T053",
+  "first_unpassed": "T054",
+  "ledger_last_record_id": "REC-T053-0342",
+  "ledger_sha256": "FCF1DF78109C02097C33493F2C85CB1CEACA055A7B5EB4FCC3E6FEA445EAC9C1",
+  "traceability_sha256": "6E598DA60BB945AC10C2034E46831605A7EE98AC5484D1692050364477600264",
+  "trace_verify": true,
+  "evidence_digest": "1D52DA62B9174823A1AED63F757238E447FBDE3ABDB814DBCB832F688E2200ED",
+  "evidence_files": 424,
+  "workspace_digest": "A982A1DAD83169A056276057FBEB497AC521F480367D4DB2F96C235DDDFACDEB",
+  "workspace_file_count": 282,
+  "git_head": "c3b2d882ab2de2d029bc78a0b8fa934d9a87bb2e",
+  "dispatch": "接续下一段"
+}

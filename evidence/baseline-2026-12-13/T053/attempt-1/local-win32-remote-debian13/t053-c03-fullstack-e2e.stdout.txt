@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T03:50:46Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t053-safe-previews.spec.ts:40:3 › T053 Safe file previews, EXIF rotation, PDF scanned pages & source anchors › previews Chinese Markdown, rotated JPEG, multi-page PDF with scanned page (no fabricated text), 0 axe violations (3.7s)
+
+  1 passed (4.8s)
+## fullstack-e2e=OK

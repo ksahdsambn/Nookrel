@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:47:59Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t037-project-lifecycle.spec.ts:12:3 › T037 project archive, readonly enforcement, restore & delete impact preview › archives project (hidden from active list, readonly on open), restores, previews delete impact & soft deletes (4.8s)
+
+  1 passed (5.8s)
+## fullstack-e2e=OK

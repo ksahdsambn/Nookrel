@@ -1,0 +1,762 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiRequest, type ApiError } from "../api/client";
+  import ViewStateBanner from "../ui/ViewStateBanner.svelte";
+
+  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+
+  export interface TaskListItem {
+    list_uid: string;
+    name: string;
+    sort_order: number;
+  }
+
+  export interface MilestoneItem {
+    milestone_uid: string;
+    title: string;
+    description: string;
+    due_date: string | null;
+    status: string;
+  }
+
+  export interface TaskTagItem {
+    tag_uid: string;
+    name: string;
+    color: string;
+  }
+
+  export interface AssignableSubject {
+    subject_uid: string;
+    subject_kind: "human" | "agent";
+    display_name: string;
+    role: string;
+  }
+
+  export interface TaskItem {
+    task_uid: string;
+    project_uid: string;
+    list_uid: string | null;
+    parent_task_uid: string | null;
+    milestone_uid: string | null;
+    title: string;
+    description: string;
+    status: "todo" | "in_progress" | "blocked" | "done";
+    prior_status: string | null;
+    blocked_reason: string;
+    blocked_next_step: string;
+    is_cancelled: boolean;
+    priority: "low" | "medium" | "high" | "urgent";
+    assignee_uid: string | null;
+    assignee_kind: "human" | "agent" | null;
+    assignee_display_name: string | null;
+    agent_exec_state: string | null;
+    start_date: string | null;
+    due_date: string | null;
+    sort_order: number;
+    watcher_uids: string[];
+    tags: TaskTagItem[];
+    subtask_count: number;
+    completed_subtask_count: number;
+    version: number;
+  }
+
+  interface TaskWorkspaceResponse {
+    project_uid: string;
+    project_status: string;
+    my_role: string;
+    lists: TaskListItem[];
+    milestones: MilestoneItem[];
+    tags: TaskTagItem[];
+    assignables: AssignableSubject[];
+    tasks: TaskItem[];
+  }
+
+  let {
+    t,
+    projectUid,
+  }: {
+    t: Translator;
+    projectUid: string;
+  } = $props();
+
+  let workspace = $state<TaskWorkspaceResponse | null>(null);
+  let loading = $state(true);
+  let busy = $state(false);
+  let errorMsg = $state<string | null>(null);
+  let infoMsg = $state<string | null>(null);
+  let selectedListUid = $state<string>("all");
+  let selectedTaskUid = $state<string | null>(null);
+
+  // New list & milestone forms
+  let newListName = $state("");
+  let newMilestoneTitle = $state("");
+  let newMilestoneDue = $state("");
+
+  // New task form
+  let newTitle = $state("");
+  let newDesc = $state("");
+  let newListForTask = $state("");
+  let newMilestoneForTask = $state("");
+  let newPriority = $state<"low" | "medium" | "high" | "urgent">("medium");
+  let newAssigneeUid = $state("");
+  let newWatcherUids = $state<string[]>([]);
+  let newTagsInput = $state("");
+  let newStartDate = $state("");
+  let newDueDate = $state("");
+
+  // Detail edit state
+  let editTitle = $state("");
+  let editDesc = $state("");
+  let editListUid = $state("");
+  let editMilestoneUid = $state("");
+  let editPriority = $state<"low" | "medium" | "high" | "urgent">("medium");
+  let editAssigneeUid = $state("");
+  let editWatcherUids = $state<string[]>([]);
+  let editTagsInput = $state("");
+  let editStartDate = $state("");
+  let editDueDate = $state("");
+  let newSubtaskTitle = $state("");
+
+  const canWrite = $derived(
+    workspace !== null &&
+      workspace.project_status === "active" &&
+      (workspace.my_role === "project_admin" || workspace.my_role === "editor"),
+  );
+
+  const visibleTopTasks = $derived.by(() => {
+    if (!workspace) return [];
+    return workspace.tasks.filter((item) => {
+      if (item.parent_task_uid !== null) return false;
+      if (selectedListUid === "all") return true;
+      if (selectedListUid === "ungrouped") return item.list_uid === null;
+      return item.list_uid === selectedListUid;
+    });
+  });
+
+  const selectedTask = $derived.by(() => {
+    if (!workspace || !selectedTaskUid) return null;
+    return workspace.tasks.find((x) => x.task_uid === selectedTaskUid) ?? null;
+  });
+
+  const selectedSubtasks = $derived.by(() => {
+    if (!workspace || !selectedTaskUid) return [];
+    return workspace.tasks.filter((x) => x.parent_task_uid === selectedTaskUid);
+  });
+
+  function formatErr(err: unknown): string {
+    if (err && typeof err === "object" && "message_id" in err) {
+      return t((err as ApiError).message_id);
+    }
+    return t("system.error.internal");
+  }
+
+  function parseTagNames(raw: string): string[] {
+    return raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+
+  function syncEditForm(task: TaskItem | null): void {
+    if (!task) return;
+    editTitle = task.title;
+    editDesc = task.description;
+    editListUid = task.list_uid ?? "";
+    editMilestoneUid = task.milestone_uid ?? "";
+    editPriority = task.priority;
+    editAssigneeUid = task.assignee_uid ?? "";
+    editWatcherUids = [...task.watcher_uids];
+    editTagsInput = task.tags.map((tg) => tg.name).join(", ");
+    editStartDate = task.start_date ?? "";
+    editDueDate = task.due_date ?? "";
+  }
+
+  function selectTask(task: TaskItem): void {
+    selectedTaskUid = task.task_uid;
+    syncEditForm(task);
+    infoMsg = null;
+    errorMsg = null;
+  }
+
+  function closeDetail(): void {
+    selectedTaskUid = null;
+  }
+
+  function toggleNewWatcher(uid: string): void {
+    if (newWatcherUids.includes(uid)) {
+      newWatcherUids = newWatcherUids.filter((u) => u !== uid);
+    } else {
+      newWatcherUids = [...newWatcherUids, uid];
+    }
+  }
+
+  function toggleEditWatcher(uid: string): void {
+    if (editWatcherUids.includes(uid)) {
+      editWatcherUids = editWatcherUids.filter((u) => u !== uid);
+    } else {
+      editWatcherUids = [...editWatcherUids, uid];
+    }
+  }
+
+  async function loadWorkspace(): Promise<void> {
+    loading = true;
+    errorMsg = null;
+    try {
+      const ws = await apiRequest<TaskWorkspaceResponse>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks/workspace`,
+      );
+      workspace = ws;
+      if (selectedTaskUid) {
+        const refreshed = ws.tasks.find((x) => x.task_uid === selectedTaskUid) ?? null;
+        if (refreshed) syncEditForm(refreshed);
+        else selectedTaskUid = null;
+      }
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function handleCreateList(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!newListName.trim()) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/task-lists`, {
+        method: "POST",
+        csrf: true,
+        body: { name: newListName.trim() },
+      });
+      newListName = "";
+      await loadWorkspace();
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateMilestone(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!newMilestoneTitle.trim()) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/milestones`, {
+        method: "POST",
+        csrf: true,
+        body: {
+          title: newMilestoneTitle.trim(),
+          due_date: newMilestoneDue || null,
+        },
+      });
+      newMilestoneTitle = "";
+      newMilestoneDue = "";
+      await loadWorkspace();
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleCreateTask(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const created = await apiRequest<TaskItem>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            title: newTitle.trim(),
+            description: newDesc.trim(),
+            list_uid: newListForTask || null,
+            milestone_uid: newMilestoneForTask || null,
+            priority: newPriority,
+            assignee_uid: newAssigneeUid || null,
+            watcher_uids: newWatcherUids,
+            tag_names: parseTagNames(newTagsInput),
+            start_date: newStartDate || null,
+            due_date: newDueDate || null,
+          },
+        },
+      );
+      newTitle = "";
+      newDesc = "";
+      newTagsInput = "";
+      newStartDate = "";
+      newDueDate = "";
+      newWatcherUids = [];
+      await loadWorkspace();
+      selectedTaskUid = created.task_uid;
+      syncEditForm(created);
+      infoMsg = t("task.item.saved");
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleSaveTask(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!selectedTaskUid || !editTitle.trim()) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest<TaskItem>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(selectedTaskUid)}`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            title: editTitle.trim(),
+            description: editDesc.trim(),
+            list_uid: editListUid || null,
+            milestone_uid: editMilestoneUid || null,
+            priority: editPriority,
+            assignee_uid: editAssigneeUid || null,
+            watcher_uids: editWatcherUids,
+            tag_names: parseTagNames(editTagsInput),
+            start_date: editStartDate || null,
+            due_date: editDueDate || null,
+          },
+        },
+      );
+      await loadWorkspace();
+      infoMsg = t("task.item.saved");
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleAddSubtask(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!selectedTaskUid || !newSubtaskTitle.trim()) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest<TaskItem>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            title: newSubtaskTitle.trim(),
+            parent_task_uid: selectedTaskUid,
+            list_uid: selectedTask?.list_uid ?? null,
+          },
+        },
+      );
+      newSubtaskTitle = "";
+      await loadWorkspace();
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function handleDeleteTask(): Promise<void> {
+    if (!selectedTaskUid) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(selectedTaskUid)}/delete`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      selectedTaskUid = null;
+      await loadWorkspace();
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function subjectLabel(s: AssignableSubject): string {
+    const kind = s.subject_kind === "agent" ? t("task.item.kind_agent") : t("task.item.kind_human");
+    return `${s.display_name} (${kind})`;
+  }
+
+  onMount(() => {
+    void loadWorkspace();
+  });
+</script>
+
+{#if loading}
+  <ViewStateBanner {t} state="loading" />
+{:else if !workspace}
+  <ViewStateBanner {t} state="error" detail={errorMsg} onRetry={() => void loadWorkspace()} />
+{:else}
+  {#if errorMsg}
+    <div class="nk-alert-error" role="alert" data-testid="tasks-error">{errorMsg}</div>
+  {/if}
+  {#if infoMsg}
+    <div class="nk-alert-success" role="status" data-testid="tasks-info">{infoMsg}</div>
+  {/if}
+
+  <div class="nk-grid-2" data-testid="tasks-workspace">
+    <div>
+      <section class="nk-card">
+        <h2>{t("task.list.heading")}</h2>
+        <div class="nk-row" style="margin-bottom: 0.75rem;">
+          <button
+            type="button"
+            class="nk-button"
+            aria-pressed={selectedListUid === "all"}
+            data-testid="filter-list-all"
+            onclick={() => (selectedListUid = "all")}
+          >
+            {t("task.list.all")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            aria-pressed={selectedListUid === "ungrouped"}
+            data-testid="filter-list-ungrouped"
+            onclick={() => (selectedListUid = "ungrouped")}
+          >
+            {t("task.list.ungrouped")}
+          </button>
+          {#each workspace.lists as lst (lst.list_uid)}
+            <button
+              type="button"
+              class="nk-button"
+              aria-pressed={selectedListUid === lst.list_uid}
+              data-testid={`filter-list-${lst.list_uid}`}
+              onclick={() => (selectedListUid = lst.list_uid)}
+            >
+              {lst.name}
+            </button>
+          {/each}
+        </div>
+        {#if canWrite}
+          <form class="nk-row" onsubmit={handleCreateList} data-testid="create-list-form">
+            <input
+              class="nk-input"
+              style="max-width: 14rem;"
+              type="text"
+              aria-label={t("task.list.new_placeholder")}
+              placeholder={t("task.list.new_placeholder")}
+              data-testid="new-list-name"
+              bind:value={newListName}
+            />
+            <button type="submit" class="nk-button" disabled={busy} data-testid="create-list-btn">
+              {t("task.list.create")}
+            </button>
+          </form>
+        {/if}
+      </section>
+
+      <section class="nk-card">
+        <h2>{t("task.milestone.heading")}</h2>
+        {#if workspace.milestones.length > 0}
+          <ul class="nk-list" data-testid="milestones-list">
+            {#each workspace.milestones as ms (ms.milestone_uid)}
+              <li class="nk-list-item">
+                <span>{ms.title}</span>
+                {#if ms.due_date}
+                  <span class="nk-muted">{ms.due_date}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if canWrite}
+          <form class="nk-row" onsubmit={handleCreateMilestone} data-testid="create-milestone-form">
+            <input
+              class="nk-input"
+              style="max-width: 13rem;"
+              type="text"
+              aria-label={t("task.milestone.new_placeholder")}
+              placeholder={t("task.milestone.new_placeholder")}
+              data-testid="new-milestone-title"
+              bind:value={newMilestoneTitle}
+            />
+            <input
+              class="nk-input"
+              style="max-width: 10rem;"
+              type="date"
+              aria-label={t("task.item.due_date")}
+              data-testid="new-milestone-due"
+              bind:value={newMilestoneDue}
+            />
+            <button type="submit" class="nk-button" disabled={busy} data-testid="create-milestone-btn">
+              {t("task.milestone.create")}
+            </button>
+          </form>
+        {/if}
+      </section>
+
+      {#if canWrite}
+        <section class="nk-card">
+          <h2>{t("task.item.create")}</h2>
+          <form onsubmit={handleCreateTask} data-testid="create-task-form">
+            <div class="nk-field">
+              <label for="new-task-title">{t("task.item.title")}</label>
+              <input id="new-task-title" class="nk-input" type="text" required data-testid="new-task-title" bind:value={newTitle} />
+            </div>
+            <div class="nk-field">
+              <label for="new-task-desc">{t("task.item.description")}</label>
+              <textarea id="new-task-desc" class="nk-input" rows="2" data-testid="new-task-desc" bind:value={newDesc}></textarea>
+            </div>
+            <div class="nk-row">
+              <div class="nk-field">
+                <label for="new-task-list">{t("task.list.heading")}</label>
+                <select id="new-task-list" class="nk-input" data-testid="new-task-list" bind:value={newListForTask}>
+                  <option value="">{t("task.list.ungrouped")}</option>
+                  {#each workspace.lists as lst (lst.list_uid)}
+                    <option value={lst.list_uid}>{lst.name}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="nk-field">
+                <label for="new-task-ms">{t("task.milestone.heading")}</label>
+                <select id="new-task-ms" class="nk-input" data-testid="new-task-milestone" bind:value={newMilestoneForTask}>
+                  <option value="">{t("task.milestone.none")}</option>
+                  {#each workspace.milestones as ms (ms.milestone_uid)}
+                    <option value={ms.milestone_uid}>{ms.title}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="nk-field">
+                <label for="new-task-prio">{t("task.item.priority")}</label>
+                <select id="new-task-prio" class="nk-input" data-testid="new-task-priority" bind:value={newPriority}>
+                  <option value="low">{t("task.priority.low")}</option>
+                  <option value="medium">{t("task.priority.medium")}</option>
+                  <option value="high">{t("task.priority.high")}</option>
+                  <option value="urgent">{t("task.priority.urgent")}</option>
+                </select>
+              </div>
+            </div>
+            <div class="nk-row">
+              <div class="nk-field">
+                <label for="new-task-assignee">{t("task.item.assignee")}</label>
+                <select id="new-task-assignee" class="nk-input" data-testid="new-task-assignee" bind:value={newAssigneeUid}>
+                  <option value="">{t("task.item.unassigned")}</option>
+                  {#each workspace.assignables as subj (subj.subject_uid)}
+                    <option value={subj.subject_uid}>{subjectLabel(subj)}</option>
+                  {/each}
+                </select>
+              </div>
+              <div class="nk-field">
+                <label for="new-task-start">{t("task.item.start_date")}</label>
+                <input id="new-task-start" class="nk-input" type="date" data-testid="new-task-start" bind:value={newStartDate} />
+              </div>
+              <div class="nk-field">
+                <label for="new-task-due">{t("task.item.due_date")}</label>
+                <input id="new-task-due" class="nk-input" type="date" data-testid="new-task-due" bind:value={newDueDate} />
+              </div>
+            </div>
+            <div class="nk-field">
+              <label for="new-task-tags">{t("task.item.tags")}</label>
+              <input id="new-task-tags" class="nk-input" type="text" data-testid="new-task-tags" bind:value={newTagsInput} />
+            </div>
+            <fieldset class="nk-field" style="border: none; padding: 0;">
+              <legend>{t("task.item.watchers")}</legend>
+              <div class="nk-row">
+                {#each workspace.assignables as subj (subj.subject_uid)}
+                  <label class="nk-row">
+                    <input
+                      type="checkbox"
+                      checked={newWatcherUids.includes(subj.subject_uid)}
+                      onchange={() => toggleNewWatcher(subj.subject_uid)}
+                    />
+                    <span>{subj.display_name}</span>
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+            <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="create-task-btn">
+              {t("task.item.create")}
+            </button>
+          </form>
+        </section>
+      {/if}
+
+      <section class="nk-card">
+        {#if visibleTopTasks.length === 0}
+          <ViewStateBanner {t} state="empty" />
+        {:else}
+          <ul class="nk-list" data-testid="tasks-list">
+            {#each visibleTopTasks as item (item.task_uid)}
+              <li class="nk-list-item" data-testid={`task-row-${item.task_uid}`}>
+                <div>
+                  <button
+                    type="button"
+                    class="nk-link-btn"
+                    data-testid={`open-task-${item.task_uid}`}
+                    onclick={() => selectTask(item)}
+                  >
+                    <strong>{item.title}</strong>
+                  </button>
+                  <div class="nk-row nk-muted">
+                    <span>{t(`task.status.${item.status}`)}</span>
+                    <span>{t(`task.priority.${item.priority}`)}</span>
+                    {#if item.assignee_display_name}
+                      <span data-testid={`task-assignee-${item.task_uid}`}>{item.assignee_display_name}</span>
+                    {/if}
+                    {#if item.agent_exec_state === "awaiting_claim"}
+                      <span class="nk-badge" data-testid={`task-agent-badge-${item.task_uid}`}>
+                        {t("task.item.agent_awaiting")}
+                      </span>
+                    {/if}
+                    {#if item.due_date}
+                      <span>{item.due_date}</span>
+                    {/if}
+                    {#if item.subtask_count > 0}
+                      <span>{t("task.item.subtasks")}: {item.subtask_count}</span>
+                    {/if}
+                  </div>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    </div>
+
+    {#if selectedTask}
+      <aside class="nk-card" data-testid="task-detail-panel">
+        <div class="nk-row" style="justify-content: space-between;">
+          <h2>{selectedTask.title}</h2>
+          <button type="button" class="nk-button" onclick={closeDetail}>{t("task.item.close_detail")}</button>
+        </div>
+
+        <form onsubmit={handleSaveTask} data-testid="edit-task-form">
+          <div class="nk-field">
+            <label for="edit-task-title">{t("task.item.title")}</label>
+            <input id="edit-task-title" class="nk-input" type="text" disabled={!canWrite} data-testid="edit-task-title" bind:value={editTitle} />
+          </div>
+          <div class="nk-field">
+            <label for="edit-task-desc">{t("task.item.description")}</label>
+            <textarea id="edit-task-desc" class="nk-input" rows="3" disabled={!canWrite} data-testid="edit-task-desc" bind:value={editDesc}></textarea>
+          </div>
+          <div class="nk-row">
+            <div class="nk-field">
+              <label for="edit-task-list">{t("task.list.heading")}</label>
+              <select id="edit-task-list" class="nk-input" disabled={!canWrite} data-testid="edit-task-list" bind:value={editListUid}>
+                <option value="">{t("task.list.ungrouped")}</option>
+                {#each workspace.lists as lst (lst.list_uid)}
+                  <option value={lst.list_uid}>{lst.name}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="nk-field">
+              <label for="edit-task-ms">{t("task.milestone.heading")}</label>
+              <select id="edit-task-ms" class="nk-input" disabled={!canWrite} data-testid="edit-task-milestone" bind:value={editMilestoneUid}>
+                <option value="">{t("task.milestone.none")}</option>
+                {#each workspace.milestones as ms (ms.milestone_uid)}
+                  <option value={ms.milestone_uid}>{ms.title}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="nk-field">
+              <label for="edit-task-prio">{t("task.item.priority")}</label>
+              <select id="edit-task-prio" class="nk-input" disabled={!canWrite} data-testid="edit-task-priority" bind:value={editPriority}>
+                <option value="low">{t("task.priority.low")}</option>
+                <option value="medium">{t("task.priority.medium")}</option>
+                <option value="high">{t("task.priority.high")}</option>
+                <option value="urgent">{t("task.priority.urgent")}</option>
+              </select>
+            </div>
+          </div>
+          <div class="nk-row">
+            <div class="nk-field">
+              <label for="edit-task-assignee">{t("task.item.assignee")}</label>
+              <select id="edit-task-assignee" class="nk-input" disabled={!canWrite} data-testid="edit-task-assignee" bind:value={editAssigneeUid}>
+                <option value="">{t("task.item.unassigned")}</option>
+                {#each workspace.assignables as subj (subj.subject_uid)}
+                  <option value={subj.subject_uid}>{subjectLabel(subj)}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="nk-field">
+              <label for="edit-task-start">{t("task.item.start_date")}</label>
+              <input id="edit-task-start" class="nk-input" type="date" disabled={!canWrite} data-testid="edit-task-start" bind:value={editStartDate} />
+            </div>
+            <div class="nk-field">
+              <label for="edit-task-due">{t("task.item.due_date")}</label>
+              <input id="edit-task-due" class="nk-input" type="date" disabled={!canWrite} data-testid="edit-task-due" bind:value={editDueDate} />
+            </div>
+          </div>
+          <div class="nk-field">
+            <label for="edit-task-tags">{t("task.item.tags")}</label>
+            <input id="edit-task-tags" class="nk-input" type="text" disabled={!canWrite} data-testid="edit-task-tags" bind:value={editTagsInput} />
+          </div>
+          <fieldset class="nk-field" style="border: none; padding: 0;">
+            <legend>{t("task.item.watchers")}</legend>
+            <div class="nk-row">
+              {#each workspace.assignables as subj (subj.subject_uid)}
+                <label class="nk-row">
+                  <input
+                    type="checkbox"
+                    disabled={!canWrite}
+                    checked={editWatcherUids.includes(subj.subject_uid)}
+                    onchange={() => toggleEditWatcher(subj.subject_uid)}
+                  />
+                  <span>{subj.display_name}</span>
+                </label>
+              {/each}
+            </div>
+          </fieldset>
+
+          {#if canWrite}
+            <div class="nk-row">
+              <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="save-task-btn">
+                {t("task.item.save")}
+              </button>
+              <button type="button" class="nk-button nk-button-danger" disabled={busy} data-testid="delete-task-btn" onclick={() => void handleDeleteTask()}>
+                {t("task.item.delete")}
+              </button>
+            </div>
+          {/if}
+        </form>
+
+        <hr />
+        <h3>{t("task.item.subtasks")}</h3>
+        {#if selectedSubtasks.length > 0}
+          <ul class="nk-list" data-testid="subtasks-list">
+            {#each selectedSubtasks as sub (sub.task_uid)}
+              <li class="nk-list-item">
+                <button type="button" class="nk-link-btn" onclick={() => selectTask(sub)}>
+                  {sub.title}
+                </button>
+                <span class="nk-muted">{t(`task.status.${sub.status}`)}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if canWrite}
+          <form class="nk-row" onsubmit={handleAddSubtask} data-testid="add-subtask-form">
+            <input
+              class="nk-input"
+              type="text"
+              aria-label={t("task.item.subtask_add")}
+              placeholder={t("task.item.subtask_add")}
+              data-testid="new-subtask-title"
+              bind:value={newSubtaskTitle}
+            />
+            <button type="submit" class="nk-button" disabled={busy} data-testid="add-subtask-btn">
+              {t("task.item.subtask_add")}
+            </button>
+          </form>
+        {/if}
+      </aside>
+    {/if}
+  </div>
+{/if}

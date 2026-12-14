@@ -8,7 +8,17 @@
 //! - Trusted-proxy header handling
 //! - Direct `rustls` (TLS 1.2/1.3, ring provider) PEM config loading
 
+pub mod activity_api;
+pub mod auth_api;
+pub mod comment_api;
+pub mod events_api;
+pub mod file_api;
 pub mod generated_assets;
+pub mod mine_api;
+pub mod offboarding_api;
+pub mod progress_api;
+pub mod project_api;
+pub mod task_api;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
@@ -38,6 +48,7 @@ pub struct WebState {
     pub ready: Arc<AtomicBool>,
     pub trusted_proxies: Arc<Vec<IpAddr>>,
     pub readiness_probe: Option<ReadinessProbe>,
+    pub services: Option<Arc<auth_api::AppServices>>,
 }
 
 impl Default for WebState {
@@ -46,6 +57,7 @@ impl Default for WebState {
             ready: Arc::new(AtomicBool::new(true)),
             trusted_proxies: Arc::new(Vec::new()),
             readiness_probe: None,
+            services: None,
         }
     }
 }
@@ -64,7 +76,7 @@ struct MetaResponse {
     effective_proto: String,
 }
 
-fn with_private_headers(mut resp: Response) -> Response {
+pub(crate) fn with_private_headers(mut resp: Response) -> Response {
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static(PRIVATE_NO_STORE),
@@ -275,11 +287,21 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
         .route("/api/v1/meta", get(api_meta))
+        .merge(auth_api::auth_routes())
+        .merge(project_api::project_routes())
+        .merge(task_api::task_routes())
+        .merge(comment_api::comment_routes())
+        .merge(events_api::events_routes())
+        .merge(progress_api::progress_routes())
+        .merge(activity_api::activity_routes())
+        .merge(mine_api::mine_routes())
+        .merge(offboarding_api::offboarding_routes())
+        .merge(file_api::file_routes())
         .route("/internal", any(internal_blocked))
         .route("/internal/{*rest}", any(internal_blocked))
         .fallback(get(static_or_spa))
         .with_state(state)
-        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        .layer(RequestBodyLimitLayer::new(5 * 1024 * 1024))
 }
 
 /// Build the application router with default ready state.

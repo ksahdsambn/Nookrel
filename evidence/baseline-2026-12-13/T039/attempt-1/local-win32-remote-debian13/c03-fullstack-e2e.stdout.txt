@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:27:07Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t039-task-states.spec.ts:21:3 › T039 task states, block/unblock, reopen, cancel/restore & dependencies › verifies all 4 states, blocked reason/next step, unblock restore, reopen, cancel/restore & predecessor warning (5.6s)
+
+  1 passed (6.7s)
+## fullstack-e2e=OK

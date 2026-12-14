@@ -1,0 +1,87 @@
+## web-start 2026-12-14T02:57:24Z
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+## svelte-check=OK
+
+> nookrel-web@0.1.0 test
+> vitest run src
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/work[39m
+
+ [32m✓[39m src/drafts/draftStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/ui/requestGuard.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/i18n/index.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m   Start at [22m 02:57:31
+[2m   Duration [22m 342ms[2m (transform 59%, import 22%, tests 14%, worker 5%)[22m
+
+## vitest=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 134 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.39 kB │ gzip:  0.27 kB
+dist/assets/index-B7udK3uI.css           4.66 kB │ gzip:  1.35 kB
+dist/assets/DraftTestPage--a5OkOMu.js    4.51 kB │ gzip:  1.87 kB
+dist/assets/ActivityView-B91xWOY5.js     6.02 kB │ gzip:  2.27 kB
+dist/assets/SettingsPage-CIJjbE16.js     7.69 kB │ gzip:  2.72 kB
+dist/assets/MineView-sgDsxcaG.js         8.02 kB │ gzip:  2.59 kB
+dist/assets/ProgressView-CWqXoX9J.js     9.82 kB │ gzip:  3.26 kB
+dist/assets/ProjectHome-DTvTDiEI.js     14.02 kB │ gzip:  4.32 kB
+dist/assets/ProjectsView-uGLSWKo0.js    14.07 kB │ gzip:  4.68 kB
+dist/assets/locale-zh-CN-KOCPQXZH.js    20.17 kB │ gzip:  7.04 kB
+dist/assets/locale-en-CTuo9ANT.js       20.56 kB │ gzip:  6.25 kB
+dist/assets/AppShell-DND2x9K9.js        35.91 kB │ gzip: 10.22 kB
+dist/assets/TasksWorkspace-BMOfnism.js  52.03 kB │ gzip: 12.08 kB
+dist/assets/index-DJvS2Gh0.js           70.41 kB │ gzip: 25.56 kB
+
+✓ built in 1.23s
+## prod-build=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 134 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.39 kB │ gzip:  0.27 kB
+dist/assets/index-B7udK3uI.css           4.66 kB │ gzip:  1.35 kB
+dist/assets/DraftTestPage-D-nIqt88.js    4.51 kB │ gzip:  1.87 kB
+dist/assets/ActivityView-BSJ8AFGb.js     6.02 kB │ gzip:  2.27 kB
+dist/assets/SettingsPage-Bs1AycM1.js     7.69 kB │ gzip:  2.72 kB
+dist/assets/MineView-Bpmz6l9T.js         8.02 kB │ gzip:  2.59 kB
+dist/assets/ProgressView-BLuI_6UN.js     9.82 kB │ gzip:  3.26 kB
+dist/assets/ProjectHome-DpeLC3ag.js     14.02 kB │ gzip:  4.31 kB
+dist/assets/ProjectsView-CLRmwc4M.js    14.07 kB │ gzip:  4.68 kB
+dist/assets/locale-zh-CN-KOCPQXZH.js    20.17 kB │ gzip:  7.04 kB
+dist/assets/locale-en-CTuo9ANT.js       20.56 kB │ gzip:  6.25 kB
+dist/assets/AppShell-BmrfSVud.js        35.91 kB │ gzip: 10.22 kB
+dist/assets/TasksWorkspace-CeSLwUjp.js  52.03 kB │ gzip: 12.08 kB
+dist/assets/index-CWDL4PuD.js           70.43 kB │ gzip: 25.57 kB
+
+✓ built in 1.20s
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (766ms)
+  ✓  2 e2e/t029-drafts.spec.ts:7:1 › T029: offline draft blocks auto-submit, isolates accounts, recovers on reconnect, and respects sensitive policy (779ms)
+
+  2 passed (3.7s)
+## standalone-e2e=OK
+## web-end 2026-12-14T02:57:41Z

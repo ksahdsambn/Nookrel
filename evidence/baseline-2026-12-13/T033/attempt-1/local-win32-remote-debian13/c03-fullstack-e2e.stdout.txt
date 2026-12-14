@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:23:28Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t033-settings.spec.ts:12:3 › T033 avatar, personal preferences, team roles, create-project permission & security settings › dual-device role change takes effect immediately; member cannot access admin settings via direct URL (9.1s)
+
+  1 passed (10.1s)
+## fullstack-e2e=OK

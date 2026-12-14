@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:12:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t031-nav-shell.spec.ts:12:3 › T031 four-nav shell, utility bar, breadcrumbs, back state & mobile layout › desktop & mobile verify 4 navs, deep refresh, back restore, default home, AI drawer & a11y (4.4s)
+
+  1 passed (5.5s)
+## fullstack-e2e=OK

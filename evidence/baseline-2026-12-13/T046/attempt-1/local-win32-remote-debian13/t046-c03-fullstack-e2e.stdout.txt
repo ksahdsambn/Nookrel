@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T02:26:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t046-activity-audit.spec.ts:21:3 › T046 activity feed (reverse order, single batch expansion) & root_admin-only security audit › shows batch once with expandable ok/failed items, admin sees audit, regular member isolated (6.8s)
+
+  1 passed (7.8s)
+## fullstack-e2e=OK

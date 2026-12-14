@@ -1,0 +1,382 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiRequest, type ApiError } from "../api/client";
+  import ViewStateBanner from "../ui/ViewStateBanner.svelte";
+
+  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+
+  export interface HomeModule {
+    module_id: string;
+    kind: "overview" | "tasks" | "docs" | "tables" | "files" | "progress_activity" | "ai_summary";
+    config_label: string;
+    width: "half" | "full";
+  }
+
+  interface ProjectDetail {
+    project_uid: string;
+    name: string;
+    description: string;
+    color: string;
+    status: string;
+    timezone: string;
+    my_role: string;
+  }
+
+  let {
+    t,
+    projectUid,
+    routePath,
+    onNavigate,
+  }: {
+    t: Translator;
+    projectUid: string;
+    routePath: string;
+    onNavigate: (path: string) => void;
+  } = $props();
+
+  let project = $state<ProjectDetail | null>(null);
+  let modules = $state<HomeModule[]>([]);
+  let collapsedIds = $state<string[]>([]);
+  let loading = $state(true);
+  let notFound = $state(false);
+  let busy = $state(false);
+  let previewMode = $state(false);
+  let errorMsg = $state<string | null>(null);
+  let infoMsg = $state<string | null>(null);
+
+  // Add module controls
+  let newModKind = $state<HomeModule["kind"]>("tables");
+  let newModLabel = $state("");
+  let dragIndex = $state<number | null>(null);
+
+  const subNav = [
+    { id: "home", suffix: "", labelKey: "project.nav.home" },
+    { id: "tasks", suffix: "/tasks", labelKey: "project.nav.tasks" },
+    { id: "docs", suffix: "/docs", labelKey: "project.nav.docs" },
+    { id: "tables", suffix: "/tables", labelKey: "project.nav.tables" },
+    { id: "files", suffix: "/files", labelKey: "project.nav.files" },
+    { id: "progress", suffix: "/progress", labelKey: "project.nav.progress" },
+    { id: "activity", suffix: "/activity", labelKey: "project.nav.activity" },
+  ] as const;
+
+  const activeSubTab = $derived.by(() => {
+    const rest = routePath.slice(`/projects/${projectUid}`.length);
+    if (rest.startsWith("/tasks")) return "tasks";
+    if (rest.startsWith("/docs")) return "docs";
+    if (rest.startsWith("/tables")) return "tables";
+    if (rest.startsWith("/files")) return "files";
+    if (rest.startsWith("/progress")) return "progress";
+    if (rest.startsWith("/activity")) return "activity";
+    return "home";
+  });
+
+  const canEditLayout = $derived(
+    project?.my_role === "project_admin" && project?.status === "active" && !previewMode,
+  );
+
+  function formatErr(err: unknown): string {
+    if (err && typeof err === "object" && "message_id" in err) {
+      return t((err as ApiError).message_id);
+    }
+    return t("system.error.internal");
+  }
+
+  function kindTitle(kind: HomeModule["kind"]): string {
+    return t(`project.home.mod_${kind}`);
+  }
+
+  async function loadAll(): Promise<void> {
+    loading = true;
+    notFound = false;
+    errorMsg = null;
+    try {
+      const [pRes, hRes] = await Promise.all([
+        apiRequest<{ project: ProjectDetail }>(`/api/v1/projects/${encodeURIComponent(projectUid)}`),
+        apiRequest<{ modules: HomeModule[]; collapsed_ids: string[] }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/home`,
+        ),
+      ]);
+      project = pRes.project;
+      modules = hRes.modules;
+      collapsedIds = hRes.collapsed_ids;
+    } catch (e) {
+      if (e && typeof e === "object" && "status" in e && (e as ApiError).status === 404) {
+        notFound = true;
+      } else {
+        errorMsg = formatErr(e);
+      }
+    } finally {
+      loading = false;
+    }
+  }
+
+  function addModule(): void {
+    const id = `mod-${newModKind}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+    modules = [
+      ...modules,
+      {
+        module_id: id,
+        kind: newModKind,
+        config_label: newModLabel.trim() || "custom",
+        width: "half",
+      },
+    ];
+    newModLabel = "";
+  }
+
+  function removeModule(moduleId: string): void {
+    modules = modules.filter((m) => m.module_id !== moduleId);
+  }
+
+  function toggleWidth(moduleId: string): void {
+    modules = modules.map((m) =>
+      m.module_id === moduleId ? { ...m, width: m.width === "full" ? "half" : "full" } : m,
+    );
+  }
+
+  function handleDragOver(ev: DragEvent): void {
+    if (canEditLayout) ev.preventDefault();
+  }
+
+  function handleDrop(idx: number): void {
+    if (canEditLayout && dragIndex !== null) {
+      reorderModule(dragIndex, idx);
+      dragIndex = null;
+    }
+  }
+
+  function reorderModule(from: number, to: number): void {
+    if (to < 0 || to >= modules.length || from === to) return;
+    const next = [...modules];
+    const [item] = next.splice(from, 1);
+    if (!item) return;
+    next.splice(to, 0, item);
+    modules = next;
+  }
+
+  async function saveLayout(): Promise<void> {
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/home`, {
+        method: "POST",
+        csrf: true,
+        body: { modules },
+      });
+      infoMsg = t("project.home.saved");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function resetLayout(): Promise<void> {
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ modules: HomeModule[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/home/reset`,
+        { method: "POST", csrf: true },
+      );
+      modules = res.modules;
+      infoMsg = t("project.home.saved");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function toggleCollapse(moduleId: string): Promise<void> {
+    const isCollapsed = collapsedIds.includes(moduleId);
+    const nextCollapsed = !isCollapsed;
+    collapsedIds = nextCollapsed
+      ? [...collapsedIds, moduleId]
+      : collapsedIds.filter((id) => id !== moduleId);
+    try {
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/home/collapse`, {
+        method: "POST",
+        csrf: true,
+        body: { module_id: moduleId, collapsed: nextCollapsed },
+      });
+    } catch {
+      // keep optimistic state
+    }
+  }
+
+  onMount(() => {
+    void loadAll();
+  });
+</script>
+
+{#if loading}
+  <ViewStateBanner {t} state="loading" />
+{:else if notFound || !project}
+  <ViewStateBanner {t} state="not_found" />
+{:else}
+  <section class="nk-card" data-testid="project-workspace">
+    <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
+      <div>
+        <h1 style="margin: 0;" data-testid="project-title">{project.name}</h1>
+        {#if project.description}
+          <p class="nk-muted" style="margin: 0.2rem 0 0 0;">{project.description}</p>
+        {/if}
+      </div>
+      {#if project.status === "archived"}
+        <span class="nk-muted">{t("projects.list.archived_badge")}</span>
+      {/if}
+    </div>
+
+    <nav aria-label={t("project.nav.label")} data-testid="project-subnav">
+      <ul class="nk-nav">
+        {#each subNav as item (item.id)}
+          <li>
+            <a
+              href={`/projects/${project.project_uid}${item.suffix}`}
+              class="nk-nav-link"
+              aria-current={activeSubTab === item.id ? "page" : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                onNavigate(`/projects/${project!.project_uid}${item.suffix}`);
+              }}
+            >
+              {t(item.labelKey)}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </nav>
+  </section>
+
+  {#if errorMsg}
+    <div class="nk-alert-error" role="alert">{errorMsg}</div>
+  {/if}
+  {#if infoMsg}
+    <div class="nk-alert-success" role="status" data-testid="home-layout-info">{infoMsg}</div>
+  {/if}
+
+  {#if activeSubTab === "home"}
+    {#if project.my_role === "project_admin" && project.status === "active"}
+      <section class="nk-card" data-testid="home-editor-bar">
+        <div class="nk-row">
+          <select class="nk-input" style="max-width: 12rem;" aria-label={t("project.home.add_module")} bind:value={newModKind} data-testid="add-mod-kind">
+            <option value="overview">{t("project.home.mod_overview")}</option>
+            <option value="tasks">{t("project.home.mod_tasks")}</option>
+            <option value="docs">{t("project.home.mod_docs")}</option>
+            <option value="tables">{t("project.home.mod_tables")}</option>
+            <option value="files">{t("project.home.mod_files")}</option>
+            <option value="progress_activity">{t("project.home.mod_progress_activity")}</option>
+            <option value="ai_summary">{t("project.home.mod_ai_summary")}</option>
+          </select>
+          <input
+            class="nk-input"
+            style="max-width: 14rem;"
+            type="text"
+            aria-label={t("project.home.config_label")}
+            placeholder={t("project.home.config_label")}
+            data-testid="add-mod-label"
+            bind:value={newModLabel}
+          />
+          <button type="button" class="nk-button" data-testid="add-mod-btn" onclick={addModule}>
+            {t("project.home.add_module")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            aria-pressed={previewMode}
+            data-testid="toggle-preview-btn"
+            onclick={() => (previewMode = !previewMode)}
+          >
+            {previewMode ? t("project.home.preview_off") : t("project.home.preview_on")}
+          </button>
+          <button type="button" class="nk-button nk-button-primary" disabled={busy} data-testid="save-layout-btn" onclick={() => void saveLayout()}>
+            {t("project.home.save_layout")}
+          </button>
+          <button type="button" class="nk-button" disabled={busy} data-testid="reset-layout-btn" onclick={() => void resetLayout()}>
+            {t("project.home.reset_layout")}
+          </button>
+        </div>
+      </section>
+    {/if}
+
+    <div class="nk-home-grid" data-testid="home-module-grid">
+      {#each modules as mod, idx (mod.module_id)}
+        {@const collapsed = collapsedIds.includes(mod.module_id)}
+        <article
+          class={`nk-card ${mod.width === "full" ? "span-full" : ""}`}
+          style="margin-bottom: 0;"
+          draggable={canEditLayout}
+          ondragstart={() => (dragIndex = idx)}
+          ondragover={handleDragOver}
+          ondrop={() => handleDrop(idx)}
+          data-testid={`home-mod-${mod.module_id}`}
+          data-width={mod.width}
+        >
+          <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
+            <div>
+              <strong>{kindTitle(mod.kind)}</strong>
+              <span class="nk-muted"> · {mod.config_label}</span>
+            </div>
+            <div class="nk-row">
+              <button
+                type="button"
+                class="nk-button"
+                aria-expanded={!collapsed}
+                data-testid={`collapse-${mod.module_id}`}
+                onclick={() => void toggleCollapse(mod.module_id)}
+              >
+                {collapsed ? t("project.home.expand") : t("project.home.collapse")}
+              </button>
+              {#if canEditLayout}
+                <button
+                  type="button"
+                  class="nk-button"
+                  data-testid={`width-${mod.module_id}`}
+                  onclick={() => toggleWidth(mod.module_id)}
+                >
+                  {mod.width === "full" ? t("project.home.width_half") : t("project.home.width_full")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button"
+                  disabled={idx === 0}
+                  onclick={() => reorderModule(idx, idx - 1)}
+                >
+                  {t("projects.view.move_up")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button"
+                  disabled={idx === modules.length - 1}
+                  onclick={() => reorderModule(idx, idx + 1)}
+                >
+                  {t("projects.view.move_down")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button nk-button-danger"
+                  data-testid={`remove-${mod.module_id}`}
+                  onclick={() => removeModule(mod.module_id)}
+                >
+                  {t("project.home.remove_module")}
+                </button>
+              {/if}
+            </div>
+          </div>
+          {#if !collapsed}
+            <p class="nk-muted" data-testid={`mod-body-${mod.module_id}`}>
+              {t("project.home.module_unconnected")}
+            </p>
+          {/if}
+        </article>
+      {/each}
+    </div>
+  {:else}
+    <section class="nk-card" data-testid={`project-tab-${activeSubTab}`}>
+      <ViewStateBanner {t} state="empty" detail={t("project.home.module_unconnected")} />
+    </section>
+  {/if}
+{/if}

@@ -1,10 +1,12 @@
 //! Nookrel single-process modular monolith entry point (T008).
 
+use nookrel_adapters::account_recovery::SmtpConfig;
 use nookrel_adapters::config::{RuntimeConfig, load_restricted_master_key, verify_and_lock_volume};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::sqlite_version;
 use nookrel_contracts::Locale;
 use nookrel_domain::blake3_hex;
+use nookrel_web::auth_api::AppServices;
 use nookrel_web::{PeerAddr, TlsListener, WebState, build_router_with_state, load_tls_server_config};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -156,14 +158,68 @@ fn main() -> ExitCode {
         }
     };
 
+    let smtp_cfg = env_map.get("NOOKREL_SMTP_HOST").and_then(|host| {
+        let host = host.trim();
+        if host.is_empty() {
+            return None;
+        }
+        let port = env_map
+            .get("NOOKREL_SMTP_PORT")
+            .and_then(|p| p.trim().parse::<u16>().ok())
+            .unwrap_or(1025);
+        let from_addr = env_map
+            .get("NOOKREL_SMTP_FROM")
+            .cloned()
+            .unwrap_or_else(|| "noreply@nookrel.local".to_owned());
+        let base_url = env_map
+            .get("NOOKREL_EXTERNAL_URL")
+            .cloned()
+            .unwrap_or_else(|| format!("http://{}", cfg.listen_addr));
+        Some(SmtpConfig {
+            host: host.to_owned(),
+            port,
+            from_addr,
+            base_url,
+        })
+    });
+    let owner_init_token = env_map
+        .get("NOOKREL_OWNER_INIT_TOKEN")
+        .map(String::as_str)
+        .filter(|s| !s.trim().is_empty());
+    let secure_cookies = tls_config.is_some()
+        || env_map
+            .get("NOOKREL_EXTERNAL_URL")
+            .is_some_and(|u| u.trim().starts_with("https://"));
+    let external_origin = env_map
+        .get("NOOKREL_EXTERNAL_URL")
+        .map(|s| s.trim().trim_end_matches('/').to_owned())
+        .filter(|s| !s.is_empty());
+
+    let db_arc = db_pool;
+    let services = match rt.block_on(AppServices::new(
+        db_arc.clone(),
+        cfg.data_dir.join("state"),
+        owner_init_token,
+        secure_cookies,
+        external_origin,
+        smtp_cfg,
+    )) {
+        Ok(s) => Arc::new(s),
+        Err(e) => {
+            eprintln!("nookrel startup services error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
     let probe_db_path = db_path.clone();
-    let probe_pool = db_pool.clone();
+    let probe_pool = db_arc.clone();
     let state = WebState {
         ready: ready.clone(),
         trusted_proxies: Arc::new(parse_trusted_proxies(&env_map)),
         readiness_probe: Some(Arc::new(move || {
             probe_db_path.is_file() && probe_pool.is_healthy()
         })),
+        services: Some(services),
     };
     let app = build_router_with_state(state);
 
@@ -199,7 +255,7 @@ fn main() -> ExitCode {
                 .map_err(|e| format!("serve error: {e}"))
         }
     });
-    drop(db_pool);
+    drop(db_arc);
 
     match res {
         Ok(()) => ExitCode::SUCCESS,

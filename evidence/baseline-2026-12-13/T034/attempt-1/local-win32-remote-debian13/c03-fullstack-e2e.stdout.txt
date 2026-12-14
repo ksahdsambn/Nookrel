@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:29:50Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t034-projects.spec.ts:12:3 › T034 blank projects, duplicate names, private isolation & invite pre-grants › creates two same-name private projects with independent IDs and verifies outsider isolation (7.3s)
+
+  1 passed (8.3s)
+## fullstack-e2e=OK

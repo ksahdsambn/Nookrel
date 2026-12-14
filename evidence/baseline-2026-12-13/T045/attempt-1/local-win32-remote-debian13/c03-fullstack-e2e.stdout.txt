@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T02:17:37Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t045-progress.spec.ts:21:3 › T045 PRD 5.2 progress metrics, card backfill, manual health/progress & bilingual a11y › matches project card metrics with progress detail, shows no-tasks state, updates manual progress & passes zh-CN/en a11y (5.3s)
+
+  1 passed (6.3s)
+## fullstack-e2e=OK

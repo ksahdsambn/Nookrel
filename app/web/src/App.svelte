@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import DraftTestPage from "./drafts/DraftTestPage.svelte";
+  import { onMount, type Component } from "svelte";
+  import { apiRequest, setCsrfToken, type AuthStatus, type SessionUser } from "./api/client";
+  import AuthFlow from "./auth/AuthFlow.svelte";
   import {
     DEFAULT_LOCALE,
     formatMessage,
@@ -15,63 +16,211 @@
   let locale = $state<Locale>(DEFAULT_LOCALE);
   let catalog = $state<MessageCatalog>({});
   let ready = $state(false);
+  let routePath = $state("/");
   let isDraftTestRoute = $state(false);
+  let status = $state<AuthStatus | null>(null);
+  let DraftTestComp = $state<Component<any> | null>(null);
+  let AppShellComp = $state<Component<any> | null>(null);
 
   const t = $derived((id: string, params?: Record<string, string | number | Date>) =>
     formatMessage(locale, catalog, id, params),
   );
 
-  async function selectLocale(next: Locale): Promise<void> {
+  function normalizeLocaleTag(raw: string | null | undefined): Locale {
+    if (raw && raw.toLowerCase().startsWith("en")) return "en";
+    return "zh-CN";
+  }
+
+  async function applyLocale(next: Locale, persistGuest: boolean, persistAccount: boolean): Promise<void> {
     const loaded = await loadCatalog(next);
     locale = next;
     catalog = loaded;
     ready = true;
     document.documentElement.lang = next;
-    saveGuestLocale(window.localStorage, next);
+    if (persistGuest) {
+      saveGuestLocale(window.localStorage, next);
+    }
+    if (persistAccount && status?.authenticated) {
+      try {
+        await apiRequest("/api/v1/auth/locale", {
+          method: "POST",
+          csrf: true,
+          body: { locale: next },
+        });
+        if (status.user) {
+          status = { ...status, user: { ...status.user, locale: next } };
+        }
+      } catch {
+        // Keep UI locale applied; server sync failure does not crash view.
+      }
+    }
+  }
+
+  async function handleLocaleClick(next: Locale): Promise<void> {
+    const isAuth = Boolean(status?.authenticated);
+    await applyLocale(next, !isAuth, isAuth);
+  }
+
+  function navigate(path: string, state: Record<string, unknown> = {}): void {
+    if (window.location.pathname !== path) {
+      window.history.pushState(state, "", path);
+    }
+    routePath = path;
+  }
+
+  async function ensureAppShell(): Promise<void> {
+    if (!AppShellComp) {
+      const mod = await import("./shell/AppShell.svelte");
+      AppShellComp = mod.default;
+    }
+  }
+
+  async function refreshAuthStatus(): Promise<void> {
+    try {
+      const s = await apiRequest<AuthStatus>("/api/v1/auth/status");
+      status = s;
+      setCsrfToken(s.csrf_token);
+      if (s.authenticated && s.user) {
+        const userLoc = normalizeLocaleTag(s.user.locale);
+        await applyLocale(userLoc, false, false);
+        if (!s.user.must_change_password) {
+          await ensureAppShell();
+        }
+      } else {
+        const guestLoc = resolveGuestLocale(window.localStorage);
+        await applyLocale(guestLoc, false, false);
+      }
+    } catch {
+      status = {
+        initialized: true,
+        mail_enabled: false,
+        default_locale: DEFAULT_LOCALE,
+        public_registration_enabled: false,
+        authenticated: false,
+        csrf_token: null,
+        session_uid: null,
+        user: null,
+      };
+      const guestLoc = resolveGuestLocale(window.localStorage);
+      await applyLocale(guestLoc, false, false);
+    }
+  }
+
+  async function handleAuthenticated(
+    user: SessionUser,
+    csrfToken: string,
+    effectiveLocale: string,
+  ): Promise<void> {
+    setCsrfToken(csrfToken);
+    status = {
+      ...(status ?? {
+        initialized: true,
+        mail_enabled: false,
+        default_locale: DEFAULT_LOCALE,
+        public_registration_enabled: false,
+        session_uid: null,
+      }),
+      authenticated: true,
+      csrf_token: csrfToken,
+      user,
+    };
+    const nextLoc = normalizeLocaleTag(effectiveLocale);
+    await applyLocale(nextLoc, false, false);
+    if (!user.must_change_password) {
+      await ensureAppShell();
+      navigate("/");
+    }
+  }
+
+  async function handleLogout(allDevices: boolean): Promise<void> {
+    try {
+      await apiRequest(allDevices ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout", {
+        method: "POST",
+        csrf: true,
+      });
+    } finally {
+      setCsrfToken(null);
+      if (status) {
+        status = { ...status, authenticated: false, csrf_token: null, session_uid: null, user: null };
+      }
+      const guestLoc = resolveGuestLocale(window.localStorage);
+      await applyLocale(guestLoc, false, false);
+      navigate("/login");
+    }
   }
 
   onMount(() => {
+    routePath = window.location.pathname;
+    const onPop = () => {
+      routePath = window.location.pathname;
+    };
+    window.addEventListener("popstate", onPop);
+
     const allowTestRoutes =
       import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === "1";
-    isDraftTestRoute = allowTestRoutes && window.location.pathname === "/__test/drafts";
-    const initial = resolveGuestLocale(window.localStorage);
-    void selectLocale(initial);
+    isDraftTestRoute = allowTestRoutes && routePath === "/__test/drafts";
+    if (isDraftTestRoute) {
+      void (async () => {
+        const guestLoc = resolveGuestLocale(window.localStorage);
+        await applyLocale(guestLoc, false, false);
+        const mod = await import("./drafts/DraftTestPage.svelte");
+        DraftTestComp = mod.default;
+      })();
+    } else {
+      void refreshAuthStatus();
+    }
+
+    return () => {
+      window.removeEventListener("popstate", onPop);
+    };
   });
 </script>
 
-<div class="nk-shell">
-  <header class="nk-header">
-    <strong>{ready ? t("app.shell.title") : "Nookrel"}</strong>
-    <nav aria-label={ready ? t("app.shell.title") : "Nookrel"}>
-      <ul class="nk-nav">
-        <li>{ready ? t("app.nav.projects") : ""}</li>
-        <li>{ready ? t("app.nav.progress") : ""}</li>
-        <li>{ready ? t("app.nav.activity") : ""}</li>
-        <li>{ready ? t("app.nav.mine") : ""}</li>
-      </ul>
-    </nav>
-    <div role="group" aria-label={ready ? t("app.locale.label") : "Language"}>
-      {#each SUPPORTED_LOCALES as loc (loc)}
-        <button
-          type="button"
-          class="nk-button"
-          aria-pressed={locale === loc}
-          onclick={() => void selectLocale(loc)}
-        >
-          {loc === "zh-CN" ? "简体中文" : "English"}
-        </button>
-      {/each}
-    </div>
-  </header>
-  <main>
-    {#if ready}
-      {#if isDraftTestRoute}
-        <DraftTestPage {t} />
-      {:else}
-        <h1>{t("app.shell.title")}</h1>
-        <p>{t("system.status.ready", { serviceName: "Nookrel" })}</p>
-        <p>{t("common.items.count", { count: 4 })}</p>
+{#if ready && status?.authenticated && status.user && !status.user.must_change_password && AppShellComp}
+  <AppShellComp
+    {t}
+    {locale}
+    {status}
+    user={status.user}
+    {routePath}
+    onNavigate={navigate}
+    onSelectLocale={handleLocaleClick}
+    onLogout={handleLogout}
+    onRefreshStatus={refreshAuthStatus}
+  />
+{:else}
+  <div class="nk-shell">
+    <header class="nk-header">
+      <strong>{ready ? t("app.shell.title") : "Nookrel"}</strong>
+      <div role="group" aria-label={ready ? t("app.locale.label") : "Language"}>
+        {#each SUPPORTED_LOCALES as loc (loc)}
+          <button
+            type="button"
+            class="nk-button"
+            aria-pressed={locale === loc}
+            onclick={() => void handleLocaleClick(loc)}
+          >
+            {loc === "zh-CN" ? "简体中文" : "English"}
+          </button>
+        {/each}
+      </div>
+    </header>
+    <main>
+      {#if !ready}
+        <p class="nk-muted">Nookrel</p>
+      {:else if isDraftTestRoute && DraftTestComp}
+        <DraftTestComp {t} />
+      {:else if status}
+        <AuthFlow
+          {t}
+          {locale}
+          {status}
+          {routePath}
+          onNavigate={navigate}
+          onAuthenticated={handleAuthenticated}
+          onInitialized={refreshAuthStatus}
+        />
       {/if}
-    {/if}
-  </main>
-</div>
+    </main>
+  </div>
+{/if}

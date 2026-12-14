@@ -14,6 +14,7 @@ async fn health_live_and_ready_are_private_no_store() {
         ready: ready.clone(),
         trusted_proxies: Arc::new(Vec::new()),
         readiness_probe: None,
+        services: None,
     });
 
     let resp = app
@@ -165,6 +166,7 @@ async fn internal_paths_are_unreachable_and_trusted_proxy_checked() {
         ready: Arc::new(AtomicBool::new(true)),
         trusted_proxies: Arc::new(vec![trusted]),
         readiness_probe: None,
+        services: None,
     });
 
     for path in ["/internal", "/internal/metrics", "/api/v1/does-not-exist"] {

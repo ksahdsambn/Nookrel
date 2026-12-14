@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T02:08:37Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t044-sse-notifications.spec.ts:21:3 › T044 Axum SSE real-time notifications, mute/read & zero leaked connections on leave › delivers live SSE notification without reload, supports mute/read-all, and cleans up SSE on page close (6.8s)
+
+  1 passed (7.8s)
+## fullstack-e2e=OK

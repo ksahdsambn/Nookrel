@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:57:18Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t043-comments-anchors.spec.ts:21:3 › T043 comments, replies, edit/delete, watch, and invalidated location anchors › posts anchored comment, replies, edits, shows invalidated anchor notice, soft-deletes keeping reply & passes zh-CN/en a11y (6.0s)
+
+  1 passed (7.1s)
+## fullstack-e2e=OK

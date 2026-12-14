@@ -15,8 +15,13 @@ nookrel-domain.workspace = true
 rustls.workspace = true
 rustls-pemfile.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

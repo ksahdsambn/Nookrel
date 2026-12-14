@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T01:50:26Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t042-task-recurrence.spec.ts:21:3 › T042 recurring tasks: month-end, skip once, edit following preserves history, end series › creates month-end series, skips Feb 28 -> Mar 31, updates following without changing history, ends series & passes zh-CN/en a11y (5.0s)
+
+  1 passed (6.0s)
+## fullstack-e2e=OK

@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T03:42:18Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t052-file-center.spec.ts:19:3 › T052 File Center, folders, move, versions, references & delete impact › uploads duplicate-name v1+v2, moves into folder keeping refs valid, shows delete impact & file comments, 0 axe violations (3.6s)
+
+  1 passed (4.6s)
+## fullstack-e2e=OK

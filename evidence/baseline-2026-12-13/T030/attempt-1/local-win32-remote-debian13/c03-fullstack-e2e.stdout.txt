@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:05:28Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t030-auth.spec.ts:13:3 › T030 full bilingual auth, onboarding, sessions & mail flow › fresh instance -> bilingual setup -> single-box login -> cross-device locale -> invite & logout (11.3s)
+
+  1 passed (12.4s)
+## fullstack-e2e=OK

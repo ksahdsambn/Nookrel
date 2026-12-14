@@ -589,4 +589,484 @@ impl SessionService {
             .await?;
         Ok(revoked)
     }
+
+    /// Validate a raw session token, returning `(ActiveSession, must_change_password)`.
+    /// Unlike `validate_session`, this allows `must_change_password == true` so the user
+    /// can inspect status and complete a forced password change.
+    pub async fn validate_session_with_flags(
+        &self,
+        raw_token: &str,
+        now_ms: i64,
+    ) -> Result<(ActiveSession, bool), SessionError> {
+        let token_hash = sha256_b64url(raw_token.as_bytes());
+        struct Row {
+            session_uid: String,
+            user_id: i64,
+            user_uid: String,
+            username_norm: String,
+            locale: String,
+            csrf_token: String,
+            device_label: String,
+            source_ip: String,
+            last_reauth_at_ms: i64,
+            expires_at_ms: i64,
+            revoked_at_ms: Option<i64>,
+            user_status: String,
+            session_auth_gen: i64,
+            current_auth_gen: i64,
+            must_change_password: bool,
+        }
+        let row: Option<Row> = self
+            .pool
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT s.session_uid, s.user_id, u.user_uid, u.username_norm, u.locale,
+                            s.csrf_token, s.device_label, s.source_ip, s.last_reauth_at_ms,
+                            s.expires_at_ms, s.revoked_at_ms, u.status, s.auth_generation,
+                            COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1),
+                            u.must_change_password
+                     FROM sessions s
+                     JOIN users u ON u.id = s.user_id
+                     WHERE s.token_hash = ?1",
+                    [token_hash],
+                    |r| {
+                        Ok(Row {
+                            session_uid: r.get(0)?,
+                            user_id: r.get(1)?,
+                            user_uid: r.get(2)?,
+                            username_norm: r.get(3)?,
+                            locale: r.get(4)?,
+                            csrf_token: r.get(5)?,
+                            device_label: r.get(6)?,
+                            source_ip: r.get(7)?,
+                            last_reauth_at_ms: r.get(8)?,
+                            expires_at_ms: r.get(9)?,
+                            revoked_at_ms: r.get(10)?,
+                            user_status: r.get(11)?,
+                            session_auth_gen: r.get(12)?,
+                            current_auth_gen: r.get(13)?,
+                            must_change_password: r.get::<_, i64>(14)? != 0,
+                        })
+                    },
+                )
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+
+        let Some(r) = row else {
+            return Err(SessionError::InvalidSession);
+        };
+        if r.revoked_at_ms.is_some()
+            || r.user_status != "active"
+            || r.session_auth_gen != r.current_auth_gen
+        {
+            return Err(SessionError::InvalidSession);
+        }
+        if r.expires_at_ms <= now_ms {
+            return Err(SessionError::ExpiredSession);
+        }
+        Ok((
+            ActiveSession {
+                session_uid: r.session_uid,
+                user_id: r.user_id,
+                user_uid: r.user_uid,
+                username_norm: r.username_norm,
+                locale: r.locale,
+                csrf_token: r.csrf_token,
+                device_label: r.device_label,
+                source_ip: r.source_ip,
+                last_reauth_at_ms: r.last_reauth_at_ms,
+                expires_at_ms: r.expires_at_ms,
+            },
+            r.must_change_password,
+        ))
+    }
+
+    /// Revoke a specific device session belonging to `user_id` by `session_uid`.
+    pub async fn revoke_device_session(
+        &self,
+        user_id: i64,
+        session_uid: &str,
+        now_ms: i64,
+    ) -> Result<bool, SessionError> {
+        let suid = session_uid.to_owned();
+        let updated = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let n = tx.execute(
+                    "UPDATE sessions SET revoked_at_ms = ?1
+                     WHERE user_id = ?2 AND session_uid = ?3 AND revoked_at_ms IS NULL",
+                    params![now_ms, user_id, suid],
+                )?;
+                if n > 0 {
+                    let user_uid: Option<String> = tx
+                        .query_row("SELECT user_uid FROM users WHERE id = ?1", [user_id], |r| r.get(0))
+                        .optional()?;
+                    if let Some(u_uid) = user_uid {
+                        tx.execute(
+                            "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                             VALUES (?1, ?2, 'auth.session.revoke_device', 'allowed', ?3, ?4)",
+                            params![
+                                format!("revoke-{suid}"),
+                                u_uid,
+                                format!("revoked_session={suid}"),
+                                now_ms.to_string()
+                            ],
+                        )?;
+                    }
+                }
+                tx.commit()?;
+                Ok(n > 0)
+            })
+            .await?;
+        Ok(updated)
+    }
+
+    /// Persist the authenticated user's language preference (`zh-CN` or `en`).
+    pub async fn update_user_locale(
+        &self,
+        user_id: i64,
+        locale: &str,
+    ) -> Result<String, SessionError> {
+        let normalized = normalize_visitor_locale(Some(locale)).to_owned();
+        let saved = normalized.clone();
+        self.pool
+            .write(move |conn| {
+                conn.execute(
+                    "UPDATE users SET locale = ?1 WHERE id = ?2",
+                    params![saved, user_id],
+                )?;
+                Ok(())
+            })
+            .await?;
+        Ok(normalized)
+    }
+
+    /// Load user profile summary (identity, locale, team role, create-project permission).
+    pub async fn get_user_profile_summary(
+        &self,
+        user_id: i64,
+    ) -> Result<Option<UserProfileSummary>, SessionError> {
+        let row = self
+            .pool
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT u.id, u.user_uid, u.username_raw, u.username_norm,
+                            u.email_raw, u.email_norm, u.email_verified, u.locale,
+                            u.account_kind, u.must_change_password, u.status,
+                            COALESCE(tm.role, 'member'), COALESCE(tm.can_create_project, 0)
+                     FROM users u
+                     LEFT JOIN team_memberships tm ON tm.user_id = u.id AND tm.team_id = 1
+                     WHERE u.id = ?1",
+                    [user_id],
+                    |r| {
+                        Ok(UserProfileSummary {
+                            user_id: r.get(0)?,
+                            user_uid: r.get(1)?,
+                            username_raw: r.get(2)?,
+                            username_norm: r.get(3)?,
+                            email_raw: r.get(4)?,
+                            email_norm: r.get(5)?,
+                            email_verified: r.get::<_, i64>(6)? != 0,
+                            locale: r.get(7)?,
+                            account_kind: r.get(8)?,
+                            must_change_password: r.get::<_, i64>(9)? != 0,
+                            status: r.get(10)?,
+                            team_role: r.get(11)?,
+                            can_create_project: r.get::<_, i64>(12)? != 0,
+                        })
+                    },
+                )
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+        Ok(row)
+    }
+
+    /// List team members (for root_admin user management).
+    pub async fn list_team_members(&self) -> Result<Vec<UserProfileSummary>, SessionError> {
+        let rows = self
+            .pool
+            .read(move |conn| {
+                let mut stmt = conn.prepare(
+                    "SELECT u.id, u.user_uid, u.username_raw, u.username_norm,
+                            u.email_raw, u.email_norm, u.email_verified, u.locale,
+                            u.account_kind, u.must_change_password, u.status,
+                            COALESCE(tm.role, 'member'), COALESCE(tm.can_create_project, 0)
+                     FROM users u
+                     LEFT JOIN team_memberships tm ON tm.user_id = u.id AND tm.team_id = 1
+                     ORDER BY u.id ASC",
+                )?;
+                let mapped = stmt.query_map([], |r| {
+                    Ok(UserProfileSummary {
+                        user_id: r.get(0)?,
+                        user_uid: r.get(1)?,
+                        username_raw: r.get(2)?,
+                        username_norm: r.get(3)?,
+                        email_raw: r.get(4)?,
+                        email_norm: r.get(5)?,
+                        email_verified: r.get::<_, i64>(6)? != 0,
+                        locale: r.get(7)?,
+                        account_kind: r.get(8)?,
+                        must_change_password: r.get::<_, i64>(9)? != 0,
+                        status: r.get(10)?,
+                        team_role: r.get(11)?,
+                        can_create_project: r.get::<_, i64>(12)? != 0,
+                    })
+                })?;
+                let mut out = Vec::new();
+                for item in mapped {
+                    out.push(item?);
+                }
+                Ok(out)
+            })
+            .await?;
+        Ok(rows)
+    }
+
+    /// Look up internal user integer ID by public `user_uid`.
+    pub async fn find_user_id_by_uid(&self, user_uid: &str) -> Result<Option<i64>, SessionError> {
+        let uid = user_uid.to_owned();
+        let id = self
+            .pool
+            .read(move |conn| {
+                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [uid], |r| {
+                    r.get(0)
+                })
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+        Ok(id)
+    }
+
+    /// Look up internal user integer ID by normalized username.
+    pub async fn find_user_id_by_username(
+        &self,
+        username_norm: &str,
+    ) -> Result<Option<i64>, SessionError> {
+        let uname = username_norm.trim().to_ascii_lowercase();
+        let id = self
+            .pool
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT id FROM users WHERE username_norm = ?1",
+                    [uname],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+        Ok(id)
+    }
+
+    /// Read personal UI preferences (default home, avatar, timezone).
+    pub async fn get_user_preferences(&self, user_id: i64) -> Result<UserPreferences, SessionError> {
+        let row: Option<UserPreferences> = self
+            .pool
+            .read(move |conn| {
+                conn.query_row(
+                    "SELECT default_home, avatar_color, avatar_initials, timezone
+                     FROM user_preferences WHERE user_id = ?1",
+                    [user_id],
+                    |r| {
+                        Ok(UserPreferences {
+                            default_home: r.get(0)?,
+                            avatar_color: r.get(1)?,
+                            avatar_initials: r.get(2)?,
+                            timezone: r.get(3)?,
+                        })
+                    },
+                )
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+        Ok(row.unwrap_or_default())
+    }
+
+    /// Upsert personal UI preferences. Validates `default_home` is `projects` or `mine`.
+    pub async fn update_user_preferences(
+        &self,
+        user_id: i64,
+        default_home: Option<&str>,
+        avatar_color: Option<&str>,
+        avatar_initials: Option<&str>,
+        timezone: Option<&str>,
+        now_ms: i64,
+    ) -> Result<UserPreferences, SessionError> {
+        let cur = self.get_user_preferences(user_id).await?;
+        let next_home = match default_home {
+            Some("projects") => "projects".to_owned(),
+            Some("mine") => "mine".to_owned(),
+            Some(_) => return Err(SessionError::Db("invalid default_home".to_owned())),
+            None => cur.default_home,
+        };
+        let next_color = avatar_color
+            .map(str::trim)
+            .filter(|s| s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()))
+            .map(str::to_owned)
+            .unwrap_or(cur.avatar_color);
+        let next_initials = avatar_initials
+            .map(|s| s.trim().chars().take(4).collect::<String>())
+            .unwrap_or(cur.avatar_initials);
+        let next_tz = timezone
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 64)
+            .map(str::to_owned)
+            .unwrap_or(cur.timezone);
+
+        let ret = UserPreferences {
+            default_home: next_home.clone(),
+            avatar_color: next_color.clone(),
+            avatar_initials: next_initials.clone(),
+            timezone: next_tz.clone(),
+        };
+        self.pool
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT INTO user_preferences (user_id, default_home, avatar_color, avatar_initials, timezone, updated_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(user_id) DO UPDATE SET
+                        default_home = excluded.default_home,
+                        avatar_color = excluded.avatar_color,
+                        avatar_initials = excluded.avatar_initials,
+                        timezone = excluded.timezone,
+                        updated_at_ms = excluded.updated_at_ms",
+                    params![user_id, next_home, next_color, next_initials, next_tz, now_ms],
+                )?;
+                Ok(())
+            })
+            .await?;
+        Ok(ret)
+    }
+
+    /// Promote a human member to `root_admin` or update `can_create_project` on a `member`.
+    /// Agents can NEVER be promoted to `root_admin` (PRD 3.2).
+    pub async fn admin_update_member_permissions(
+        &self,
+        actor_user_uid: &str,
+        target_user_id: i64,
+        promote_to_admin: bool,
+        can_create_project: Option<bool>,
+        request_id: &str,
+        now_ms: i64,
+    ) -> Result<(), SessionError> {
+        let actor = actor_user_uid.to_owned();
+        let rid = request_id.to_owned();
+        let res: Result<(), SessionError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let actor_is_admin: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM users u
+                     JOIN team_memberships tm ON tm.user_id = u.id
+                     WHERE u.user_uid = ?1 AND u.status = 'active' AND tm.role = 'root_admin'",
+                    [&actor],
+                    |r| r.get(0),
+                )?;
+                if actor_is_admin == 0 {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.member_role_update",
+                        "actor is not active root_admin",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(SessionError::InvalidSession));
+                }
+                let kind: Option<String> = tx
+                    .query_row(
+                        "SELECT account_kind FROM users WHERE id = ?1",
+                        [target_user_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(account_kind) = kind else {
+                    return Ok(Err(SessionError::Db("user not found".to_owned())));
+                };
+                if promote_to_admin && account_kind != "human" {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.promote_agent_blocked",
+                        "agents cannot become root_admin",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(SessionError::Db("agent cannot be root_admin".to_owned())));
+                }
+                if promote_to_admin {
+                    tx.execute(
+                        "UPDATE team_memberships SET role = 'root_admin', can_create_project = 1 WHERE user_id = ?1",
+                        [target_user_id],
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'admin.promote', 'allowed', ?3, ?4)",
+                        params![rid, actor, format!("target_user_id={target_user_id}"), now_ms.to_string()],
+                    )?;
+                } else if let Some(can_create) = can_create_project {
+                    tx.execute(
+                        "UPDATE team_memberships SET can_create_project = ?1 WHERE user_id = ?2",
+                        params![i64::from(can_create), target_user_id],
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'admin.can_create_project', 'allowed', ?3, ?4)",
+                        params![
+                            rid,
+                            actor,
+                            format!("target_user_id={target_user_id},can_create={can_create}"),
+                            now_ms.to_string()
+                        ],
+                    )?;
+                }
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await?;
+        res
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserPreferences {
+    pub default_home: String,
+    pub avatar_color: String,
+    pub avatar_initials: String,
+    pub timezone: String,
+}
+
+impl Default for UserPreferences {
+    fn default() -> Self {
+        Self {
+            default_home: "projects".to_owned(),
+            avatar_color: "#1d4ed8".to_owned(),
+            avatar_initials: String::new(),
+            timezone: "UTC".to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserProfileSummary {
+    pub user_id: i64,
+    pub user_uid: String,
+    pub username_raw: String,
+    pub username_norm: String,
+    pub email_raw: Option<String>,
+    pub email_norm: Option<String>,
+    pub email_verified: bool,
+    pub locale: String,
+    pub account_kind: String,
+    pub must_change_password: bool,
+    pub status: String,
+    pub team_role: String,
+    pub can_create_project: bool,
 }

@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T00:42:40Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t036-project-home.spec.ts:12:3 › T036 project homepage, 7 internal nav entries, module layout & personal collapse › verifies 7 nav entries, 2 custom-configured modules, save/reload, remove preserves project, personal collapse isolation & mobile order (7.3s)
+
+  1 passed (8.4s)
+## fullstack-e2e=OK

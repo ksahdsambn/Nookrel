@@ -13,7 +13,7 @@ test("renders zh-CN by default and switches to en with zero axe-core violations"
 
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.getByText("服务已就绪（Nookrel）")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/登录 Nookrel|首次初始化实例/);
 
   await page.addScriptTag({ content: axeSource });
   const zhResult = await page.evaluate(async () => {
@@ -25,7 +25,9 @@ test("renders zh-CN by default and switches to en with zero axe-core violations"
   // Switch to English
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByText("Service ready (Nookrel)")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    /Sign in to Nookrel|Initial Instance Setup/,
+  );
 
   const enResult = await page.evaluate(async () => {
     // @ts-expect-error axe injected globally

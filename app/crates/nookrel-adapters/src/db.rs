@@ -464,6 +464,482 @@ pub const MIGRATIONS: &[Migration] = &[
             );
         ",
     },
+    Migration {
+        version: 18,
+        name: "018_user_preferences",
+        sql: "
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                default_home TEXT NOT NULL DEFAULT 'projects' CHECK (default_home IN ('projects', 'mine')),
+                avatar_color TEXT NOT NULL DEFAULT '#1d4ed8',
+                avatar_initials TEXT NOT NULL DEFAULT '',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+        ",
+    },
+    Migration {
+        version: 19,
+        name: "019_projects_metadata_and_invite_grants",
+        sql: "
+            ALTER TABLE projects ADD COLUMN description TEXT NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder';
+            ALTER TABLE projects ADD COLUMN color TEXT NOT NULL DEFAULT '#1d4ed8';
+            ALTER TABLE projects ADD COLUMN owner_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT;
+            ALTER TABLE projects ADD COLUMN group_name TEXT NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN start_date TEXT;
+            ALTER TABLE projects ADD COLUMN end_date TEXT;
+            ALTER TABLE projects ADD COLUMN timezone TEXT NOT NULL DEFAULT 'UTC';
+            ALTER TABLE projects ADD COLUMN health_status TEXT NOT NULL DEFAULT 'normal';
+            ALTER TABLE projects ADD COLUMN manual_progress INTEGER;
+            ALTER TABLE projects ADD COLUMN manual_progress_note TEXT NOT NULL DEFAULT '';
+            ALTER TABLE projects ADD COLUMN archived_at_ms INTEGER;
+            ALTER TABLE projects ADD COLUMN deleted_at_ms INTEGER;
+            ALTER TABLE projects ADD COLUMN updated_at_ms INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS invite_project_grants (
+                invite_uid TEXT NOT NULL,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('project_admin', 'editor', 'viewer')),
+                PRIMARY KEY (invite_uid, project_id)
+            );
+        ",
+    },
+    Migration {
+        version: 20,
+        name: "020_user_project_prefs",
+        sql: "
+            CREATE TABLE IF NOT EXISTS user_project_prefs (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                starred INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                last_visited_at_ms INTEGER,
+                PRIMARY KEY (user_id, project_id)
+            );
+        ",
+    },
+    Migration {
+        version: 21,
+        name: "021_project_home_layouts",
+        sql: "
+            CREATE TABLE IF NOT EXISTS project_home_layouts (
+                project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                layout_json TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                updated_by TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS user_project_module_collapse (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                module_id TEXT NOT NULL,
+                collapsed INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, project_id, module_id)
+            );
+        ",
+    },
+    Migration {
+        version: 22,
+        name: "022_tasks_core",
+        sql: "
+            CREATE TABLE IF NOT EXISTS task_lists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                list_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_lists_project ON task_lists(project_id, sort_order);
+
+            CREATE TABLE IF NOT EXISTS milestones (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                milestone_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                due_date TEXT,
+                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed')),
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_milestones_project ON milestones(project_id, due_date);
+
+            CREATE TABLE IF NOT EXISTS task_tags (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tag_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                color TEXT NOT NULL DEFAULT '#2563eb',
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE(project_id, name)
+            );
+
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                list_id INTEGER REFERENCES task_lists(id) ON DELETE SET NULL,
+                parent_task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+                milestone_id INTEGER REFERENCES milestones(id) ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'blocked', 'done')),
+                prior_status TEXT,
+                blocked_reason TEXT NOT NULL DEFAULT '',
+                blocked_next_step TEXT NOT NULL DEFAULT '',
+                is_cancelled INTEGER NOT NULL DEFAULT 0,
+                cancelled_at_ms INTEGER,
+                priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+                assignee_uid TEXT,
+                assignee_kind TEXT CHECK (assignee_kind IS NULL OR assignee_kind IN ('human', 'agent')),
+                agent_exec_state TEXT,
+                start_date TEXT,
+                due_date TEXT,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                completed_at_ms INTEGER,
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER,
+                version INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE INDEX IF NOT EXISTS idx_tasks_project_list ON tasks(project_id, list_id, sort_order);
+            CREATE INDEX IF NOT EXISTS idx_tasks_parent ON tasks(parent_task_id);
+            CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_uid, status);
+
+            CREATE TABLE IF NOT EXISTS task_watchers (
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                watcher_uid TEXT NOT NULL,
+                watcher_kind TEXT NOT NULL DEFAULT 'human' CHECK (watcher_kind IN ('human', 'agent')),
+                PRIMARY KEY (task_id, watcher_uid)
+            );
+
+            CREATE TABLE IF NOT EXISTS task_tag_links (
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                tag_id INTEGER NOT NULL REFERENCES task_tags(id) ON DELETE CASCADE,
+                PRIMARY KEY (task_id, tag_id)
+            );
+        ",
+    },
+    Migration {
+        version: 23,
+        name: "023_task_dependencies",
+        sql: "
+            CREATE TABLE IF NOT EXISTS task_dependencies (
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                depends_on_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (task_id, depends_on_task_id),
+                CHECK (task_id != depends_on_task_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_deps_predecessor ON task_dependencies(depends_on_task_id);
+        ",
+    },
+    Migration {
+        version: 24,
+        name: "024_task_batch_ops",
+        sql: "
+            CREATE TABLE IF NOT EXISTS task_batch_ops (
+                batch_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                actor_uid TEXT NOT NULL,
+                op_kind TEXT NOT NULL,
+                snapshots_json TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                undone_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_batch_project ON task_batch_ops(project_id, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 25,
+        name: "025_task_recurrence",
+        sql: "
+            CREATE TABLE IF NOT EXISTS task_recurrence_series (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                series_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                list_id INTEGER REFERENCES task_lists(id) ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+                assignee_uid TEXT,
+                assignee_kind TEXT CHECK (assignee_kind IS NULL OR assignee_kind IN ('human', 'agent')),
+                frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'custom_days')),
+                interval_value INTEGER NOT NULL DEFAULT 1 CHECK (interval_value >= 1),
+                schedule_mode TEXT NOT NULL DEFAULT 'fixed_date' CHECK (schedule_mode IN ('fixed_date', 'after_completion')),
+                anchor_day INTEGER,
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                next_due_date TEXT,
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_recur_series_project ON task_recurrence_series(project_id, status);
+
+            CREATE TABLE IF NOT EXISTS task_recurrence_instances (
+                series_id INTEGER NOT NULL REFERENCES task_recurrence_series(id) ON DELETE CASCADE,
+                cycle_key TEXT NOT NULL,
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (series_id, cycle_key)
+            );
+
+            ALTER TABLE tasks ADD COLUMN recurrence_series_uid TEXT;
+            ALTER TABLE tasks ADD COLUMN recurrence_cycle_key TEXT;
+        ",
+    },
+    Migration {
+        version: 26,
+        name: "026_comments_and_anchors",
+        sql: "
+            CREATE TABLE IF NOT EXISTS comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                comment_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                parent_comment_id INTEGER REFERENCES comments(id) ON DELETE SET NULL,
+                anchor_kind TEXT,
+                anchor_ref TEXT,
+                anchor_quote TEXT NOT NULL DEFAULT '',
+                anchor_invalidated INTEGER NOT NULL DEFAULT 0,
+                anchor_invalidated_reason TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL,
+                author_uid TEXT NOT NULL,
+                author_kind TEXT NOT NULL DEFAULT 'human',
+                edited_at_ms INTEGER,
+                deleted_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_comments_resource ON comments(project_id, resource_type, resource_uid, id);
+
+            CREATE TABLE IF NOT EXISTS comment_mentions (
+                comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+                mentioned_uid TEXT NOT NULL,
+                mentioned_kind TEXT NOT NULL DEFAULT 'human',
+                PRIMARY KEY (comment_id, mentioned_uid)
+            );
+
+            CREATE TABLE IF NOT EXISTS resource_watchers (
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                watcher_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (project_id, resource_type, resource_uid, watcher_uid)
+            );
+        ",
+    },
+    Migration {
+        version: 27,
+        name: "027_events_sse_and_notifications",
+        sql: "
+            CREATE TABLE IF NOT EXISTS stream_events (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER,
+                project_uid TEXT,
+                target_user_uid TEXT,
+                topic TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_stream_events_proj ON stream_events(project_id, seq);
+            CREATE INDEX IF NOT EXISTS idx_stream_events_target ON stream_events(target_user_uid, seq);
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notif_uid TEXT NOT NULL UNIQUE,
+                recipient_uid TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT,
+                kind TEXT NOT NULL CHECK (kind IN ('assign', 'mention', 'reply', 'takeover', 'cancel', 'due_reminder')),
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                actor_uid TEXT NOT NULL,
+                group_key TEXT NOT NULL,
+                aggregate_count INTEGER NOT NULL DEFAULT 1,
+                title TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                read_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_uid, read_at_ms, updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS user_notification_prefs (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                muted INTEGER NOT NULL DEFAULT 0,
+                email_enabled INTEGER NOT NULL DEFAULT 0,
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS notification_email_outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notif_uid TEXT NOT NULL,
+                recipient_uid TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                created_at_ms INTEGER NOT NULL
+            );
+        ",
+    },
+    Migration {
+        version: 28,
+        name: "028_activity_feed",
+        sql: "
+            CREATE TABLE IF NOT EXISTS activity_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                activity_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                actor_uid TEXT NOT NULL,
+                actor_kind TEXT NOT NULL DEFAULT 'human',
+                channel TEXT NOT NULL DEFAULT 'web',
+                action TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                resource_version INTEGER NOT NULL DEFAULT 1,
+                summary TEXT NOT NULL,
+                batch_uid TEXT UNIQUE,
+                batch_success_count INTEGER NOT NULL DEFAULT 0,
+                batch_failed_count INTEGER NOT NULL DEFAULT 0,
+                batch_items_json TEXT NOT NULL DEFAULT '[]',
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_activity_proj_time ON activity_entries(project_id, created_at_ms DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_activity_actor_time ON activity_entries(actor_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 29,
+        name: "029_file_storage_core",
+        sql: "
+            CREATE TABLE IF NOT EXISTS file_blobs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                blake3_hex TEXT NOT NULL UNIQUE,
+                sha256_hex TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                rel_path TEXT NOT NULL,
+                manifest_json TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS file_folders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                folder_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                parent_folder_id INTEGER REFERENCES file_folders(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_file_folders_proj ON file_folders(project_id, parent_folder_id);
+
+            CREATE TABLE IF NOT EXISTS files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                folder_id INTEGER REFERENCES file_folders(id) ON DELETE SET NULL,
+                name TEXT NOT NULL,
+                current_version INTEGER NOT NULL DEFAULT 1,
+                current_version_uid TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_files_proj_folder ON files(project_id, folder_id, name);
+
+            CREATE TABLE IF NOT EXISTS file_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                version_uid TEXT NOT NULL UNIQUE,
+                file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+                version_no INTEGER NOT NULL,
+                blob_id INTEGER NOT NULL REFERENCES file_blobs(id) ON DELETE RESTRICT,
+                original_name TEXT NOT NULL,
+                declared_mime TEXT NOT NULL DEFAULT '',
+                detected_mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+                size_bytes INTEGER NOT NULL,
+                blake3_hex TEXT NOT NULL,
+                sha256_hex TEXT NOT NULL,
+                storage_status TEXT NOT NULL DEFAULT 'stored' CHECK (storage_status IN ('stored', 'quarantined')),
+                parse_status TEXT NOT NULL DEFAULT 'pending' CHECK (parse_status IN ('pending', 'ok', 'failed', 'unsupported', 'encrypted')),
+                parse_error_reason TEXT NOT NULL DEFAULT '',
+                preview_meta_json TEXT NOT NULL DEFAULT '{}',
+                uploaded_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (file_id, version_no)
+            );
+            CREATE INDEX IF NOT EXISTS idx_file_versions_file ON file_versions(file_id, version_no DESC);
+
+            CREATE TABLE IF NOT EXISTS file_derived_deps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dep_uid TEXT NOT NULL UNIQUE,
+                file_version_uid TEXT NOT NULL REFERENCES file_versions(version_uid) ON DELETE CASCADE,
+                derived_kind TEXT NOT NULL,
+                derived_rel_path TEXT NOT NULL,
+                checksum_blake3 TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS file_references (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                file_uid TEXT NOT NULL,
+                file_version_uid TEXT,
+                target_type TEXT NOT NULL,
+                target_uid TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (file_uid, target_type, target_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_file_refs_target ON file_references(project_id, target_type, target_uid);
+
+            CREATE TABLE IF NOT EXISTS file_upload_sessions (
+                session_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                folder_id INTEGER REFERENCES file_folders(id) ON DELETE SET NULL,
+                file_name TEXT NOT NULL,
+                declared_mime TEXT NOT NULL DEFAULT '',
+                total_size_bytes INTEGER NOT NULL,
+                chunk_size_bytes INTEGER NOT NULL,
+                total_chunks INTEGER NOT NULL,
+                expected_blake3 TEXT,
+                idempotency_key TEXT,
+                status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'completed', 'cancelled', 'expired')),
+                published_file_uid TEXT,
+                published_version_uid TEXT,
+                created_by_uid TEXT NOT NULL,
+                expires_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS file_upload_chunks (
+                session_uid TEXT NOT NULL REFERENCES file_upload_sessions(session_uid) ON DELETE CASCADE,
+                chunk_index INTEGER NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                blake3_hex TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (session_uid, chunk_index)
+            );
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.

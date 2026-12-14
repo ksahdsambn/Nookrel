@@ -1,0 +1,75 @@
+## web-start 2026-12-14T00:23:00Z
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+## svelte-check=OK
+
+> nookrel-web@0.1.0 test
+> vitest run src
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/work[39m
+
+ [32m✓[39m src/drafts/draftStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/ui/requestGuard.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/i18n/index.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m3 passed[39m[22m[90m (3)[39m
+[2m      Tests [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m   Start at [22m 00:23:06
+[2m   Duration [22m 337ms[2m (transform 55%, import 25%, tests 16%, worker 5%)[22m
+
+## vitest=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 126 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                         0.39 kB │ gzip:  0.26 kB
+dist/assets/index-9QHDxd0D.css          4.49 kB │ gzip:  1.31 kB
+dist/assets/DraftTestPage-ChaEMbgb.js   4.52 kB │ gzip:  1.87 kB
+dist/assets/SettingsPage-BmFJrPFs.js    7.69 kB │ gzip:  2.71 kB
+dist/assets/locale-zh-CN-BUII2qLo.js   10.67 kB │ gzip:  4.00 kB
+dist/assets/locale-en-DJnZfAZ6.js      11.25 kB │ gzip:  3.60 kB
+dist/assets/AppShell-SNcvFoT6.js       29.05 kB │ gzip:  8.45 kB
+dist/assets/index-DKQnfgQP.js          70.23 kB │ gzip: 25.50 kB
+
+✓ built in 636ms
+## prod-build=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 126 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                         0.39 kB │ gzip:  0.26 kB
+dist/assets/index-9QHDxd0D.css          4.49 kB │ gzip:  1.31 kB
+dist/assets/DraftTestPage-CS31LZbc.js   4.52 kB │ gzip:  1.87 kB
+dist/assets/SettingsPage-CvomUUIh.js    7.69 kB │ gzip:  2.71 kB
+dist/assets/locale-zh-CN-BUII2qLo.js   10.67 kB │ gzip:  4.00 kB
+dist/assets/locale-en-DJnZfAZ6.js      11.25 kB │ gzip:  3.60 kB
+dist/assets/AppShell-BC9tB6iM.js       29.05 kB │ gzip:  8.45 kB
+dist/assets/index-COm0U3j0.js          70.25 kB │ gzip: 25.51 kB
+
+✓ built in 635ms
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (744ms)
+  ✓  1 e2e/t029-drafts.spec.ts:7:1 › T029: offline draft blocks auto-submit, isolates accounts, recovers on reconnect, and respects sensitive policy (816ms)
+
+  2 passed (3.8s)
+## standalone-e2e=OK
+## web-end 2026-12-14T00:23:15Z
