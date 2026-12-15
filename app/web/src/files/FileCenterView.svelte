@@ -95,6 +95,124 @@
   let moveTarget = $state<string>("");
   let deleteImpact = $state<DeleteImpact | null>(null);
 
+  interface ExchangePolicy {
+    file_uid: string;
+    original_access: string;
+    preview_access: string;
+    unsanitized_copy_access: string;
+    handling_mode: string;
+    sharing_suspended: boolean;
+  }
+
+  interface FileDerivation {
+    derivation_uid: string;
+    derivation_kind: string;
+    target_uid: string;
+    source_sha256: string;
+    copy_access: string;
+  }
+
+  interface ImportSessionItem {
+    session_uid: string;
+    source_format: string;
+    target_mode: string;
+    target_table_name: string | null;
+    status: string;
+  }
+
+  interface InferredColumnItem {
+    col_index: number;
+    col_letter: string;
+    header_name: string;
+    inferred_type: string;
+    detected_currency: string | null;
+  }
+
+  interface InspectedRegionItem {
+    sheet_name: string;
+    range: string;
+    header_row_1based: number;
+    target_table_name: string;
+    columns: InferredColumnItem[];
+    total_data_rows: number;
+    unverified_formulas: Array<{ sheet_name: string; cell_ref: string; formula: string }>;
+  }
+
+  interface ImportInspectionReport {
+    source_format: string;
+    date_system: string;
+    regions: InspectedRegionItem[];
+    unverified_formulas: Array<{ sheet_name: string; cell_ref: string; formula: string }>;
+    default_conversion_blocked: boolean;
+    warnings: string[];
+  }
+
+  interface ImportChangePlanSummary {
+    read_count: number;
+    create_count: number;
+    update_count: number;
+    skip_count: number;
+    conflict_count: number;
+    error_count: number;
+  }
+
+  interface ImportChangePlanPayload {
+    plan_hash: string;
+    import_mode: string;
+    total_summary: ImportChangePlanSummary;
+  }
+
+  let exchangePolicy = $state<ExchangePolicy | null>(null);
+  let exchangeDerivations = $state<FileDerivation[]>([]);
+  let exchangeStatusMsg = $state<string | null>(null);
+  let lastOpenedWorkbookUid = $state<string | null>(null);
+  let importTargetName = $state<string>("");
+  let activeImportSession = $state<ImportSessionItem | null>(null);
+  let importInspection = $state<ImportInspectionReport | null>(null);
+  let unverifiedFormulaPolicy = $state<string>("block");
+  interface ImportExecutionReportPayload {
+    batch_uid: string;
+    request_locale: string;
+    report_title: string;
+    summary_text: string;
+    created_count: number;
+    updated_count: number;
+    skipped_count: number;
+    failed_count: number;
+  }
+
+  let importMode = $state<string>("create_new");
+  let dupPolicy = $state<string>("skip");
+  let blankPolicy = $state<string>("keep_existing");
+  let importPlan = $state<ImportChangePlanPayload | null>(null);
+  let allowPartialValid = $state<boolean>(false);
+  let importReport = $state<ImportExecutionReportPayload | null>(null);
+  let rollbackMsg = $state<string | null>(null);
+
+  interface AiFileAnalysisRecord {
+    analysis_uid: string;
+    project_uid: string;
+    source_file_uid: string;
+    source_version_uid: string;
+    analysis_kind: string;
+    ocr_authorized: boolean;
+    vision_model_uid: string | null;
+    status: string;
+    extracted_text: string;
+    unread_pages: number[];
+    unparsed_reason: string;
+    sharing_suspended: boolean;
+    suspended_reason: string;
+    created_at_ms: number;
+  }
+
+  let aiAnalyses = $state<AiFileAnalysisRecord[]>([]);
+  let latestAiAnalysis = $state<AiFileAnalysisRecord | null>(null);
+  let aiOcrAuthorized = $state<boolean>(false);
+  let aiPrompt = $state<string>("");
+  let aiBusy = $state<boolean>(false);
+  let aiErrMsg = $state<string | null>(null);
+
   async function loadEntries(folderUid: string | null = currentFolderUid): Promise<void> {
     errMsg = null;
     try {
@@ -219,10 +337,78 @@
     }
   }
 
+  async function loadExchangePolicy(fileUid: string): Promise<void> {
+    try {
+      const res = await apiRequest<{
+        policy: ExchangePolicy | null;
+        derivations: FileDerivation[];
+      }>(`/api/v1/projects/${projectUid}/files/${fileUid}/exchange-policy`);
+      exchangePolicy = res.policy;
+      exchangeDerivations = res.derivations;
+    } catch {
+      exchangePolicy = null;
+      exchangeDerivations = [];
+    }
+  }
+
+  async function loadFileAiAnalyses(fileUid: string): Promise<void> {
+    try {
+      const res = await apiRequest<{ analyses: AiFileAnalysisRecord[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/files/${encodeURIComponent(fileUid)}/ai-analyses`,
+      );
+      aiAnalyses = res.analyses ?? [];
+      if (!latestAiAnalysis || latestAiAnalysis.source_file_uid !== fileUid) {
+        latestAiAnalysis = aiAnalyses[0] ?? null;
+      }
+    } catch {
+      aiAnalyses = [];
+    }
+  }
+
+  async function handleAnalyzeFileWithAi(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!selectedFile || aiBusy) return;
+    aiBusy = true;
+    aiErrMsg = null;
+    try {
+      const res = await apiRequest<{ analysis: AiFileAnalysisRecord }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/files/${encodeURIComponent(selectedFile.file_uid)}/ai-analyze`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            ocr_authorized: aiOcrAuthorized,
+            prompt: aiPrompt.trim() || null,
+          },
+        },
+      );
+      latestAiAnalysis = res.analysis;
+      await loadFileAiAnalyses(selectedFile.file_uid);
+    } catch (e) {
+      aiErrMsg = e instanceof Error ? e.message : String(e);
+    } finally {
+      aiBusy = false;
+    }
+  }
+
   async function selectFile(f: FileEntry): Promise<void> {
     selectedFile = f;
     deleteImpact = null;
     preview = null;
+    exchangeStatusMsg = null;
+    lastOpenedWorkbookUid = null;
+    activeImportSession = null;
+    importInspection = null;
+    importPlan = null;
+    importReport = null;
+    rollbackMsg = null;
+    allowPartialValid = false;
+    aiAnalyses = [];
+    latestAiAnalysis = null;
+    aiOcrAuthorized = false;
+    aiPrompt = "";
+    aiErrMsg = null;
+    importTargetName = f.name.replace(/\.[^.]+$/, "");
     moveTarget = f.folder_uid ?? "";
     try {
       const res = await apiRequest<{ versions: FileVersionItem[] }>(
@@ -230,6 +416,204 @@
       );
       versions = res.versions;
       await loadPreview(f.file_uid, 1);
+      await loadExchangePolicy(f.file_uid);
+      await loadFileAiAnalyses(f.file_uid);
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleArchiveOnly(): Promise<void> {
+    if (!selectedFile) return;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{ policy: ExchangePolicy; derivation: FileDerivation }>(
+        `/api/v1/projects/${projectUid}/files/${selectedFile.file_uid}/archive-only`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      exchangePolicy = res.policy;
+      exchangeStatusMsg = t("file.exchange.status_archived");
+      await loadExchangePolicy(selectedFile.file_uid);
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleOpenWorkbook(): Promise<void> {
+    if (!selectedFile) return;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{
+        workbook: { workbook_uid: string };
+        policy: ExchangePolicy;
+      }>(`/api/v1/projects/${projectUid}/files/${selectedFile.file_uid}/open-workbook`, {
+        method: "POST",
+        csrf: true,
+        body: {},
+      });
+      exchangePolicy = res.policy;
+      lastOpenedWorkbookUid = res.workbook.workbook_uid;
+      exchangeStatusMsg = t("file.exchange.status_workbook_opened");
+      await loadExchangePolicy(selectedFile.file_uid);
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleCreateImportSession(): Promise<void> {
+    if (!selectedFile) return;
+    errMsg = null;
+    const isXlsx = selectedFile.name.toLowerCase().endsWith(".xlsx");
+    try {
+      const sess = await apiRequest<ImportSessionItem>(
+        `/api/v1/projects/${projectUid}/import-sessions`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            source_kind: "file",
+            source_file_uid: selectedFile.file_uid,
+            source_format: isXlsx ? "xlsx" : "csv",
+            target_mode: "new_table",
+            target_table_name: importTargetName.trim() || selectedFile.name,
+          },
+        },
+      );
+      activeImportSession = sess;
+      importInspection = null;
+      unverifiedFormulaPolicy = "block";
+      exchangeStatusMsg = t("file.exchange.status_session_draft");
+      await loadExchangePolicy(selectedFile.file_uid);
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleInspectImportSession(): Promise<void> {
+    if (!activeImportSession) return;
+    errMsg = null;
+    try {
+      importInspection = await apiRequest<ImportInspectionReport>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/inspect`,
+        { method: "POST", csrf: true, body: {} },
+      );
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleSaveImportMapping(): Promise<void> {
+    if (!activeImportSession || !importInspection) return;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{ session: ImportSessionItem }>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/mapping`,
+        {
+          method: "PUT",
+          csrf: true,
+          body: {
+            unverified_formula_policy: unverifiedFormulaPolicy === "block" ? null : unverifiedFormulaPolicy,
+            regions: importInspection.regions.map((r) => ({
+              sheet_name: r.sheet_name,
+              range: r.range,
+              header_row_1based: r.header_row_1based,
+              target_table_name: r.target_table_name,
+              unique_key_columns: r.columns[0] ? [r.columns[0].header_name] : [],
+              columns: r.columns.map((c) => ({
+                source_col_index: c.col_index,
+                source_header: c.header_name,
+                target_field_name: c.header_name,
+                target_field_type: c.inferred_type,
+                currency_code: c.detected_currency,
+              })),
+            })),
+          },
+        },
+      );
+      activeImportSession = res.session;
+      importPlan = null;
+      exchangeStatusMsg = t("file.exchange.mapping_saved");
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleGenerateImportPlan(): Promise<void> {
+    if (!activeImportSession) return;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{
+        session: ImportSessionItem;
+        plan: ImportChangePlanPayload;
+      }>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/plan`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            import_mode: importMode,
+            duplicate_in_source_policy: dupPolicy,
+            blank_policy: blankPolicy,
+            clear_token: "__CLEAR__",
+          },
+        },
+      );
+      activeImportSession = res.session;
+      importPlan = res.plan;
+      importReport = null;
+      rollbackMsg = null;
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handlePublishImport(): Promise<void> {
+    if (!activeImportSession) return;
+    errMsg = null;
+    try {
+      const locale = document.documentElement.lang === "en" ? "en" : "zh-CN";
+      const res = await apiRequest<{
+        session: ImportSessionItem;
+        report: ImportExecutionReportPayload;
+      }>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/publish`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { allow_partial_valid: allowPartialValid, locale },
+        },
+      );
+      activeImportSession = res.session;
+      importReport = res.report;
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleRollbackImport(): Promise<void> {
+    if (!activeImportSession) return;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{ summary_text: string }>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/rollback`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      rollbackMsg = res.summary_text || t("file.exchange.rollback_done");
+    } catch (e) {
+      errMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function handleCancelImportSession(): Promise<void> {
+    if (!activeImportSession) return;
+    errMsg = null;
+    try {
+      const sess = await apiRequest<ImportSessionItem>(
+        `/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/cancel`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      activeImportSession = sess;
+      exchangeStatusMsg = t("file.exchange.status_session_cancelled");
     } catch (e) {
       errMsg = e instanceof Error ? e.message : String(e);
     }
@@ -439,6 +823,356 @@
           </button>
         </div>
       {/if}
+
+      {#if canWrite}
+        <div class="nk-card" style="margin-bottom: 0.75rem;" data-testid="file-exchange-panel">
+          <h4 style="margin-top: 0;">{t("file.exchange.title")}</h4>
+          <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="exchange-archive-only-btn"
+              onclick={() => void handleArchiveOnly()}
+            >
+              {t("file.exchange.archive_only")}
+            </button>
+            {#if selectedFile.name.toLowerCase().endsWith(".xlsx")}
+              <button
+                type="button"
+                class="nk-button"
+                data-testid="exchange-open-workbook-btn"
+                onclick={() => void handleOpenWorkbook()}
+              >
+                {t("file.exchange.open_workbook")}
+              </button>
+            {/if}
+          </div>
+          <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+            <label class="nk-sr-only" for="nk-import-target-name">
+              {t("file.exchange.target_name_placeholder")}
+            </label>
+            <input
+              id="nk-import-target-name"
+              class="nk-input"
+              style="width: auto;"
+              placeholder={t("file.exchange.target_name_placeholder")}
+              data-testid="exchange-import-target-input"
+              bind:value={importTargetName}
+            />
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="exchange-create-import-session-btn"
+              onclick={() => void handleCreateImportSession()}
+            >
+              {t("file.exchange.create_session")}
+            </button>
+            {#if activeImportSession && activeImportSession.status !== "cancelled"}
+              <button
+                type="button"
+                class="nk-button"
+                data-testid="exchange-inspect-import-btn"
+                onclick={() => void handleInspectImportSession()}
+              >
+                {t("file.exchange.inspect_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button nk-button-danger"
+                data-testid="exchange-cancel-import-session-btn"
+                onclick={() => void handleCancelImportSession()}
+              >
+                {t("file.exchange.cancel_session")}
+              </button>
+            {/if}
+          </div>
+          {#if importInspection}
+            <div class="nk-card" style="margin-bottom: 0.5rem;" data-testid="exchange-inspection-panel">
+              <p class="nk-muted" data-testid="exchange-inspection-meta">
+                {importInspection.source_format} · {importInspection.date_system} ·
+                {importInspection.regions.length}
+              </p>
+              {#if importInspection.warnings.length > 0}
+                <div class="nk-muted" data-testid="exchange-inspection-warnings">
+                  <strong>{t("file.exchange.hidden_merge_notice")}:</strong>
+                  {importInspection.warnings.join(" | ")}
+                </div>
+              {/if}
+              {#if importInspection.default_conversion_blocked}
+                <div class="nk-alert-error" role="alert" data-testid="exchange-unverified-formula-alert">
+                  {t("file.exchange.unverified_formula_warning")} ({importInspection.unverified_formulas.length})
+                </div>
+                <div class="nk-row" style="gap: 0.5rem; margin-top: 0.5rem;">
+                  <label for="nk-formula-policy">{t("file.exchange.formula_policy_label")}</label>
+                  <select
+                    id="nk-formula-policy"
+                    class="nk-input"
+                    style="width: auto;"
+                    data-testid="exchange-formula-policy-select"
+                    bind:value={unverifiedFormulaPolicy}
+                  >
+                    <option value="block">{t("file.exchange.formula_policy_block")}</option>
+                    <option value="skip_row">{t("file.exchange.formula_policy_skip_row")}</option>
+                    <option value="use_cached">{t("file.exchange.formula_policy_use_cached")}</option>
+                    <option value="keep_empty">{t("file.exchange.formula_policy_keep_empty")}</option>
+                  </select>
+                </div>
+              {/if}
+              {#each importInspection.regions as reg (`${reg.sheet_name}:${reg.range}`)}
+                <div style="margin-top: 0.5rem;" data-testid={`exchange-region-${reg.sheet_name}`}>
+                  <strong>{reg.sheet_name} ({reg.range})</strong>
+                  <ul class="nk-list">
+                    {#each reg.columns as col (col.col_index)}
+                      <li class="nk-list-item">
+                        <span>{col.col_letter}: {col.header_name}</span>
+                        <span class="nk-mono">{col.inferred_type}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                </div>
+              {/each}
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                style="margin-top: 0.5rem;"
+                data-testid="exchange-save-mapping-btn"
+                onclick={() => void handleSaveImportMapping()}
+              >
+                {t("file.exchange.save_mapping_btn")}
+              </button>
+              {#if activeImportSession && (activeImportSession.status === "configured" || activeImportSession.status === "planned")}
+                <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
+                  <label for="nk-import-mode">{t("file.exchange.import_mode_label")}</label>
+                  <select
+                    id="nk-import-mode"
+                    class="nk-input"
+                    style="width: auto;"
+                    data-testid="exchange-import-mode-select"
+                    bind:value={importMode}
+                  >
+                    <option value="create_new">{t("file.exchange.mode_create_new")}</option>
+                    <option value="append">{t("file.exchange.mode_append")}</option>
+                    <option value="update_by_key">{t("file.exchange.mode_update_by_key")}</option>
+                    <option value="merge_by_key">{t("file.exchange.mode_merge_by_key")}</option>
+                    <option value="skip_existing">{t("file.exchange.mode_skip_existing")}</option>
+                  </select>
+                  <label for="nk-dup-policy">{t("file.exchange.dup_policy_label")}</label>
+                  <select
+                    id="nk-dup-policy"
+                    class="nk-input"
+                    style="width: auto;"
+                    data-testid="exchange-dup-policy-select"
+                    bind:value={dupPolicy}
+                  >
+                    <option value="skip">{t("file.exchange.dup_skip")}</option>
+                    <option value="update">{t("file.exchange.dup_update")}</option>
+                    <option value="hold_for_review">{t("file.exchange.dup_hold")}</option>
+                  </select>
+                  <label for="nk-blank-policy">{t("file.exchange.blank_policy_label")}</label>
+                  <select
+                    id="nk-blank-policy"
+                    class="nk-input"
+                    style="width: auto;"
+                    data-testid="exchange-blank-policy-select"
+                    bind:value={blankPolicy}
+                  >
+                    <option value="keep_existing">{t("file.exchange.blank_keep")}</option>
+                    <option value="clear">{t("file.exchange.blank_clear")}</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="nk-button"
+                    data-testid="exchange-generate-plan-btn"
+                    onclick={() => void handleGenerateImportPlan()}
+                  >
+                    {t("file.exchange.generate_plan_btn")}
+                  </button>
+                </div>
+              {/if}
+              {#if importPlan}
+                <div class="nk-card" style="margin-top: 0.5rem;" data-testid="exchange-plan-preview">
+                  <strong>{t("file.exchange.plan_summary_title")}</strong>
+                  <p class="nk-mono" data-testid="exchange-plan-counts">
+                    {t("file.exchange.plan_counts", {
+                      read: importPlan.total_summary.read_count,
+                      create: importPlan.total_summary.create_count,
+                      update: importPlan.total_summary.update_count,
+                      skip: importPlan.total_summary.skip_count,
+                      conflict: importPlan.total_summary.conflict_count,
+                      error: importPlan.total_summary.error_count,
+                    })}
+                  </p>
+                  <p class="nk-mono" data-testid="exchange-plan-hash">{importPlan.plan_hash}</p>
+                  <div class="nk-row" style="gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                    <label class="nk-row" style="gap: 0.35rem;">
+                      <input
+                        type="checkbox"
+                        data-testid="exchange-allow-partial-checkbox"
+                        bind:checked={allowPartialValid}
+                      />
+                      <span>{t("file.exchange.allow_partial_label")}</span>
+                    </label>
+                    <button
+                      type="button"
+                      class="nk-button nk-button-primary"
+                      data-testid="exchange-publish-btn"
+                      onclick={() => void handlePublishImport()}
+                    >
+                      {t("file.exchange.publish_btn")}
+                    </button>
+                  </div>
+                </div>
+              {/if}
+              {#if importReport && activeImportSession}
+                <div class="nk-card" style="margin-top: 0.5rem;" data-testid="exchange-publish-report">
+                  <strong data-testid="exchange-report-title">{importReport.report_title}</strong>
+                  <p data-testid="exchange-report-summary">{importReport.summary_text}</p>
+                  <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+                    {#if importReport.failed_count > 0}
+                      <a
+                        class="nk-button"
+                        href={`/api/v1/projects/${projectUid}/import-sessions/${activeImportSession.session_uid}/errors.csv`}
+                        data-testid="exchange-download-errors-link"
+                      >
+                        {t("file.exchange.download_errors_btn")}
+                      </a>
+                    {/if}
+                    <button
+                      type="button"
+                      class="nk-button nk-button-danger"
+                      data-testid="exchange-rollback-btn"
+                      onclick={() => void handleRollbackImport()}
+                    >
+                      {t("file.exchange.rollback_btn")}
+                    </button>
+                  </div>
+                  {#if rollbackMsg}
+                    <p class="nk-muted" data-testid="exchange-rollback-summary">{rollbackMsg}</p>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+          {/if}
+          {#if exchangeStatusMsg}
+            <p class="nk-muted" data-testid="exchange-status-msg">{exchangeStatusMsg}</p>
+          {/if}
+          {#if lastOpenedWorkbookUid}
+            <p class="nk-mono" data-testid="exchange-opened-wb-uid">{lastOpenedWorkbookUid}</p>
+          {/if}
+          {#if activeImportSession}
+            <p class="nk-mono" data-testid="exchange-import-session-status">
+              {activeImportSession.session_uid} · {activeImportSession.status}
+            </p>
+          {/if}
+          {#if exchangePolicy}
+            <p class="nk-muted" data-testid="exchange-policy-summary">
+              {t("file.exchange.policy_label")}: {exchangePolicy.original_access} ·
+              {t("file.exchange.derivations_count")}: {exchangeDerivations.length}
+            </p>
+          {/if}
+        </div>
+      {/if}
+
+      <div class="nk-card" style="margin-bottom: 0.75rem;" data-testid="file-ai-analysis-panel">
+        <h4 style="margin-top: 0;">{t("files.ai.title")}</h4>
+        <form onsubmit={handleAnalyzeFileWithAi} style="display: flex; flex-direction: column; gap: 0.5rem;">
+          <label class="nk-row" style="gap: 0.4rem;">
+            <input
+              type="checkbox"
+              data-testid="file-ai-ocr-checkbox"
+              bind:checked={aiOcrAuthorized}
+            />
+            <span>{t("files.ai.ocr_label")}</span>
+          </label>
+          <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+            <label class="nk-sr-only" for="nk-file-ai-prompt">{t("files.ai.prompt_label")}</label>
+            <input
+              id="nk-file-ai-prompt"
+              class="nk-input"
+              style="flex: 1; min-width: 14rem;"
+              type="text"
+              placeholder={t("files.ai.prompt_placeholder")}
+              data-testid="file-ai-prompt-input"
+              bind:value={aiPrompt}
+            />
+            <button
+              type="submit"
+              class="nk-button nk-button-primary"
+              disabled={aiBusy}
+              data-testid="file-ai-analyze-btn"
+            >
+              {aiBusy ? t("files.ai.analyzing") : t("files.ai.analyze_btn")}
+            </button>
+          </div>
+        </form>
+
+        {#if aiErrMsg}
+          <div class="nk-alert-error" role="alert" style="margin-top: 0.5rem;" data-testid="file-ai-error">
+            {aiErrMsg}
+          </div>
+        {/if}
+
+        {#if latestAiAnalysis}
+          <div class="nk-card" style="margin-top: 0.5rem;" data-testid="file-ai-latest">
+            <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+              <strong data-testid="file-ai-status">
+                {t("files.ai.status_label")}: {latestAiAnalysis.status}
+              </strong>
+              <span class="nk-mono">{latestAiAnalysis.analysis_uid}</span>
+              {#if latestAiAnalysis.sharing_suspended}
+                <span class="nk-badge" data-testid="file-ai-suspended-badge">
+                  {t("files.ai.sharing_suspended")}
+                </span>
+              {/if}
+            </div>
+            {#if latestAiAnalysis.unparsed_reason}
+              <p class="nk-muted" style="margin: 0.35rem 0 0 0;" data-testid="file-ai-unparsed-reason">
+                {t("files.ai.unparsed_reason")}: {latestAiAnalysis.unparsed_reason}
+              </p>
+            {/if}
+            {#if latestAiAnalysis.unread_pages.length > 0}
+              <p class="nk-muted" style="margin: 0.35rem 0 0 0;" data-testid="file-ai-unread-pages">
+                {t("files.ai.unread_pages")}: {latestAiAnalysis.unread_pages.join(", ")}
+              </p>
+            {/if}
+            {#if latestAiAnalysis.extracted_text}
+              <div style="margin-top: 0.4rem;">
+                <span class="nk-muted">{t("files.ai.extracted_text")}:</span>
+                <pre style="white-space: pre-wrap; margin: 0.25rem 0 0 0;" data-testid="file-ai-extracted-text">{latestAiAnalysis.extracted_text}</pre>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        <div style="margin-top: 0.6rem;">
+          <h5 style="margin: 0 0 0.35rem 0;">{t("files.ai.history_title")}</h5>
+          {#if aiAnalyses.length === 0}
+            <p class="nk-muted" style="margin: 0;" data-testid="file-ai-empty">{t("files.ai.empty")}</p>
+          {:else}
+            <ul class="nk-list" data-testid="file-ai-analyses-list">
+              {#each aiAnalyses as anl (anl.analysis_uid)}
+                <li class="nk-list-item" data-testid={`file-ai-item-${anl.analysis_uid}`}>
+                  <div>
+                    <span class="nk-mono">{anl.analysis_uid}</span>
+                    <span class="nk-muted"> · {anl.status} · {anl.analysis_kind}</span>
+                    {#if anl.sharing_suspended}
+                      <span class="nk-badge" style="margin-left: 0.4rem;" data-testid={`file-ai-suspended-${anl.analysis_uid}`}>
+                        {t("files.ai.sharing_suspended")}
+                      </span>
+                    {/if}
+                    {#if anl.unread_pages.length > 0}
+                      <span class="nk-muted"> · {t("files.ai.unread_pages")}: {anl.unread_pages.join(", ")}</span>
+                    {/if}
+                    {#if anl.unparsed_reason}
+                      <span class="nk-muted"> · {anl.unparsed_reason}</span>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      </div>
 
       {#if deleteImpact}
         <div class="nk-card" style="margin-bottom: 0.75rem;" data-testid="file-delete-impact-panel">

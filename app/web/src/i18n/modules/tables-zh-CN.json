@@ -680,5 +680,9 @@
   "tables.workbook.create_placeholder": "新建工作簿名称",
   "tables.workbook.create_btn": "新建工作簿",
   "tables.workbook.badge": "工作簿",
-  "tables.workbook.loading": "正在按需加载工作簿编辑器…"
+  "tables.workbook.loading": "正在按需加载工作簿编辑器…",
+  "tables.export.csv_btn": "导出 CSV",
+  "tables.export.xlsx_btn": "导出 XLSX",
+  "tables.export.to_workbook_btn": "视图转工作簿",
+  "tables.export.notes_title": "导出过滤与转换说明"
 }

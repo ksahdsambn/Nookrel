@@ -9,18 +9,29 @@
 //! - Direct `rustls` (TLS 1.2/1.3, ring provider) PEM config loading
 
 pub mod activity_api;
+pub mod ai_change_plans_api;
+pub mod ai_context_api;
+pub mod ai_embeddings_api;
+pub mod ai_file_analysis_api;
+pub mod ai_model_api;
+pub mod ai_sessions_api;
+pub mod ai_tools_api;
 pub mod auth_api;
 pub mod comment_api;
 pub mod doc_api;
 pub mod events_api;
+pub mod exchange_api;
 pub mod file_api;
 pub mod generated_assets;
 pub mod mine_api;
 pub mod offboarding_api;
 pub mod progress_api;
 pub mod project_api;
+pub mod project_template_api;
+pub mod search_api;
 pub mod table_api;
 pub mod task_api;
+pub mod tower_migration_api;
 pub mod workbook_api;
 
 use axum::body::Body;
@@ -303,6 +314,17 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(doc_api::doc_routes())
         .merge(table_api::table_routes())
         .merge(workbook_api::workbook_routes())
+        .merge(exchange_api::exchange_routes())
+        .merge(search_api::search_routes())
+        .merge(project_template_api::project_template_routes())
+        .merge(tower_migration_api::tower_migration_routes())
+        .merge(ai_model_api::ai_model_routes())
+        .merge(ai_context_api::ai_context_routes())
+        .merge(ai_embeddings_api::ai_embeddings_routes())
+        .merge(ai_sessions_api::ai_sessions_routes())
+        .merge(ai_file_analysis_api::ai_file_analysis_routes())
+        .merge(ai_tools_api::ai_tools_routes())
+        .merge(ai_change_plans_api::ai_change_plans_routes())
         .route("/internal", any(internal_blocked))
         .route("/internal/{*rest}", any(internal_blocked))
         .fallback(get(static_or_spa))

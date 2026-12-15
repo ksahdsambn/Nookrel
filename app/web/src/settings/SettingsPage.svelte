@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError, type AuthStatus, type SessionUser } from "../api/client";
   import AccountSecurityPanel from "../auth/AccountSecurityPanel.svelte";
   import { SUPPORTED_LOCALES, type Locale } from "../i18n/index";
@@ -73,12 +73,32 @@
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
+  let AiModelsComp = $state<Component<any> | null>(null);
 
   const activeTab = $derived.by(() => {
     if (routePath.startsWith("/settings/security")) return "security";
     if (routePath.startsWith("/settings/members")) return "members";
     if (routePath.startsWith("/settings/agents")) return "agents";
+    if (routePath.startsWith("/settings/models")) return "models";
     return "profile";
+  });
+
+  async function ensureAiModelsPanel(): Promise<void> {
+    if (!AiModelsComp && user.team_role === "root_admin") {
+      const mod = await import("./AiModelsPanel.svelte");
+      AiModelsComp = mod.default;
+    }
+  }
+
+  function openModelsTab(): void {
+    onNavigate("/settings/models");
+    void ensureAiModelsPanel();
+  }
+
+  $effect(() => {
+    if (activeTab === "models" && user.team_role === "root_admin") {
+      void ensureAiModelsPanel();
+    }
   });
 
   $effect(() => {
@@ -316,6 +336,15 @@
       >
         {t("settings.nav.agents")}
       </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "models"}
+        data-testid="settings-tab-models"
+        onclick={openModelsTab}
+      >
+        {t("settings.nav.models")}
+      </button>
     {/if}
   </nav>
 
@@ -550,6 +579,14 @@
           </li>
         {/each}
       </ul>
+    {/if}
+  {:else if activeTab === "models"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if AiModelsComp}
+      <AiModelsComp {t} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
     {/if}
   {/if}
 </section>

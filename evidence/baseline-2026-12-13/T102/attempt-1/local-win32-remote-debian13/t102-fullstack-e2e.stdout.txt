@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T04:41:05Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t102-export-linkage.spec.ts:19:3 › T102 Authorized Table Export & View-to-Workbook Snapshot › exports CSV, XLSX, and independent workbook snapshot with bilingual conversion notes and axe-core 0 violations (4.6s)
+
+  1 passed (5.7s)
+## fullstack-e2e=OK

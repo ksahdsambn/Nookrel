@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T06:35:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t104-search.spec.ts:19:3 › T104 Global Ctrl+K Search, Project Search, Filters & Return Retention › opens via Ctrl+K, filters by type/project, opens hit, retains filters on return, bilingual + axe 0 violations (4.0s)
+
+  1 passed (5.0s)
+## fullstack-e2e=OK

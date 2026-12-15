@@ -714,11 +714,23 @@ impl ProjectService {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeQuickLink {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomeModuleConfig {
     pub module_id: String,
     pub kind: String,
     pub config_label: String,
     pub width: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_table_uid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_view_uid: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quick_links: Vec<HomeQuickLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -735,42 +747,63 @@ pub fn default_home_modules() -> Vec<HomeModuleConfig> {
             kind: "overview".to_owned(),
             config_label: "default".to_owned(),
             width: "full".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-tasks".to_owned(),
             kind: "tasks".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-docs".to_owned(),
             kind: "docs".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-tables".to_owned(),
             kind: "tables".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-files".to_owned(),
             kind: "files".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-progress".to_owned(),
             kind: "progress_activity".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
         HomeModuleConfig {
             module_id: "mod-ai".to_owned(),
             kind: "ai_summary".to_owned(),
             config_label: "default".to_owned(),
             width: "half".to_owned(),
+            pinned_table_uid: None,
+            pinned_view_uid: None,
+            quick_links: Vec::new(),
         },
     ]
 }
@@ -795,6 +828,18 @@ fn validate_home_modules(modules: &[HomeModuleConfig]) -> Result<(), ProjectErro
         }
         if !matches!(m.width.as_str(), "half" | "full") {
             return Err(ProjectError::InvalidInput("invalid module width".to_owned()));
+        }
+        for link in &m.quick_links {
+            let url = link.url.trim();
+            if url.starts_with("//")
+                || !(url.starts_with('/')
+                    || url.starts_with("https://")
+                    || url.starts_with("http://"))
+            {
+                return Err(ProjectError::InvalidInput(
+                    "quick_links url must start with /, https://, or http://".to_owned(),
+                ));
+            }
         }
     }
     Ok(())

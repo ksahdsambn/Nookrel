@@ -1762,6 +1762,7 @@ async fn update_field(
     {
         return r;
     }
+    let mut sensitive_policy_changed = false;
     if let Some(ref next_cfg) = req.field.config {
         let cur_table = match services.tables.get_table(&project_uid, &table_uid).await {
             Ok(t) => t,
@@ -1785,6 +1786,7 @@ async fn update_field(
                     &rid,
                 );
             }
+            sensitive_policy_changed = true;
         }
     }
     match services
@@ -1800,13 +1802,40 @@ async fn update_field(
         )
         .await
     {
-        Ok((field, schema_version)) => with_private_headers(
-            (
-                StatusCode::OK,
-                Json(json!({ "field": field, "schema_version": schema_version })),
+        Ok((field, schema_version)) => {
+            if sensitive_policy_changed {
+                if extract_sensitive_policy(&field).enabled {
+                    let _ = services
+                        .data_exchange
+                        .reevaluate_sensitive_derivations(
+                            &sess.user_uid,
+                            &project_uid,
+                            &table_uid,
+                            &field_uid,
+                            now_ms(),
+                        )
+                        .await;
+                }
+                let _ = services
+                    .pool
+                    .write(move |conn| {
+                        let _ = conn.execute(
+                            "DELETE FROM search_embedding_chunks
+                             WHERE project_uid = ?1 AND resource_type = 'record'",
+                            [project_uid],
+                        );
+                        Ok(())
+                    })
+                    .await;
+            }
+            with_private_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "field": field, "schema_version": schema_version })),
+                )
+                    .into_response(),
             )
-                .into_response(),
-        ),
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }

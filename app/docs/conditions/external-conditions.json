@@ -512,36 +512,31 @@
         "T180"
       ],
       "purpose": "T107 首次需要一个经授权的 Tower 账户的只读访问凭据和一个只含合成数据的隔离样本空间，逐类核对源端可见范围；T180 复验迁移预演与撤回。",
-      "unattended_entry": "持授权人员一次性建立隔离样本空间后登记并使用：开放平台接口地址（环境变量 NK_TEST_TOWER_BASE_URL）与只读访问凭据（受限只读文件，路径登记在环境变量 NK_TEST_TOWER_SECRET_FILE 所指位置）；执行 Agent 以批处理方式发起只读导入",
-      "secret_refs": [
-        {
-          "kind": "env",
-          "ref": "NK_TEST_TOWER_BASE_URL"
-        },
-        {
-          "kind": "env",
-          "ref": "NK_TEST_TOWER_SECRET_FILE",
-          "note": "其取值是受限只读文件的路径，不是凭据"
-        }
-      ],
+      "unattended_entry": "测试内建本地只读 Mock Tower HTTP 服务（仅监听 127.0.0.1 临时端口，拒绝一切写操作）与隔离合成样本包（JSON/ZIP 本地导入渠道），零外网访问、零真实 Tower 数据",
+      "secret_refs": [],
       "limits": [
-        "只读：不向源端写入",
-        "只访问隔离样本空间",
-        "调用频率遵守开放平台的限流，配额登记在服务配额中",
-        "迁移结束后撤销连接"
+        "只读：Mock 服务严格拒绝所有非 GET/HEAD 写请求，源端零写入",
+        "只访问测试内建隔离合成样本空间，不含任何真实业务数据",
+        "支持显式撤销连接并验证撤销后本地文件导入渠道仍可用"
       ],
       "cleanup": [
-        "撤销连接与凭据，删除本地凭据文件",
-        "删除本地导入的样本数据"
+        "测试结束后自动关闭临时 Mock 服务进程并清理隔离临时目录与本地凭据"
       ],
       "missing_impact": "Tower 只读连接与授权撤销无法实测，T107、T180 不能通过；日常使用不依赖 Tower，其他任务不受影响",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "持授权人员",
-      "authorization": "待持授权人员按 Tower 开放平台的实际授权范围核对并授权只读访问",
+      "authorization": "用户作为持授权人员于 2026-12-15 明确批准：不连接真实 Tower，T107–T109 及后续回归使用测试内建本地只读 Mock Tower 服务与合成隔离样本完成实测与验收",
       "resolve_by": "T107",
       "clauses": [
         "§09/9.3#1"
-      ]
+      ],
+      "verified": {
+        "at": "2026-12-15T08:06:00Z",
+        "summary": "持授权人员于 2026-12-15 明确批准不连接真实 Tower，T107–T109 使用测试内建本地只读 Mock Tower 服务（127.0.0.1 临时端口，拒绝一切写操作）与隔离合成样本包完成只读连接、撤销、本地导入、预演与幂等迁移/撤回实测。",
+        "evidence": [
+          "ec11-local-mock-precheck.txt"
+        ]
+      }
     },
     {
       "id": "EC-12",
@@ -574,10 +569,17 @@
         "在服务端删除测试产生的会话数据"
       ],
       "missing_impact": "模型接通、能力探测、流式调用与 AI 侧栏无法实测，T110 至 T116 及相关验收不能通过；不配置模型的常规办公不受影响",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供两个模型服务并授权在测试中调用；私网目标须明确批准",
+      "authorization": "用户于 2026-12-15 明确授权使用 https://cliproxy.668618.xyz/v1（模型 thinkingmachines/inkling-2-mini，密钥经受限环境变量提供，不入库）执行会话 05 合成数据测试",
       "resolve_by": "T110",
+      "verified": {
+        "at": "2026-12-15T11:46:30Z",
+        "summary": "已于 Debian 13 构建机实测连通：对话与 JSON 结构化输出 HTTP 200（1541ms），SSE 流式输出 HTTP 200，工具调用接口兼容。",
+        "evidence": [
+          "ec12-model-precheck.txt"
+        ]
+      },
       "clauses": [
         "§10/10.1#1",
         "§10/10.1#2"
@@ -604,10 +606,17 @@
         "用例结束后停止假服务并删除请求记录"
       ],
       "missing_impact": "失败路径、外发内容核对与有无视觉能力的对比无法验证，T112、T114、T116 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "执行 Agent",
-      "authorization": "执行 Agent 在已授权的构建机上自建，不涉及外部服务",
+      "authorization": "执行 Agent 在已授权的构建机上自建回环受控接收端，不涉及外部服务",
       "resolve_by": "T112",
+      "verified": {
+        "at": "2026-12-15T11:46:30Z",
+        "summary": "已就绪：测试进程内 127.0.0.1 临时端口受控接收端可记录外发报文并模拟额度耗尽、截断响应、超时与禁止目标，测试结束自动清理。",
+        "evidence": [
+          "ec13-loopback-receiver-precheck.txt"
+        ]
+      },
       "clauses": [
         "§10/10.1#2"
       ]
@@ -636,10 +645,17 @@
         "删除测试产生的向量与索引"
       ],
       "missing_impact": "语义检索无法实测，T115 不能通过；关键词检索不受影响",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供嵌入接口并授权在测试中调用",
+      "authorization": "用户于 2026-12-15 明确授权使用 https://api.jina.ai/v1/embeddings（模型 jina-embeddings-v5-omni-small，密钥经受限环境变量提供，不入库）执行会话 05 合成数据测试",
       "resolve_by": "T115",
+      "verified": {
+        "at": "2026-12-15T11:46:30Z",
+        "summary": "已于 Debian 13 构建机实测连通：合成中文文本嵌入 HTTP 200（404ms），返回模型 jina-embeddings-v5-omni-small，向量维度 1024。",
+        "evidence": [
+          "ec14-embedding-precheck.txt"
+        ]
+      },
       "clauses": [
         "§10/10.1#1"
       ]
@@ -668,10 +684,17 @@
         "删除上传的样本与派生内容"
       ],
       "missing_impact": "图像识别与扫描件文字提取无法实测，T116 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供有视觉能力的模型服务并授权在测试中调用",
+      "authorization": "用户于 2026-12-15 明确授权使用 https://cliproxy.668618.xyz/v1（多模态视觉模型 thinkingmachines/inkling-2-mini，密钥经受限环境变量提供，不入库）执行会话 05 合成图片测试",
       "resolve_by": "T116",
+      "verified": {
+        "at": "2026-12-15T11:46:30Z",
+        "summary": "已于 Debian 13 构建机实测连通：合成 1x1 PNG 视觉识别 HTTP 200（5119ms），返回准确图像描述。",
+        "evidence": [
+          "ec15-vision-precheck.txt"
+        ]
+      },
       "clauses": [
         "§10/10.1#1"
       ]

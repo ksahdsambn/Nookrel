@@ -3,15 +3,11 @@
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
+  import HomeModuleBody, { type HomeModuleData } from "./HomeModuleBody.svelte";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
-  export interface HomeModule {
-    module_id: string;
-    kind: "overview" | "tasks" | "docs" | "tables" | "files" | "progress_activity" | "ai_summary";
-    config_label: string;
-    width: "half" | "full";
-  }
+  export type HomeModule = HomeModuleData;
 
   interface ProjectDetail {
     project_uid: string;
@@ -30,6 +26,7 @@
     projectUid,
     routePath,
     onNavigate,
+    onOpenProjectSearch,
   }: {
     t: Translator;
     locale?: Locale;
@@ -37,6 +34,7 @@
     projectUid: string;
     routePath: string;
     onNavigate: (path: string) => void;
+    onOpenProjectSearch?: (projectUid: string) => void;
   } = $props();
 
   let project = $state<ProjectDetail | null>(null);
@@ -54,10 +52,106 @@
   let FileCenterComp = $state<Component<any> | null>(null);
   let DocsWorkspaceComp = $state<Component<any> | null>(null);
   let TablesWorkspaceComp = $state<Component<any> | null>(null);
+  let ProjectAiConfigComp = $state<Component<any> | null>(null);
+  let aiConfigOpen = $state(false);
 
   // Add module controls
   let newModKind = $state<HomeModule["kind"]>("tables");
   let newModLabel = $state("");
+  let homeTplName = $state("");
+  let copyOpen = $state(false);
+  let copyNewName = $state("");
+  let copyIncludeHome = $state(true);
+  let copyIncludeStructure = $state(true);
+  let copyIncludeTasks = $state(true);
+  let copyIncludeDocs = $state(false);
+  let copyIncludeRecords = $state(false);
+  let copyIncludeFiles = $state(false);
+  let copyIncludeMembers = $state(false);
+
+  async function saveAsHomeTemplate(): Promise<void> {
+    if (!project) return;
+    const tname = homeTplName.trim();
+    if (!tname) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest("/api/v1/home-templates", {
+        method: "POST",
+        csrf: true,
+        body: {
+          source_project_uid: project.project_uid,
+          name: tname,
+          description: project.description,
+        },
+      });
+      homeTplName = "";
+      infoMsg = t("project.template.saved_home");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function toggleCopyPanel(): void {
+    copyOpen = !copyOpen;
+    if (copyOpen && !copyNewName && project) {
+      copyNewName = `${project.name} - Copy`;
+    }
+  }
+
+  function toggleAiConfigPanel(): void {
+    aiConfigOpen = !aiConfigOpen;
+    if (aiConfigOpen && !ProjectAiConfigComp) {
+      void import("../ai/ProjectAiConfigPanel.svelte").then((m) => {
+        ProjectAiConfigComp = m.default;
+      });
+    }
+  }
+
+  function closeAiConfigPanel(): void {
+    aiConfigOpen = false;
+  }
+
+  async function submitCopyProject(e: Event): Promise<void> {
+    e.preventDefault();
+    if (!project) return;
+    const n = copyNewName.trim();
+    if (!n) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ project_uid: string }>(
+        `/api/v1/projects/${encodeURIComponent(project.project_uid)}/copy`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            new_name: n,
+            selection: {
+              include_home: copyIncludeHome,
+              include_fields_and_views: copyIncludeStructure,
+              include_task_templates: copyIncludeTasks,
+              include_docs: copyIncludeDocs,
+              include_records: copyIncludeRecords,
+              include_files: copyIncludeFiles,
+              include_members: copyIncludeMembers,
+            },
+          },
+        },
+      );
+      copyOpen = false;
+      copyNewName = "";
+      onNavigate(`/projects/${encodeURIComponent(res.project_uid)}`);
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
   let dragIndex = $state<number | null>(null);
   let deleteImpact = $state<{
     member_count: number;
@@ -386,9 +480,38 @@
           <p class="nk-muted" style="margin: 0.2rem 0 0 0;">{project.description}</p>
         {/if}
       </div>
-      {#if project.status === "archived"}
-        <span class="nk-muted" data-testid="archived-badge">{t("projects.list.archived_badge")}</span>
-      {/if}
+      <div class="nk-row" style="gap: 0.4rem;">
+        {#if onOpenProjectSearch}
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="project-search-btn"
+            onclick={() => onOpenProjectSearch?.(project!.project_uid)}
+          >
+            {t("search.action.project_search")}
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="nk-button"
+          aria-expanded={aiConfigOpen}
+          data-testid="open-ai-config-btn"
+          onclick={toggleAiConfigPanel}
+        >
+          {t("ai.project_config.open_btn")}
+        </button>
+        <button
+          type="button"
+          class="nk-button"
+          data-testid="open-copy-project-btn"
+          onclick={toggleCopyPanel}
+        >
+          {t("project.copy.open_btn")}
+        </button>
+        {#if project.status === "archived"}
+          <span class="nk-muted" data-testid="archived-badge">{t("projects.list.archived_badge")}</span>
+        {/if}
+      </div>
     </div>
 
     {#if project.status === "archived"}
@@ -452,6 +575,46 @@
     <div class="nk-alert-success" role="status" data-testid="home-layout-info">{infoMsg}</div>
   {/if}
 
+  {#if aiConfigOpen}
+    {#if ProjectAiConfigComp}
+      <ProjectAiConfigComp
+        {t}
+        projectUid={project.project_uid}
+        canEdit={project.my_role === "project_admin" && project.status === "active"}
+        onClose={closeAiConfigPanel}
+      />
+    {:else}
+      <section class="nk-card" data-testid="project-ai-config-panel">
+        <ViewStateBanner {t} state="loading" />
+      </section>
+    {/if}
+  {/if}
+
+  {#if copyOpen}
+    <section class="nk-card" data-testid="copy-project-panel">
+      <h2>{t("project.copy.title")}</h2>
+      <p class="nk-muted" data-testid="copy-excluded-notice">{t("project.copy.excluded_notice")}</p>
+      <form onsubmit={submitCopyProject} style="display: flex; flex-direction: column; gap: 0.45rem; max-width: 30rem;">
+        <input class="nk-input" type="text" data-testid="copy-new-name" aria-label={t("project.copy.new_name")} bind:value={copyNewName} required />
+        <label><input type="checkbox" bind:checked={copyIncludeHome} /> {t("project.copy.opt_home")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeStructure} /> {t("project.copy.opt_structure")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeTasks} /> {t("project.copy.opt_tasks")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeDocs} /> {t("project.copy.opt_docs")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeRecords} /> {t("project.copy.opt_records")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeFiles} /> {t("project.copy.opt_files")}</label>
+        <label><input type="checkbox" bind:checked={copyIncludeMembers} /> {t("project.copy.opt_members")}</label>
+        <div class="nk-row" style="gap: 0.4rem;">
+          <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="copy-project-submit">
+            {t("project.copy.submit")}
+          </button>
+          <button type="button" class="nk-button" onclick={() => (copyOpen = false)}>
+            {t("app.tools.close")}
+          </button>
+        </div>
+      </form>
+    </section>
+  {/if}
+
   {#if activeSubTab === "home"}
     {#if project.my_role === "project_admin" && project.status === "active"}
       <section class="nk-card" data-testid="home-editor-bar">
@@ -491,6 +654,18 @@
           </button>
           <button type="button" class="nk-button" disabled={busy} data-testid="reset-layout-btn" onclick={() => void resetLayout()}>
             {t("project.home.reset_layout")}
+          </button>
+          <input
+            class="nk-input"
+            style="max-width: 12rem;"
+            type="text"
+            aria-label={t("project.template.home_name")}
+            placeholder={t("project.template.home_name")}
+            data-testid="home-template-name"
+            bind:value={homeTplName}
+          />
+          <button type="button" class="nk-button" disabled={busy || !homeTplName.trim()} data-testid="save-home-template-btn" onclick={() => void saveAsHomeTemplate()}>
+            {t("project.template.save_home_btn")}
           </button>
         </div>
       </section>
@@ -561,9 +736,18 @@
             </div>
           </div>
           {#if !collapsed}
-            <p class="nk-muted" data-testid={`mod-body-${mod.module_id}`}>
-              {t("project.home.module_unconnected")}
-            </p>
+            <HomeModuleBody
+              {t}
+              projectUid={project.project_uid}
+              projectDescription={project.description}
+              canWrite={project.my_role !== "viewer" && project.status === "active"}
+              {canEditLayout}
+              {mod}
+              onUpdateModule={(updated) => {
+                modules = modules.map((m) => (m.module_id === updated.module_id ? updated : m));
+              }}
+              {onNavigate}
+            />
           {/if}
         </article>
       {/each}

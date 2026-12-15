@@ -1,0 +1,9 @@
+EC-15 Vision Model Service Precheck (Synthetic Data Only, Zero Secrets)
+Timestamp: 2026-12-15T11:46:30Z
+Endpoint: https://cliproxy.668618.xyz/v1 (OpenAI-compatible multimodal)
+Model: thinkingmachines/inkling-2-mini
+Secret Ref: env:NK_TEST_VISION_SECRET_FILE (never written to repo or logs)
+Checks:
+- Synthetic 1x1 PNG image_url data URI vision request from remote Debian 13 build host: HTTP 200 (5119ms)
+- Returned accurate visual description: "A single tiny dark reddish-brown pixel."
+Status: PASS (Authorized by user for Session 05 T116 synthetic vision & OCR comparison tests)

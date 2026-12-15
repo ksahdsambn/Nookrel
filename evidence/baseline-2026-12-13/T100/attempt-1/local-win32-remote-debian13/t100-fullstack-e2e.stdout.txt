@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T04:04:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t100-import-plan.spec.ts:19:3 › T100 Deterministic Import Change Plans › generates deterministic change plan with duplicate handling and zero business table writes in bilingual UI (4.3s)
+
+  1 passed (5.3s)
+## fullstack-e2e=OK

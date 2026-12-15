@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { apiRequest, type ApiError, type SessionUser } from "../api/client";
+  import type { Locale } from "../i18n/index";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import { resolveListState } from "../ui/requestGuard";
 
@@ -45,12 +46,14 @@
 
   let {
     t,
+    locale,
     user,
     filterKeyword = $bindable(""),
     isOffline,
     onOpenProject,
   }: {
     t: Translator;
+    locale?: Locale;
     user: SessionUser;
     filterKeyword?: string;
     isOffline: boolean;
@@ -74,6 +77,64 @@
   let color = $state("#1d4ed8");
   let timezone = $state("Asia/Shanghai");
   let groupName = $state("");
+  let selectedTemplateKey = $state("asset_management");
+  let templateProjectName = $state("");
+  let homeTemplates = $state<Array<{ template_uid: string; name: string }>>([]);
+  let selectedHomeTemplateUid = $state("");
+
+  const BUILTIN_TEMPLATE_KEYS = [
+    "asset_management",
+    "software_dev",
+    "web_ops",
+    "finance_records",
+    "knowledge_base",
+    "personal_todo",
+  ] as const;
+
+  async function loadHomeTemplates(): Promise<void> {
+    try {
+      const res = await apiRequest<{ templates?: Array<{ template_uid: string; name: string }> }>(
+        "/api/v1/home-templates",
+      );
+      homeTemplates = res.templates ?? [];
+    } catch {
+      homeTemplates = [];
+    }
+  }
+
+  async function createFromTemplate(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    const pname = templateProjectName.trim();
+    if (!pname) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const activeLocale: Locale =
+        locale ?? (typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "zh-CN");
+      const res = await apiRequest<{ project_uid: string; name: string }>(
+        "/api/v1/projects/from-template",
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            template_key: selectedTemplateKey,
+            name: pname,
+            home_template_uid: selectedHomeTemplateUid || null,
+            locale: activeLocale,
+          },
+        },
+      );
+      infoMsg = t("projects.create.created", { name: res.name });
+      templateProjectName = "";
+      await loadProjects();
+      onOpenProject(res.project_uid);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
 
   // Selected project for member/agent role management
   let managingProjectUid = $state<string | null>(null);
@@ -302,6 +363,7 @@
       // ignore
     }
     void loadProjects();
+    void loadHomeTemplates();
   });
 </script>
 
@@ -558,5 +620,38 @@
         {t("projects.create.submit")}
       </button>
     </form>
+
+    <hr style="margin: 1rem 0;" />
+    <section data-testid="project-templates-section">
+      <h3>{t("projects.template.title")}</h3>
+      <form onsubmit={(e) => void createFromTemplate(e)} style="max-width: 30rem; display: flex; flex-direction: column; gap: 0.5rem;">
+        <div class="nk-field">
+          <label for="nk-tpl-key">{t("projects.template.select")}</label>
+          <select id="nk-tpl-key" class="nk-input" data-testid="template-key-select" bind:value={selectedTemplateKey}>
+            {#each BUILTIN_TEMPLATE_KEYS as tk (tk)}
+              <option value={tk}>{t(`projects.template.kind.${tk}`)}</option>
+            {/each}
+          </select>
+        </div>
+        {#if homeTemplates.length > 0}
+          <div class="nk-field">
+            <label for="nk-home-tpl">{t("projects.template.home_template")}</label>
+            <select id="nk-home-tpl" class="nk-input" data-testid="home-template-select" bind:value={selectedHomeTemplateUid}>
+              <option value="">{t("projects.template.home_default")}</option>
+              {#each homeTemplates as ht (ht.template_uid)}
+                <option value={ht.template_uid}>{ht.name}</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
+        <div class="nk-field">
+          <label for="nk-tpl-proj-name">{t("projects.create.name")}</label>
+          <input id="nk-tpl-proj-name" class="nk-input" type="text" data-testid="template-project-name" bind:value={templateProjectName} required />
+        </div>
+        <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="create-from-template-submit">
+          {t("projects.template.create_btn")}
+        </button>
+      </form>
+    </section>
   {/if}
 </section>

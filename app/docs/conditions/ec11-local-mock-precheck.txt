@@ -1,0 +1,7 @@
+EC-11 Precheck & Authorization Record
+Timestamp: 2026-12-15T08:06:00Z
+Authorization: User (authorized holder) explicitly approved running T107-T109 without connecting to real Tower, using test-embedded local read-only Mock Tower HTTP server (127.0.0.1 ephemeral port, strictly rejecting all write methods) and synthetic isolated export bundles (JSON/ZIP local import channel).
+Boundary:
+- Zero outbound connections to external Tower servers.
+- Zero real business data or credentials stored.
+- Mock server enforces read-only HTTP GET/HEAD only, verifies scope disclosure and revocation, and provides all 8 resource categories (projects, tasks, lists, docs, members, comments, attachments, tables) including inaccessible/missing scopes for honest inventory and dry-run conflict testing.

@@ -1,0 +1,8 @@
+EC-13 Controlled Loopback Model Receiver Precheck
+Timestamp: 2026-12-15T11:46:30Z
+Provider: Execution Agent (in-process 127.0.0.1 ephemeral-port Axum/HTTP mock receiver)
+Capabilities:
+- Records all outbound model requests and headers in memory for assertion (removed refs, unauthorized fields)
+- Simulates quota exhaustion, mid-stream truncation/partial response, timeout, and disallowed outbound destinations
+- Strictly listens on loopback only; never forwards to real external services; cleaned up automatically on test drop
+Status: PASS (Ready for T112, T114, T116)

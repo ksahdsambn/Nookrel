@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T03:30:20Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t098-exchange-paths.spec.ts:19:3 › T098 File Exchange Paths, Separate Authz & Table Import Sessions › archives original, opens editable workbook copy, creates & cancels table import session with zero records, enforces original privacy, and passes bilingual axe-core (6.1s)
+
+  1 passed (7.1s)
+## fullstack-e2e=OK

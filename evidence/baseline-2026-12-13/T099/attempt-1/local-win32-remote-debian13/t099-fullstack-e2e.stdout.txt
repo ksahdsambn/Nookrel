@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T03:48:18Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t099-import-infer.spec.ts:19:3 › T099 Import Inspection, Field Type Inference & Mapping › inspects CSV with leading zeros/currency/percent/scientific/dates, saves mapping in bilingual UI, and passes axe-core (4.1s)
+
+  1 passed (5.2s)
+## fullstack-e2e=OK

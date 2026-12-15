@@ -680,5 +680,9 @@
   "tables.workbook.create_placeholder": "New workbook name",
   "tables.workbook.create_btn": "New Workbook",
   "tables.workbook.badge": "Workbook",
-  "tables.workbook.loading": "Lazy-loading workbook editor…"
+  "tables.workbook.loading": "Lazy-loading workbook editor…",
+  "tables.export.csv_btn": "Export CSV",
+  "tables.export.xlsx_btn": "Export XLSX",
+  "tables.export.to_workbook_btn": "Snapshot to Workbook",
+  "tables.export.notes_title": "Export Filter & Conversion Notes"
 }

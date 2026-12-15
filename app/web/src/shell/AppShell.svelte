@@ -45,9 +45,19 @@
     timezone: "UTC",
   });
 
+  function readPlanUidFromSearch(): string | null {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("plan")?.trim() ?? "";
+    return raw.length > 0 ? raw : null;
+  }
+
   // Utility panels
+  const initialQueryPlanUid = readPlanUidFromSearch();
   let activeUtility = $state<"none" | "search" | "quick_create" | "notifications" | "avatar">("none");
-  let aiOpen = $state(false);
+  let aiOpen = $state(Boolean(initialQueryPlanUid));
+  let aiInitialSessionUid = $state<string | null>(null);
+  let aiInitialPlanUid = $state<string | null>(initialQueryPlanUid);
+  let lastHandledQueryPlanUid: string | null = initialQueryPlanUid;
   let lastFocusBeforeAi: HTMLElement | null = null;
   let isOffline = $state(typeof navigator !== "undefined" ? !navigator.onLine : false);
   let loadingPrefs = $state(true);
@@ -109,7 +119,83 @@
   let ProgressComp = $state<Component<any> | null>(null);
   let ActivityComp = $state<Component<any> | null>(null);
   let MineComp = $state<Component<any> | null>(null);
+  let SearchPanelComp = $state<Component<any> | null>(null);
+  let QuickCreateComp = $state<Component<any> | null>(null);
+  let AiSidebarComp = $state<Component<any> | null>(null);
   let searchDraft = $state("");
+  let searchTypeFilter = $state("");
+  let searchProjectFilter = $state("");
+  let searchUpdatedFilter = $state("");
+  let searchMemberFilter = $state("");
+  let returnSearchAvailable = $state(false);
+  let returnSearchOriginPath = $state<string | null>(null);
+
+  async function ensureSearchPanelLoaded(): Promise<void> {
+    if (!SearchPanelComp) {
+      const m = await import("../search/GlobalSearchPanel.svelte");
+      SearchPanelComp = m.default;
+    }
+  }
+
+  async function ensureQuickCreateLoaded(): Promise<void> {
+    if (!QuickCreateComp) {
+      const m = await import("./QuickCreatePanel.svelte");
+      QuickCreateComp = m.default;
+    }
+  }
+
+  async function ensureAiSidebarLoaded(): Promise<void> {
+    if (!AiSidebarComp) {
+      const m = await import("../ai/AiSidebar.svelte");
+      AiSidebarComp = m.default;
+    }
+  }
+
+  function openProjectSearch(puid: string): void {
+    searchProjectFilter = puid;
+    activeUtility = "search";
+    void ensureSearchPanelLoaded();
+  }
+
+  function handleOpenSearchHit(hit: {
+    resource_type: string;
+    resource_uid: string;
+    parent_uid: string;
+    project_uid: string;
+  }): void {
+    returnSearchAvailable = true;
+    returnSearchOriginPath = routePath;
+    activeUtility = "none";
+    const puid = encodeURIComponent(hit.project_uid);
+    let dest = `/projects/${puid}`;
+    if (hit.resource_type === "task") {
+      dest = `/projects/${puid}/tasks/${encodeURIComponent(hit.resource_uid)}`;
+    } else if (hit.resource_type === "comment" && hit.parent_uid) {
+      dest = `/projects/${puid}/tasks/${encodeURIComponent(hit.parent_uid)}`;
+    } else if (hit.resource_type === "doc") {
+      dest = `/projects/${puid}/docs/${encodeURIComponent(hit.resource_uid)}`;
+    } else if (hit.resource_type === "table") {
+      dest = `/projects/${puid}/tables/${encodeURIComponent(hit.resource_uid)}`;
+    } else if (hit.resource_type === "record" && hit.parent_uid) {
+      dest = `/projects/${puid}/tables/${encodeURIComponent(hit.parent_uid)}?record=${encodeURIComponent(hit.resource_uid)}`;
+    } else if (hit.resource_type === "workbook") {
+      dest = `/projects/${puid}/tables?workbook=${encodeURIComponent(hit.resource_uid)}`;
+    } else if (hit.resource_type === "file") {
+      dest = `/projects/${puid}/files`;
+    }
+    onNavigate(dest);
+  }
+
+  function handleReturnToSearch(): void {
+    const back = returnSearchOriginPath;
+    returnSearchAvailable = false;
+    returnSearchOriginPath = null;
+    if (back && back !== routePath) {
+      onNavigate(back);
+    }
+    activeUtility = "search";
+    void ensureSearchPanelLoaded();
+  }
 
   // T044 SSE shared stream & notifications state
   interface NotificationItem {
@@ -237,6 +323,24 @@
         ProjectHomeComp = m.default;
       });
     }
+    if (aiOpen && !AiSidebarComp) {
+      void ensureAiSidebarLoaded();
+    }
+  });
+
+  function syncPlanFromLocation(): void {
+    const queryPlanUid = readPlanUidFromSearch();
+    if (queryPlanUid && queryPlanUid !== lastHandledQueryPlanUid) {
+      lastHandledQueryPlanUid = queryPlanUid;
+      aiInitialPlanUid = queryPlanUid;
+      aiOpen = true;
+      void ensureAiSidebarLoaded();
+    }
+  }
+
+  $effect(() => {
+    void routePath;
+    syncPlanFromLocation();
   });
 
   async function loadPreferences(): Promise<void> {
@@ -293,19 +397,39 @@
 
   function toggleUtility(kind: "search" | "quick_create" | "notifications" | "avatar"): void {
     activeUtility = activeUtility === kind ? "none" : kind;
+    if (activeUtility === "search") {
+      void ensureSearchPanelLoaded();
+    } else if (activeUtility === "quick_create") {
+      void ensureQuickCreateLoaded();
+    }
+  }
+
+  async function closeAi(): Promise<void> {
+    aiOpen = false;
+    aiInitialPlanUid = null;
+    await tick();
+    if (lastFocusBeforeAi && lastFocusBeforeAi.isConnected) {
+      lastFocusBeforeAi.focus({ preventScroll: true });
+    }
   }
 
   async function toggleAi(): Promise<void> {
     if (!aiOpen) {
       lastFocusBeforeAi = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       aiOpen = true;
+      void ensureAiSidebarLoaded();
     } else {
-      aiOpen = false;
-      await tick();
-      if (lastFocusBeforeAi && lastFocusBeforeAi.isConnected) {
-        lastFocusBeforeAi.focus();
-      }
+      await closeAi();
     }
+  }
+
+  function openAiSession(sessionUid: string): void {
+    if (!aiOpen) {
+      lastFocusBeforeAi = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    aiInitialSessionUid = sessionUid;
+    aiOpen = true;
+    void ensureAiSidebarLoaded();
   }
 
   function openDeepDetail(section: "projects" | "progress" | "activity" | "mine"): void {
@@ -323,6 +447,10 @@
   }
 
   onMount(() => {
+    syncPlanFromLocation();
+    if (aiOpen && !AiSidebarComp) {
+      void ensureAiSidebarLoaded();
+    }
     void loadPreferences();
     void loadNotifications().then(() => {
       sseStream = new SharedEventStream(notifInbox.latest_seq, {
@@ -359,6 +487,7 @@
       if (st && typeof st.returnScrollY === "number") {
         window.scrollTo(0, st.returnScrollY);
       }
+      syncPlanFromLocation();
     };
     const onOnline = () => {
       isOffline = false;
@@ -430,7 +559,7 @@
         type="button"
         class="nk-button"
         aria-pressed={aiOpen}
-        data-testid="tool-ai"
+        data-testid="topbar-ai-btn"
         onclick={() => void toggleAi()}
       >
         {t("app.tools.ai")}
@@ -462,32 +591,48 @@
   </header>
 
   {#if activeUtility === "search"}
-    <section class="nk-popover" aria-label={t("app.tools.search")} data-testid="panel-search">
-      <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
-        <strong>{t("app.tools.search")}</strong>
-        <button type="button" class="nk-button" onclick={() => (activeUtility = "none")}>
-          {t("app.tools.close")}
-        </button>
-      </div>
-      <input
-        class="nk-input"
-        type="search"
-        aria-label={t("app.tools.search")}
-        placeholder={t("app.tools.search_placeholder")}
-        bind:value={searchDraft}
+    {#if SearchPanelComp}
+      <SearchPanelComp
+        {t}
+        query={searchDraft}
+        typeFilter={searchTypeFilter}
+        projectFilter={searchProjectFilter}
+        updatedFilter={searchUpdatedFilter}
+        memberFilter={searchMemberFilter}
+        onUpdateFilters={(next: {
+          query: string;
+          typeFilter: string;
+          projectFilter: string;
+          updatedFilter: string;
+          memberFilter: string;
+        }) => {
+          searchDraft = next.query;
+          searchTypeFilter = next.typeFilter;
+          searchProjectFilter = next.projectFilter;
+          searchUpdatedFilter = next.updatedFilter;
+          searchMemberFilter = next.memberFilter;
+        }}
+        onOpenHit={handleOpenSearchHit}
+        onClose={() => (activeUtility = "none")}
       />
-      <p class="nk-muted" style="margin-top: 0.5rem;">{t("app.tools.search_unconnected")}</p>
-    </section>
+    {:else}
+      <section class="nk-popover" aria-label={t("app.tools.search")} data-testid="panel-search">
+        <p class="nk-muted">{t("search.state.loading")}</p>
+      </section>
+    {/if}
   {:else if activeUtility === "quick_create"}
-    <section class="nk-popover" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
-      <div class="nk-row" style="justify-content: space-between;">
-        <strong>{t("app.tools.quick_create")}</strong>
-        <button type="button" class="nk-button" onclick={() => (activeUtility = "none")}>
-          {t("app.tools.close")}
-        </button>
-      </div>
-      <p class="nk-muted">{t("app.tools.quick_create_hint")}</p>
-    </section>
+    {#if QuickCreateComp}
+      <QuickCreateComp
+        {t}
+        defaultProjectUid={activeProjectUid}
+        onCreatedNavigate={(path: string) => onNavigate(path)}
+        onClose={() => (activeUtility = "none")}
+      />
+    {:else}
+      <section class="nk-popover" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      </section>
+    {/if}
   {:else if activeUtility === "notifications"}
     <section class="nk-popover" aria-label={t("notif.drawer.title")} data-testid="panel-notifications">
       <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
@@ -617,6 +762,17 @@
   {/if}
 
   <nav aria-label={t("app.nav.breadcrumbs")} class="nk-breadcrumbs" data-testid="breadcrumbs">
+    {#if returnSearchAvailable}
+      <button
+        type="button"
+        class="nk-button"
+        style="margin-right: 0.5rem;"
+        data-testid="return-to-search"
+        onclick={handleReturnToSearch}
+      >
+        {t("search.action.return_to_results")}
+      </button>
+    {/if}
     {#each breadcrumbs as crumb, idx (`${idx}:${crumb.path}`)}
       {#if idx > 0}
         <span aria-hidden="true">/</span>
@@ -661,17 +817,21 @@
           {onRefreshStatus}
         />
       {:else if activeProjectUid && ProjectHomeComp}
-        <ProjectHomeComp
-          {t}
-          {locale}
-          userUid={user.user_uid}
-          projectUid={activeProjectUid}
-          {routePath}
-          {onNavigate}
-        />
+        {#key activeProjectUid}
+          <ProjectHomeComp
+            {t}
+            {locale}
+            userUid={user.user_uid}
+            projectUid={activeProjectUid}
+            {routePath}
+            {onNavigate}
+            onOpenProjectSearch={openProjectSearch}
+          />
+        {/key}
       {:else if activeSection === "projects" && !routePath.includes("/detail/") && ProjectsComp}
         <ProjectsComp
           {t}
+          {locale}
           {user}
           bind:filterKeyword={sectionFilters.projects}
           {isOffline}
@@ -690,7 +850,7 @@
       {:else if activeSection === "mine" && !routePath.includes("/detail/") && MineComp}
         <section class="nk-card" data-testid="section-mine">
           <h1>{t("app.page.mine_title")}</h1>
-          <MineComp {t} onSetDefaultHome={setDefaultHome} {onNavigate} />
+          <MineComp {t} onSetDefaultHome={setDefaultHome} {onNavigate} onResumeAiSession={openAiSession} />
           <form
             onsubmit={(e) => {
               e.preventDefault();
@@ -836,15 +996,36 @@
     </main>
 
     {#if aiOpen}
-      <aside class="nk-ai-panel" aria-label={t("app.tools.ai_title")} data-testid="ai-panel">
-        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
-          <strong>{t("app.tools.ai_title")}</strong>
-          <button type="button" class="nk-button" data-testid="close-ai-btn" onclick={() => void toggleAi()}>
-            {t("app.tools.close")}
-          </button>
-        </div>
-        <p class="nk-muted">{t("app.tools.ai_unconnected")}</p>
-      </aside>
+      {#if AiSidebarComp}
+        <AiSidebarComp
+          {t}
+          {locale}
+          projectUid={activeProjectUid}
+          initialSessionUid={aiInitialSessionUid}
+          initialPlanUid={aiInitialPlanUid}
+          onClose={() => void closeAi()}
+        />
+      {:else}
+        <aside class="nk-ai-panel" aria-label={t("ai.sidebar.title")} data-testid="ai-sidebar">
+          <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
+            <strong>{t("ai.sidebar.title")}</strong>
+            <button type="button" class="nk-button" data-testid="ai-close-btn" onclick={() => void closeAi()}>
+              {t("ai.sidebar.close")}
+            </button>
+          </div>
+          {#if aiInitialPlanUid}
+            <section
+              class="nk-plan-drawer"
+              aria-label={t("ai.plan.title")}
+              data-testid="ai-change-plan-drawer"
+            >
+              <p class="nk-muted">{t("system.status.loading")}</p>
+            </section>
+          {:else}
+            <p class="nk-muted">{t("system.status.loading")}</p>
+          {/if}
+        </aside>
+      {/if}
     {/if}
   </div>
 </div>

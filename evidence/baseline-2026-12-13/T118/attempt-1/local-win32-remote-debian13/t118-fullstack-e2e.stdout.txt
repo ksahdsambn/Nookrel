@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T15:34:05Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t118-change-plans.spec.ts:40:3 › T118 AI Change Plan Preview Drawer, Partial Cancel, Conflict Recovery, Export & Bilingual a11y › verifies bound metadata, diff filtering & pagination, dependency cancel block, stale conflict reload/keep-copy/repreview (70->75), CSV export, bilingual switch, zero business writes & axe 0 violations (5.0s)
+
+  1 passed (6.1s)
+## fullstack-e2e=OK

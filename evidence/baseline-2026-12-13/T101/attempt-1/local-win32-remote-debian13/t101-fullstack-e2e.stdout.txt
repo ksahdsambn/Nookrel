@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T04:23:01Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t101-import-publish.spec.ts:19:3 › T101 Import Publish, Partial Valid, Error CSV & Rollback › publishes valid rows, rolls back batch, and passes bilingual axe-core (4.4s)
+
+  1 passed (5.5s)
+## fullstack-e2e=OK

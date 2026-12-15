@@ -255,6 +255,80 @@
   let activeWorkbookUid = $state<string | null>(null);
   let WorkbookEditorComp = $state<null | typeof import("../workbooks/WorkbookEditor.svelte").default>(null);
   let activeTable = $state<TableDetail | null>(null);
+  let lastExportResult = $state<{
+    format: string;
+    row_count: number;
+    conversion_notes: string[];
+    workbook_uid: string | null;
+  } | null>(null);
+
+  function decodeHexToUint8Array(hex: string): Uint8Array {
+    const clean = hex.trim();
+    const len = Math.floor(clean.length / 2);
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+    }
+    return out;
+  }
+
+  function triggerBlobDownload(blob: Blob, filename: string): void {
+    if (typeof document === "undefined" || typeof URL.createObjectURL !== "function") return;
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(href);
+  }
+
+  async function runAuthorizedExport(format: "csv" | "xlsx" | "workbook"): Promise<void> {
+    if (!activeTable) return;
+    errorMsg = null;
+    try {
+      const exportLocale = document.documentElement.lang === "en" ? "en" : "zh-CN";
+      const res = await apiRequest<{
+        format: string;
+        row_count: number;
+        conversion_notes: string[];
+        workbook_uid: string | null;
+        csv_content?: string | null;
+        xlsx_hex?: string | null;
+      }>(`/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/export`, {
+        method: "POST",
+        csrf: true,
+        body: {
+          format,
+          scope: "full_authorized",
+          expand_relations: true,
+          locale: exportLocale,
+        },
+      });
+      lastExportResult = res;
+      const safeName = (activeTable.name || activeTable.table_uid).replace(/[^a-zA-Z0-9_\u4e00-\u9fff-]+/g, "_");
+      if (typeof res.csv_content === "string" && res.csv_content.length > 0) {
+        triggerBlobDownload(
+          new Blob([res.csv_content], { type: "text/csv;charset=utf-8" }),
+          `${safeName}.csv`,
+        );
+      } else if (typeof res.xlsx_hex === "string" && res.xlsx_hex.length > 0) {
+        const bytes = decodeHexToUint8Array(res.xlsx_hex);
+        triggerBlobDownload(
+          new Blob([bytes as BlobPart], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+          `${safeName}.xlsx`,
+        );
+      }
+      if (format === "workbook") {
+        await loadWorkbooks();
+      }
+    } catch (e) {
+      errorMsg = e instanceof Error ? e.message : String(e);
+    }
+  }
   let records = $state<RecordItem[]>([]);
   let nextCursor = $state<string | null>(null);
   let hasMore = $state(false);
@@ -3456,6 +3530,45 @@
           <span class="nk-muted" style="margin-left: 0.5rem;" data-testid="active-table-record-count">
             {ft("tables.record_count", { count: activeTable.record_count })}
           </span>
+          <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem;" data-testid="table-export-toolbar">
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="table-export-csv-btn"
+              onclick={() => void runAuthorizedExport("csv")}
+            >
+              {ft("tables.export.csv_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="table-export-xlsx-btn"
+              onclick={() => void runAuthorizedExport("xlsx")}
+            >
+              {ft("tables.export.xlsx_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="table-export-wb-btn"
+              onclick={() => void runAuthorizedExport("workbook")}
+            >
+              {ft("tables.export.to_workbook_btn")}
+            </button>
+          </div>
+          {#if lastExportResult}
+            <div class="nk-card" style="margin-top: 0.5rem;" data-testid="table-export-notes-panel">
+              <strong>{ft("tables.export.notes_title")}</strong>
+              <ul class="nk-list">
+                {#each lastExportResult.conversion_notes as note (note)}
+                  <li class="nk-list-item">{note}</li>
+                {/each}
+              </ul>
+              {#if lastExportResult.workbook_uid}
+                <p class="nk-mono" data-testid="table-export-wb-uid">{lastExportResult.workbook_uid}</p>
+              {/if}
+            </div>
+          {/if}
         </div>
         {#if canWrite}
           <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem;">

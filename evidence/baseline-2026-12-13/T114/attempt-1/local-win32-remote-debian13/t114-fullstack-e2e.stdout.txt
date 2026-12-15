@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T13:46:43Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t114-ai-sidebar.spec.ts:146:3 › T114 Collapsible AI Sidebar, Pre-Call Disclosure, References, Mine Resume & Narrow Fullscreen › verifies AI sidebar workflow, disclosure, copy/continue, scroll preservation, Mine resume, narrow fullscreen, zero AI calls on locale switch & axe 0 violations (5.0s)
+
+  1 passed (6.1s)
+## fullstack-e2e=OK

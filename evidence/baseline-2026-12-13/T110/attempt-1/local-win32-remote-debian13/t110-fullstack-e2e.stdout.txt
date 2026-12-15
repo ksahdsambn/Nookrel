@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T12:14:51Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t110-ai-models.spec.ts:19:3 › T110 Settings -> AI Models Panel › manages outbound targets, model endpoints, key rotation, routing, bilingual + axe 0 violations, and admin-only access (5.8s)
+
+  1 passed (6.9s)
+## fullstack-e2e=OK

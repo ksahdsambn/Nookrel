@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T06:48:45Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t105-home-integration.spec.ts:19:3 › T105 Project Home Integration, Global Quick Create & Pinned Two-Table Views › verifies all non-AI home modules, two pinned distinct table views with direct edit, global/project quick create, table type filter, bilingual + axe 0 violations (5.1s)
+
+  1 passed (6.2s)
+## fullstack-e2e=OK

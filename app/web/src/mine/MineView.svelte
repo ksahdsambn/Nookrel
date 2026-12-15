@@ -72,17 +72,30 @@
     mentions: MineMentionItem[];
   }
 
+  interface MineAiSessionItem {
+    session_uid: string;
+    project_uid: string;
+    title: string;
+    model_uid: string | null;
+    purpose: string;
+    draft_text: string;
+    updated_at_ms: number;
+  }
+
   let {
     t,
     onSetDefaultHome,
     onNavigate,
+    onResumeAiSession,
   }: {
     t: Translator;
     onSetDefaultHome: (home: "projects" | "mine") => Promise<void>;
     onNavigate: (path: string) => void;
+    onResumeAiSession?: (sessionUid: string) => void;
   } = $props();
 
   let data = $state<MineWorkspace | null>(null);
+  let aiSessions = $state<MineAiSessionItem[]>([]);
   let loading = $state(true);
   let errMsg = $state<string | null>(null);
   let activeTab = $state<
@@ -99,6 +112,16 @@
     } finally {
       loading = false;
     }
+    try {
+      const res = await apiRequest<{ sessions: MineAiSessionItem[] }>("/api/v1/ai/sessions");
+      aiSessions = res.sessions ?? [];
+    } catch {
+      aiSessions = [];
+    }
+  }
+
+  function handleResumeAiSession(sessionUid: string): void {
+    onResumeAiSession?.(sessionUid);
   }
 
   async function completeInPlace(task: MineTaskItem): Promise<void> {
@@ -310,6 +333,38 @@
             {#each data.mentions as m (m.comment_uid)}
               <li>
                 <strong>{m.author_name}</strong> ({m.project_name}): {m.body_excerpt}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <section class="nk-card" data-testid="mine-ai-sessions">
+        <h2>{t("ai.mine.title")} ({aiSessions.length})</h2>
+        {#if aiSessions.length === 0}
+          <p class="nk-muted">{t("ai.mine.empty")}</p>
+        {:else}
+          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+            {#each aiSessions as s (s.session_uid)}
+              <li
+                class="nk-row"
+                style="justify-content: space-between; align-items: center; gap: 0.5rem;"
+                data-testid={`mine-ai-session-${s.session_uid}`}
+              >
+                <div>
+                  <strong>{s.title.trim() || t("ai.sidebar.session_untitled")}</strong>
+                  {#if s.draft_text.trim()}
+                    <div class="nk-muted" style="font-size: 0.85rem;">{s.draft_text}</div>
+                  {/if}
+                </div>
+                <button
+                  type="button"
+                  class="nk-button"
+                  data-testid={`mine-ai-resume-${s.session_uid}`}
+                  onclick={() => handleResumeAiSession(s.session_uid)}
+                >
+                  {t("ai.mine.resume")}
+                </button>
               </li>
             {/each}
           </ul>

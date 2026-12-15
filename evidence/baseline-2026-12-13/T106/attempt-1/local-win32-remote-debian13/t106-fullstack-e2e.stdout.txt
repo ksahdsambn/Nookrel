@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-15T07:52:56Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t106-templates-copy.spec.ts:19:3 › T106 Project Templates, Home Templates & Selective Project Copy › creates project from template, saves home as template, selectively copies project, bilingual + axe 0 violations (4.0s)
+
+  1 passed (5.1s)
+## fullstack-e2e=OK

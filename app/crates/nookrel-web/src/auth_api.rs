@@ -10,11 +10,21 @@ use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
 use nookrel_adapters::account_recovery::{AccountRecoveryService, RecoveryError, SmtpConfig};
 use nookrel_adapters::activity::ActivityService;
+use nookrel_adapters::ai_change_plans::AiChangePlanService;
+use nookrel_adapters::ai_context::AiContextService;
+use nookrel_adapters::ai_embeddings::AiEmbeddingService;
+use nookrel_adapters::ai_file_analysis::AiFileAnalysisService;
+use nookrel_adapters::ai_models::{AiModelService, ephemeral_master_keyring};
+use nookrel_adapters::ai_runtime::AiRuntimeService;
+use nookrel_adapters::ai_sessions::AiSessionService;
+use nookrel_adapters::ai_tools::AiToolService;
 use nookrel_adapters::auth::{AuthError, AuthService, LoginRateLimiter, RateLimitConfig};
 use nookrel_adapters::bootstrap::{BootstrapError, BootstrapService, InitRequest};
+use nookrel_adapters::credentials::{CredentialService, MasterKeyRing};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::governance::{GovernanceError, GovernanceService};
 use nookrel_adapters::identity::{BoundedArgon2Hasher, IdentityError};
+use nookrel_adapters::limits::{GovernorConfig, ResourceGovernor};
 use nookrel_adapters::onboarding::{OnboardingError, OnboardingService};
 use nookrel_adapters::comments::CommentService;
 use nookrel_adapters::doc_org::DocOrgService;
@@ -81,6 +91,20 @@ pub struct AppServices {
     pub table_views: Arc<TableViewsService>,
     pub workbooks: nookrel_adapters::workbooks::WorkbookService,
     pub workbook_jobs: nookrel_adapters::workbook_jobs::WorkbookJobService,
+    pub data_exchange: nookrel_adapters::data_exchange::DataExchangeService,
+    pub search_index: nookrel_adapters::search_index::SearchIndexService,
+    pub project_templates: nookrel_adapters::project_templates::ProjectTemplateService,
+    pub tower_migration: nookrel_adapters::tower_migration::TowerMigrationService,
+    pub credentials: CredentialService,
+    pub governor: ResourceGovernor,
+    pub ai_models: AiModelService,
+    pub ai_runtime: AiRuntimeService,
+    pub ai_context: AiContextService,
+    pub ai_embeddings: AiEmbeddingService,
+    pub ai_sessions: AiSessionService,
+    pub ai_file_analysis: AiFileAnalysisService,
+    pub ai_tools: AiToolService,
+    pub ai_change_plans: AiChangePlanService,
     pub edit_lock: EditLockService,
     pub recovery: AccountRecoveryService,
     pub governance: GovernanceService,
@@ -99,6 +123,28 @@ impl AppServices {
         secure_cookies: bool,
         external_origin: Option<String>,
         smtp: Option<SmtpConfig>,
+    ) -> Result<Self, String> {
+        let master_keyring = ephemeral_master_keyring()?;
+        Self::new_with_master_key(
+            pool,
+            state_dir,
+            owner_init_token,
+            secure_cookies,
+            external_origin,
+            smtp,
+            master_keyring,
+        )
+        .await
+    }
+
+    pub async fn new_with_master_key(
+        pool: Arc<DbPool>,
+        state_dir: impl AsRef<Path>,
+        owner_init_token: Option<&str>,
+        secure_cookies: bool,
+        external_origin: Option<String>,
+        smtp: Option<SmtpConfig>,
+        master_keyring: MasterKeyRing,
     ) -> Result<Self, String> {
         let hasher = BoundedArgon2Hasher::new(1, 32);
         let bootstrap = BootstrapService::new(pool.clone(), hasher.clone(), owner_init_token);
@@ -136,6 +182,52 @@ impl AppServices {
             state_dir.as_ref().join("wb-artifacts"),
         );
         workbook_jobs.spawn_worker();
+        let data_exchange = nookrel_adapters::data_exchange::DataExchangeService::new(pool.clone());
+        let search_index =
+            nookrel_adapters::search_index::SearchIndexService::new(pool.clone(), &state_dir);
+        let project_templates =
+            nookrel_adapters::project_templates::ProjectTemplateService::new(pool.clone());
+        let credentials = CredentialService::new(pool.clone());
+        let tower_migration = nookrel_adapters::tower_migration::TowerMigrationService::new(
+            pool.clone(),
+            credentials.clone(),
+            master_keyring.clone(),
+            file_store.clone(),
+        );
+        let governor = ResourceGovernor::new(GovernorConfig::default());
+        let ai_keyring = Arc::new(master_keyring);
+        let ai_models = AiModelService::new(
+            pool.clone(),
+            credentials.clone(),
+            ai_keyring,
+            governor.clone(),
+        );
+        let ai_runtime = AiRuntimeService::new(
+            pool.clone(),
+            ai_models.clone(),
+            governor.clone(),
+        );
+        let ai_context = AiContextService::new(pool.clone());
+        let ai_embeddings = AiEmbeddingService::new(
+            pool.clone(),
+            ai_models.clone(),
+            ai_context.clone(),
+            search_index.clone(),
+        );
+        let ai_sessions = AiSessionService::new(
+            pool.clone(),
+            ai_models.clone(),
+            ai_runtime.clone(),
+            ai_context.clone(),
+        );
+        let ai_file_analysis = AiFileAnalysisService::new(
+            pool.clone(),
+            file_store.clone(),
+            ai_models.clone(),
+            ai_context.clone(),
+        );
+        let ai_tools = AiToolService::new(pool.clone(), ai_context.clone());
+        let ai_change_plans = AiChangePlanService::new(pool.clone());
         let recovery = AccountRecoveryService::new(
             pool.clone(),
             hasher.clone(),
@@ -172,6 +264,20 @@ impl AppServices {
             table_views,
             workbooks,
             workbook_jobs,
+            data_exchange,
+            search_index,
+            project_templates,
+            tower_migration,
+            credentials,
+            governor,
+            ai_models,
+            ai_runtime,
+            ai_context,
+            ai_embeddings,
+            ai_sessions,
+            ai_file_analysis,
+            ai_tools,
+            ai_change_plans,
             edit_lock,
             recovery,
             governance,

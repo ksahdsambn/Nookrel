@@ -1,6 +1,7 @@
 //! Nookrel single-process modular monolith entry point (T008).
 
 use nookrel_adapters::account_recovery::SmtpConfig;
+use nookrel_adapters::ai_models::master_keyring_from_material;
 use nookrel_adapters::config::{RuntimeConfig, load_restricted_master_key, verify_and_lock_volume};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::sqlite_version;
@@ -99,11 +100,15 @@ fn main() -> ExitCode {
         }
     };
 
-    if let Err(e) = load_restricted_master_key(&cfg.master_key_file, &cfg.data_dir, &cfg.backup_dir)
-    {
-        eprintln!("nookrel startup master key error: {e}");
-        return ExitCode::FAILURE;
-    }
+    let master_key_material =
+        match load_restricted_master_key(&cfg.master_key_file, &cfg.data_dir, &cfg.backup_dir) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("nookrel startup master key error: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+    let master_keyring = master_keyring_from_material(&master_key_material);
 
     // Optional direct TLS certificate configuration (both cert & key must be set together).
     let tls_config = match (
@@ -196,13 +201,14 @@ fn main() -> ExitCode {
         .filter(|s| !s.is_empty());
 
     let db_arc = db_pool;
-    let services = match rt.block_on(AppServices::new(
+    let services = match rt.block_on(AppServices::new_with_master_key(
         db_arc.clone(),
         cfg.data_dir.join("state"),
         owner_init_token,
         secure_cookies,
         external_origin,
         smtp_cfg,
+        master_keyring,
     )) {
         Ok(s) => Arc::new(s),
         Err(e) => {

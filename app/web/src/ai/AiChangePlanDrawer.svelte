@@ -1,0 +1,1444 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { apiRequest } from "../api/client";
+  import type { Locale } from "../i18n/index";
+
+  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+
+  export interface ChangePlanImpactSummary {
+    active_items_count: number;
+    canceled_items_count: number;
+    broken_dependency_count: number;
+    total_amount: number | string;
+    estimated_tokens: number;
+    valid_for_approval: boolean;
+  }
+
+  export interface ChangePlanConflictItem {
+    resource_kind: string;
+    resource_uid: string;
+    expected_version: string | number;
+    current_version: string | number | null;
+    changed_fields?: string[];
+  }
+
+  export interface ChangePlanConflictDetails {
+    conflicts?: ChangePlanConflictItem[];
+    recovery_options?: string[];
+  }
+
+  export interface ChangePlanDetail {
+    plan_uid: string;
+    project_uid: string;
+    initiator_uid: string;
+    executor_uid: string;
+    channel: string;
+    title: string;
+    status: string;
+    scope: unknown;
+    input_versions: unknown;
+    target_versions: unknown;
+    impact_summary: ChangePlanImpactSummary;
+    conflict_details?: ChangePlanConflictDetails | null;
+    has_conflicts?: boolean;
+    is_expired?: boolean;
+    stale_reason?: string | null;
+    plan_hash: string;
+    expires_at_ms: number;
+  }
+
+  export interface ChangePlanDiffFieldObj {
+    field?: string;
+    name?: string;
+    before?: unknown;
+    after?: unknown;
+  }
+
+  export interface ChangePlanItem {
+    item_uid: string;
+    seq_no: number;
+    resource_kind: string;
+    resource_uid: string | null;
+    action_kind: string;
+    risk_level: string;
+    selected: boolean;
+    item_status: string;
+    depends_on?: string[];
+    expected_version?: string | number | null;
+    before?: unknown;
+    after?: unknown;
+    diff_fields?: Array<string | ChangePlanDiffFieldObj> | Record<string, unknown>;
+    impact?: unknown;
+  }
+
+  export interface ChangePlanItemsPage {
+    items: ChangePlanItem[];
+    total: number;
+    page: number;
+    limit: number;
+    has_more: boolean;
+  }
+
+  interface NormalizedDiffEntry {
+    field: string;
+    before: string;
+    after: string;
+  }
+
+  const DEFAULT_PAGE_LIMIT = 2;
+  const STANDARD_RESOURCE_KINDS = [
+    "table_record",
+    "record",
+    "task",
+    "doc",
+    "workbook",
+    "file",
+  ] as const;
+
+  let {
+    t,
+    locale,
+    projectUid,
+    initialPlanUid = null,
+    onClose,
+  }: {
+    t: Translator;
+    locale: Locale;
+    projectUid: string | null;
+    initialPlanUid?: string | null | undefined;
+    onClose: () => void;
+  } = $props();
+
+  let planUidInput = $state("");
+  let plan = $state<ChangePlanDetail | null>(null);
+  let items = $state<ChangePlanItem[]>([]);
+  let itemsTotal = $state(0);
+  let currentPage = $state(1);
+  const pageLimit = DEFAULT_PAGE_LIMIT;
+  let hasMore = $state(false);
+
+  let filterStatus = $state("");
+  let filterKind = $state("");
+  let filterQuery = $state("");
+  let observedKinds = $state<string[]>([]);
+
+  let loadingPlan = $state(false);
+  let loadingItems = $state(false);
+  let togglingItemUid = $state<string | null>(null);
+  let repreviewing = $state(false);
+  let submitting = $state(false);
+  let exporting = $state(false);
+
+  let errMsg = $state<string | null>(null);
+  let statusNotice = $state<string | null>(null);
+  let keepCopyNotice = $state(false);
+  let exportNotice = $state<string | null>(null);
+  let conflictOverride = $state(false);
+
+  let lastLoadedInitialUid = $state<string | null>(null);
+  let itemsRequestSeq = 0;
+
+  const effectiveProjectUid = $derived(plan?.project_uid || projectUid || "");
+
+  const conflictList = $derived.by((): ChangePlanConflictItem[] => {
+    const raw = plan?.conflict_details?.conflicts;
+    return Array.isArray(raw) ? raw : [];
+  });
+
+  const hasConflict = $derived.by((): boolean => {
+    if (!plan) return false;
+    return (
+      conflictOverride ||
+      plan.status === "stale" ||
+      Boolean(plan.has_conflicts) ||
+      Boolean(plan.is_expired) ||
+      conflictList.length > 0
+    );
+  });
+
+  const totalPages = $derived(Math.max(1, Math.ceil(itemsTotal / Math.max(1, pageLimit))));
+
+  const kindFilterOptions = $derived.by((): string[] => {
+    const set = new Set<string>(STANDARD_RESOURCE_KINDS);
+    for (const k of observedKinds) {
+      if (k) set.add(k);
+    }
+    return Array.from(set);
+  });
+
+  const isSubmitDisabled = $derived.by((): boolean => {
+    if (!plan) return true;
+    if (submitting || loadingPlan || repreviewing) return true;
+    if (!plan.impact_summary.valid_for_approval) return true;
+    if (
+      plan.status === "invalid" ||
+      plan.status === "stale" ||
+      plan.status === "pending_approval" ||
+      plan.status === "submitted" ||
+      plan.status === "approved" ||
+      plan.status === "canceled"
+    ) {
+      return true;
+    }
+    return hasConflict;
+  });
+
+  function formatError(e: unknown): string {
+    if (
+      e &&
+      typeof e === "object" &&
+      "message" in e &&
+      typeof (e as { message: unknown }).message === "string"
+    ) {
+      return (e as { message: string }).message;
+    }
+    return e instanceof Error ? e.message : String(e);
+  }
+
+  function isConflictError(e: unknown): boolean {
+    if (!e || typeof e !== "object") return false;
+    const obj = e as { status?: unknown; code?: unknown };
+    return (
+      obj.code === "VERSION_CONFLICT" ||
+      obj.code === "PLAN_EXPIRED" ||
+      obj.code === "PLAN_CONFLICT" ||
+      obj.code === "STALE_PLAN" ||
+      (obj.status === 409 && obj.code !== "PLAN_INVALID")
+    );
+  }
+
+  function formatScalar(val: unknown): string {
+    if (val === null || val === undefined || val === "") {
+      return t("ai.plan.none");
+    }
+    if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+      return String(val);
+    }
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return String(val);
+    }
+  }
+
+  function formatStructuredValue(val: unknown): string {
+    if (val === null || val === undefined || val === "") {
+      return t("ai.plan.none");
+    }
+    if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
+      return String(val);
+    }
+    if (Array.isArray(val)) {
+      if (val.length === 0) return t("ai.plan.none");
+      return val.map((v) => formatScalar(v)).join(", ");
+    }
+    if (typeof val === "object") {
+      const entries = Object.entries(val as Record<string, unknown>);
+      if (entries.length === 0) return t("ai.plan.none");
+      return entries.map(([k, v]) => `${k}: ${formatScalar(v)}`).join(", ");
+    }
+    return String(val);
+  }
+
+  function formatAmount(amount: number | string): string {
+    if (typeof amount === "string") {
+      const trimmed = amount.trim();
+      return trimmed.length > 0 ? trimmed : "0";
+    }
+    if (Number.isFinite(amount)) {
+      return String(amount);
+    }
+    return "0";
+  }
+
+  function formatExpiresAt(ms: number): string {
+    if (!Number.isFinite(ms) || ms <= 0) {
+      return t("ai.plan.none");
+    }
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(ms));
+    } catch {
+      return new Date(ms).toISOString();
+    }
+  }
+
+  function planStatusLabel(status: string): string {
+    switch (status) {
+      case "draft":
+        return t("ai.plan.status.draft");
+      case "previewed":
+        return t("ai.plan.status.previewed");
+      case "pending_approval":
+        return t("ai.plan.status.pending_approval");
+      case "submitted":
+        return t("ai.plan.status.submitted");
+      case "stale":
+        return t("ai.plan.status.stale");
+      case "invalid":
+        return t("ai.plan.status.invalid");
+      case "approved":
+        return t("ai.plan.status.approved");
+      case "rejected":
+        return t("ai.plan.status.rejected");
+      case "canceled":
+        return t("ai.plan.status.canceled");
+      default:
+        return status;
+    }
+  }
+
+  function itemStatusLabel(status: string): string {
+    switch (status) {
+      case "active":
+        return t("ai.plan.item_status.active");
+      case "canceled":
+        return t("ai.plan.item_status.canceled");
+      case "dependency_broken":
+        return t("ai.plan.item_status.dependency_broken");
+      default:
+        return status;
+    }
+  }
+
+  function resourceKindLabel(kind: string): string {
+    switch (kind) {
+      case "table_record":
+        return t("ai.plan.kind.table_record");
+      case "record":
+        return t("ai.plan.kind.record");
+      case "task":
+        return t("ai.plan.kind.task");
+      case "doc":
+        return t("ai.plan.kind.doc");
+      case "workbook":
+        return t("ai.plan.kind.workbook");
+      case "file":
+        return t("ai.plan.kind.file");
+      default:
+        return kind;
+    }
+  }
+
+  function actionKindLabel(action: string): string {
+    switch (action) {
+      case "create":
+        return t("ai.plan.action.create");
+      case "update":
+        return t("ai.plan.action.update");
+      case "delete":
+        return t("ai.plan.action.delete");
+      default:
+        return action;
+    }
+  }
+
+  function riskLevelLabel(risk: string): string {
+    switch (risk) {
+      case "low":
+        return t("ai.plan.risk.low");
+      case "normal":
+      case "medium":
+        return t("ai.plan.risk.medium");
+      case "high":
+        return t("ai.plan.risk.high");
+      case "critical":
+        return t("ai.plan.risk.critical");
+      default:
+        return risk;
+    }
+  }
+
+  function asRecord(val: unknown): Record<string, unknown> | null {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      return val as Record<string, unknown>;
+    }
+    return null;
+  }
+
+  function normalizeDiffEntries(item: ChangePlanItem): NormalizedDiffEntry[] {
+    const beforeObj = asRecord(item.before);
+    const afterObj = asRecord(item.after);
+    const entries: NormalizedDiffEntry[] = [];
+
+    if (Array.isArray(item.diff_fields) && item.diff_fields.length > 0) {
+      for (const df of item.diff_fields) {
+        if (typeof df === "string") {
+          entries.push({
+            field: df,
+            before: formatScalar(beforeObj ? beforeObj[df] : undefined),
+            after: formatScalar(afterObj ? afterObj[df] : undefined),
+          });
+        } else if (df && typeof df === "object") {
+          const fieldName = df.field ?? df.name ?? "";
+          const beforeVal =
+            "before" in df ? df.before : beforeObj && fieldName ? beforeObj[fieldName] : undefined;
+          const afterVal =
+            "after" in df ? df.after : afterObj && fieldName ? afterObj[fieldName] : undefined;
+          entries.push({
+            field: fieldName || t("ai.plan.none"),
+            before: formatScalar(beforeVal),
+            after: formatScalar(afterVal),
+          });
+        }
+      }
+      return entries;
+    }
+
+    const diffMap = asRecord(item.diff_fields);
+    if (diffMap) {
+      for (const [k, v] of Object.entries(diffMap)) {
+        const pair = asRecord(v);
+        if (pair && ("before" in pair || "after" in pair)) {
+          entries.push({
+            field: k,
+            before: formatScalar(pair.before),
+            after: formatScalar(pair.after),
+          });
+        } else {
+          entries.push({
+            field: k,
+            before: formatScalar(beforeObj ? beforeObj[k] : undefined),
+            after: formatScalar(v),
+          });
+        }
+      }
+      if (entries.length > 0) return entries;
+    }
+
+    const allKeys = new Set<string>([
+      ...(beforeObj ? Object.keys(beforeObj) : []),
+      ...(afterObj ? Object.keys(afterObj) : []),
+    ]);
+    for (const k of allKeys) {
+      const b = beforeObj ? beforeObj[k] : undefined;
+      const a = afterObj ? afterObj[k] : undefined;
+      if (JSON.stringify(b) !== JSON.stringify(a)) {
+        entries.push({
+          field: k,
+          before: formatScalar(b),
+          after: formatScalar(a),
+        });
+      }
+    }
+    return entries;
+  }
+
+  function recordObservedKinds(list: ChangePlanItem[]): void {
+    const next = new Set(observedKinds);
+    let changed = false;
+    for (const it of list) {
+      if (it.resource_kind && !next.has(it.resource_kind)) {
+        next.add(it.resource_kind);
+        changed = true;
+      }
+    }
+    if (changed) {
+      observedKinds = Array.from(next);
+    }
+  }
+
+  async function loadItems(targetPlanUid: string, targetProjectUid: string, page: number): Promise<void> {
+    if (!targetPlanUid || !targetProjectUid) return;
+    const seq = ++itemsRequestSeq;
+    loadingItems = true;
+    try {
+      const params = new URLSearchParams();
+      params.set("status", filterStatus);
+      params.set("resource_kind", filterKind);
+      params.set("q", filterQuery.trim());
+      params.set("page", String(page));
+      params.set("limit", String(pageLimit));
+      const res = await apiRequest<ChangePlanItemsPage>(
+        `/api/v1/projects/${encodeURIComponent(targetProjectUid)}/ai/change-plans/${encodeURIComponent(targetPlanUid)}/items?${params.toString()}`,
+      );
+      if (seq !== itemsRequestSeq) return;
+      items = res.items ?? [];
+      itemsTotal = typeof res.total === "number" ? res.total : items.length;
+      currentPage = typeof res.page === "number" && res.page > 0 ? res.page : page;
+      hasMore = Boolean(res.has_more);
+      recordObservedKinds(items);
+    } catch (e) {
+      if (seq !== itemsRequestSeq) return;
+      errMsg = formatError(e);
+    } finally {
+      if (seq === itemsRequestSeq) {
+        loadingItems = false;
+      }
+    }
+  }
+
+  async function loadPlan(targetPlanUid: string, page = 1, preserveNotice = false): Promise<void> {
+    const puid = projectUid || plan?.project_uid || "";
+    const trimmedUid = targetPlanUid.trim();
+    if (!trimmedUid || !puid) return;
+    loadingPlan = true;
+    errMsg = null;
+    if (!preserveNotice) {
+      statusNotice = null;
+      keepCopyNotice = false;
+      exportNotice = null;
+    }
+    try {
+      const res = await apiRequest<{ plan: ChangePlanDetail }>(
+        `/api/v1/projects/${encodeURIComponent(puid)}/ai/change-plans/${encodeURIComponent(trimmedUid)}`,
+      );
+      plan = res.plan;
+      planUidInput = res.plan.plan_uid;
+      if (
+        res.plan.status !== "stale" &&
+        !res.plan.has_conflicts &&
+        !res.plan.is_expired &&
+        !(res.plan.conflict_details?.conflicts?.length)
+      ) {
+        conflictOverride = false;
+      }
+      await loadItems(res.plan.plan_uid, res.plan.project_uid || puid, page);
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      loadingPlan = false;
+    }
+  }
+
+  function handleLoadPlanSubmit(ev: SubmitEvent): void {
+    ev.preventDefault();
+    if (!planUidInput.trim()) return;
+    conflictOverride = false;
+    void loadPlan(planUidInput.trim(), 1);
+  }
+
+  async function handleReload(): Promise<void> {
+    if (!plan) return;
+    keepCopyNotice = false;
+    exportNotice = null;
+    await loadPlan(plan.plan_uid, currentPage, true);
+    statusNotice = t("ai.plan.reload_done");
+  }
+
+  async function handleKeepCopy(): Promise<void> {
+    if (!plan) return;
+    const snapshot = JSON.stringify(
+      {
+        captured_at: new Date().toISOString(),
+        plan,
+        visible_items: items,
+      },
+      null,
+      2,
+    );
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(snapshot);
+      }
+    } catch {
+      // Headless or restricted clipboard environments still preserve local notice cleanly.
+    }
+    keepCopyNotice = true;
+    statusNotice = null;
+  }
+
+  async function handleRepreview(): Promise<void> {
+    if (!plan || !effectiveProjectUid || repreviewing) return;
+    repreviewing = true;
+    errMsg = null;
+    statusNotice = null;
+    keepCopyNotice = false;
+    try {
+      const res = await apiRequest<{ plan: ChangePlanDetail }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/change-plans/${encodeURIComponent(plan.plan_uid)}/repreview`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      plan = res.plan;
+      conflictOverride = false;
+      statusNotice = t("ai.plan.repreview_done");
+      await loadItems(res.plan.plan_uid, res.plan.project_uid || effectiveProjectUid, 1);
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      repreviewing = false;
+    }
+  }
+
+  async function handleToggleItem(item: ChangePlanItem): Promise<void> {
+    if (
+      !plan ||
+      !effectiveProjectUid ||
+      togglingItemUid ||
+      (plan.status !== "draft" && plan.status !== "invalid")
+    ) {
+      return;
+    }
+    togglingItemUid = item.item_uid;
+    errMsg = null;
+    statusNotice = null;
+    try {
+      const nextSelected = !item.selected;
+      const res = await apiRequest<{ plan: ChangePlanDetail; items?: ChangePlanItem[] }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/change-plans/${encodeURIComponent(plan.plan_uid)}/items`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: {
+            toggles: [{ item_uid: item.item_uid, selected: nextSelected }],
+          },
+        },
+      );
+      plan = res.plan;
+      await loadItems(plan.plan_uid, plan.project_uid || effectiveProjectUid, currentPage);
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      togglingItemUid = null;
+    }
+  }
+
+  function handleFilterStatusChange(ev: Event): void {
+    filterStatus = (ev.currentTarget as HTMLSelectElement).value;
+    if (plan && effectiveProjectUid) {
+      void loadItems(plan.plan_uid, effectiveProjectUid, 1);
+    }
+  }
+
+  function handleFilterKindChange(ev: Event): void {
+    filterKind = (ev.currentTarget as HTMLSelectElement).value;
+    if (plan && effectiveProjectUid) {
+      void loadItems(plan.plan_uid, effectiveProjectUid, 1);
+    }
+  }
+
+  function handleFilterQueryInput(ev: Event): void {
+    filterQuery = (ev.currentTarget as HTMLInputElement).value;
+    if (plan && effectiveProjectUid) {
+      void loadItems(plan.plan_uid, effectiveProjectUid, 1);
+    }
+  }
+
+  function handleFilterSubmit(ev: SubmitEvent): void {
+    ev.preventDefault();
+    if (plan && effectiveProjectUid) {
+      void loadItems(plan.plan_uid, effectiveProjectUid, 1);
+    }
+  }
+
+  function handlePrevPage(): void {
+    if (!plan || !effectiveProjectUid || currentPage <= 1 || loadingItems) return;
+    void loadItems(plan.plan_uid, effectiveProjectUid, currentPage - 1);
+  }
+
+  function handleNextPage(): void {
+    if (!plan || !effectiveProjectUid || !hasMore || loadingItems) return;
+    void loadItems(plan.plan_uid, effectiveProjectUid, currentPage + 1);
+  }
+
+  async function handleExportCsv(): Promise<void> {
+    if (!plan || !effectiveProjectUid || exporting) return;
+    exporting = true;
+    errMsg = null;
+    exportNotice = null;
+    try {
+      const url = `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/change-plans/${encodeURIComponent(plan.plan_uid)}/export?format=csv&locale=${encodeURIComponent(locale)}`;
+      const resp = await fetch(url, { method: "GET", credentials: "same-origin" });
+      const csvText = await resp.text();
+      if (!resp.ok) {
+        throw new Error(csvText || resp.statusText);
+      }
+      if (typeof document !== "undefined" && typeof URL.createObjectURL === "function") {
+        const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
+        const href = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = href;
+        link.download = `change-plan-${plan.plan_uid}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(href);
+      }
+      exportNotice = t("ai.plan.export_ready");
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function handleSubmitForApproval(): Promise<void> {
+    if (!plan || !effectiveProjectUid || isSubmitDisabled) return;
+    submitting = true;
+    errMsg = null;
+    statusNotice = null;
+    keepCopyNotice = false;
+    try {
+      const res = await apiRequest<{ plan: ChangePlanDetail }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/change-plans/${encodeURIComponent(plan.plan_uid)}/submit-for-approval`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      plan = res.plan;
+      conflictOverride = false;
+      statusNotice = t("ai.plan.submit_ok");
+    } catch (e) {
+      if (isConflictError(e)) {
+        conflictOverride = true;
+        await loadPlan(plan.plan_uid, currentPage, true);
+      } else {
+        errMsg = formatError(e);
+      }
+    } finally {
+      submitting = false;
+    }
+  }
+
+  function handleClose(): void {
+    onClose();
+  }
+
+  function formatConflictSummary(c: ChangePlanConflictItem): string {
+    return t("ai.plan.conflict_item", {
+      kind: resourceKindLabel(c.resource_kind),
+      uid: c.resource_uid,
+      expected: String(c.expected_version),
+      current: String(c.current_version ?? t("ai.plan.none")),
+    });
+  }
+
+  $effect(() => {
+    const nextUid = initialPlanUid?.trim() ?? null;
+    if (nextUid && nextUid !== lastLoadedInitialUid && projectUid) {
+      lastLoadedInitialUid = nextUid;
+      planUidInput = nextUid;
+      conflictOverride = false;
+      void loadPlan(nextUid, 1);
+    }
+  });
+
+  onMount(() => {
+    const fromProp = initialPlanUid?.trim() ?? "";
+    const fromQuery =
+      typeof window !== "undefined"
+        ? (new URLSearchParams(window.location.search).get("plan")?.trim() ?? "")
+        : "";
+    const target = fromProp || fromQuery;
+    if (target && target !== lastLoadedInitialUid && projectUid) {
+      lastLoadedInitialUid = target;
+      planUidInput = target;
+      void loadPlan(target, 1);
+    }
+  });
+</script>
+
+<section
+  class="nk-plan-drawer"
+  aria-label={t("ai.plan.title")}
+  data-testid="ai-change-plan-drawer"
+>
+  <div class="nk-plan-header">
+    <h2 class="nk-plan-title">{t("ai.plan.title")}</h2>
+    <div class="nk-row nk-plan-header-actions">
+      {#if plan}
+        <button
+          type="button"
+          class="nk-button"
+          disabled={loadingPlan}
+          data-testid="plan-refresh-btn"
+          onclick={() => void handleReload()}
+        >
+          {t("ai.plan.refresh")}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="nk-button"
+        data-testid="plan-close-btn"
+        onclick={handleClose}
+      >
+        {t("ai.plan.close")}
+      </button>
+    </div>
+  </div>
+
+  <p class="nk-muted nk-plan-readonly-note">{t("ai.plan.preview_readonly_note")}</p>
+
+  <form class="nk-plan-loader" onsubmit={handleLoadPlanSubmit}>
+    <div class="nk-field nk-plan-loader-field">
+      <label for="nk-plan-uid-input">{t("ai.plan.uid_label")}</label>
+      <input
+        id="nk-plan-uid-input"
+        class="nk-input"
+        type="text"
+        placeholder={t("ai.plan.uid_placeholder")}
+        data-testid="plan-uid-input"
+        bind:value={planUidInput}
+      />
+    </div>
+    <button
+      type="submit"
+      class="nk-button"
+      disabled={loadingPlan || !planUidInput.trim() || !projectUid}
+      data-testid="plan-load-btn"
+    >
+      {t("ai.plan.load_btn")}
+    </button>
+  </form>
+
+  {#if errMsg}
+    <p class="nk-alert-error" role="alert" data-testid="plan-error-banner">{errMsg}</p>
+  {/if}
+
+  {#if statusNotice}
+    <p class="nk-alert-success" role="status" data-testid="plan-status-notice">{statusNotice}</p>
+  {/if}
+
+  {#if exportNotice}
+    <p class="nk-alert-success" role="status" data-testid="plan-export-status">{exportNotice}</p>
+  {/if}
+
+  {#if loadingPlan && !plan}
+    <p class="nk-muted">{t("system.status.loading")}</p>
+  {:else if !plan}
+    <p class="nk-muted" data-testid="plan-empty-state">{t("ai.plan.empty_state")}</p>
+  {:else}
+    {#if hasConflict}
+      <section
+        class="nk-plan-conflict"
+        role="alert"
+        aria-label={t("ai.plan.conflict_title")}
+        data-testid="plan-conflict-banner"
+      >
+        <h3 class="nk-plan-subtitle">{t("ai.plan.conflict_title")}</h3>
+        <p class="nk-plan-conflict-desc">{t("ai.plan.conflict_desc")}</p>
+        {#if conflictList.length > 0}
+          <ul class="nk-plan-conflict-list">
+            {#each conflictList as c, idx (`${idx}:${c.resource_uid}`)}
+              <li>
+                <span>{formatConflictSummary(c)}</span>
+                {#if c.changed_fields && c.changed_fields.length > 0}
+                  <span class="nk-plan-conflict-fields">
+                    {t("ai.plan.conflict_fields", { fields: c.changed_fields.join(", ") })}
+                  </span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <div class="nk-row nk-plan-conflict-actions">
+          <button
+            type="button"
+            class="nk-button"
+            disabled={loadingPlan}
+            data-testid="plan-reload-btn"
+            onclick={() => void handleReload()}
+          >
+            {t("ai.plan.reload_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="plan-keep-copy-btn"
+            onclick={() => void handleKeepCopy()}
+          >
+            {t("ai.plan.keep_copy_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-primary"
+            disabled={repreviewing}
+            data-testid="plan-repreview-btn"
+            onclick={() => void handleRepreview()}
+          >
+            {t("ai.plan.repreview_btn")}
+          </button>
+        </div>
+        {#if keepCopyNotice}
+          <p class="nk-plan-keep-copy-notice" role="status" data-testid="plan-keep-copy-notice">
+            {t("ai.plan.keep_copy_notice")}
+          </p>
+        {/if}
+      </section>
+    {/if}
+
+    <section class="nk-plan-box" data-testid="plan-meta">
+      <h3 class="nk-plan-subtitle">{t("ai.plan.meta_title")}</h3>
+      <dl class="nk-plan-dl">
+        <div>
+          <dt>{t("ai.plan.meta_plan_title")}</dt>
+          <dd data-testid="plan-meta-title">{plan.title}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_status")}</dt>
+          <dd data-testid="plan-meta-status">{planStatusLabel(plan.status)}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_initiator")}</dt>
+          <dd data-testid="plan-meta-initiator">{plan.initiator_uid}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_executor")}</dt>
+          <dd data-testid="plan-meta-executor">{plan.executor_uid}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_project")}</dt>
+          <dd data-testid="plan-meta-project">{plan.project_uid}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_channel")}</dt>
+          <dd data-testid="plan-meta-channel">{plan.channel}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_hash")}</dt>
+          <dd class="nk-plan-mono" data-testid="plan-meta-hash">{plan.plan_hash}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_expires")}</dt>
+          <dd data-testid="plan-meta-expires">{formatExpiresAt(plan.expires_at_ms)}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_scope")}</dt>
+          <dd data-testid="plan-meta-scope">{formatStructuredValue(plan.scope)}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_input_versions")}</dt>
+          <dd data-testid="plan-meta-input-versions">{formatStructuredValue(plan.input_versions)}</dd>
+        </div>
+        <div>
+          <dt>{t("ai.plan.meta_target_versions")}</dt>
+          <dd data-testid="plan-meta-target-versions">{formatStructuredValue(plan.target_versions)}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="nk-plan-box" data-testid="plan-impact">
+      <h3 class="nk-plan-subtitle">{t("ai.plan.impact_title")}</h3>
+      <dl class="nk-plan-impact-grid">
+        <div class="nk-plan-metric">
+          <dt>{t("ai.plan.impact_active")}</dt>
+          <dd data-testid="plan-impact-active">{plan.impact_summary.active_items_count}</dd>
+        </div>
+        <div class="nk-plan-metric">
+          <dt>{t("ai.plan.impact_canceled")}</dt>
+          <dd data-testid="plan-impact-canceled">{plan.impact_summary.canceled_items_count}</dd>
+        </div>
+        <div class="nk-plan-metric">
+          <dt>{t("ai.plan.impact_broken")}</dt>
+          <dd data-testid="plan-impact-broken">{plan.impact_summary.broken_dependency_count}</dd>
+        </div>
+        <div class="nk-plan-metric">
+          <dt>{t("ai.plan.impact_amount")}</dt>
+          <dd data-testid="plan-impact-amount">{formatAmount(plan.impact_summary.total_amount)}</dd>
+        </div>
+        <div class="nk-plan-metric">
+          <dt>{t("ai.plan.impact_tokens")}</dt>
+          <dd data-testid="plan-impact-tokens">{plan.impact_summary.estimated_tokens}</dd>
+        </div>
+      </dl>
+      <p
+        class={plan.impact_summary.valid_for_approval ? "nk-plan-valid-badge" : "nk-plan-invalid-badge"}
+        data-testid="plan-impact-validity"
+      >
+        {plan.impact_summary.valid_for_approval
+          ? t("ai.plan.impact_valid")
+          : t("ai.plan.impact_invalid")}
+      </p>
+      {#if plan.impact_summary.broken_dependency_count > 0}
+        <p class="nk-plan-warning" role="alert" data-testid="plan-invalid-warning">
+          {t("ai.plan.broken_dep_warning", { count: plan.impact_summary.broken_dependency_count })}
+        </p>
+      {:else if !plan.impact_summary.valid_for_approval || plan.status === "invalid"}
+        <p class="nk-plan-warning" role="alert" data-testid="plan-invalid-warning">
+          {t("ai.plan.invalid_plan_warning")}
+        </p>
+      {/if}
+    </section>
+
+    <section class="nk-plan-section">
+      <h3 class="nk-plan-subtitle">{t("ai.plan.filter_title")}</h3>
+      <form class="nk-plan-filters" onsubmit={handleFilterSubmit}>
+        <div class="nk-field">
+          <label for="nk-plan-filter-status">{t("ai.plan.filter_status")}</label>
+          <select
+            id="nk-plan-filter-status"
+            class="nk-input"
+            data-testid="plan-filter-status"
+            value={filterStatus}
+            onchange={handleFilterStatusChange}
+          >
+            <option value="">{t("ai.plan.filter_all")}</option>
+            <option value="active">{t("ai.plan.item_status.active")}</option>
+            <option value="canceled">{t("ai.plan.item_status.canceled")}</option>
+            <option value="dependency_broken">{t("ai.plan.item_status.dependency_broken")}</option>
+          </select>
+        </div>
+
+        <div class="nk-field">
+          <label for="nk-plan-filter-kind">{t("ai.plan.filter_kind")}</label>
+          <select
+            id="nk-plan-filter-kind"
+            class="nk-input"
+            data-testid="plan-filter-kind"
+            value={filterKind}
+            onchange={handleFilterKindChange}
+          >
+            <option value="">{t("ai.plan.filter_all")}</option>
+            {#each kindFilterOptions as kind (kind)}
+              <option value={kind}>{resourceKindLabel(kind)}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="nk-field">
+          <label for="nk-plan-filter-q">{t("ai.plan.filter_q")}</label>
+          <input
+            id="nk-plan-filter-q"
+            class="nk-input"
+            type="search"
+            placeholder={t("ai.plan.filter_q_placeholder")}
+            data-testid="plan-filter-q"
+            value={filterQuery}
+            oninput={handleFilterQueryInput}
+          />
+        </div>
+      </form>
+
+      {#if loadingItems && items.length === 0}
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      {:else if items.length === 0}
+        <p class="nk-muted" data-testid="plan-items-empty">{t("ai.plan.items_empty")}</p>
+      {:else}
+        <div class="nk-plan-table-wrap">
+          <table class="nk-plan-table" data-testid="plan-items-list">
+            <thead>
+              <tr>
+                <th scope="col">{t("ai.plan.col_select")}</th>
+                <th scope="col">{t("ai.plan.col_resource")}</th>
+                <th scope="col">{t("ai.plan.col_diff")}</th>
+                <th scope="col">{t("ai.plan.col_status")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each items as item (item.item_uid)}
+                {@const diffs = normalizeDiffEntries(item)}
+                <tr
+                  class={`nk-plan-row nk-plan-row-${item.item_status}`}
+                  data-testid={`plan-item-row-${item.item_uid}`}
+                >
+                  <td>
+                    <label class="nk-sr-only" for={`nk-plan-toggle-${item.item_uid}`}>
+                      {t("ai.plan.toggle_label", { uid: item.item_uid })}
+                    </label>
+                    <input
+                      id={`nk-plan-toggle-${item.item_uid}`}
+                      type="checkbox"
+                      checked={item.selected}
+                      disabled={togglingItemUid === item.item_uid || (plan.status !== "draft" && plan.status !== "invalid")}
+                      data-testid={`plan-toggle-${item.item_uid}`}
+                      onchange={() => void handleToggleItem(item)}
+                    />
+                  </td>
+                  <td>
+                    <div class="nk-plan-resource">
+                      <strong>#{item.seq_no} {resourceKindLabel(item.resource_kind)}</strong>
+                      <span class="nk-plan-mono">{item.resource_uid ?? t("ai.plan.none")}</span>
+                      <span class="nk-muted">
+                        {actionKindLabel(item.action_kind)} · {riskLevelLabel(item.risk_level)}
+                      </span>
+                      {#if item.depends_on && item.depends_on.length > 0}
+                        <span class="nk-muted">
+                          {t("ai.plan.depends_on", { deps: item.depends_on.join(", ") })}
+                        </span>
+                      {/if}
+                    </div>
+                  </td>
+                  <td>
+                    {#if diffs.length === 0}
+                      <span class="nk-muted">{t("ai.plan.diff_none")}</span>
+                    {:else}
+                      <ul class="nk-plan-diff-list">
+                        {#each diffs as d, dIdx (`${dIdx}:${d.field}`)}
+                          <li>
+                            <strong>{d.field}</strong>:
+                            <span class="nk-plan-before">{t("ai.plan.diff_before")}: {d.before}</span>
+                            <span class="nk-plan-after">{t("ai.plan.diff_after")}: {d.after}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  </td>
+                  <td>
+                    <span
+                      class={`nk-plan-status-pill nk-plan-status-${item.item_status}`}
+                      data-item-status={item.item_status}
+                      data-testid={`plan-item-status-${item.item_uid}`}
+                    >
+                      {itemStatusLabel(item.item_status)}
+                    </span>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+
+      <div class="nk-row nk-plan-pagination">
+        <button
+          type="button"
+          class="nk-button"
+          disabled={currentPage <= 1 || loadingItems}
+          data-testid="plan-page-prev"
+          onclick={handlePrevPage}
+        >
+          {t("ai.plan.page_prev")}
+        </button>
+        <span class="nk-muted" data-testid="plan-page-info">
+          {t("ai.plan.page_info", { page: currentPage, totalPages, total: itemsTotal })}
+        </span>
+        <button
+          type="button"
+          class="nk-button"
+          disabled={!hasMore || loadingItems}
+          data-testid="plan-page-next"
+          onclick={handleNextPage}
+        >
+          {t("ai.plan.page_next")}
+        </button>
+      </div>
+    </section>
+
+    <div class="nk-row nk-plan-footer">
+      <button
+        type="button"
+        class="nk-button"
+        disabled={exporting}
+        data-testid="plan-export-btn"
+        onclick={() => void handleExportCsv()}
+      >
+        {exporting ? t("ai.plan.exporting") : t("ai.plan.export_btn")}
+      </button>
+      <button
+        type="button"
+        class="nk-button nk-button-primary"
+        disabled={isSubmitDisabled}
+        data-testid="plan-submit-btn"
+        onclick={() => void handleSubmitForApproval()}
+      >
+        {submitting ? t("ai.plan.submitting") : t("ai.plan.submit_btn")}
+      </button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .nk-plan-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: var(--nk-radius, 8px);
+    padding: 0.9rem;
+  }
+
+  .nk-plan-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-plan-title {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  .nk-plan-subtitle {
+    margin: 0 0 0.45rem 0;
+    font-size: 0.92rem;
+  }
+
+  .nk-plan-readonly-note {
+    margin: 0;
+    font-size: 0.85rem;
+  }
+
+  .nk-plan-loader {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-plan-loader-field {
+    flex: 1 1 12rem;
+    margin-bottom: 0;
+  }
+
+  .nk-plan-box {
+    background: var(--nk-bg, #f8fafc);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+    padding: 0.65rem;
+    font-size: 0.86rem;
+  }
+
+  .nk-plan-dl {
+    margin: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  .nk-plan-dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .nk-plan-dl dt {
+    font-weight: 600;
+    color: var(--nk-text-muted, #475569);
+  }
+
+  .nk-plan-dl dd {
+    margin: 0;
+    text-align: right;
+    word-break: break-word;
+  }
+
+  .nk-plan-mono {
+    font-family: var(--nk-font-mono, monospace);
+    font-size: 0.82rem;
+    word-break: break-all;
+  }
+
+  .nk-plan-impact-grid {
+    margin: 0 0 0.5rem 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: 0.45rem;
+  }
+
+  .nk-plan-metric {
+    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+    padding: 0.45rem 0.55rem;
+  }
+
+  .nk-plan-metric dt {
+    font-size: 0.78rem;
+    color: var(--nk-text-muted, #475569);
+    font-weight: 600;
+  }
+
+  .nk-plan-metric dd {
+    margin: 0.15rem 0 0 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--nk-text, #0f172a);
+  }
+
+  .nk-plan-valid-badge {
+    margin: 0;
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--nk-success-bg, #f0fdf4);
+    color: var(--nk-success, #166534);
+    border: 1px solid #bbf7d0;
+    font-weight: 600;
+    font-size: 0.82rem;
+  }
+
+  .nk-plan-invalid-badge {
+    margin: 0;
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--nk-danger-bg, #fef2f2);
+    color: var(--nk-danger, #b91c1c);
+    border: 1px solid #fecaca;
+    font-weight: 600;
+    font-size: 0.82rem;
+  }
+
+  .nk-plan-warning {
+    margin: 0.5rem 0 0 0;
+    padding: 0.55rem 0.65rem;
+    border-radius: 6px;
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+    font-size: 0.86rem;
+    font-weight: 500;
+  }
+
+  .nk-plan-conflict {
+    padding: 0.75rem;
+    border-radius: 6px;
+    background: var(--nk-danger-bg, #fef2f2);
+    color: var(--nk-danger, #b91c1c);
+    border: 1px solid #fca5a5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .nk-plan-conflict-desc {
+    margin: 0;
+    font-size: 0.86rem;
+  }
+
+  .nk-plan-conflict-list {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.84rem;
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .nk-plan-conflict-fields {
+    display: block;
+    font-size: 0.8rem;
+  }
+
+  .nk-plan-conflict-actions {
+    gap: 0.45rem;
+  }
+
+  .nk-plan-keep-copy-notice {
+    margin: 0;
+    padding: 0.45rem 0.6rem;
+    border-radius: 6px;
+    background: var(--nk-surface, #ffffff);
+    color: var(--nk-text, #0f172a);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    font-size: 0.84rem;
+  }
+
+  .nk-plan-section {
+    border-top: 1px solid var(--nk-border, #cbd5e1);
+    padding-top: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .nk-plan-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  .nk-plan-filters .nk-field {
+    margin-bottom: 0;
+  }
+
+  .nk-plan-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+  }
+
+  .nk-plan-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+
+  .nk-plan-table th,
+  .nk-plan-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.5rem 0.55rem;
+    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+  }
+
+  .nk-plan-table thead th {
+    background: var(--nk-bg, #f8fafc);
+    color: var(--nk-text, #0f172a);
+    font-weight: 600;
+  }
+
+  .nk-plan-row-canceled {
+    background: var(--nk-surface-subtle, #f1f5f9);
+  }
+
+  .nk-plan-row-dependency_broken {
+    background: #fffbeb;
+  }
+
+  .nk-plan-resource {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .nk-plan-diff-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .nk-plan-before {
+    display: block;
+    color: var(--nk-text-muted, #475569);
+  }
+
+  .nk-plan-after {
+    display: block;
+    color: var(--nk-text, #0f172a);
+    font-weight: 600;
+  }
+
+  .nk-plan-status-pill {
+    display: inline-block;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .nk-plan-status-active {
+    background: var(--nk-success-bg, #f0fdf4);
+    color: var(--nk-success, #166534);
+    border: 1px solid #bbf7d0;
+  }
+
+  .nk-plan-status-canceled {
+    background: var(--nk-surface-subtle, #f1f5f9);
+    color: var(--nk-text-muted, #475569);
+    border: 1px solid var(--nk-border, #cbd5e1);
+  }
+
+  .nk-plan-status-dependency_broken {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+  }
+
+  .nk-plan-pagination {
+    justify-content: space-between;
+  }
+
+  .nk-plan-footer {
+    border-top: 1px solid var(--nk-border, #cbd5e1);
+    padding-top: 0.65rem;
+    justify-content: flex-end;
+  }
+
+  .nk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+</style>

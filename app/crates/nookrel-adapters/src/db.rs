@@ -1638,6 +1638,563 @@ pub const MIGRATIONS: &[Migration] = &[
             );
         ",
     },
+    Migration {
+        version: 38,
+        name: "038_data_exchange_policies_derivations_import_sessions",
+        sql: "
+            CREATE TABLE IF NOT EXISTS file_access_policies (
+                file_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                uploader_uid TEXT NOT NULL,
+                original_access TEXT NOT NULL DEFAULT 'uploader_and_admin'
+                    CHECK (original_access IN ('uploader_and_admin', 'project_members', 'restricted')),
+                preview_access TEXT NOT NULL DEFAULT 'uploader_and_admin'
+                    CHECK (preview_access IN ('uploader_and_admin', 'project_members', 'restricted')),
+                unsanitized_copy_access TEXT NOT NULL DEFAULT 'uploader_and_admin'
+                    CHECK (unsanitized_copy_access IN ('uploader_and_admin', 'project_members', 'restricted')),
+                handling_mode TEXT NOT NULL DEFAULT 'archive_only'
+                    CHECK (handling_mode IN ('archive_only', 'workbook_open', 'table_import', 'ai_analyze')),
+                sharing_suspended INTEGER NOT NULL DEFAULT 0 CHECK (sharing_suspended IN (0, 1)),
+                suspended_reason TEXT,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_file_access_policies_project
+                ON file_access_policies(project_id, file_uid);
+
+            CREATE TABLE IF NOT EXISTS file_derivations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                derivation_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                source_file_uid TEXT NOT NULL,
+                source_version_uid TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL,
+                derivation_kind TEXT NOT NULL CHECK (derivation_kind IN (
+                    'archive_only',
+                    'workbook_copy',
+                    'table_import_session',
+                    'structured_table',
+                    'exported_csv',
+                    'exported_xlsx',
+                    'view_workbook'
+                )),
+                target_uid TEXT NOT NULL,
+                copy_access TEXT NOT NULL DEFAULT 'uploader_and_admin'
+                    CHECK (copy_access IN ('uploader_and_admin', 'project_members', 'restricted')),
+                is_sanitized INTEGER NOT NULL DEFAULT 0 CHECK (is_sanitized IN (0, 1)),
+                sharing_suspended INTEGER NOT NULL DEFAULT 0 CHECK (sharing_suspended IN (0, 1)),
+                suspended_reason TEXT,
+                meta_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_file_derivations_source
+                ON file_derivations(project_id, source_file_uid, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_file_derivations_target
+                ON file_derivations(project_id, derivation_kind, target_uid);
+
+            CREATE TABLE IF NOT EXISTS tbl_import_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                source_kind TEXT NOT NULL CHECK (source_kind IN ('file', 'workbook_range')),
+                source_file_uid TEXT,
+                source_version_uid TEXT,
+                source_sha256 TEXT,
+                source_workbook_uid TEXT,
+                source_format TEXT NOT NULL CHECK (source_format IN ('csv', 'xlsx', 'workbook_range')),
+                target_mode TEXT NOT NULL CHECK (target_mode IN ('new_table', 'existing_table')),
+                target_table_uid TEXT,
+                target_table_name TEXT,
+                status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN (
+                    'draft',
+                    'configured',
+                    'planned',
+                    'publishing',
+                    'published',
+                    'partial_published',
+                    'cancelled',
+                    'rolled_back',
+                    'failed'
+                )),
+                config_json TEXT NOT NULL DEFAULT '{}',
+                plan_json TEXT NOT NULL DEFAULT '{}',
+                report_json TEXT NOT NULL DEFAULT '{}',
+                batch_uid TEXT,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                cancelled_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_import_sessions_project
+                ON tbl_import_sessions(project_id, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_import_sessions_source
+                ON tbl_import_sessions(project_id, source_file_uid);
+        ",
+    },
+    Migration {
+        version: 39,
+        name: "039_search_fts5_index",
+        sql: "
+            CREATE TABLE IF NOT EXISTS search_index_meta (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                index_version INTEGER NOT NULL DEFAULT 1,
+                last_rebuilt_at_ms INTEGER NOT NULL DEFAULT 0,
+                last_sync_at_ms INTEGER NOT NULL DEFAULT 0,
+                embedding_enabled INTEGER NOT NULL DEFAULT 0 CHECK (embedding_enabled IN (0, 1))
+            );
+            INSERT OR IGNORE INTO search_index_meta (id, index_version, last_rebuilt_at_ms, last_sync_at_ms, embedding_enabled)
+            VALUES (1, 1, 0, 0, 0);
+
+            CREATE TABLE IF NOT EXISTS search_index_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_key TEXT NOT NULL UNIQUE,
+                resource_type TEXT NOT NULL CHECK (resource_type IN (
+                    'project', 'task', 'comment', 'doc', 'table', 'record', 'workbook', 'file'
+                )),
+                resource_uid TEXT NOT NULL,
+                parent_uid TEXT NOT NULL DEFAULT '',
+                project_id INTEGER NOT NULL,
+                project_uid TEXT NOT NULL,
+                content_version INTEGER NOT NULL DEFAULT 1,
+                location_anchor TEXT NOT NULL DEFAULT '',
+                title_raw TEXT NOT NULL DEFAULT '',
+                body_raw TEXT NOT NULL DEFAULT '',
+                title_tokens TEXT NOT NULL DEFAULT '',
+                body_tokens TEXT NOT NULL DEFAULT '',
+                author_uid TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0,
+                index_version INTEGER NOT NULL DEFAULT 1,
+                indexed_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_search_items_project_type
+                ON search_index_items(project_id, resource_type, updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_search_items_resource
+                ON search_index_items(resource_type, resource_uid);
+
+            CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+                title_tokens,
+                body_tokens,
+                content='search_index_items',
+                content_rowid='id',
+                tokenize='unicode61 remove_diacritics 0'
+            );
+
+            CREATE TRIGGER IF NOT EXISTS trg_search_items_ai AFTER INSERT ON search_index_items BEGIN
+                INSERT INTO search_fts(rowid, title_tokens, body_tokens)
+                VALUES (new.id, new.title_tokens, new.body_tokens);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_search_items_ad AFTER DELETE ON search_index_items BEGIN
+                INSERT INTO search_fts(search_fts, rowid, title_tokens, body_tokens)
+                VALUES ('delete', old.id, old.title_tokens, old.body_tokens);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_search_items_au AFTER UPDATE ON search_index_items BEGIN
+                INSERT INTO search_fts(search_fts, rowid, title_tokens, body_tokens)
+                VALUES ('delete', old.id, old.title_tokens, old.body_tokens);
+                INSERT INTO search_fts(rowid, title_tokens, body_tokens)
+                VALUES (new.id, new.title_tokens, new.body_tokens);
+            END;
+        ",
+    },
+    Migration {
+        version: 40,
+        name: "040_project_home_templates",
+        sql: "
+            CREATE TABLE IF NOT EXISTS project_home_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_uid TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                layout_json TEXT NOT NULL,
+                source_project_uid TEXT,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_home_templates_updated
+                ON project_home_templates(updated_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 41,
+        name: "041_tower_migration",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tower_connections (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                connection_uid TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                base_url TEXT NOT NULL,
+                credential_secret TEXT NOT NULL,
+                declared_scopes_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                revoked_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_tower_connections_status
+                ON tower_connections(status, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS tower_migration_batches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_uid TEXT NOT NULL UNIQUE,
+                channel TEXT NOT NULL CHECK (channel IN ('tower_api', 'local_file')),
+                connection_uid TEXT,
+                status TEXT NOT NULL DEFAULT 'inventoried' CHECK (status IN (
+                    'inventoried', 'dry_run', 'importing', 'completed', 'partial', 'failed', 'rolled_back'
+                )),
+                inventory_json TEXT NOT NULL DEFAULT '{}',
+                dry_run_json TEXT NOT NULL DEFAULT '{}',
+                mapping_json TEXT NOT NULL DEFAULT '{}',
+                source_bundle_json TEXT NOT NULL DEFAULT '{}',
+                report_json TEXT NOT NULL DEFAULT '{}',
+                checkpoint_index INTEGER NOT NULL DEFAULT 0,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tower_batches_updated
+                ON tower_migration_batches(updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS tower_migration_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_uid TEXT NOT NULL REFERENCES tower_migration_batches(batch_uid) ON DELETE CASCADE,
+                source_type TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                target_uid TEXT NOT NULL DEFAULT '',
+                target_project_uid TEXT NOT NULL DEFAULT '',
+                imported_version INTEGER NOT NULL DEFAULT 1,
+                source_author TEXT NOT NULL DEFAULT '',
+                source_created_at_ms INTEGER NOT NULL DEFAULT 0,
+                checksum TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL CHECK (status IN (
+                    'imported', 'skipped', 'failed', 'rolled_back', 'conflict_preserved'
+                )),
+                error_reason TEXT NOT NULL DEFAULT '',
+                UNIQUE (source_type, source_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tower_items_batch
+                ON tower_migration_items(batch_uid, source_type);
+        ",
+    },
+    Migration {
+        version: 42,
+        name: "042_ai_models",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_outbound_targets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_uid TEXT NOT NULL UNIQUE,
+                host TEXT NOT NULL,
+                port INTEGER NOT NULL,
+                allow_http INTEGER NOT NULL DEFAULT 0,
+                allow_private_ip INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('approved', 'revoked')),
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (host, port)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_outbound_targets_status
+                ON ai_outbound_targets(status, host, port);
+
+            CREATE TABLE IF NOT EXISTS ai_models (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                model_uid TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                adapter_kind TEXT NOT NULL DEFAULT 'openai_compatible' CHECK (adapter_kind IN ('openai_compatible', 'anthropic_native', 'gemini_native')),
+                base_url TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                secret_uid TEXT NOT NULL,
+                key_fingerprint TEXT NOT NULL,
+                key_version INTEGER NOT NULL DEFAULT 1,
+                context_window_tokens INTEGER NOT NULL DEFAULT 32768,
+                timeout_ms INTEGER NOT NULL DEFAULT 30000,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                is_default INTEGER NOT NULL DEFAULT 0,
+                daily_token_limit INTEGER NOT NULL DEFAULT 0,
+                monthly_token_limit INTEGER NOT NULL DEFAULT 0,
+                allowed_member_mode TEXT NOT NULL DEFAULT 'all' CHECK (allowed_member_mode IN ('all', 'restricted')),
+                capabilities_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_models_enabled
+                ON ai_models(enabled, is_default DESC, updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_model_member_access (
+                model_uid TEXT NOT NULL REFERENCES ai_models(model_uid) ON DELETE CASCADE,
+                user_uid TEXT NOT NULL,
+                PRIMARY KEY (model_uid, user_uid)
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_model_routing (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                route_uid TEXT NOT NULL UNIQUE,
+                scope_type TEXT NOT NULL CHECK (scope_type IN ('global', 'project')),
+                project_uid TEXT NOT NULL DEFAULT '',
+                purpose TEXT NOT NULL CHECK (purpose IN ('chat', 'vision', 'embedding', 'automation')),
+                model_uid TEXT NOT NULL REFERENCES ai_models(model_uid) ON DELETE CASCADE,
+                updated_by_uid TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (scope_type, project_uid, purpose)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_model_routing_scope
+                ON ai_model_routing(scope_type, project_uid, purpose);
+
+            CREATE TABLE IF NOT EXISTS ai_model_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_uid TEXT NOT NULL UNIQUE,
+                request_id TEXT NOT NULL,
+                actor_uid TEXT NOT NULL,
+                project_uid TEXT NOT NULL DEFAULT '',
+                purpose TEXT NOT NULL,
+                model_uid TEXT NOT NULL,
+                adapter_kind TEXT NOT NULL,
+                target_host TEXT NOT NULL,
+                output_locale TEXT NOT NULL DEFAULT 'zh-CN',
+                status TEXT NOT NULL CHECK (status IN ('streaming', 'completed', 'stopped', 'failed', 'quota_exceeded', 'rejected')),
+                draft_text TEXT NOT NULL DEFAULT '',
+                partial_output TEXT NOT NULL DEFAULT '',
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                error_code TEXT NOT NULL DEFAULT '',
+                error_detail_redacted TEXT NOT NULL DEFAULT '',
+                idempotency_key TEXT,
+                created_at_ms INTEGER NOT NULL,
+                finished_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_model_runs_actor_created
+                ON ai_model_runs(actor_uid, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_ai_model_runs_model_created
+                ON ai_model_runs(model_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 43,
+        name: "043_ai_context_sessions",
+        sql: "
+            CREATE TABLE IF NOT EXISTS project_ai_configs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL UNIQUE,
+                background TEXT NOT NULL DEFAULT '',
+                role_prompt TEXT NOT NULL DEFAULT '',
+                glossary_json TEXT NOT NULL DEFAULT '[]',
+                default_model_uid TEXT,
+                reference_doc_uids_json TEXT NOT NULL DEFAULT '[]',
+                prompt_templates_json TEXT NOT NULL DEFAULT '[]',
+                project_rules TEXT NOT NULL DEFAULT '',
+                allowed_content_policy_json TEXT NOT NULL DEFAULT '{}',
+                allowed_actions_policy_json TEXT NOT NULL DEFAULT '{}',
+                outbound_data_policy_json TEXT NOT NULL DEFAULT '{}',
+                updated_by_uid TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_uid TEXT NOT NULL UNIQUE,
+                owner_uid TEXT NOT NULL,
+                project_uid TEXT NOT NULL,
+                extra_project_uids_json TEXT NOT NULL DEFAULT '[]',
+                title TEXT NOT NULL DEFAULT '',
+                model_uid TEXT,
+                purpose TEXT NOT NULL DEFAULT 'chat',
+                visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'team_published')),
+                draft_text TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_sessions_owner_project
+                ON ai_sessions(owner_uid, project_uid, updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message_uid TEXT NOT NULL UNIQUE,
+                session_uid TEXT NOT NULL REFERENCES ai_sessions(session_uid) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+                content TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'completed',
+                error_code TEXT NOT NULL DEFAULT '',
+                model_uid TEXT,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                request_locale TEXT NOT NULL DEFAULT 'zh-CN',
+                disclosure_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_messages_session
+                ON ai_messages(session_uid, id ASC);
+
+            CREATE TABLE IF NOT EXISTS ai_session_references (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ref_uid TEXT NOT NULL UNIQUE,
+                session_uid TEXT NOT NULL REFERENCES ai_sessions(session_uid) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                source_version TEXT NOT NULL DEFAULT '1',
+                selection_json TEXT NOT NULL DEFAULT '{}',
+                included INTEGER NOT NULL DEFAULT 1,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_session_refs_session
+                ON ai_session_references(session_uid, included, id ASC);
+        ",
+    },
+    Migration {
+        version: 44,
+        name: "044_ai_embeddings_analysis_plans",
+        sql: "
+            CREATE TABLE IF NOT EXISTS embedding_index_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                enabled INTEGER NOT NULL DEFAULT 0,
+                active_model_uid TEXT NOT NULL DEFAULT '',
+                active_dimensions INTEGER NOT NULL DEFAULT 0,
+                index_version INTEGER NOT NULL DEFAULT 1,
+                updated_by_uid TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO embedding_index_state (id) VALUES (1);
+
+            CREATE TABLE IF NOT EXISTS search_embedding_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chunk_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                source_version INTEGER NOT NULL DEFAULT 1,
+                chunk_index INTEGER NOT NULL DEFAULT 0,
+                model_uid TEXT NOT NULL,
+                dimensions INTEGER NOT NULL,
+                content_hash TEXT NOT NULL,
+                snippet_text TEXT NOT NULL,
+                location_json TEXT NOT NULL DEFAULT '{}',
+                vector_blob BLOB NOT NULL,
+                vector_norm REAL NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_emb_chunks_scope
+                ON search_embedding_chunks(project_id, model_uid, dimensions, resource_type, resource_uid, source_version);
+
+            CREATE TABLE IF NOT EXISTS ai_file_analyses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                analysis_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                source_file_uid TEXT NOT NULL,
+                source_version_uid TEXT NOT NULL DEFAULT '',
+                source_sha256 TEXT NOT NULL DEFAULT '',
+                session_uid TEXT,
+                analysis_kind TEXT NOT NULL,
+                ocr_authorized INTEGER NOT NULL DEFAULT 0,
+                vision_model_uid TEXT,
+                status TEXT NOT NULL,
+                extracted_text TEXT NOT NULL DEFAULT '',
+                read_locators_json TEXT NOT NULL DEFAULT '[]',
+                unread_pages_json TEXT NOT NULL DEFAULT '[]',
+                unparsed_reason TEXT NOT NULL DEFAULT '',
+                sensitive_field_refs_json TEXT NOT NULL DEFAULT '[]',
+                sharing_suspended INTEGER NOT NULL DEFAULT 0,
+                suspended_reason TEXT NOT NULL DEFAULT '',
+                verified_by_uid TEXT,
+                verified_at_ms INTEGER,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_tool_calls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                call_uid TEXT NOT NULL UNIQUE,
+                project_uid TEXT NOT NULL DEFAULT '',
+                session_uid TEXT,
+                run_uid TEXT,
+                channel TEXT NOT NULL,
+                initiator_uid TEXT NOT NULL,
+                executor_uid TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                tool_category TEXT NOT NULL,
+                args_json TEXT NOT NULL DEFAULT '{}',
+                scope_json TEXT NOT NULL DEFAULT '{}',
+                decision TEXT NOT NULL,
+                denial_code TEXT NOT NULL DEFAULT '',
+                denial_reason TEXT NOT NULL DEFAULT '',
+                result_summary_json TEXT NOT NULL DEFAULT '{}',
+                audit_request_id TEXT NOT NULL DEFAULT '',
+                created_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_drafts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                draft_uid TEXT NOT NULL UNIQUE,
+                project_uid TEXT NOT NULL,
+                session_uid TEXT,
+                owner_uid TEXT NOT NULL,
+                target_kind TEXT NOT NULL,
+                target_uid TEXT,
+                proposed_location_json TEXT NOT NULL DEFAULT '{}',
+                content_json TEXT NOT NULL DEFAULT '{}',
+                source_refs_json TEXT NOT NULL DEFAULT '[]',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_change_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                session_uid TEXT,
+                initiator_uid TEXT NOT NULL,
+                executor_uid TEXT NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'builtin_ai',
+                title TEXT NOT NULL,
+                summary_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'draft',
+                scope_json TEXT NOT NULL DEFAULT '{}',
+                input_versions_json TEXT NOT NULL DEFAULT '[]',
+                target_versions_json TEXT NOT NULL DEFAULT '[]',
+                impact_summary_json TEXT NOT NULL DEFAULT '{}',
+                conflict_details_json TEXT NOT NULL DEFAULT '{}',
+                plan_hash TEXT NOT NULL,
+                expires_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_change_plan_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT NOT NULL REFERENCES ai_change_plans(plan_uid) ON DELETE CASCADE,
+                seq_no INTEGER NOT NULL,
+                resource_kind TEXT NOT NULL,
+                resource_uid TEXT,
+                action_kind TEXT NOT NULL,
+                risk_level TEXT NOT NULL DEFAULT 'normal',
+                selected INTEGER NOT NULL DEFAULT 1,
+                item_status TEXT NOT NULL DEFAULT 'active',
+                depends_on_json TEXT NOT NULL DEFAULT '[]',
+                source_refs_json TEXT NOT NULL DEFAULT '[]',
+                expected_version INTEGER,
+                before_json TEXT NOT NULL DEFAULT '{}',
+                after_json TEXT NOT NULL DEFAULT '{}',
+                diff_fields_json TEXT NOT NULL DEFAULT '[]',
+                impact_json TEXT NOT NULL DEFAULT '{}',
+                conflict_json TEXT NOT NULL DEFAULT '{}',
+                updated_at_ms INTEGER NOT NULL
+            );
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.

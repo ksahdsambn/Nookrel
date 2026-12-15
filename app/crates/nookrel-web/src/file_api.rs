@@ -399,6 +399,14 @@ async fn download_file(
         Err(FileStoreError::Forbidden) => return map_upload_err(&UploadError::Forbidden, rid),
         Err(e) => return map_upload_err(&UploadError::Io(e.to_string()), rid),
     };
+    if svc
+        .data_exchange
+        .check_file_surface_access(&active.user_uid, &project_uid, &file_uid, "original")
+        .await
+        .is_err()
+    {
+        return map_upload_err(&UploadError::Forbidden, rid);
+    }
 
     let total = meta.size_bytes.max(0) as u64;
     let range_hdr = headers.get(header::RANGE).and_then(|v| v.to_str().ok());
@@ -872,6 +880,14 @@ async fn preview_file(
         Err(FileStoreError::Forbidden) => return map_upload_err(&UploadError::Forbidden, rid),
         Err(e) => return map_upload_err(&UploadError::Io(e.to_string()), rid),
     };
+    if svc
+        .data_exchange
+        .check_file_surface_access(&active.user_uid, &project_uid, &file_uid, "preview")
+        .await
+        .is_err()
+    {
+        return map_upload_err(&UploadError::Forbidden, rid);
+    }
     let payload = build_safe_preview(&meta, &bytes, q.page.unwrap_or(1));
     let mut resp = (StatusCode::OK, Json(payload)).into_response();
     resp.headers_mut().insert(
@@ -920,6 +936,14 @@ async fn thumbnail_file(
         Err(FileStoreError::Forbidden) => return map_upload_err(&UploadError::Forbidden, rid),
         Err(e) => return map_upload_err(&UploadError::Io(e.to_string()), rid),
     };
+    if svc
+        .data_exchange
+        .check_file_surface_access(&active.user_uid, &project_uid, &file_uid, "preview")
+        .await
+        .is_err()
+    {
+        return map_upload_err(&UploadError::Forbidden, rid);
+    }
     if meta.parse_status != "ok" || !meta.detected_mime.starts_with("image/") {
         return with_private_headers(StatusCode::NOT_FOUND.into_response());
     }

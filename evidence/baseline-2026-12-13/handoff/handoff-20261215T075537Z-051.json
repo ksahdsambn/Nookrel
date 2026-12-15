@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-15T07:55:37.498Z",
+  "reason": "T098-T106 contiguous pass; blocked at T107 by EC-11 (Tower read-only access and isolated sample)",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261215T075537Z-051.md",
+  "session": "05",
+  "task": "T106",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T106",
+  "first_unpassed": "T107",
+  "ledger_last_record_id": "REC-T106-0618",
+  "ledger_sha256": "82D2285EB688EA923AD757A57C98DE5E721B802E140C22852B94841759CD8F10",
+  "traceability_sha256": "663F2D81F89DD4F2B89F0556F85103110D0222A63B93EEBDF20C334AF49839FA",
+  "trace_verify": true,
+  "evidence_digest": "57A5E561D09CC238951E613D2EC6CFFAF5EED7A32D3C8601E2A7C644C7A621F1",
+  "evidence_files": 713,
+  "workspace_digest": "0CA7B15A3D56DE9CAAE0A7EAA55CF6EEE68C54937F283BF8BA89C288E0B75541",
+  "workspace_file_count": 557,
+  "git_head": "02324562f66a64105d840dbb27ff23aeb39504d8",
+  "dispatch": "等待解阻"
+}

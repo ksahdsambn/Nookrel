@@ -245,6 +245,46 @@ async fn require_project_access(
     Ok(())
 }
 
+async fn require_workbook_derivation_access(
+    services: &AppServices,
+    actor_uid: &str,
+    is_root_admin: bool,
+    project_uid: &str,
+    workbook_uid: &str,
+    rid: &str,
+) -> Result<(), Response> {
+    if is_root_admin {
+        return Ok(());
+    }
+    if let Err(e) = services
+        .data_exchange
+        .check_derivation_access(actor_uid, project_uid, "workbook_copy", workbook_uid)
+        .await
+    {
+        return Err(api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "exchange.error.forbidden",
+            e.to_string(),
+            rid.to_owned(),
+        ));
+    }
+    if let Err(e) = services
+        .data_exchange
+        .check_derivation_access(actor_uid, project_uid, "view_workbook", workbook_uid)
+        .await
+    {
+        return Err(api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "exchange.error.forbidden",
+            e.to_string(),
+            rid.to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn map_wb_err(err: WorkbookError, rid: &str) -> Response {
     match err {
         WorkbookError::NotFound(what) => api_err(
@@ -423,9 +463,48 @@ async fn list_workbooks(
     {
         return r;
     }
-    match services.workbooks.list_workbooks(project_uid).await {
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    match services.workbooks.list_workbooks(project_uid.clone()).await {
         Ok(items) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "workbooks": items }))).into_response())
+            let visible = if is_root_admin {
+                items
+            } else {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    let allowed_copy = services
+                        .data_exchange
+                        .check_derivation_access(
+                            &sess.user_uid,
+                            &project_uid,
+                            "workbook_copy",
+                            &item.workbook_uid,
+                        )
+                        .await
+                        .is_ok();
+                    let allowed_view = allowed_copy
+                        && services
+                            .data_exchange
+                            .check_derivation_access(
+                                &sess.user_uid,
+                                &project_uid,
+                                "view_workbook",
+                                &item.workbook_uid,
+                            )
+                            .await
+                            .is_ok();
+                    if allowed_view {
+                        out.push(item);
+                    }
+                }
+                out
+            };
+            with_private_headers(
+                (StatusCode::OK, Json(json!({ "workbooks": visible }))).into_response(),
+            )
         }
         Err(e) => map_wb_err(e, &rid),
     }
@@ -501,6 +580,23 @@ async fn get_workbook(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     let now = now_ms();
     let res_key = workbook_resource_key(&workbook_uid);
     let lease = services
@@ -559,6 +655,23 @@ async fn get_workbook_chunks(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .get_chunks(project_uid, workbook_uid, q.sheet_uid)
@@ -593,6 +706,23 @@ async fn acquire_workbook_lease(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -676,6 +806,23 @@ async fn renew_workbook_lease(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     if let Err(e) = services
         .workbooks
         .get_workbook(project_uid, workbook_uid.clone())
@@ -720,6 +867,23 @@ async fn release_workbook_lease(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -782,6 +946,23 @@ async fn takeover_workbook_lease(
             "project admin required for takeover",
             rid,
         );
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
     }
     if let Err(e) = services
         .workbooks
@@ -849,6 +1030,23 @@ async fn patch_workbook_cells(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .patch_cells(
@@ -896,6 +1094,23 @@ async fn list_workbook_versions(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .list_versions(project_uid, workbook_uid)
@@ -931,6 +1146,23 @@ async fn restore_workbook_version(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1032,6 +1264,23 @@ async fn add_workbook_sheet(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .add_sheet(
@@ -1087,6 +1336,23 @@ async fn duplicate_workbook_sheet(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .duplicate_sheet(
@@ -1139,6 +1405,23 @@ async fn update_workbook_sheet(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1200,6 +1483,23 @@ async fn reorder_workbook_sheets(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .reorder_sheets(
@@ -1254,6 +1554,23 @@ async fn preview_delete_workbook_sheet(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .preview_delete_sheet(project_uid, workbook_uid, sheet_uid)
@@ -1297,6 +1614,23 @@ async fn delete_workbook_sheet(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1369,6 +1703,23 @@ async fn run_workbook_edit_op(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match apply_edit_op(
         &services.pool,
         &services.workbooks,
@@ -1423,6 +1774,23 @@ async fn undo_workbook_op(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match undo_or_redo(
         &services.pool,
         &services.workbooks,
@@ -1474,6 +1842,23 @@ async fn redo_workbook_op(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1540,6 +1925,23 @@ async fn update_workbook_sheet_meta(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1634,6 +2036,23 @@ async fn list_named_ranges(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .list_named_ranges(project_uid, workbook_uid)
@@ -1677,6 +2096,23 @@ async fn upsert_named_range(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1741,6 +2177,23 @@ async fn delete_named_range(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .delete_named_range(
@@ -1800,6 +2253,23 @@ async fn set_structured_tables(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services
         .workbooks
         .set_structured_tables(
@@ -1851,6 +2321,23 @@ async fn trace_workbook_cell(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1936,6 +2423,23 @@ async fn list_workbook_charts(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services.workbooks.list_charts(project_uid, workbook_uid).await {
         Ok(charts) => with_private_headers(
             (StatusCode::OK, Json(json!({ "charts": charts }))).into_response(),
@@ -1975,6 +2479,23 @@ async fn upsert_workbook_chart(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2041,6 +2562,23 @@ async fn delete_workbook_chart(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     let lease_token = body.and_then(|Json(b)| b.lease_token);
     match services
         .workbooks
@@ -2095,6 +2633,23 @@ async fn list_workbook_images(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services.workbooks.list_images(project_uid, workbook_uid).await {
         Ok(images) => with_private_headers(
             (StatusCode::OK, Json(json!({ "images": images }))).into_response(),
@@ -2134,6 +2689,23 @@ async fn upsert_workbook_image(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2198,6 +2770,23 @@ async fn delete_workbook_image(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2269,6 +2858,23 @@ async fn list_workbook_pivots(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services.workbooks.list_pivots(project_uid, workbook_uid).await {
         Ok(pivots) => with_private_headers(
             (StatusCode::OK, Json(json!({ "pivots": pivots }))).into_response(),
@@ -2308,6 +2914,23 @@ async fn upsert_workbook_pivot(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2371,6 +2994,23 @@ async fn delete_workbook_pivot(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2481,6 +3121,23 @@ async fn workbook_print_preview(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match workbook_print::build_print_preview(
         &services.pool,
         project_uid,
@@ -2528,6 +3185,23 @@ async fn workbook_export_pdf(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2602,6 +3276,23 @@ async fn list_workbook_task_links(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match workbook_print::list_task_links(&services.pool, project_uid, workbook_uid).await {
         Ok(links) => with_private_headers(
             (StatusCode::OK, Json(json!({ "task_links": links }))).into_response(),
@@ -2641,6 +3332,23 @@ async fn add_workbook_task_link(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2697,7 +3405,26 @@ async fn list_workbook_doc_refs(
         .check_project_access(&project_uid, sess.user_id, &sess.user_uid)
         .await
         .unwrap_or((false, false, false));
-    let viewer_allowed = can_read && is_active;
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    let derivation_ok = if can_read && is_active {
+        require_workbook_derivation_access(
+            &services,
+            &sess.user_uid,
+            is_root_admin,
+            &project_uid,
+            &workbook_uid,
+            &rid,
+        )
+        .await
+        .is_ok()
+    } else {
+        false
+    };
+    let viewer_allowed = can_read && is_active && derivation_ok;
     match workbook_print::list_doc_range_refs(&services.pool, project_uid, workbook_uid, viewer_allowed).await {
         Ok(refs) => {
             let export_blocked = refs.iter().any(|r| r.blocked);
@@ -2744,6 +3471,23 @@ async fn create_workbook_doc_ref(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2803,6 +3547,23 @@ async fn list_workbook_range_comments(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match workbook_print::list_range_comments(&services.pool, project_uid, workbook_uid, q.sheet_uid)
         .await
     {
@@ -2844,6 +3605,23 @@ async fn add_workbook_range_comment(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2924,7 +3702,7 @@ async fn preview_workbook_csv(
     jar: CookieJar,
     headers: HeaderMap,
     extensions: Extensions,
-    Path((project_uid, _workbook_uid)): Path<(String, String)>,
+    Path((project_uid, workbook_uid)): Path<(String, String)>,
     Json(body): Json<CsvPayloadBody>,
 ) -> Response {
     let rid = request_id(&headers);
@@ -2950,6 +3728,23 @@ async fn preview_workbook_csv(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2996,6 +3791,23 @@ async fn import_workbook_csv(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3062,6 +3874,23 @@ async fn export_workbook_csv(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3282,6 +4111,23 @@ async fn export_workbook_xlsx(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match nookrel_adapters::workbook_xlsx_io::export_workbook_xlsx(
         &services.pool,
         project_uid,
@@ -3373,6 +4219,23 @@ async fn enqueue_workbook_job(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     let payload = nookrel_adapters::workbook_jobs::WorkbookJobPayload {
         project_uid,
         workbook_uid,
@@ -3428,6 +4291,23 @@ async fn get_workbook_job(
     {
         return r;
     }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
     match services.workbook_jobs.get_job_status(&workbook_uid, &job_id).await {
         Ok(job) => with_private_headers((StatusCode::OK, Json(json!({ "job": job }))).into_response()),
         Err(e) => map_wb_err(e, &rid),
@@ -3464,6 +4344,23 @@ async fn download_workbook_job_artifact(
     if let Err(r) =
         require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
             .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
     {
         return r;
     }

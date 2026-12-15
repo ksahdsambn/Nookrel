@@ -1,0 +1,9 @@
+EC-14 Embedding Model Service Precheck (Synthetic Data Only, Zero Secrets)
+Timestamp: 2026-12-15T11:46:30Z
+Endpoint: https://api.jina.ai/v1/embeddings
+Model: jina-embeddings-v5-omni-small
+Secret Ref: env:NK_TEST_EMBED_SECRET_FILE (never written to repo or logs)
+Checks:
+- Synthetic Chinese text embedding request from remote Debian 13 build host: HTTP 200 (404ms)
+- Returned model: jina-embeddings-v5-omni-small, vector dimensions: 1024
+Status: PASS (Authorized by user for Session 05 T115 synthetic tests)

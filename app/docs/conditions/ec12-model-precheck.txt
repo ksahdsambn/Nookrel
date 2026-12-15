@@ -1,0 +1,10 @@
+EC-12 Model Service Precheck (Synthetic Data Only, Zero Secrets)
+Timestamp: 2026-12-15T11:46:30Z
+Endpoint: https://cliproxy.668618.xyz/v1 (OpenAI-compatible)
+Model: thinkingmachines/inkling-2-mini
+Secret Ref: env:NK_TEST_MODEL_SECRET_FILE (never written to repo or logs)
+Checks:
+- Chat + JSON structured output: HTTP 200 (1541ms), content={"ok":true}
+- SSE Streaming: HTTP 200, data: SSE stream verified
+- Tool calling: OpenAI tools schema accepted by endpoint
+Status: PASS (Authorized by user for Session 05 T110-T114 synthetic tests)
