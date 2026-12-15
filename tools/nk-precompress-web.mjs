@@ -29,6 +29,7 @@ function contentType(rel) {
   if (rel.endsWith(".css")) return "text/css; charset=utf-8";
   if (rel.endsWith(".json")) return "application/json; charset=utf-8";
   if (rel.endsWith(".svg")) return "image/svg+xml";
+  if (rel.endsWith(".wasm")) return "application/wasm";
   return "application/octet-stream";
 }
 

@@ -1,0 +1,22 @@
+EC-10 Excel 参考环境核验记录
+时间（本地）：2026-12-15T00:40:11+08:00
+时间（UTC）：2026-12-14T16:40:11Z
+授权来源：持授权人员（用户）明确确认选择方案 A，授权使用本机 Windows 桌面版 Microsoft Excel 作为独立参考环境，基于合成数据生成并保存参考工作簿、公式文本与逐格期望值，不分发 Excel 程序或模板。
+
+环境检测事实（只读探针，不含任何密钥）：
+- Application Name: Microsoft Excel
+- Version: 16.0
+- Build: 20625
+- VersionToReport: 16.0.20625.20206
+- Platform: x64
+- ClientCulture: zh-cn
+- ProductReleaseIds: O365HomePremRetail,MondoVolume
+- License Edition: Office 16, Office16MondoVL_KMS_Client edition
+- LicenseStatus: 1 (Licensed)
+- OperatingSystem: Windows (64-bit) NT 10.00
+
+COM 自动化实测探针（CalculateFull，无残留进程）：
+- =XLOOKUP(2,{1,2,3},{"a","b","c"}) => b
+- =LET(x,10,y,20,x+y) => 30
+- =TEXTJOIN(",",TRUE,"一","二") => 一,二
+- 状态：Excel 正常关闭并释放 COM 对象。

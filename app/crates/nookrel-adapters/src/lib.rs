@@ -45,6 +45,13 @@ pub mod table_views;
 pub mod tables;
 pub mod tasks;
 pub mod versioning;
+pub mod workbook_csv;
+pub mod workbook_jobs;
+pub mod workbook_ops;
+pub mod workbook_print;
+pub mod workbook_xlsx_inspect;
+pub mod workbook_xlsx_io;
+pub mod workbooks;
 
 use nookrel_contracts::ContractError;
 use nookrel_domain::blake3_hex;

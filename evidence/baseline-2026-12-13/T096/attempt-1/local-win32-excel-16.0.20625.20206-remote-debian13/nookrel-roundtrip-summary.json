@@ -1,0 +1,50 @@
+[
+  {
+    "id": "ref_01_conditional_stats",
+    "file": "ref_01_conditional_stats.xlsx",
+    "imported_sheets": 1,
+    "imported_cells": 76,
+    "imported_formulas": 20,
+    "exported_bytes": 8618
+  },
+  {
+    "id": "ref_02_lookup_dynarray",
+    "file": "ref_02_lookup_dynarray.xlsx",
+    "imported_sheets": 2,
+    "imported_cells": 45,
+    "imported_formulas": 12,
+    "exported_bytes": 10697
+  },
+  {
+    "id": "ref_03_text_date_1900",
+    "file": "ref_03_text_date_1900.xlsx",
+    "imported_sheets": 1,
+    "imported_cells": 37,
+    "imported_formulas": 15,
+    "exported_bytes": 7730
+  },
+  {
+    "id": "ref_04_date_1904",
+    "file": "ref_04_date_1904.xlsx",
+    "imported_sheets": 1,
+    "imported_cells": 18,
+    "imported_formulas": 9,
+    "exported_bytes": 7271
+  },
+  {
+    "id": "ref_05_numeric_financial_composite",
+    "file": "ref_05_numeric_financial_composite.xlsx",
+    "imported_sheets": 3,
+    "imported_cells": 450,
+    "imported_formulas": 14,
+    "exported_bytes": 11614
+  },
+  {
+    "id": "ref_06_charts_pivot",
+    "file": "ref_06_charts_pivot.xlsx",
+    "imported_sheets": 2,
+    "imported_cells": 51,
+    "imported_formulas": 3,
+    "exported_bytes": 16976
+  }
+]

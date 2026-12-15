@@ -1530,6 +1530,114 @@ pub const MIGRATIONS: &[Migration] = &[
                 ON doc_table_refs(project_id, table_id);
         ",
     },
+    Migration {
+        version: 37,
+        name: "037_workbooks_core",
+        sql: "
+            CREATE TABLE IF NOT EXISTS wb_workbooks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workbook_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                date_system TEXT NOT NULL DEFAULT '1900' CHECK (date_system IN ('1900', '1904')),
+                current_version INTEGER NOT NULL DEFAULT 1,
+                active_sheet_uid TEXT NOT NULL DEFAULT '',
+                source_file_uid TEXT,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_by_uid TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                deleted_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_wb_workbooks_project
+                ON wb_workbooks(project_id, deleted_at_ms, updated_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS wb_sheets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sheet_uid TEXT NOT NULL UNIQUE,
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+                tab_color TEXT,
+                frozen_rows INTEGER NOT NULL DEFAULT 0,
+                frozen_cols INTEGER NOT NULL DEFAULT 0,
+                grid_meta_json TEXT NOT NULL DEFAULT '{}',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (workbook_id, name)
+            );
+            CREATE INDEX IF NOT EXISTS idx_wb_sheets_wb
+                ON wb_sheets(workbook_id, position, id);
+
+            CREATE TABLE IF NOT EXISTS wb_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                sheet_uid TEXT NOT NULL,
+                chunk_row INTEGER NOT NULL,
+                chunk_col INTEGER NOT NULL,
+                version INTEGER NOT NULL,
+                cells_json TEXT NOT NULL DEFAULT '{}',
+                non_empty_count INTEGER NOT NULL DEFAULT 0,
+                content_hash TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (workbook_id, sheet_uid, chunk_row, chunk_col, version)
+            );
+            CREATE INDEX IF NOT EXISTS idx_wb_chunks_lookup
+                ON wb_chunks(workbook_id, sheet_uid, chunk_row, chunk_col, version DESC);
+
+            CREATE TABLE IF NOT EXISTS wb_chunk_pointers (
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                sheet_uid TEXT NOT NULL,
+                chunk_row INTEGER NOT NULL,
+                chunk_col INTEGER NOT NULL,
+                chunk_id INTEGER NOT NULL REFERENCES wb_chunks(id) ON DELETE CASCADE,
+                PRIMARY KEY (workbook_id, sheet_uid, chunk_row, chunk_col)
+            );
+
+            CREATE TABLE IF NOT EXISTS wb_ops (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                op_uid TEXT NOT NULL UNIQUE,
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL,
+                actor_uid TEXT NOT NULL,
+                op_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                affected_chunks_json TEXT NOT NULL DEFAULT '[]',
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wb_ops_wb
+                ON wb_ops(workbook_id, version DESC, id DESC);
+
+            CREATE TABLE IF NOT EXISTS wb_versions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                version_uid TEXT NOT NULL UNIQUE,
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                version INTEGER NOT NULL,
+                label TEXT,
+                manifest_json TEXT NOT NULL,
+                dataset_hash TEXT NOT NULL,
+                is_full_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (is_full_snapshot IN (0, 1)),
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (workbook_id, version)
+            );
+            CREATE INDEX IF NOT EXISTS idx_wb_versions_wb
+                ON wb_versions(workbook_id, version DESC);
+
+            CREATE TABLE IF NOT EXISTS wb_named_ranges (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workbook_id INTEGER NOT NULL REFERENCES wb_workbooks(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                scope_sheet_uid TEXT,
+                ref_expr TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (workbook_id, name, scope_sheet_uid)
+            );
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.

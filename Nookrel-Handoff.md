@@ -1,32 +1,32 @@
 # Nookrel 交接记录
 
-生成于 2026-12-15T00:33:22+08:00（UTC 2026-12-14T16:33:22.769Z）。原因：会话 03（T054–T080）全面审查修复（4 项 P0 + 12 项 P1 安全与完整性加固）与全量回归通过，完成终版交接并放行 T081。本文件是当前唯一入口，历次副本保存在 evidence/baseline-2026-12-13/handoff/。
+生成于 2026-12-15T09:32:32+08:00（UTC 2026-12-15T01:32:32.500Z）。原因：例行更新。本文件是当前唯一入口，历次副本保存在 evidence/baseline-2026-12-13/handoff/。
 
 ## 身份与版本
 
 | 项目 | 值 |
 | --- | --- |
-| 会话号 / 尝试号 | 03 / 当前任务 T080 尝试 1 |
-| 时间与时区 | 2026-12-15T00:33:22+08:00；UTC 2026-12-14T16:33:22.769Z |
-| 执行者 | antigravity-s03 |
+| 会话号 / 尝试号 | 04 / 当前任务 T097 尝试 1 |
+| 时间与时区 | 2026-12-15T09:32:32+08:00；UTC 2026-12-15T01:32:32.500Z |
+| 执行者 | antigravity-s04 |
 | 根路径 | D:/codex/Nookrel |
-| 分支 / 提交 | main / 701b3d46f255c00d7d7de0e297e5e82e7f1f22d5 |
+| 分支 / 提交 | main / c9fa42ff8ff5138c6c5ee326defdd4bebdfb743d |
 | 基线摘要（PRD） | 12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66 |
 | 基线摘要（实施计划） | F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78 |
 | 基线日期 / 证据目录 | 2026-12-13 / evidence/baseline-2026-12-13/ |
-| 当前构建 | nookrel 0.1.0 (SQLite V036; embedded precompressed web dist refreshed with Brotli/gzip; login cold-start index Brotli = 24,373 B <= 30,720 B; lazy modules for Docs/ProseMirror, Tables/VirtualGrid/5-Views/FormulaEditor, docs-{zh-CN,en} 127 keys, tables-{zh-CN,en} 675 keys; zero workbook chunks loaded) |
-| 冻结候选标识 | 无（冻结候选在 T160 建立，尚未到达；未发布生产） |
+| 当前构建 | nookrel 0.1.0 (Rust 1.100.1, SQLite V037, WASM calc core nookrel_domain.wasm 509,288 B / SHA-256 E1FAC2741397000A07136D1E251B5B94250AC6D5EA5303244DC0DCF794F135D4, Web index Brotli <= 30,720 B) |
+| 冻结候选标识 | Nookrel-PRD.md (SHA-256: 12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66),Nookrel-Implementation-Plan.md (SHA-256: F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78),Nookrel-Session-Plan.md (SHA-256: 40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B) |
 
 ## 进度边界
 
 | 项目 | 值 |
 | --- | --- |
-| 连续通过至 | T080（共 80 项） |
-| 当前编号与状态 | T080：通过（尝试 1） |
-| 首个未通过项 | T081 |
-| 首个待做动作 | 开启会话 04（T081–T097）：按 Nookrel-Session-Plan.md 第 2.1 节核验基线、台账（T001–T080 连续通过）、追踪表与本交接后重新加锁，确认已授权独立 Excel 参考环境后再领取 T081（若缺独立参考环境须按实施计划立即阻塞，不得提前开发 T082） |
+| 连续通过至 | T097（共 97 项） |
+| 当前编号与状态 | T097：通过（尝试 1） |
+| 首个未通过项 | T098 |
+| 首个待做动作 | 会话 05 取得唯一执行权后，从 T098（仅存档和工作簿打开路径、原件/预览/副本权限与数据表导入会话）顺序开始执行。 |
 | 允许的最后编号 | 未登记 |
-| 应使用的提示词 | 同一执行权内继续用 Nookrel-Session-Plan.md 第 4 节“会话 03”提示词（上限 未登记）；中断或换执行者后用第 5 节通用续跑提示词 |
+| 应使用的提示词 | 同一执行权内继续用 Nookrel-Session-Plan.md 第 4 节“会话 04”提示词（上限 未登记）；中断或换执行者后用第 5 节通用续跑提示词 |
 
 已通过和未通过的检查项：
 
@@ -110,11 +110,28 @@
 - T078：通过@1，检查项 3/3 通过
 - T079：通过@1，检查项 3/3 通过
 - T080：通过@1，检查项 3/3 通过
+- T081：通过@1，检查项 3/3 通过
+- T082：通过@1，检查项 4/4 通过
+- T083：通过@1，检查项 3/3 通过
+- T084：通过@1，检查项 3/3 通过
+- T085：通过@1，检查项 3/3 通过
+- T086：通过@1，检查项 3/3 通过
+- T087：通过@1，检查项 3/3 通过
+- T088：通过@1，检查项 3/3 通过
+- T089：通过@1，检查项 3/3 通过
+- T090：通过@1，检查项 3/3 通过
+- T091：通过@1，检查项 3/3 通过
+- T092：通过@1，检查项 3/3 通过
+- T093：通过@1，检查项 3/3 通过
+- T094：通过@1，检查项 3/3 通过
+- T095：通过@1，检查项 3/3 通过
+- T096：通过@1，检查项 3/3 通过
+- T097：通过@1，检查项 3/3 通过
 
 ## 工作区
 
-工作区摘要（排除锁、台账、追踪表、交接、证据、暂存与构建产物）：AFFD40739B4B9CA46C768B1A3C82EC25B86983643FD0CF5563309F07F5C25A14，共 435 个文件。
-Git 未提交变化 395 项（本次工作的文件均未提交）。
+工作区摘要（排除锁、台账、追踪表、交接、证据、暂存与构建产物）：2EAAA35EFC41C9C91398D6402D9B8732272CED6D5D300961E970563DE6966185，共 521 个文件。
+Git 未提交变化 335 项（本次工作的文件均未提交）。
 
 | 路径 | Git 状态 | 字节 | SHA-256 | 登记任务 | 变更目的 |
 | --- | --- | --- | --- | --- | --- |
@@ -126,11 +143,11 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/Cargo.toml | 已提交且未修改 | 3926 | 35BAAE7C5EB42F71EE461455A37C07D759E3410577C9FAF6B275B249A30DE367 | — | 未登记变更目的 |
 | app/LICENSE | 已提交且未修改 | 34523 | 0D96A4FF68AD6D4B6F1F30F713B18D5184912BA8DD389F86AA7710DB079ABCB0 | — | 未登记变更目的 |
 | app/SOURCE-DISTRIBUTION.md | 已提交且未修改 | 1645 | 18383EC6A81FC09D27CC9AD07DC6074B25279374F0B0B8385DCFD9764E29147F | — | 未登记变更目的 |
-| app/THIRD-PARTY-LICENSES.json | M | 74020 | 0D472E7EC44D79DB684346D6BF4C3CEF67A4DBD8019DF2B50C8355C0718EC17C | — | 未登记变更目的 |
-| app/THIRD-PARTY-NOTICES.md | M | 20108 | FCC0B9F056789783E4C5B004741BD233C620C7DD9BA5FADDFBF57F406A5877C3 | — | 未登记变更目的 |
-| app/assets/fonts/FONT-MANIFEST.json | ?? | 593 | 51398A2FD36D34B3E8880721764FE7E0CC1C59DA51145A3A673F43DA70BF37D5 | — | 未登记变更目的 |
-| app/assets/fonts/OFL-1.1-NOTICE.txt | ?? | 2796 | 6622B707460B5FADF48005A8B020DDD39F44451C30229590DF74498AE37391BA | — | 未登记变更目的 |
-| app/assets/fonts/unifont.otf | ?? | 5105304 | 2498B80F9664FEF91E6988D7E082146A2082A7E7BB4A2DEB2FBF9A365AA2970C | — | 未登记变更目的 |
+| app/THIRD-PARTY-LICENSES.json | 已提交且未修改 | 74020 | 0D472E7EC44D79DB684346D6BF4C3CEF67A4DBD8019DF2B50C8355C0718EC17C | — | 未登记变更目的 |
+| app/THIRD-PARTY-NOTICES.md | 已提交且未修改 | 20108 | FCC0B9F056789783E4C5B004741BD233C620C7DD9BA5FADDFBF57F406A5877C3 | — | 未登记变更目的 |
+| app/assets/fonts/FONT-MANIFEST.json | 已提交且未修改 | 593 | 51398A2FD36D34B3E8880721764FE7E0CC1C59DA51145A3A673F43DA70BF37D5 | — | 未登记变更目的 |
+| app/assets/fonts/OFL-1.1-NOTICE.txt | 已提交且未修改 | 2796 | 6622B707460B5FADF48005A8B020DDD39F44451C30229590DF74498AE37391BA | — | 未登记变更目的 |
+| app/assets/fonts/unifont.otf | 已提交且未修改 | 5105304 | 2498B80F9664FEF91E6988D7E082146A2082A7E7BB4A2DEB2FBF9A365AA2970C | — | 未登记变更目的 |
 | app/contracts/api-contract.json | 已提交且未修改 | 520 | E8BAABCD6143AB05435FCD9F37A7B30B5EB8E8BC06C6C79344A8032A6BA02967 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/Cargo.toml | 已提交且未修改 | 858 | 3D0388DD85C761AD9B58064077326D22D3D83E437EF8CC43BD956ED9766E9C09 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/account_recovery.rs | 已提交且未修改 | 30291 | E5C9B9D27FAE776628E0F1BD11DCFD99CAB7BE8772762E867F6287B32316C79C | — | 未登记变更目的 |
@@ -142,13 +159,13 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/crates/nookrel-adapters/src/comments.rs | 已提交且未修改 | 29520 | A4F8DD53AA56ABA1CCF00FDF2ED71015676C7A64B2FF7609556903A87C142D2E | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/config.rs | 已提交且未修改 | 21517 | 1EEA149028144617D472B6374E058DACF7751EA64DB76F7021602383F9F87922 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/credentials.rs | 已提交且未修改 | 23349 | BB47231D45A697E1E782329312F462FBA0285AA4B00F04E4F67D89AC6D999A74 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/db.rs | M | 83570 | 8DD0520CAA4EDAA94FE8D52CA9AB4D0D4A81DCBFE4D50026C40FFA8BBAB45813 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/doc_exchange.rs | ?? | 37279 | 2EC4CE1F4FF3EAAEDFFC0305BCFB318693DB0ED3E08B3341957A2AA4390B3B3E | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/doc_org.rs | ?? | 41679 | C64D9E72C9DFC01B729027537114DEE550443A5FE9172DD8FC2157F165DBB294 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/doc_pdf.rs | ?? | 19174 | 91F2E6F5E58BF1466F77A75AD717E1D5BCE7FF1147F827C4915185019CBA0F30 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/doc_table_refs.rs | ?? | 97430 | A0BE30BADC675F5D3C8361443905EAA267CE90A9C46AAC635A72DE9FA534DE7E | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/documents.rs | ?? | 60033 | 1723CA7385565E629D20C1EBB30CF33932F9A95EB22D4F32B6B0437E86E6A860 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/edit_lock.rs | 已提交且未修改 | 12766 | 607DC4FE59A42727377263B33CBE486A74F59CAB522DE630E8F514B8FACDC512 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/db.rs | M | 88742 | 51F876582E3408FA4459DBE0336407D26F1E044255B2B94B5971D3744D835C33 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/doc_exchange.rs | 已提交且未修改 | 37279 | 2EC4CE1F4FF3EAAEDFFC0305BCFB318693DB0ED3E08B3341957A2AA4390B3B3E | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/doc_org.rs | 已提交且未修改 | 41679 | C64D9E72C9DFC01B729027537114DEE550443A5FE9172DD8FC2157F165DBB294 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/doc_pdf.rs | 已提交且未修改 | 19174 | 91F2E6F5E58BF1466F77A75AD717E1D5BCE7FF1147F827C4915185019CBA0F30 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/doc_table_refs.rs | 已提交且未修改 | 97430 | A0BE30BADC675F5D3C8361443905EAA267CE90A9C46AAC635A72DE9FA534DE7E | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/documents.rs | 已提交且未修改 | 60033 | 1723CA7385565E629D20C1EBB30CF33932F9A95EB22D4F32B6B0437E86E6A860 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/edit_lock.rs | M | 13942 | 44D8B077DC085E2FF6E908B3157C91FEC0AD6CB62C005982386E6CE48D3472B3 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/file_center.rs | 已提交且未修改 | 28024 | 92186161DC9149A2DD14528EB064D9C73959FFA9FD4BBB41C13A9C0B919DB1A9 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/file_preview.rs | 已提交且未修改 | 12839 | 069F549E69847D8E92CCE78A89FCB1AC448C3D14C1564D7AA6E9F40B1FEF4263 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/file_security.rs | 已提交且未修改 | 20728 | 7B31D631BB0834E48A5AEBFE92105549A6EFE4E62AAB07F89F77E0432AEB05FF | — | 未登记变更目的 |
@@ -157,7 +174,7 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/crates/nookrel-adapters/src/governance.rs | 已提交且未修改 | 21170 | 851D3700678BE6A2B4C65EBBE82A1F864CB42A55B3CDCFEC51891A053EF87E86 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/idempotency.rs | 已提交且未修改 | 5024 | 7EE4BAD8F1947837810C3CC1107263867D60895DAD3C2EF10404CD4C0885D824 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/identity.rs | 已提交且未修改 | 15764 | 17ED654E3DD1296ECF3B1C2E523FEFB9386D48C5A43AD472942CA49C089BF8C0 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/lib.rs | M | 3439 | 415F056446F55349B339D221600B75E4825ED333359194B22E66EEBD1A474443 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/lib.rs | M | 3606 | 1AA6420262CEEAA46B906CFD0AB14146BA162207CB14E74EFC7534A4EBEF41FD | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/limits.rs | 已提交且未修改 | 19591 | 1FFFA0D4FF7641A86EAAA4AD3D6E20DC22B07320BBC3B5FF0B4953C89E845124 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/mine.rs | 已提交且未修改 | 19661 | 38D9F0D6A3748FF1E5B59A1425C88E3735B7BA7EFD53CE3B2B1CCC37F038264A | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/notifications.rs | 已提交且未修改 | 28874 | 66A9522B9FA412580826C32D356D9EB4C5E2E649943B4C5BACD428F3505188A5 | — | 未登记变更目的 |
@@ -167,18 +184,25 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/crates/nookrel-adapters/src/outbound.rs | 已提交且未修改 | 6278 | 9316A01488C78971B94694EFF5C4D532DECEBAB5BF3D773F2E720C6D8919B76B | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/progress.rs | 已提交且未修改 | 28794 | F5F6B7E353EA19E26720277CDA588294C078EE03B95E3A840728D93482712C09 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/projects.rs | 已提交且未修改 | 52319 | AD231A2E02EC7D721173B0C9177A96B6833EA901CCAAEDEB676AD225ADC084CA | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/queue.rs | 已提交且未修改 | 26217 | F2EBE8BD27AB17A490CED7C4C19CF6CA012E47AD62A54E343D490B57E4F6655A | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/queue.rs | M | 29828 | E0CD9C15DF37E4E5DDE93201E45E399E9ACCDF977549E164B054C7140B8A7B51 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/recycle_bin.rs | 已提交且未修改 | 15452 | 846E34F6647A9BC9D507A823C8CF695FF788E37CA0DB5CB4807F93830E311D07 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/revocation_guard.rs | 已提交且未修改 | 10437 | 6428A87096A0EAC6A23F241143CE3BE8EA8CFD7641135EDCD7967F0B692EDE05 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/scope_guard.rs | 已提交且未修改 | 7707 | 5E06FBD4EF281CA15EE56D5F472511D3E6548F3014E40B663F4BFDA05EAA7B4B | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/session.rs | 已提交且未修改 | 40834 | 871D3AB0D70AC07A3F55D73867E2F3EE6B928C9A33D9E2892EF2BD98BB44629F | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/table_fields.rs | ?? | 139675 | 4B3169CBCEFBD91A32D19268FE6AB9D16A611C57556F70871CA7D51FE8CE3223 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/table_formula.rs | ?? | 269188 | CB32875770972F67DFD959EE0A541A38EA3F8B8F754B71EBA8AAF1B52D8B85F9 | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/table_relations.rs | ?? | 131887 | 7C7BE58D916DCBF89F3E8770B8EC624C2204E5613899DCB196CBD88D283B74BC | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/table_views.rs | ?? | 261975 | 30C482B005D960E9EC5521CCCBC9CB336F9C6B95B0C13870E290E3140A452DCB | — | 未登记变更目的 |
-| app/crates/nookrel-adapters/src/tables.rs | ?? | 166302 | 0CDAED903CA4DD7B955A2A647D1AA5CEF449BAFB1D1FAB8819E0241C558C7CA5 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/table_fields.rs | 已提交且未修改 | 139675 | 4B3169CBCEFBD91A32D19268FE6AB9D16A611C57556F70871CA7D51FE8CE3223 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/table_formula.rs | 已提交且未修改 | 269188 | CB32875770972F67DFD959EE0A541A38EA3F8B8F754B71EBA8AAF1B52D8B85F9 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/table_relations.rs | 已提交且未修改 | 131887 | 7C7BE58D916DCBF89F3E8770B8EC624C2204E5613899DCB196CBD88D283B74BC | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/table_views.rs | 已提交且未修改 | 261975 | 30C482B005D960E9EC5521CCCBC9CB336F9C6B95B0C13870E290E3140A452DCB | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/tables.rs | 已提交且未修改 | 166302 | 0CDAED903CA4DD7B955A2A647D1AA5CEF449BAFB1D1FAB8819E0241C558C7CA5 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/tasks.rs | 已提交且未修改 | 127587 | 905A57B58E02F4037870F68F8E8E731139A140933B5780304149128BA41A8CEB | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/src/versioning.rs | 已提交且未修改 | 18225 | 3230E333FA88FA085C3ED3E034077B836BFF2717DD60F767CA6BD7ED151183DA | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_csv.rs | ?? | 22517 | 48DEAA8C3D2C26859F227D6D1901C07D4AA5ECA38DEB95CE006D4CF6F68A92B0 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_jobs.rs | ?? | 25523 | 3BC9D9FCC96597AE86922BD13425A00D31490223ED4CF4B631F2B59347E69B35 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_ops.rs | ?? | 49767 | 83FC8C26D2FD1C9A3561763B7B971854510D546E484561BB167C66789DA05D29 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_print.rs | ?? | 28962 | D648288177FA11EBB30CBCAB1F3E9FBA532A00B0D1BEDD774456F6FB49AA973C | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_xlsx_inspect.rs | ?? | 41159 | 2FE1048CA54ABE28427023F31718465DAC7BB958BE70285B12D0A38C16AD8717 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbook_xlsx_io.rs | ?? | 51043 | ACE75F5441B7A7245517E3038AE6D6B17DA69C7715D41160F91532831E4EDD37 | — | 未登记变更目的 |
+| app/crates/nookrel-adapters/src/workbooks.rs | ?? | 141179 | E9689D085B25A2FF141227370D04FD9D198AFE6E8ABA6EA09444F6568D1922F2 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/tests/config_startup.rs | 已提交且未修改 | 11612 | 872B78C27566ECD6784C08F2B9283C0F4A65FADB5A6340C9689249877BD6D67F | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/tests/db_sqlite.rs | 已提交且未修改 | 8356 | 666F1C169BD7DB3143D7C4E207906461D90F82C24B8DE440345F12DDB926E564 | — | 未登记变更目的 |
 | app/crates/nookrel-adapters/tests/session01_audit_regressions.rs | 已提交且未修改 | 11044 | 1DC2343FA65DDF4244950C55F4EAE7E0A02CB3638712FBD5BE969CA903FC91C3 | — | 未登记变更目的 |
@@ -206,133 +230,156 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/crates/nookrel-contracts/Cargo.toml | 已提交且未修改 | 350 | 1BC9B89A43430BE642AEC9ADBB34560B467F2B6936048D58EC20F66F4BE874C6 | — | 未登记变更目的 |
 | app/crates/nookrel-contracts/src/api.rs | 已提交且未修改 | 5034 | 1126DE4D73F4FFF370FD617991CFD9C4EFCDF5CA46C9150F8A2144EFBD0FC2BE | — | 未登记变更目的 |
 | app/crates/nookrel-contracts/src/lib.rs | 已提交且未修改 | 5403 | D890EF8CCAD220C8AA8335128E5954B104BD84CFF695D86A253718C26113A6F5 | — | 未登记变更目的 |
-| app/crates/nookrel-domain/Cargo.toml | 已提交且未修改 | 339 | 0314B6D32335BC7446F4139053E1C6B6453B36CBF5E0DA41045273EB3F5D8A15 | — | 未登记变更目的 |
-| app/crates/nookrel-domain/src/lib.rs | 已提交且未修改 | 1841 | C4638DC7376E1B4A292E203E49B2FA35AFA22F9E0CDE67400B9E6A9A92BF020B | — | 未登记变更目的 |
+| app/crates/nookrel-domain/Cargo.toml | M | 487 | E6A65790A7C01ECF638E5C82DAC3B661534C5EFD1203C64FC2E9EA3D734CFAF8 | — | 未登记变更目的 |
+| app/crates/nookrel-domain/src/lib.rs | M | 2201 | D3CCDEC04EE191C85F533C426EDDDC4A81CE642E8C5AD6D30ECA5B9B996EB12C | — | 未登记变更目的 |
+| app/crates/nookrel-domain/src/workbook_calc.rs | ?? | 201408 | 7AFCD3479DBDAEED82C42B2FFE79BD0484F8A02A470873A25E1B35450FAD88B9 | — | 未登记变更目的 |
 | app/crates/nookrel-server/Cargo.toml | 已提交且未修改 | 463 | 02284D138A859860604AE11B337CE00BD7EA29EC4AB7920936AAB32503AFB62F | — | 未登记变更目的 |
 | app/crates/nookrel-server/src/main.rs | 已提交且未修改 | 9518 | 5569BDEAAF38DF6119A4B7670FC997D0F633540CDCA4BD8A4596E144A5424FFE | — | 未登记变更目的 |
-| app/crates/nookrel-web/Cargo.toml | M | 651 | 0BC1D0CCBAFE60A20FDA84065D8BCAE9293FB0854BBA00B41E6D15AE858E7914 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ActivityView-BALF8og2.js | ?? | 6024 | 59ED111139E022F2EED1FDAA296D6563544E2015C73720138FF3A3BC3AD3758E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ActivityView-BALF8og2.js.br | ?? | 2070 | ABAEFCB3616EF149892D0CF746127A4ACC0A84A3E41A661F68EE1AB9ABB3E876 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ActivityView-BALF8og2.js.gz | ?? | 2270 | E1D34F324BFA20D0BC0EA42AC190FDBF9176CAB7EE204B2CF19EA8BF702D463C | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/AppShell-BZ50Gwcn.js | ?? | 36456 | 9AFF4F3E3AD247DFA8AB99C18AA5301A3AF415E5FDB5B7DCC7E0C7BDB3038CF2 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/AppShell-BZ50Gwcn.js.br | ?? | 9382 | 3DBF729D2D4BD7028AC6FDD232C13355CE7DBBAA1B3FC881CA3E83CF3290D762 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/AppShell-BZ50Gwcn.js.gz | ?? | 10200 | 00C3205F68C8227F7F537018838247B0D61D095A07F11F45CB486C82C1ECCE3A | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/CommentThread-DMoecaRG.js | ?? | 7132 | C8887506944B35C6EEFE2C8315E62E1C54585B43C15C95797C4DF7290BD1A509 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/CommentThread-DMoecaRG.js.br | ?? | 2086 | 8EEE331D532B9DCFC6B270194ABD5110B248FC4FC6F7D32AD891306316087180 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/CommentThread-DMoecaRG.js.gz | ?? | 2303 | B6686594AE606C1D0F6CDD3025C384E096182AFE6E577920C7BD3E379167E290 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-BdLEDA4t.js | ?? | 42433 | 0B2826B0AC357B2C40CFB85712C48F9ABF3D5F5B10CA9F1B89C9B128E389AC8E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-BdLEDA4t.js.br | ?? | 10197 | CD5B84FEFAFBEE91AD73BBABED72FB17732BA490D4ACD49D37BBDA9D5BBFAB27 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-BdLEDA4t.js.gz | ?? | 10879 | 46B4455A4AADDF6872C4828A831D80C767971634F6F4B50A2BB9DB2E6C28E9C4 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css | ?? | 3875 | CFEF6B38991EBD71A6875035AF5A0C738D5B170534BCD9694DF105C84081E100 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css.br | ?? | 915 | 1E1CF16397B2C69DC9CE958D75D84B62DD4AC1F9CC970D7E32B2C7D700BFDAA3 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css.gz | ?? | 1025 | 3E94E2CA2FF457FDE6C14D9653F92C96887B052CC61F4A648284B5F15FFF365E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DraftTestPage-BRtqfc9v.js | ?? | 2984 | A313E392CEA0D3779FBDA90C10E5FC710CB60987C8B54E88AA988553B86990BA | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DraftTestPage-BRtqfc9v.js.br | ?? | 1244 | 167B2948773A3478EB0759936D97DD60E96864F747041F595EFA8E6766235C50 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/DraftTestPage-BRtqfc9v.js.gz | ?? | 1374 | F856FD526D4637F38D7078CA5F145BF74D4140B172B7292FD584AA394D7E88DF | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/FileCenterView-oOAYHYiF.js | ?? | 12088 | CB8281A31469E441A15FC2FD910FC483A0C30F5B1835FA291C4AE342134EA104 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/FileCenterView-oOAYHYiF.js.br | ?? | 3655 | 7FDD3C5C0798F73C604820D0CA12F36EF44E3F6DC69BF9AF387375D87E9281C7 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/FileCenterView-oOAYHYiF.js.gz | ?? | 3956 | 31A1AF628E3F65EE3CA615A5E5BF68F4A43FD57FC73B2469714F70149307FEC5 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/MineView-CyjPmokl.js | ?? | 8026 | 45604F44E927788FAA07CD4EF117DD50707D3C0A69CBC8CDAC2F3BF908C11B52 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/MineView-CyjPmokl.js.br | ?? | 2320 | 83C2B91B0C53E158546FDF8E97B9EF60DB303860BC93B0A01E460F4B76920638 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/MineView-CyjPmokl.js.gz | ?? | 2581 | B5BBA9DF287A24B255ACB4C93CF8C706F8200B6856B93AB3C8F4F587EE748182 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProgressView-B6ibw4Zz.js | ?? | 9829 | 6A386483F293CD10A273602FEBE4EE4C480B5A4B7CF1C12288DDDACBF9B36D2B | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProgressView-B6ibw4Zz.js.br | ?? | 2969 | 1CDC7BB03FF617408EF801A41B704EF02E1E529C689EB4AD384C1D9FD9786B9E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProgressView-B6ibw4Zz.js.gz | ?? | 3285 | 61A55360DEF5CDCD15FBCB7BCF3994522FBE4E41AC46956C145290D6C2390D22 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectHome-CuPdGcLa.js | ?? | 17271 | D9F85A544F4748E570792267FF4CEEB07106F802CB47771FCF44040A41E1D72E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectHome-CuPdGcLa.js.br | ?? | 4640 | 0A2BE2E083ABA8D6141D306C686F2C82CD5FBF0FCB055DF247FCE5A16496278E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectHome-CuPdGcLa.js.gz | ?? | 5015 | A0225C09A692BAA8E9BD8BB15060304CDAFBBAB04D86204F902408E716DB977C | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectsView-D7ww3vKh.js | ?? | 14079 | 07187234CC4FE8F24C0AC8C1D5F76DEBAA901253F8F99E1F5AA99F94A2C092C0 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectsView-D7ww3vKh.js.br | ?? | 4285 | B53D4BF403572E3CF01831DBC22C7B969E53A76A81BD871E91C58E8E3D5E624C | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProjectsView-D7ww3vKh.js.gz | ?? | 4675 | B4EE1507B65AA8407804220D504D594322C607AB0CBAF88D5AB3E42390FA6753 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-BCDFKXLr.js | ?? | 18228 | 1B054E4EC7B589552E91E0C0974555BED26B26AA3286E77AAC69510B9069847F | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-BCDFKXLr.js.br | ?? | 5792 | EBB87CD3B4DA46FE3AA3E4E18A3F593B08D49AFE49B0CAB41B880D89BB30730C | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-BCDFKXLr.js.gz | ?? | 6145 | 8A0983FC7BDC1A863CAECB53775708CCE9EEB16B37BC7ADB123A8DC1BEA02B9D | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css | ?? | 1833 | E6275B61D6A424359951D30B27377CD70D45E484B2DF19082D0B6A90A1036255 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css.br | ?? | 539 | 730139F890C7CF54A8234D13F53BC07309A3B0B646C9B15BBC7C4650C02EB788 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css.gz | ?? | 634 | 57B57629B504E1B97A84BB3149C371DA178CE1A40D89DCBAD83784F410235BDD | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/SettingsPage-CHV2BEu4.js | ?? | 12823 | BAE25D721E63D0949D8ABFC78FD8292F8020E29E5D560499FE6D41F50CAE59CE | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/SettingsPage-CHV2BEu4.js.br | ?? | 3513 | F121F7925D108BD35386C5EFEA67A7D8AE63B5378254AB1C1A7FBF61B83DCFCC | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/SettingsPage-CHV2BEu4.js.gz | ?? | 3837 | E3B4C5AE3ABD12508A504958FE91EDFBAB9FD2565E2CD9A89DE847F2037D27B2 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Cd442qj0.js | ?? | 321469 | BE09A59C83306CCD36021109CEC91C1A96D6C0473897266F0D8DDB1326E2ADFF | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Cd442qj0.js.br | ?? | 65656 | 6703C207AED70622AB510280533272D4B1AA51AC1E093139844656E9E700AC06 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Cd442qj0.js.gz | ?? | 76682 | 1EB284910DADFA8E63325A1A71535981B84D7B1C5DF741F0E9B9001C7472D006 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css | ?? | 35774 | 4DE9CE1E1B1D930A9A6C98AEB141EC8E9DCCC7FEF795CEB0628758721993DF3B | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css.br | ?? | 5407 | DE2CAE9D643DAC205B2DD820369FC861D01636C4A6126DCEF54EEEBE6C9A5CF1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css.gz | ?? | 5758 | D2696E7C62859FA47A9596284AACA2E55C5BEDE449D458AD84E9A3A5418BE85C | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TasksWorkspace-Bwmry6jW.js | ?? | 47074 | 6782F911C0CA376C4EF69D50104EE6AC4EA1341DDD08660AFFFDAC892FB54EE3 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TasksWorkspace-Bwmry6jW.js.br | ?? | 10250 | 62A43ECF34151528D603CBB5738FA537D91C418F5A569393A5157830A7317287 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/TasksWorkspace-Bwmry6jW.js.gz | ?? | 11176 | 201DC710A0FE678FD89F96605CB3AB0FC022AE94E47CA4C910009C10A60DD04B | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js | ?? | 46321 | AB28839F7A2BE478BF5F704945101048F0089AF48F043121120804513245F448 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js.br | ?? | 14164 | 3C6073F331DCA4CA365A2F9190A103DD774C024B915EB9439B017554FA107DB9 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js.gz | ?? | 14555 | FCD8618BA0257B33D1968D0CC9C5EBBA6D8D0CDDEFE471BF8D59F1EE287B65D1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js | ?? | 45575 | DB561A363AA92080F4DF524CD9A5A51A2D29320A62718AD9BECC4E20CE905B9E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js.br | ?? | 13143 | 014F01E1CEBCE185A2EBA83ACFB64D18EE573BE0DB32DBEFA694785FB761E800 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js.gz | ?? | 13503 | 0A44D4E9FECAC69314D0DD85704744AFBB492463AAD2DA0092E2F9A14D116FCF | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js | ?? | 9999 | 8D17DE9A4D7F64C8E1338F3E97D994050F093D842B823D79D45F283509856554 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js.br | ?? | 3257 | BAC7AC4945B3FB00DB7F1C15C958CDEE0E3CC42E5134601BF642F0D0EFF552FD | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js.gz | ?? | 3326 | 3A45883C51793863B432545B5E39A489FD198772F3B4537863FA9A8216F7DD23 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js | ?? | 2736 | 90A8F2D12AA852A3AF2487D47E6F23135E3DE11CB72E8B628FF6424D9B7188D1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js.br | ?? | 1251 | 98DA9FD66E15B52A17C23F0F2989576807B7E47E887BBB3E1EBE9414389C3DB5 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js.gz | ?? | 1346 | FD4D24E367FA70654337E496722AAE3DFB34C4076D0D495BEE10C9B76A36A6A1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js | ?? | 99245 | 4805FA3AAB0F7F01E6A027EECEFE6B1C581729625CF5FFA6A3355959C8CD831D | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js.br | ?? | 30425 | FED1F7D1AD4BF8388F221247A07D605371303F0BD5C62340689573D357A308B7 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js.gz | ?? | 31899 | 278412DACFF4471B95BF811528AC3C75CBF2A8146562B3DD670739DF0727CE53 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js | ?? | 3160 | CC9F3DAA8B35A4592A0AB729EA4989920A3E7D17DE0E229C5515F6D33670BDDE | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js.br | ?? | 1456 | C9A0A59A5E1F98DEED0186E99BFD6254A25353831811FDD024A2ECC8C9EA8D66 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js.gz | ?? | 1526 | 09590FE9A2EA7D524229DD1BFB50813586E2B4CA3EC4447FAE4FA850D5DD5A56 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js | ?? | 12577 | 706EA6F10853A57D34992EB3026675E92BAAAA1417AFD47A0479EC22A12FDD3D | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js.br | ?? | 4171 | AAB844E8E2AFA3954738E49BB1C0AAE298C91C69B01C5B56F3CFF6F4FCDC7356 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js.gz | ?? | 4346 | C8FFACECE7B5B6D589252873318DCFC01754A0EFE28E6365BA02AE71103D2CAD | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js | ?? | 6184 | A69A550D37175BCA832136C2E9F2A2DA9C1EF749727F518BBA55E1C9400250C2 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js.br | ?? | 1975 | 7FC30E0AEB1AD0BB9077FB66D06B10F81744DB6E4AC7C7B648953AE418AFC8DA | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js.gz | ?? | 2108 | BDC276800C708FD5171FB2DB1898A4FCA6CBDED9A2445272ECB3179BE91FA82F | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js | ?? | 6241 | FB65B89508A11E36261753FEC22D5F596D170C75D26F6FCD6D5E66AC579CC80A | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js.br | ?? | 2131 | E2502E83F4530AC74AC3E0297851591EC1C35C9B96EAE62E9B2EFABB996F3721 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js.gz | ?? | 2493 | 691EBEA4B7F25FB8861DF20EC28683FAB3A05583BA64039DE21F17F590F54B27 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js | ?? | 1589 | 50B0AE1A697A27A5DA98EE2216FD6379667191031C92CC5A75FA61A2659F6E67 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js.br | ?? | 584 | C7C602F6CC29BF848232225387582C1EB37CB5F3C6C2CB23D2644E42A87432FC | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js.gz | ?? | 629 | 9BD6F26EE6D3A9E449935AB22070E6BDCA7B102119FFBC8ED59FBDD910DCE18D | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/feature-CTIxuY1S.js | ?? | 477 | D7FF9C7EC934198F047428078876A2FD876DE2FA49C43437A9EBCDC10FF6DF5A | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/feature-CTIxuY1S.js.br | ?? | 265 | 12D94F68D6D1C230F4975C215A979510E58DCFA7C939F1BEAA41B3CD1E6BE5F0 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/feature-CTIxuY1S.js.gz | ?? | 297 | DB848FF159403EF4063F70A189B95C05E694700AC3A04DD934E1AFD9D93B83EA | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-B53AWa8z.js | ?? | 70705 | 30B2349AFFF57D84C9F58C8868551B865312680047A23118CEB31D4815E07BF8 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-B53AWa8z.js.br | ?? | 24374 | D14236650B95F9F670E9BDB5645F6DCDD3D05A6701B614F9A82C28E3CC055A92 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-B53AWa8z.js.gz | ?? | 25306 | 93CB02F3BF3D42EFBE13BD5B35F0ED5B1DADF6828A9F263608231D01C21FE8A9 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css | ?? | 4679 | 47496D124A552A3CDF6759C99FB012E2937E7A66182BF68C480AE4887BF85A1D | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css.br | ?? | 1214 | 04A2DC2C66F16C2CBAAB4BD84FDEBE3F2D70314D6789128A28F7B2BD889390A4 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css.gz | ?? | 1351 | C2717CAF325A67734CB799D74CE4C6F2B1E7E38E65F015F051CB845E526BFA76 | — | 未登记变更目的 |
+| app/crates/nookrel-web/Cargo.toml | 已提交且未修改 | 651 | 0BC1D0CCBAFE60A20FDA84065D8BCAE9293FB0854BBA00B41E6D15AE858E7914 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ActivityView-DJDo6Tiy.js | ?? | 6024 | 3698C886695FA12936AED66C4B8E1311A701B7E7B3B30F2DF02BE77DA1D01482 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ActivityView-DJDo6Tiy.js.br | ?? | 2082 | E992F7E927ED173A953191EE4FBE6F34EF2CBF3C306786B6FE3B3179DC80BDA7 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ActivityView-DJDo6Tiy.js.gz | ?? | 2288 | F925D53B5BA62403ADD3E5C38DCCA02529ABF4608DF4B8A903F659B485B1F8B5 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/AppShell-f-EZhEzM.js | ?? | 36456 | 7EBE0359E5A563928895DF20B53A23E90DB6CB520F2014CBBA8B24623BA83B2B | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/AppShell-f-EZhEzM.js.br | ?? | 9418 | 2E08673617F0914820F48443032D5B8D30E4A54A3DE87C2FD2E70AFD1726E520 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/AppShell-f-EZhEzM.js.gz | ?? | 10220 | C8049BC0C03B47FA3B6A3B58C816861ACCDBB55774CB3B40FCFF41C356162ECA | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/CommentThread-9BEtMv4V.js | ?? | 7132 | 677EEEF0788440E6AE366E503083B433EAAAEB7F3789F8839C3B4DF697B8BE5F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/CommentThread-9BEtMv4V.js.br | ?? | 2084 | 8296676147A84E41A28607405A4118ED9A87D434D51795DE11ED1DBBE96F3F91 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/CommentThread-9BEtMv4V.js.gz | ?? | 2298 | 2667F61D0C3F4CB7E33527023E906C05E9860417DF84EADD7D29F9F27C2BC49D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css | 已提交且未修改 | 3875 | CFEF6B38991EBD71A6875035AF5A0C738D5B170534BCD9694DF105C84081E100 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css.br | 已提交且未修改 | 915 | 1E1CF16397B2C69DC9CE958D75D84B62DD4AC1F9CC970D7E32B2C7D700BFDAA3 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CMZv-L6a.css.gz | 已提交且未修改 | 1025 | 3E94E2CA2FF457FDE6C14D9653F92C96887B052CC61F4A648284B5F15FFF365E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CjjErwwT.js | ?? | 42432 | 45D14948DCAE00DC6F6E0A785B6A973238042D7AFF69C33731B2D8543E467C22 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CjjErwwT.js.br | ?? | 10180 | 17CDD47352DB57CE89C579C29CB3C391081A3BCE833DB106595A9FFD9F4F4DAE | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DocsWorkspace-CjjErwwT.js.gz | ?? | 10859 | 3C4C984026A0E09C7D2B4E206868024F1EC736770FBDBF6BFCC51A2E768D5D87 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DraftTestPage-BZKE4b3W.js | ?? | 2984 | CCEC737A01C026C5A5DEF08EB59C73A701B2E3A69CE59D00FE786A4D8B24AA1E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DraftTestPage-BZKE4b3W.js.br | ?? | 1241 | FA217AA2CFAC4B2723631E8C3B4814B87EA2F5F697E8C454D2FC28D0C3663FCD | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/DraftTestPage-BZKE4b3W.js.gz | ?? | 1372 | 2CEB4BEB3317AEABD2099901A2DDF39029D4D3FA081CDA2C919272FCEFA295EA | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/FileCenterView-DIJLePbn.js | ?? | 12088 | D792D79AD2D22B3D59238BE9123AEB9490229A465F2E4A6B30CA4CBEBBA580A8 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/FileCenterView-DIJLePbn.js.br | ?? | 3620 | B076774B55C9EEA91D16FB84F4021F8DCB4D4C4E6193F87B597B5674F1DB2822 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/FileCenterView-DIJLePbn.js.gz | ?? | 3926 | 839DCD09545F60BC136ACE62BE74BA9382ABD36F0E2B6565DB0F5D2A541F0D8E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/MineView-Bq1EJw1c.js | ?? | 8026 | 483AFC38E38AFD71B051BA2C15542774F76C40CECACC4942651AB7CDB8AD5F3B | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/MineView-Bq1EJw1c.js.br | ?? | 2318 | CF72830184DB66AA29D44DD3DCF63DAB3B4D6FC883B5EA1381C0A6B9CD341CA8 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/MineView-Bq1EJw1c.js.gz | ?? | 2570 | 6834E56DC3823AD2455695D58A1F22857AACE06B753849E92629352112835918 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProgressView-DBXqwdON.js | ?? | 9829 | 4C00607FF413E3DB856EA94348A1F08399646D2A6BE886808422E3E6F05EDB83 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProgressView-DBXqwdON.js.br | ?? | 2938 | 1CD99D4EB4674FEBAAAA05E74BBF7D44C75D0B1CDB487EFD6B1AA6816DD7478A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProgressView-DBXqwdON.js.gz | ?? | 3262 | 4CBF6EE3D388280FC022A71386D727AF2A0465D7A9E7B57491F971E15AB73A4B | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectHome-DNfCuGVH.js | ?? | 17275 | 07E2861B34201A1C188E7AB604DB7338F683585DC6A3E0FDE7BE1783164621E2 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectHome-DNfCuGVH.js.br | ?? | 4672 | 12DCE68649E3E7211808C8B000DF8DD55DA55614AA0C5F8F81A2A73A2D63AB8D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectHome-DNfCuGVH.js.gz | ?? | 5059 | A4DCE1C46C703FAC9F2FCAF0BB912B55A582636401AFCE78AA7D3CB0CBF8A99E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectsView-D-JIDgch.js | ?? | 14079 | 6CF5E5373BEDABAC210C4DDEEF76E1DA09236251E495BC7216CCBF4603A3259D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectsView-D-JIDgch.js.br | ?? | 4279 | 3B3E0EF6DEEAE3F7B0B519E5A464A0813EA87318D681AFB60CC71F67D8AD3196 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProjectsView-D-JIDgch.js.gz | ?? | 4663 | 186333FD133474131A570B73BFCCF7174C43CADE7C64C06E87AACC8D4DB2EBC0 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-DLUNHk2v.js | ?? | 18225 | 1DB67660A1B0891D84C7CD56F3D05DBBD5D77A87B4C92122F229FC9AF7EBBDF2 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-DLUNHk2v.js.br | ?? | 5796 | 629453C92F3770A6E5FBAEDFEB7141BA9AD95E360BC5ECF2E822C4EBF7484360 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-DLUNHk2v.js.gz | ?? | 6155 | C5249A208545938A9AD879A75400139FDEE3764117A55949F819E9D31BA4F975 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css | 已提交且未修改 | 1833 | E6275B61D6A424359951D30B27377CD70D45E484B2DF19082D0B6A90A1036255 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css.br | 已提交且未修改 | 539 | 730139F890C7CF54A8234D13F53BC07309A3B0B646C9B15BBC7C4650C02EB788 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/ProseMirrorEditor-EoabOCzU.css.gz | 已提交且未修改 | 634 | 57B57629B504E1B97A84BB3149C371DA178CE1A40D89DCBAD83784F410235BDD | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/SettingsPage-AVbyu0eb.js | ?? | 12823 | D05FC1B821238A88A757381E25E4F9A70A422ECB0D2688E462F063497F5CD6D0 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/SettingsPage-AVbyu0eb.js.br | ?? | 3517 | 8759A7920C321343BB4B412AA1CA6EF5902B42FF42C52FC0A7C76AE22EA5B2FE | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/SettingsPage-AVbyu0eb.js.gz | ?? | 3853 | 740F2D0E07156E6D770DF3F17AA284A8760142381DBE7C9E75DF9F668BA8203A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Ds_SreP_.js | ?? | 324879 | 641D459A1585619349F00965A193304D17C17D55095A9761286DF64B372D1D75 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Ds_SreP_.js.br | ?? | 66608 | 50D0A38B23EB03208F44881A90E98BFF43A39E84B651B70F9E7E2D436555A18C | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-Ds_SreP_.js.gz | ?? | 77835 | 98D3054E54BFA713A6DB1EB10602564EE45DB2894A54282EF80868D20C701D11 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css | 已提交且未修改 | 35774 | 4DE9CE1E1B1D930A9A6C98AEB141EC8E9DCCC7FEF795CEB0628758721993DF3B | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css.br | 已提交且未修改 | 5407 | DE2CAE9D643DAC205B2DD820369FC861D01636C4A6126DCEF54EEEBE6C9A5CF1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TablesWorkspace-jM6xfTHr.css.gz | 已提交且未修改 | 5758 | D2696E7C62859FA47A9596284AACA2E55C5BEDE449D458AD84E9A3A5418BE85C | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TasksWorkspace-BGileJPz.js | ?? | 47074 | 2AB2A7A905CB4D306FFB47334F6EADF18BF25AD6AB35222E58E5C9CA9F4AB3EF | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TasksWorkspace-BGileJPz.js.br | ?? | 10182 | 2107EF4248E304936A12DD44AC0F781089CB614ACC059AFBB317EF9C5BEF171E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/TasksWorkspace-BGileJPz.js.gz | ?? | 11089 | 36F7C1C401BB2E9F96345B2EE632BADDA858276FD4D9900F0CEEDFA1787AC051 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-B9GBCMCt.css | ?? | 983 | 4952641AEDB555F8DF5A5F9F2307A88A10AAA7FDE54DB304BA3254E97EACE87C | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-B9GBCMCt.css.br | ?? | 363 | 13A04B6E918C8FF9C8B4DA87F52C1E13A51A232126DA80801C0DB3B85980D323 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-B9GBCMCt.css.gz | ?? | 443 | 7452AF496AC456FDA6141ABC492107AF87A7C9C7D5E63469691A0225025E92DF | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-CBF-dg3E.js | ?? | 64166 | 301E6A68EFC2A1AE5D6E46CB82AD6005ED13C3B33CBC579FC35C64F90B597C17 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-CBF-dg3E.js.br | ?? | 15551 | 7244415BE7050EB4000CF691D82D0C787798353A87E7DB12E86B77AB484ED456 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/WorkbookEditor-CBF-dg3E.js.gz | ?? | 16855 | 3108E4718927BAF213D3DE9C81F99F034A3C9DEDF5234C79D1D957F2D325386F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/csvPreview.worker-gCFWQ_lt.js | ?? | 1108 | E339CBB07CB8DBA221EB1966C2EFFDD4AEE888CCDBBC2C580F1F62FBF1D8B63C | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/csvPreview.worker-gCFWQ_lt.js.br | ?? | 560 | 60422C0867605D298618C3DCB4D18F4DBBDE9C6667A4EE4E192476BEBD75B8D9 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/csvPreview.worker-gCFWQ_lt.js.gz | ?? | 595 | 53B734FD961109518C6364818FB58B87C981E986E9B740D329C5D9A1C83EB237 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js | 已提交且未修改 | 46321 | AB28839F7A2BE478BF5F704945101048F0089AF48F043121120804513245F448 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js.br | 已提交且未修改 | 14164 | 3C6073F331DCA4CA365A2F9190A103DD774C024B915EB9439B017554FA107DB9 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-7A2QFgUL.js.gz | 已提交且未修改 | 14555 | FCD8618BA0257B33D1968D0CC9C5EBBA6D8D0CDDEFE471BF8D59F1EE287B65D1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js | 已提交且未修改 | 45575 | DB561A363AA92080F4DF524CD9A5A51A2D29320A62718AD9BECC4E20CE905B9E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js.br | 已提交且未修改 | 13143 | 014F01E1CEBCE185A2EBA83ACFB64D18EE573BE0DB32DBEFA694785FB761E800 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-BVTJwWXo.js.gz | 已提交且未修改 | 13503 | 0A44D4E9FECAC69314D0DD85704744AFBB492463AAD2DA0092E2F9A14D116FCF | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js | 已提交且未修改 | 9999 | 8D17DE9A4D7F64C8E1338F3E97D994050F093D842B823D79D45F283509856554 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js.br | 已提交且未修改 | 3257 | BAC7AC4945B3FB00DB7F1C15C958CDEE0E3CC42E5134601BF642F0D0EFF552FD | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8IC1Fqf.js.gz | 已提交且未修改 | 3326 | 3A45883C51793863B432545B5E39A489FD198772F3B4537863FA9A8216F7DD23 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js | 已提交且未修改 | 2736 | 90A8F2D12AA852A3AF2487D47E6F23135E3DE11CB72E8B628FF6424D9B7188D1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js.br | 已提交且未修改 | 1251 | 98DA9FD66E15B52A17C23F0F2989576807B7E47E887BBB3E1EBE9414389C3DB5 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-D8kIH5up.js.gz | 已提交且未修改 | 1346 | FD4D24E367FA70654337E496722AAE3DFB34C4076D0D495BEE10C9B76A36A6A1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js | 已提交且未修改 | 99245 | 4805FA3AAB0F7F01E6A027EECEFE6B1C581729625CF5FFA6A3355959C8CD831D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js.br | 已提交且未修改 | 30425 | FED1F7D1AD4BF8388F221247A07D605371303F0BD5C62340689573D357A308B7 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DQkrx3H5.js.gz | 已提交且未修改 | 31899 | 278412DACFF4471B95BF811528AC3C75CBF2A8146562B3DD670739DF0727CE53 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js | 已提交且未修改 | 3160 | CC9F3DAA8B35A4592A0AB729EA4989920A3E7D17DE0E229C5515F6D33670BDDE | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js.br | 已提交且未修改 | 1456 | C9A0A59A5E1F98DEED0186E99BFD6254A25353831811FDD024A2ECC8C9EA8D66 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-DUUsLrcv.js.gz | 已提交且未修改 | 1526 | 09590FE9A2EA7D524229DD1BFB50813586E2B4CA3EC4447FAE4FA850D5DD5A56 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js | 已提交且未修改 | 12577 | 706EA6F10853A57D34992EB3026675E92BAAAA1417AFD47A0479EC22A12FDD3D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js.br | 已提交且未修改 | 4171 | AAB844E8E2AFA3954738E49BB1C0AAE298C91C69B01C5B56F3CFF6F4FCDC7356 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/dist-Xh4J3TUr.js.gz | 已提交且未修改 | 4346 | C8FFACECE7B5B6D589252873318DCFC01754A0EFE28E6365BA02AE71103D2CAD | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js | 已提交且未修改 | 6184 | A69A550D37175BCA832136C2E9F2A2DA9C1EF749727F518BBA55E1C9400250C2 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js.br | 已提交且未修改 | 1975 | 7FC30E0AEB1AD0BB9077FB66D06B10F81744DB6E4AC7C7B648953AE418AFC8DA | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-en-BOymt-jy.js.gz | 已提交且未修改 | 2108 | BDC276800C708FD5171FB2DB1898A4FCA6CBDED9A2445272ECB3179BE91FA82F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js | 已提交且未修改 | 6241 | FB65B89508A11E36261753FEC22D5F596D170C75D26F6FCD6D5E66AC579CC80A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js.br | 已提交且未修改 | 2131 | E2502E83F4530AC74AC3E0297851591EC1C35C9B96EAE62E9B2EFABB996F3721 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/docs-zh-CN-BlUtK6k9.js.gz | 已提交且未修改 | 2493 | 691EBEA4B7F25FB8861DF20EC28683FAB3A05583BA64039DE21F17F590F54B27 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js | 已提交且未修改 | 1589 | 50B0AE1A697A27A5DA98EE2216FD6379667191031C92CC5A75FA61A2659F6E67 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js.br | 已提交且未修改 | 584 | C7C602F6CC29BF848232225387582C1EB37CB5F3C6C2CB23D2644E42A87432FC | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/draftStore-DAWfVoOt.js.gz | 已提交且未修改 | 629 | 9BD6F26EE6D3A9E449935AB22070E6BDCA7B102119FFBC8ED59FBDD910DCE18D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/feature-C4-dlXvV.js | ?? | 611 | 648D063FD99703810449C2322B80EC45F522BBF1B5D7C0BD542B005DC858B88E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/feature-C4-dlXvV.js.br | ?? | 300 | B7DC98E5E6C7CE0262361174537B7A138B2DB431CAD2C96AD317450382F8450F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/feature-C4-dlXvV.js.gz | ?? | 332 | 010EFD8FE9FB4461EABB7E5047DE030F850530FFCB3BEABDB766CB5FA05A8E29 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css | 已提交且未修改 | 4679 | 47496D124A552A3CDF6759C99FB012E2937E7A66182BF68C480AE4887BF85A1D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css.br | 已提交且未修改 | 1214 | 04A2DC2C66F16C2CBAAB4BD84FDEBE3F2D70314D6789128A28F7B2BD889390A4 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-C8DDskWU.css.gz | 已提交且未修改 | 1351 | C2717CAF325A67734CB799D74CE4C6F2B1E7E38E65F015F051CB845E526BFA76 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-ypp26dw5.js | ?? | 71010 | 122C3C3D991E93386576A11BAB3FD333B3E9DB0C7D79372B56F40B37E8715831 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-ypp26dw5.js.br | ?? | 24475 | 119BC57D1C27627D2D070B9CD0E7B40060482FFC7EEC16725EA2064DD2153F3C | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/index-ypp26dw5.js.gz | ?? | 25427 | 3DB76261552D922BBD142556A46A9EC0DCA0E47EF618BBFF185DD8C8324EE319 | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-en-CM6WFDUn.js | 已提交且未修改 | 21006 | F0294D7FAF06952FF375FED537DA28C6FC490C6F5AFBD089F9119637C3F7E6ED | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-en-CM6WFDUn.js.br | 已提交且未修改 | 6014 | ECDE5ABF57DFFE780C7CC50799CB94C27CE187CBEF6F3374E4BF2B616C9F1FF2 | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-en-CM6WFDUn.js.gz | 已提交且未修改 | 6353 | 89A4A48B7D20157ADEB27769E93C1C9B111A7BE2FBE99EBF7010AB742629624E | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-zh-CN-Dhgbpb5F.js | 已提交且未修改 | 20628 | 20305E8C3ED9E1503D14DCC7E94D3F4085F4D06C4EF080A543C84CBAA4C51B88 | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-zh-CN-Dhgbpb5F.js.br | 已提交且未修改 | 6283 | 5DA8FBEDE37D0EAA3CDE9831454F8D378A62904B497619C799ED8ECAE6C09C60 | — | 未登记变更目的 |
 | app/crates/nookrel-web/embedded/assets/locale-zh-CN-Dhgbpb5F.js.gz | 已提交且未修改 | 7188 | 46B738A9A0B94A270FA58455FDD80E8E4F8291F6A33F766716FBAF5FF2C4D182 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js | ?? | 220 | 2C55C133304E5E5F2CCCFDB0CF7DE66D8EE0F14725202FD1533084FE9F2F300E | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js.br | ?? | 164 | E6A096EA1956FC4AF0C4B41091517E1FF6C4A81AADF8FF81BB58C231B54F2B91 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js.gz | ?? | 196 | 4A0DCF77E9441AC98C59915D4E8E6194D368F2397AB0C8F52FE181FA5D52B27A | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-en-CmYdf9oD.js | ?? | 35766 | A7A8A783E587DAD0CF7A269CE0E52E054C108D454E4D477A0627CC0AC7D3E881 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-en-CmYdf9oD.js.br | ?? | 8861 | C3F6EE26697781151CD3DEBF64DD00B8BAE7183A5152EC44B4FD547DF1F0C0B1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-en-CmYdf9oD.js.gz | ?? | 9229 | 5A1C550B4806F3FBB48119B12807FC217938EDF9CF86EB8A6998AE2A361C74DA | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CkL5w3Wc.js | ?? | 36133 | 3640647ABFEF9DAFCC940DEC71A469C4AD0BE9BF4F9778497C63500BF4C289E3 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CkL5w3Wc.js.br | ?? | 9310 | 3F175971888DEC11161708B0A655E00277D07B44398B2262D5CE64238A243FEC | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CkL5w3Wc.js.gz | ?? | 10442 | 66968C947098CD46D0EE77D3002132F081F28F4D52535C0212D31A86E40938BC | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/index.html | M | 394 | 560646464B26CFBEE6F259A7388A19F12C73287E2917994B094DE7FA4A6527C2 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/index.html.br | M | 175 | AB8AA1BA70F4CC1B15541C69328DB8614F53A670843698B0FC7CA7494B6037C7 | — | 未登记变更目的 |
-| app/crates/nookrel-web/embedded/index.html.gz | M | 267 | 594D598277BC10427AA77B33B931F57C8310053CC702FC4D6651A8AA83B49A20 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js | 已提交且未修改 | 220 | 2C55C133304E5E5F2CCCFDB0CF7DE66D8EE0F14725202FD1533084FE9F2F300E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js.br | 已提交且未修改 | 164 | E6A096EA1956FC4AF0C4B41091517E1FF6C4A81AADF8FF81BB58C231B54F2B91 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/rolldown-runtime-P3Pd_6ND.js.gz | 已提交且未修改 | 196 | 4A0DCF77E9441AC98C59915D4E8E6194D368F2397AB0C8F52FE181FA5D52B27A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-en-BywxVpXi.js | ?? | 36063 | 46DC6BDFDBAA41670C59712086480148EB6FFECBA555618584D48B99B4CF099F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-en-BywxVpXi.js.br | ?? | 8925 | 3F04318789A958719DC7B68548ACC5BFF571514E1289EF81BE9FF0DAFC2C8BBF | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-en-BywxVpXi.js.gz | ?? | 9298 | 9D51E33C82B82D55FA5F6697688FBDB602EDE6705EA30E86F25D532660AD3C13 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CafdmUyK.js | ?? | 36447 | D275F62F0898E133E01A67B05CFAF885D0FA7DCFA0720EA4F44D6DC4EA80493A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CafdmUyK.js.br | ?? | 9378 | 48A8052056ACC8A68458D05D7A86E1AC51FB9FD9FBDF0E7BB0FCB3246A0C54F1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/tables-zh-CN-CafdmUyK.js.gz | ?? | 10514 | DA4326F81F6D268C45A585E35B32CD61D7FE6A803BCD6AFE48E355D372505F6F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbookCalc.worker-BTEg_xj7.js | ?? | 1072 | F8175536972AF2AF37A619C71663BF58661E742CC5CBE93B904C17612038CE4E | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbookCalc.worker-BTEg_xj7.js.br | ?? | 525 | B7D53B90627D43CDF578826FD0E5DE4811C29A7B0DD5242B84437613CD85D97D | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbookCalc.worker-BTEg_xj7.js.gz | ?? | 581 | 1A6BCF5CF6F390D7D62B7C5DFD88B72ADEFB6BC77AD8BF55F80C58E78610D7E4 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-en-Dg6dk6IC.js | ?? | 6872 | 9390ECA3BE47E2FF1D2A7BC577FD4AE81094E495CFD54E79B4AE26BD9FB057F9 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-en-Dg6dk6IC.js.br | ?? | 2079 | 44DBE75D77C3437376D75D685AAE2073F4FED307A54587371478D5ED3A0E4CF4 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-en-Dg6dk6IC.js.gz | ?? | 2191 | 67E7984AD7C387716C38DCE45A0D38DC1ABE1A832C8B14AC553342A8B221D59A | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-zh-CN-Bhk7_PSI.js | ?? | 7141 | 8BA38D053965C3226A3BA8BF128C8035819A27A8F89E6C55674CF39A12455EB0 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-zh-CN-Bhk7_PSI.js.br | ?? | 2313 | A518C789B0832E43E505E8D8560768E0D808D9DBD3C55ADA496D5673B69EE99F | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/assets/workbooks-zh-CN-Bhk7_PSI.js.gz | ?? | 2735 | EF3C67FF6694BB2DDCDF5CCDB6C805D9517657E87882A6E7DEEB9B31F38BB0BD | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/index.html | M | 394 | EDE0F91441C989FDA0DA3E926775A29E73435C371FB8A16C4B9CE205650B33BF | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/index.html.br | M | 175 | E4F4DFD71F64692FADF76F14E6FBD69EA173CFCAD7EFC30AFBEEE361C70916E2 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/index.html.gz | M | 265 | 78C343E56C60648706A918B05D6BD644DD064C0D350DC457314425C580EFA531 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/nookrel_domain.wasm | ?? | 509288 | E1FAC2741397000A07136D1E251B5B94250AC6D5EA5303244DC0DCF794F135D4 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/nookrel_domain.wasm.br | ?? | 143903 | 4BCC5EA2955B7AEF2869F79A9AB4B263844525788335A15E082C4C4E6AA89C44 | — | 未登记变更目的 |
+| app/crates/nookrel-web/embedded/nookrel_domain.wasm.gz | ?? | 161239 | 6FEF140AA3242A85102D0917935E3CDB888987FC1D5960B78432E2DCE4A2339F | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/activity_api.rs | 已提交且未修改 | 4490 | 2C0D8F0230F3CF78F07FA45544C377A3DDC15427FE06D00197595EAE88AE8E47 | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/auth_api.rs | M | 65290 | B480A609648245470A5E710980E7B16F58FD6F7EE7263069FFE61DCDAC02F9F7 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/auth_api.rs | M | 65815 | 3AFC49B0F139475C23044512B18BC65D93F8E69232E136FD9CF0EEFACA878F3E | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/comment_api.rs | 已提交且未修改 | 10702 | 881C1EBF63C7E6F7C8FB2C08AD86F18BF6FC5CBB4B4F78C4BE0A46C2A4E417DA | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/doc_api.rs | ?? | 61202 | 82B49B42D585A0D0CEA649882AF7E8A8A1161CF253E38152A723157CC1065635 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/doc_api.rs | 已提交且未修改 | 61202 | 82B49B42D585A0D0CEA649882AF7E8A8A1161CF253E38152A723157CC1065635 | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/events_api.rs | 已提交且未修改 | 17196 | E271B325852B08409FE8B9191F087B450250061F84553830D42D99C66011DDD9 | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/file_api.rs | 已提交且未修改 | 31080 | 53E9A7A2D1E7872CF73849A11A92345FF510FCC6FA16168E8B6F0B09AE8D4BA5 | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/generated_assets.rs | M | 23521 | 4DC3EFDBF71A22E5D86D305E6760305F4CEB2585A17AD21FA07C3E7BA3148AFE | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/lib.rs | M | 19608 | 6474004B8BA84042068271046A3AE742A274D6C0841821F09BED2D13DC6BC464 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/generated_assets.rs | M | 28111 | BD84766D445E726B56BDC461EA7F66764EC2D14D16A72949722B3A58154D408B | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/lib.rs | M | 19678 | ABEFDE91B165E2A41DA65596546815F04BBE31883FE56B88B535095D3CA52BA5 | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/mine_api.rs | 已提交且未修改 | 1656 | 3DD89772587DA585E2E879832C83261D38AB72E5B423AE45365693FDC900ED9C | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/offboarding_api.rs | 已提交且未修改 | 10253 | 4FCA4A2641471FCF68D3B402BB08209D3DFBDE3E90EF9A97F8C223AAFA84D6F0 | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/progress_api.rs | 已提交且未修改 | 5116 | D4099E5FCA31786505B79270F20260ACF39FC63A2F1EDCE57B765ED9C89A66D5 | — | 未登记变更目的 |
 | app/crates/nookrel-web/src/project_api.rs | 已提交且未修改 | 25988 | 22A83234CBC0A6D21E7E251C0A7FAE948D1FC272984A7031E8DB59E76B0E81F8 | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/table_api.rs | ?? | 142925 | FE633BF0D11A28578BF50082D5C586695DD0D7EE07C7CC12E62642C7B8F48E69 | — | 未登记变更目的 |
-| app/crates/nookrel-web/src/task_api.rs | M | 35891 | EFFFE37FDFF7679F9EDF26E56FF96451F5BBBF0B91CE4ACEEB538DC1BA3C3209 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/table_api.rs | 已提交且未修改 | 142925 | FE633BF0D11A28578BF50082D5C586695DD0D7EE07C7CC12E62642C7B8F48E69 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/task_api.rs | 已提交且未修改 | 35891 | EFFFE37FDFF7679F9EDF26E56FF96451F5BBBF0B91CE4ACEEB538DC1BA3C3209 | — | 未登记变更目的 |
+| app/crates/nookrel-web/src/workbook_api.rs | ?? | 93535 | E9640636EB7C1A19F558EEC0D4AC505F49D4CE87B83BA06C9FA871E790AF4185 | — | 未登记变更目的 |
 | app/crates/nookrel-web/tests/health.rs | 已提交且未修改 | 7120 | 66FA8B9B176753D94D6B9D278DDE794CE727784F077FB535C80C8ACCC38B1C87 | — | 未登记变更目的 |
 | app/crates/nookrel-web/tests/t030_auth_web.rs | 已提交且未修改 | 16038 | E3AC24B328A792DB5551ABEB1CA51B4EB22F074146C2970F39CFDAC2E3872222 | — | 未登记变更目的 |
 | app/crates/nookrel-web/tests/t031_nav_shell.rs | 已提交且未修改 | 5092 | 4B83B2F62C553CD1F8215C83590FF54E565C7492F3FE33CD51EF772C64176A48 | — | 未登记变更目的 |
@@ -354,32 +401,48 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/crates/nookrel-web/tests/t051_chunked_uploads_range.rs | 已提交且未修改 | 14283 | 024E0E477F1470F05E748F6DE5599F47A15E88288D32337DB7617BC1ECC7EC13 | — | 未登记变更目的 |
 | app/crates/nookrel-web/tests/t052_file_center.rs | 已提交且未修改 | 12251 | A6CB699F3468A326D9A1D37860EEE4E1E662E3BB5E6FB304F12C5AF22C97C581 | — | 未登记变更目的 |
 | app/crates/nookrel-web/tests/t053_safe_previews.rs | 已提交且未修改 | 11829 | 35E12FF0413B96C47EDEC5FB12072E57994E3C328D62E78600AA4386B64FB32B | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t054_documents_core.rs | ?? | 18912 | ECC505E9EE3BF93196ACD889F925EA0BDBD4685ABF7C90A768AA1A0B07F27224 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t055_document_blocks.rs | ?? | 7558 | 1195CCA8FD839717A2BA6A5B0EC33EDF3055A0DDDBC9D89C2C5CC847AD726AE7 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t056_doc_org_links_comments.rs | ?? | 14511 | A049389A4D4E9B05B919CCE6CEA58AB7D59280F600E6C23271B1F0CCC0D4358E | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t057_doc_exchange.rs | ?? | 12925 | 0F6E4E294A281781F3EDCFE7AC8128D3074AD3EF3C12DC2693AF5677AD193288 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t058_doc_pdf_typeset.rs | ?? | 10477 | 71C4A4B5FD954E7F1615CC01B8951BB93EACB780F489648C19108635BCFE4822 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t059_tables_core.rs | ?? | 12607 | 1EB2657EC02618DC2E95E18D3D556982CF8A86E985D8C32291C246A4E2EA9EC6 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t060_table_leases_batch.rs | ?? | 15788 | 10B2144B851D738CFBE464A8694D7EEAA9D296D204777170815F7D7686C538AD | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t061_field_types_text_numeric.rs | ?? | 10500 | E96B291709850F760270BA3C5A8EF233060E04C8333A796EB89F9FEF3C29141D | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t062_table_temporal_select_fields.rs | ?? | 23770 | 30DDECE296D13122CE25F0D6EB32F7539E6792735CAB31D3FB0D90FB99F14335 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t063_table_refs_system_fields.rs | ?? | 30164 | 8241A4D73AE8D7D57FC04B3459A5E056747DE422D9766DE58991408DB71DEF7A | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t064_table_constraints_deps_sensitive.rs | ?? | 38202 | DBAC4F597CAE089C161C02695C7A1A4F02C6CA6A5B23B536D8E1937E882AACDD | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t066_grid_batch_clipboard.rs | ?? | 28301 | 100098D6297D3A617EF3807F461218E52DDAE787BA6E0BD712F311CD07950E8F | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t067_grid_layout_reorder.rs | ?? | 24792 | 9D10A178F874B68B8BF7445C4087011B93272E828B6045AB8AB7281BF180C993 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t068_record_detail_task_links.rs | ?? | 24834 | 162437365DC5E848B6563E3FDCD704DEA8D87FA737C915974D0B90364A59B245 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t069_filter_sort_group.rs | ?? | 36855 | D745FE327DAFE62894C532DBAFAD18DB656E71AC1E088E474FCA59BA9BB8C88C | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t070_batch_update_jobs.rs | ?? | 35991 | F9061A7F2A1D8E3BB98882330695E4590B85D3CEE6106164AC9C50D1CABC1C36 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t071_saved_views.rs | ?? | 34445 | 5D305DB1B85835461E3A67515C9EEC84030C73573377E1E738BA512D44C17620 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t072_kanban_view.rs | ?? | 40502 | C68B4E1401B96FF1ACF421E360BA12B1A066B7DA4E4489F03003EE3ABD50D5E8 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t073_calendar_view.rs | ?? | 52072 | FB2822741CCE93201545CB803DE7AF14AD624D02C4A95ECF93CAF5BD202F27F6 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t074_gallery_form_views.rs | ?? | 49068 | E60C0532F8BD0C92994262904906A9FB2F189E9862F76DD725D63651F9F6A5BE | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t075_cross_table_relations.rs | ?? | 36941 | F07FD5FDDB4ADADE05A7EF9664ABAF40667F0250B1356DE27EACEDFBBD70BDB1 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t076_lookup_rollup.rs | ?? | 32766 | B0958A1FE20EC1088B49CB093E4AA4FD940580CEBD206BCF04180C4DB75DAB5C | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t077_formula_ast_deps.rs | ?? | 29354 | D1E5E02C47F0B2C54AF13D28B4AFC3860F8B61A26387771E3CC054979C56BBE5 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t078_formula_functions.rs | ?? | 66332 | B71EB708C8D0740037BE3CBD9D0CD69FECACD8FDA31EC0C9E58E4ED5D6D58D0B | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t079_recalc_seq_recovery_deps.rs | ?? | 50292 | C7B6C7148CD4849F9F030C15E83C626868D6D1787D07C315E8FAEFBE45D5A3F9 | — | 未登记变更目的 |
-| app/crates/nookrel-web/tests/t080_doc_table_refs.rs | ?? | 35346 | BCEF6911983A32974B7F56C38EA9E1D25AB330F466B2B539873F878846B480A0 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t054_documents_core.rs | 已提交且未修改 | 18912 | ECC505E9EE3BF93196ACD889F925EA0BDBD4685ABF7C90A768AA1A0B07F27224 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t055_document_blocks.rs | 已提交且未修改 | 7558 | 1195CCA8FD839717A2BA6A5B0EC33EDF3055A0DDDBC9D89C2C5CC847AD726AE7 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t056_doc_org_links_comments.rs | 已提交且未修改 | 14511 | A049389A4D4E9B05B919CCE6CEA58AB7D59280F600E6C23271B1F0CCC0D4358E | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t057_doc_exchange.rs | 已提交且未修改 | 12925 | 0F6E4E294A281781F3EDCFE7AC8128D3074AD3EF3C12DC2693AF5677AD193288 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t058_doc_pdf_typeset.rs | 已提交且未修改 | 10477 | 71C4A4B5FD954E7F1615CC01B8951BB93EACB780F489648C19108635BCFE4822 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t059_tables_core.rs | 已提交且未修改 | 12607 | 1EB2657EC02618DC2E95E18D3D556982CF8A86E985D8C32291C246A4E2EA9EC6 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t060_table_leases_batch.rs | 已提交且未修改 | 15788 | 10B2144B851D738CFBE464A8694D7EEAA9D296D204777170815F7D7686C538AD | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t061_field_types_text_numeric.rs | 已提交且未修改 | 10500 | E96B291709850F760270BA3C5A8EF233060E04C8333A796EB89F9FEF3C29141D | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t062_table_temporal_select_fields.rs | 已提交且未修改 | 23770 | 30DDECE296D13122CE25F0D6EB32F7539E6792735CAB31D3FB0D90FB99F14335 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t063_table_refs_system_fields.rs | 已提交且未修改 | 30164 | 8241A4D73AE8D7D57FC04B3459A5E056747DE422D9766DE58991408DB71DEF7A | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t064_table_constraints_deps_sensitive.rs | 已提交且未修改 | 38202 | DBAC4F597CAE089C161C02695C7A1A4F02C6CA6A5B23B536D8E1937E882AACDD | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t066_grid_batch_clipboard.rs | 已提交且未修改 | 28301 | 100098D6297D3A617EF3807F461218E52DDAE787BA6E0BD712F311CD07950E8F | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t067_grid_layout_reorder.rs | 已提交且未修改 | 24792 | 9D10A178F874B68B8BF7445C4087011B93272E828B6045AB8AB7281BF180C993 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t068_record_detail_task_links.rs | 已提交且未修改 | 24834 | 162437365DC5E848B6563E3FDCD704DEA8D87FA737C915974D0B90364A59B245 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t069_filter_sort_group.rs | 已提交且未修改 | 36855 | D745FE327DAFE62894C532DBAFAD18DB656E71AC1E088E474FCA59BA9BB8C88C | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t070_batch_update_jobs.rs | 已提交且未修改 | 35991 | F9061A7F2A1D8E3BB98882330695E4590B85D3CEE6106164AC9C50D1CABC1C36 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t071_saved_views.rs | 已提交且未修改 | 34445 | 5D305DB1B85835461E3A67515C9EEC84030C73573377E1E738BA512D44C17620 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t072_kanban_view.rs | 已提交且未修改 | 40502 | C68B4E1401B96FF1ACF421E360BA12B1A066B7DA4E4489F03003EE3ABD50D5E8 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t073_calendar_view.rs | 已提交且未修改 | 52072 | FB2822741CCE93201545CB803DE7AF14AD624D02C4A95ECF93CAF5BD202F27F6 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t074_gallery_form_views.rs | 已提交且未修改 | 49068 | E60C0532F8BD0C92994262904906A9FB2F189E9862F76DD725D63651F9F6A5BE | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t075_cross_table_relations.rs | 已提交且未修改 | 36941 | F07FD5FDDB4ADADE05A7EF9664ABAF40667F0250B1356DE27EACEDFBBD70BDB1 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t076_lookup_rollup.rs | 已提交且未修改 | 32766 | B0958A1FE20EC1088B49CB093E4AA4FD940580CEBD206BCF04180C4DB75DAB5C | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t077_formula_ast_deps.rs | 已提交且未修改 | 29354 | D1E5E02C47F0B2C54AF13D28B4AFC3860F8B61A26387771E3CC054979C56BBE5 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t078_formula_functions.rs | 已提交且未修改 | 66332 | B71EB708C8D0740037BE3CBD9D0CD69FECACD8FDA31EC0C9E58E4ED5D6D58D0B | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t079_recalc_seq_recovery_deps.rs | 已提交且未修改 | 50292 | C7B6C7148CD4849F9F030C15E83C626868D6D1787D07C315E8FAEFBE45D5A3F9 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t080_doc_table_refs.rs | 已提交且未修改 | 35346 | BCEF6911983A32974B7F56C38EA9E1D25AB330F466B2B539873F878846B480A0 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t082_workbooks_core.rs | ?? | 10977 | A8BD149B1BFD02DF7886020F47D2AB270E4F3FF4E1F04D8AAF9996486C16B00E | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t083_workbook_sheets.rs | ?? | 12021 | 849319C47804A905ECC6591D7EA5BC26841F8FB5E265B517B7A5B854181F3D0D | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t084_workbook_edit_ops.rs | ?? | 12045 | 8A2B69AA0EE29F7585CDE46C58E10E8FAE37D1FA834FD027B70A60DCA67D9207 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t085_workbook_format_protect.rs | ?? | 12407 | 4E307995BE88F7CAA2F6575419468D67831CDAED3487CFA8A680F51CA4869B6A | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t086_workbook_refs_deps.rs | ?? | 13582 | 1EA55E8BE0528456E1B61EB24BC206D219E07C66E0C60A2A8273B4C5AAC7970C | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t087_workbook_cond_stats.rs | ?? | 12163 | 4D48B4F71395CC5B606C0C95E48CBA7812FB923706128D1CDF78BAC6D410C105 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t088_workbook_lookup_dynarray.rs | ?? | 12193 | 6B3D5384D10FBBF56A8579C9718D404A8E78D59915DFEA164464823179F6F3B9 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t089_workbook_text_date.rs | ?? | 10158 | 828FD61EDA3FE093766D24592640F6CE4B33F5A55E7C37CBEA5A2E79FD242B5A | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t090_workbook_financial_let.rs | ?? | 10524 | B9C7BCAAE494793412F872237D1D925486D0388357787287AF4C8B8E1D207F60 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t091_workbook_charts_images.rs | ?? | 11451 | 85D1EB25C036A83402F660995A2C48147AAD34023E7543B98817CE974E6B590E | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t092_workbook_pivots.rs | ?? | 11425 | 54944AF31322E399374F4BCE818BEBE8B359A44F28C04640887D78A5328C1E81 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t093_workbook_print_refs.rs | ?? | 13089 | CA258E1F21CF14A4FEA946B4AEC0880502FFCE746F163CFB4A5CD5E8EA182F9C | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t094_workbook_csv.rs | ?? | 7941 | B16A9B5826BC01E9F5A37EF74BD13221CDD2AD387374B24E8DED056309B4FAA8 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t095_workbook_xlsx_inspect.rs | ?? | 10869 | 3930F939942BF9BE44F59F752F0495E1496E94F26540567D16C0BCB14D808B36 | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t096_workbook_xlsx_roundtrip.rs | ?? | 11029 | 8B6E1EE6CF28CA73F29344533A630B7A04D1E175BEB11CB391956941FE16821A | — | 未登记变更目的 |
+| app/crates/nookrel-web/tests/t097_workbook_bg_jobs.rs | ?? | 11305 | 7350D31B032F6E624D9508A5E6A91983875E542F3EC529DEAC8BCB12CF9DE027 | — | 未登记变更目的 |
 | app/docs/architecture/T003-架构与依赖决策.md | 已提交且未修改 | 106807 | E94E59BFD9CA12F1DBC687D29970B8469B74286010586AC3CBEB29D7336229A2 | — | 未登记变更目的 |
 | app/docs/architecture/T005-依赖锁定与漂移登记.md | 已提交且未修改 | 2748 | BF65C5EF7DF3171669CC9DCBEF0ECF12D4D400784BB0BD8A2AA075A265FF99D3 | — | 未登记变更目的 |
 | app/docs/architecture/boundaries.json | 已提交且未修改 | 5197 | 72E8A08AD26A9512117D5F2C647E195C3FAB7063D27430DA65D45F87DC21DC9D | T003 | 单体边界 10 条规则、13 类常驻依赖禁止清单与按需启用特性策略 |
@@ -393,14 +456,24 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/docs/architecture/references.json | 已提交且未修改 | 11192 | 5BF4F866A516764F72E09ACECA9246B781439360E5A53105A705A92534A6B1A5 | T003 | 第 16 节官方资料的核对结论、依据与不可达地址的替代来源 |
 | app/docs/architecture/registry-snapshot.json | 已提交且未修改 | 130275 | 801105E4A7D79E197A479783363C993ED6BBD11CE53B02D3451B84D056847819 | T003 | 注册表与官方资料快照：抓取时间、66 个包的版本许可与完整特性展开、125 个来源的状态与摘要 |
 | app/docs/architecture/sqlite.json | 已提交且未修改 | 6524 | 8381F7CDDFC88305DA2436241DFEA9BD45F319C2B298C682C7869C098C911EE8 | T003 | SQLite 候选版本、WAL 具名修复、FTS5、在线备份接口与 WebAssembly 目标支持 |
-| app/docs/conditions/T004-外部条件与预算登记.md | M | 92589 | C40F44B484009FC21C66E6E3244CFE2BD6FBF7DEDCD1EB0BD53E70701C0A1EBE | — | 未登记变更目的 |
+| app/docs/conditions/T004-外部条件与预算登记.md | M | 92963 | 6662925ACA2E52C96138CD88555342B514DE7D2ABA3EF0CFD15CAAFFCD72CB00 | — | 未登记变更目的 |
 | app/docs/conditions/budget.json | 已提交且未修改 | 9989 | 032F401FA7B79C3504DA530EA639944B429277A5841C8C09E68F47D7128AC01E | T004 | 运行费用构成 19 项、容量预警配置与 6 项服务配额登记位置 |
 | app/docs/conditions/build-machine.json | 已提交且未修改 | 27894 | E96B81AF07B49DF269C6D80457B37FBE5A14E98BB8E8169D063602E7D5BAA0BA | T004 | 构建机两次只读预检的 35 项事实、3 把主机公钥与指纹、预检记录与出站结果；由原始输出生成 |
 | app/docs/conditions/ec05-precheck.txt | 已提交且未修改 | 465 | BA889A2AF569AA049557D577233DCCEBF48862A9438923B6FE9C5193334607A5 | — | 未登记变更目的 |
 | app/docs/conditions/ec06-ec07-arm64-verify.txt | 已提交且未修改 | 527 | 30E0E030039CED9A2383D0F9CABEEE6E50E587FEF4BC0ED6A936A9AD761F5128 | — | 未登记变更目的 |
 | app/docs/conditions/ec08-mailpit-precheck.txt | 已提交且未修改 | 750 | A7200ECDFAE1D6691DB5F42F9ADC25CD4C4408611849E5C3115638A00FB2B7F2 | — | 未登记变更目的 |
-| app/docs/conditions/ec09-font-verify.txt | ?? | 471 | 207F049E452950E52007FD6C56D344666370A7E97969D49C7598C6D64B5E2D54 | — | 未登记变更目的 |
-| app/docs/conditions/external-conditions.json | M | 58362 | 685A3A064A9FC6D627A91CCCBEACB47089486E98BCF8630F9B59EA5B815BE862 | T004 | 外部条件 25 项（计划任务行 12 类与公共注册表只读查询）与 25 条 PRD 条款依据；每项有首次使用点、无交互入口、限额、清理、缺失影响、授权、状态与解决时限 |
+| app/docs/conditions/ec09-font-verify.txt | 已提交且未修改 | 471 | 207F049E452950E52007FD6C56D344666370A7E97969D49C7598C6D64B5E2D54 | — | 未登记变更目的 |
+| app/docs/conditions/ec10-excel-precheck.txt | ?? | 1023 | 5550E38C5E31EE46C26316C2FD8C2B0ABF176D38A5D08D76714CEC5F23B14468 | — | 未登记变更目的 |
+| app/docs/conditions/external-conditions.json | M | 59100 | 59903187E3B6901C1758DCD3A7CBAF17BC5C2CA4089209964C4BE699F71808A8 | T004 | 外部条件 25 项（计划任务行 12 类与公共注册表只读查询）与 25 条 PRD 条款依据；每项有首次使用点、无交互入口、限额、清理、缺失影响、授权、状态与解决时限 |
+| app/fixtures/excel-reference/README.md | ?? | 2800 | A94A01E5D73D9F0F88690F8C91724610929F4C30BB938D610CD2B7F975FE2291 | — | 未登记变更目的 |
+| app/fixtures/excel-reference/expected-cells.json | ?? | 67364 | A904BB20DE2D46A267D316C2FB8F5F8E04A27E5F92C858CF58DC115F09A73FB3 | — | 未登记变更目的 |
+| app/fixtures/excel-reference/manifest.json | ?? | 6852 | D84DF67D428F990A026832692387498ADBE432694DA6E4C3C33879EF7B9C91EC | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_01_conditional_stats.xlsx | ?? | 11104 | 542AA34F6516DF9B35434DBF6CF33BF22D4B77DCF05D08DB7F53192E9E2A8548 | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_02_lookup_dynarray.xlsx | ?? | 13150 | 410F74FDC9AB102B334E3952A048FA55145B6EA642946E60FE1B434BB63787F7 | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_03_text_date_1900.xlsx | ?? | 10169 | 52BE2B728BCFEB164E689C431FB323E050891705DA9B3BFA7DD057A1C9E5FFCD | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_04_date_1904.xlsx | ?? | 9730 | 10F660C313CFB6423982FA0563A41574987AB3ADA70BE72C0ECB2448562794BD | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_05_numeric_financial_composite.xlsx | ?? | 14407 | B0303146997144955ACBAF2C7EBA1018894048C1D35131E83CC7AB1BA350ADBD | — | 未登记变更目的 |
+| app/fixtures/excel-reference/ref_06_charts_pivot.xlsx | ?? | 19799 | 3018379E508B29EC8A39FC6959C217AD2452D74DD6DC3C8F0D8B746DE98701E5 | — | 未登记变更目的 |
 | app/packaging/Dockerfile | 已提交且未修改 | 1190 | 728FBC41EB4A13890410945174AA9F9F5571530B231CBE58AD191B1AC0197703 | — | 未登记变更目的 |
 | app/packaging/build-image.Dockerfile | 已提交且未修改 | 1072 | 89DAD6DD8929E966162ABA178B2487BFDDA1AF9089A921434014AF84057D602D | — | 未登记变更目的 |
 | app/packaging/cross-build-image.Dockerfile | 已提交且未修改 | 686 | 4A1A0F1B77D4F47FE3493A84B9D67298501FDFA028A981AEEAD7A1C670F68C19 | — | 未登记变更目的 |
@@ -433,101 +506,129 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | app/web/e2e/t048-offboarding-agents.spec.ts | 已提交且未修改 | 6892 | DDC5A000799E7931F734B95A63FD39310A7C17433A3D3145DA02E771862B8F00 | — | 未登记变更目的 |
 | app/web/e2e/t052-file-center.spec.ts | 已提交且未修改 | 5167 | 532ABA10A96265D8A60D0E8AFFEFEF5635B93551B507B9465A15B69F6A73ED13 | — | 未登记变更目的 |
 | app/web/e2e/t053-safe-previews.spec.ts | 已提交且未修改 | 5305 | DA4A49838654C30016E24F607B84AD02C486E95843F5EAA6DA7C3AB8109BA4BC | — | 未登记变更目的 |
-| app/web/e2e/t054-documents-core.spec.ts | ?? | 7715 | 692DCBC92F1AC09D30930D212FAA1243C1A692D5D6DBCAFAB046AE5E7A9F7395 | — | 未登记变更目的 |
-| app/web/e2e/t055-editor-controls.spec.ts | ?? | 5564 | AAE4E9B9CE07170F19338E7A6618C8C8A34F5638680F228CBA02D928D7408B76 | — | 未登记变更目的 |
-| app/web/e2e/t056-doc-org-links.spec.ts | ?? | 4601 | FDA2CB93C4329F9893111D5A01180D0C6D797A11FB369DA260EC21E6A09817F6 | — | 未登记变更目的 |
-| app/web/e2e/t057-doc-exchange.spec.ts | ?? | 3403 | 99B9205546AF28C5C7E0C6B7BDC885AF05A717E8E3C3DB1410A31BBA21634BF2 | — | 未登记变更目的 |
-| app/web/e2e/t058-doc-pdf.spec.ts | ?? | 3528 | 4D1DE8011CBAF4E224525320E959C261659C6F583F30BE0416A87E683A3A5B16 | — | 未登记变更目的 |
-| app/web/e2e/t059-tables-core.spec.ts | ?? | 5164 | 9B5F45188AEEF2911D992F42730BD31A83FE1C443A400A681E3D21566FC5EF45 | — | 未登记变更目的 |
-| app/web/e2e/t060-table-leases.spec.ts | ?? | 7255 | AEF0FE8E494F63C263713C99078CFA46D0A65FE7C211F7B0A8032D1FF1D96607 | — | 未登记变更目的 |
-| app/web/e2e/t061-fields-numeric.spec.ts | ?? | 8314 | 8737C79AEBA18BA61C708DA46934C40F12BE9BF8BBC1533C10E6E86AEF39198E | — | 未登记变更目的 |
-| app/web/e2e/t062-table-temporal-select.spec.ts | ?? | 10698 | CD55A5B0050B52CCDE4FA70F1EF00032FD51FB9FB216B19E8DDFCAE3A85DF0D5 | — | 未登记变更目的 |
-| app/web/e2e/t063-table-refs-system.spec.ts | ?? | 8648 | 13F7157A29F0BCC0A031C4D82BA51EE1FA7319C02FC2F4AF655DF47F4D8B20AE | — | 未登记变更目的 |
-| app/web/e2e/t064-table-constraints-sensitive.spec.ts | ?? | 10533 | E77ECCFA527D99F8899C2228598B7242D8887074801EC3E6069449906980BE92 | — | 未登记变更目的 |
-| app/web/e2e/t065-virtual-grid.spec.ts | ?? | 16750 | B6FB523897BE8FB47FF4F15A9604E363B7CCBA525C7846B0F3157FA8210B4A44 | — | 未登记变更目的 |
-| app/web/e2e/t066-grid-clipboard-undo.spec.ts | ?? | 22510 | 04CA1ACE546D7F055721E15FC0ACBC100E49EAE6586CCE371D210534C7BD46B1 | — | 未登记变更目的 |
-| app/web/e2e/t067-grid-ops-format-summary.spec.ts | ?? | 33411 | CFF440CF23150C14DF122674CD84B724D81ED3994D6362D360112CAEAD4538D2 | — | 未登记变更目的 |
-| app/web/e2e/t068-record-detail-links.spec.ts | ?? | 14056 | 62DD66343C2623B64E4C803D1442CF05A27BB7B81636067DD0CC42307243794F | — | 未登记变更目的 |
-| app/web/e2e/t069-filter-sort-group-paste.spec.ts | ?? | 23892 | FF621E2461F26C1878119AF14171C2759367FB32476F68AA6CD776EFCD6233C6 | — | 未登记变更目的 |
-| app/web/e2e/t070-batch-update-jobs.spec.ts | ?? | 22251 | E6AD0E4EF81A41AB3AFF70BA598E62E768E1CD7D2FDBBD3C6C7EC798C429283C | — | 未登记变更目的 |
-| app/web/e2e/t071-saved-views.spec.ts | ?? | 26772 | 1F09AB5C4D376456AB710167558B00BE5246B259688FD5AF2C69F713130050E7 | — | 未登记变更目的 |
-| app/web/e2e/t072-kanban-view.spec.ts | ?? | 21450 | E713FD5D4A644D112920C80F71588F1EAA9AEBA730C4E3BF7D5CB0DB03D82D4F | — | 未登记变更目的 |
-| app/web/e2e/t073-calendar-view.spec.ts | ?? | 24507 | 24C6D887FFA9656E7C461BF58A6FE3887F063CFED0AE83B9B3C18CD40ADF215C | — | 未登记变更目的 |
-| app/web/e2e/t074-gallery-form-views.spec.ts | ?? | 27031 | 4D69E16628348494B29406A694DA55D942C28C19B1E5A99669A42523ADF71627 | — | 未登记变更目的 |
-| app/web/e2e/t075-cross-table-relations.spec.ts | ?? | 20029 | A205074D3776F5B7CBD4F72EADE078F851C7F87368342C3B4E5EF767C815015E | — | 未登记变更目的 |
-| app/web/e2e/t076-lookup-rollup.spec.ts | ?? | 23338 | 8D13CBD059F1CB7C4D915EDBEBC75721430CEA0B98B33D6AFA350C307BC73982 | — | 未登记变更目的 |
-| app/web/e2e/t077-formula-editor.spec.ts | ?? | 13241 | 9EF7C53C8E3609A8AFECA49E648C0C1CCEE945B64470C1C529E02F59577C8AB1 | — | 未登记变更目的 |
-| app/web/e2e/t078-formula-eval-ui.spec.ts | ?? | 26426 | E768D22B77451E70EEBE777A7D3A893427559B098882C725EFE444F352A111CB | — | 未登记变更目的 |
-| app/web/e2e/t079-recalc-recovery-deps.spec.ts | ?? | 31588 | FE12C0AD17ACAD57905E369D7E36C6CF6C31B8F4D51695022FB36732555D4D54 | — | 未登记变更目的 |
-| app/web/e2e/t080-doc-table-refs.spec.ts | ?? | 20294 | 165E2D7212371992C3C5388DBE05E2EAB0BF7B60EE7F669BDB79583BE17D5503 | — | 未登记变更目的 |
+| app/web/e2e/t054-documents-core.spec.ts | 已提交且未修改 | 7715 | 692DCBC92F1AC09D30930D212FAA1243C1A692D5D6DBCAFAB046AE5E7A9F7395 | — | 未登记变更目的 |
+| app/web/e2e/t055-editor-controls.spec.ts | 已提交且未修改 | 5564 | AAE4E9B9CE07170F19338E7A6618C8C8A34F5638680F228CBA02D928D7408B76 | — | 未登记变更目的 |
+| app/web/e2e/t056-doc-org-links.spec.ts | 已提交且未修改 | 4601 | FDA2CB93C4329F9893111D5A01180D0C6D797A11FB369DA260EC21E6A09817F6 | — | 未登记变更目的 |
+| app/web/e2e/t057-doc-exchange.spec.ts | 已提交且未修改 | 3403 | 99B9205546AF28C5C7E0C6B7BDC885AF05A717E8E3C3DB1410A31BBA21634BF2 | — | 未登记变更目的 |
+| app/web/e2e/t058-doc-pdf.spec.ts | 已提交且未修改 | 3528 | 4D1DE8011CBAF4E224525320E959C261659C6F583F30BE0416A87E683A3A5B16 | — | 未登记变更目的 |
+| app/web/e2e/t059-tables-core.spec.ts | 已提交且未修改 | 5164 | 9B5F45188AEEF2911D992F42730BD31A83FE1C443A400A681E3D21566FC5EF45 | — | 未登记变更目的 |
+| app/web/e2e/t060-table-leases.spec.ts | 已提交且未修改 | 7255 | AEF0FE8E494F63C263713C99078CFA46D0A65FE7C211F7B0A8032D1FF1D96607 | — | 未登记变更目的 |
+| app/web/e2e/t061-fields-numeric.spec.ts | 已提交且未修改 | 8314 | 8737C79AEBA18BA61C708DA46934C40F12BE9BF8BBC1533C10E6E86AEF39198E | — | 未登记变更目的 |
+| app/web/e2e/t062-table-temporal-select.spec.ts | 已提交且未修改 | 10698 | CD55A5B0050B52CCDE4FA70F1EF00032FD51FB9FB216B19E8DDFCAE3A85DF0D5 | — | 未登记变更目的 |
+| app/web/e2e/t063-table-refs-system.spec.ts | 已提交且未修改 | 8648 | 13F7157A29F0BCC0A031C4D82BA51EE1FA7319C02FC2F4AF655DF47F4D8B20AE | — | 未登记变更目的 |
+| app/web/e2e/t064-table-constraints-sensitive.spec.ts | 已提交且未修改 | 10533 | E77ECCFA527D99F8899C2228598B7242D8887074801EC3E6069449906980BE92 | — | 未登记变更目的 |
+| app/web/e2e/t065-virtual-grid.spec.ts | 已提交且未修改 | 16750 | B6FB523897BE8FB47FF4F15A9604E363B7CCBA525C7846B0F3157FA8210B4A44 | — | 未登记变更目的 |
+| app/web/e2e/t066-grid-clipboard-undo.spec.ts | 已提交且未修改 | 22510 | 04CA1ACE546D7F055721E15FC0ACBC100E49EAE6586CCE371D210534C7BD46B1 | — | 未登记变更目的 |
+| app/web/e2e/t067-grid-ops-format-summary.spec.ts | 已提交且未修改 | 33411 | CFF440CF23150C14DF122674CD84B724D81ED3994D6362D360112CAEAD4538D2 | — | 未登记变更目的 |
+| app/web/e2e/t068-record-detail-links.spec.ts | 已提交且未修改 | 14056 | 62DD66343C2623B64E4C803D1442CF05A27BB7B81636067DD0CC42307243794F | — | 未登记变更目的 |
+| app/web/e2e/t069-filter-sort-group-paste.spec.ts | 已提交且未修改 | 23892 | FF621E2461F26C1878119AF14171C2759367FB32476F68AA6CD776EFCD6233C6 | — | 未登记变更目的 |
+| app/web/e2e/t070-batch-update-jobs.spec.ts | 已提交且未修改 | 22251 | E6AD0E4EF81A41AB3AFF70BA598E62E768E1CD7D2FDBBD3C6C7EC798C429283C | — | 未登记变更目的 |
+| app/web/e2e/t071-saved-views.spec.ts | 已提交且未修改 | 26772 | 1F09AB5C4D376456AB710167558B00BE5246B259688FD5AF2C69F713130050E7 | — | 未登记变更目的 |
+| app/web/e2e/t072-kanban-view.spec.ts | 已提交且未修改 | 21450 | E713FD5D4A644D112920C80F71588F1EAA9AEBA730C4E3BF7D5CB0DB03D82D4F | — | 未登记变更目的 |
+| app/web/e2e/t073-calendar-view.spec.ts | 已提交且未修改 | 24507 | 24C6D887FFA9656E7C461BF58A6FE3887F063CFED0AE83B9B3C18CD40ADF215C | — | 未登记变更目的 |
+| app/web/e2e/t074-gallery-form-views.spec.ts | 已提交且未修改 | 27031 | 4D69E16628348494B29406A694DA55D942C28C19B1E5A99669A42523ADF71627 | — | 未登记变更目的 |
+| app/web/e2e/t075-cross-table-relations.spec.ts | 已提交且未修改 | 20029 | A205074D3776F5B7CBD4F72EADE078F851C7F87368342C3B4E5EF767C815015E | — | 未登记变更目的 |
+| app/web/e2e/t076-lookup-rollup.spec.ts | 已提交且未修改 | 23338 | 8D13CBD059F1CB7C4D915EDBEBC75721430CEA0B98B33D6AFA350C307BC73982 | — | 未登记变更目的 |
+| app/web/e2e/t077-formula-editor.spec.ts | 已提交且未修改 | 13241 | 9EF7C53C8E3609A8AFECA49E648C0C1CCEE945B64470C1C529E02F59577C8AB1 | — | 未登记变更目的 |
+| app/web/e2e/t078-formula-eval-ui.spec.ts | 已提交且未修改 | 26426 | E768D22B77451E70EEBE777A7D3A893427559B098882C725EFE444F352A111CB | — | 未登记变更目的 |
+| app/web/e2e/t079-recalc-recovery-deps.spec.ts | 已提交且未修改 | 31588 | FE12C0AD17ACAD57905E369D7E36C6CF6C31B8F4D51695022FB36732555D4D54 | — | 未登记变更目的 |
+| app/web/e2e/t080-doc-table-refs.spec.ts | 已提交且未修改 | 20294 | 165E2D7212371992C3C5388DBE05E2EAB0BF7B60EE7F669BDB79583BE17D5503 | — | 未登记变更目的 |
+| app/web/e2e/t082-workbooks-core.spec.ts | ?? | 6548 | 19C6A7931E251A197AE0FED86B4C2D6F19A274B164445D1D938302DFDCB15E4C | — | 未登记变更目的 |
+| app/web/e2e/t083-workbook-sheets.spec.ts | ?? | 5441 | 9E1BA2EAC2457661500AB17D9CAE3C4501050212DF87F52811FDF9727510B3C2 | — | 未登记变更目的 |
+| app/web/e2e/t084-workbook-edit-ops.spec.ts | ?? | 5057 | B68B976564C35EC23C823D0C9F72C950170B160712014AF82C4122D7A5FBB9ED | — | 未登记变更目的 |
+| app/web/e2e/t085-workbook-format-protect.spec.ts | ?? | 4919 | 484C594ABC17244D0274690808B9AE07288384C70B568BBCCF8DD454AA2145F3 | — | 未登记变更目的 |
+| app/web/e2e/t086-workbook-refs-deps.spec.ts | ?? | 4710 | C4F0FAA66568BEA6BE9EA0FB8354B4491B480897CED6CEDD1B05C62FB9DC556B | — | 未登记变更目的 |
+| app/web/e2e/t087-workbook-cond-stats.spec.ts | ?? | 4005 | F07820F47483219B50D3B509B78208B7B2B96474BA9F9C723341815103858F2A | — | 未登记变更目的 |
+| app/web/e2e/t088-workbook-lookup-dynarray.spec.ts | ?? | 3933 | 1A001006DF220C2B9C2B965EFC369D65F5E519E7741C676FD05FF1CB3EEE164D | — | 未登记变更目的 |
+| app/web/e2e/t089-workbook-text-date.spec.ts | ?? | 4036 | 19E4AB3DBD2D483220C3765F9B657B80475D5731E68EF2B06A7B15C19E0FEA7C | — | 未登记变更目的 |
+| app/web/e2e/t090-workbook-financial-let.spec.ts | ?? | 3832 | 1495A7B816D458C2B160D55EFD6C34050B27177F409F538F6D5E9A30C997813E | — | 未登记变更目的 |
+| app/web/e2e/t091-workbook-charts-images.spec.ts | ?? | 4944 | 8D7CAE1DAD0823365200E6106A3EFF7349DADB8AD09CE7263A0F06139AFE322D | — | 未登记变更目的 |
+| app/web/e2e/t092-workbook-pivots.spec.ts | ?? | 4836 | 720B71919A6886C87479ACEA52E41B1D31D8F0B5578DD80436652D3B2DB7471E | — | 未登记变更目的 |
+| app/web/e2e/t093-workbook-print-refs.spec.ts | ?? | 4286 | 4D4096CD35303C0C78D7483EECA5A0159A4593E9B86D7624AB75A490BD816665 | — | 未登记变更目的 |
+| app/web/e2e/t094-workbook-csv.spec.ts | ?? | 4289 | 31675E7418CC1902C2FBE47E45EADB8307FB2C3568D9932BBC3E9DD30A27ACEF | — | 未登记变更目的 |
+| app/web/e2e/t095-workbook-xlsx-inspect.spec.ts | ?? | 8209 | F9AAFFE7649AFE653FBA6A67A6B9459481E5DE95047CFDFFF0F555D336121920 | — | 未登记变更目的 |
+| app/web/e2e/t096-workbook-xlsx-roundtrip.spec.ts | ?? | 6859 | 0BD8A84C771BD05AF31552588B4864F90711D1A21E1E968FDA49244C1B0D17CC | — | 未登记变更目的 |
+| app/web/e2e/t097-workbook-bg-jobs.spec.ts | ?? | 5379 | DCC6538FFC7BCD58F5BF950C5603F63107F967B41FF90683519E25EDDC8D2310 | — | 未登记变更目的 |
 | app/web/index.html | 已提交且未修改 | 295 | 84FB9C7ADA293A9804B5DA4791A6241C26E8EB405A99C2B39F69233E39307CA4 | — | 未登记变更目的 |
-| app/web/package-lock.json | M | 54085 | 756D6AF6F5E069441230B9657727781EE01293C1FD6D6E9C2E94925282520F07 | — | 未登记变更目的 |
-| app/web/package.json | M | 969 | A73697239C76AFB0C7A7596BD49087DAF5EAA33B152E591441ACE7A8C346E2B3 | — | 未登记变更目的 |
+| app/web/package-lock.json | 已提交且未修改 | 54085 | 756D6AF6F5E069441230B9657727781EE01293C1FD6D6E9C2E94925282520F07 | — | 未登记变更目的 |
+| app/web/package.json | 已提交且未修改 | 969 | A73697239C76AFB0C7A7596BD49087DAF5EAA33B152E591441ACE7A8C346E2B3 | — | 未登记变更目的 |
 | app/web/playwright.config.ts | 已提交且未修改 | 562 | 327C597AADE5E4AA9D3495FE07A3F7DD029D555E7AA2BBDAAB830EED0E87B0F6 | — | 未登记变更目的 |
-| app/web/src/App.svelte | M | 6755 | 92C28604DADC6DE310E873548E98B19802115C2C15B7D9247BAF924F415C7244 | — | 未登记变更目的 |
+| app/web/public/nookrel_domain.wasm | ?? | 509288 | E1FAC2741397000A07136D1E251B5B94250AC6D5EA5303244DC0DCF794F135D4 | — | 未登记变更目的 |
+| app/web/src/App.svelte | 已提交且未修改 | 6755 | 92C28604DADC6DE310E873548E98B19802115C2C15B7D9247BAF924F415C7244 | — | 未登记变更目的 |
 | app/web/src/activity/ActivityView.svelte | 已提交且未修改 | 8363 | CC36EBE92BB2A48101620CC9EB4323F322CAFCE44B66927A142D351AAE458D56 | — | 未登记变更目的 |
 | app/web/src/api/client.ts | 已提交且未修改 | 2546 | 32297D35A95CDC22B03193220B3E7F6E40C3242E015FCC9431704C07F890B071 | — | 未登记变更目的 |
 | app/web/src/auth/AccountSecurityPanel.svelte | 已提交且未修改 | 12744 | 389A72F24C49E535659E66C81B57F73A8085B0C5FAD58D048C8DCD2E07C377CB | — | 未登记变更目的 |
 | app/web/src/auth/AuthFlow.svelte | 已提交且未修改 | 15557 | C6456CE35D25B8DF7CC50749E970ECE068FB6827143E2E2BEE62B6CBC5301A4E | — | 未登记变更目的 |
 | app/web/src/contracts/types.ts | 已提交且未修改 | 724 | 8B6BED230E5D9895A9D6DFDBD68C6CF369D1B903D1F6D6D69636967CF6910104 | — | 未登记变更目的 |
-| app/web/src/docs/DocTableRefsPanel.svelte | ?? | 27457 | 117202B2FBD054EBEBD9107DAB72EBF7A0A2039D4CFA948B585A2A66C3330C59 | — | 未登记变更目的 |
-| app/web/src/docs/DocsWorkspace.svelte | ?? | 42201 | 9988A490D9274BC7A92E563088AA72A63D28AA3CD8CA0D92584F52E909552C39 | — | 未登记变更目的 |
-| app/web/src/docs/ProseMirrorEditor.svelte | ?? | 31863 | 419021DC11C58648034B8BE4168637D9659D8CF6B0241DE7EFB2A99E42E2FBD6 | — | 未登记变更目的 |
+| app/web/src/docs/DocTableRefsPanel.svelte | 已提交且未修改 | 27457 | 117202B2FBD054EBEBD9107DAB72EBF7A0A2039D4CFA948B585A2A66C3330C59 | — | 未登记变更目的 |
+| app/web/src/docs/DocsWorkspace.svelte | 已提交且未修改 | 42201 | 9988A490D9274BC7A92E563088AA72A63D28AA3CD8CA0D92584F52E909552C39 | — | 未登记变更目的 |
+| app/web/src/docs/ProseMirrorEditor.svelte | 已提交且未修改 | 31863 | 419021DC11C58648034B8BE4168637D9659D8CF6B0241DE7EFB2A99E42E2FBD6 | — | 未登记变更目的 |
 | app/web/src/drafts/DraftTestPage.svelte | 已提交且未修改 | 3933 | E0B6122AD16B080E3095719397780211BBAD837D481C733ED9D656F1439DECC0 | — | 未登记变更目的 |
 | app/web/src/drafts/draftStore.test.ts | 已提交且未修改 | 3918 | 7DD864C0DB0505D20169018E557DAFF42CF6095584ADF10386BEB281A0C87739 | — | 未登记变更目的 |
 | app/web/src/drafts/draftStore.ts | 已提交且未修改 | 4431 | 42BCE8C0E2C1454AA373BE701105FA0D6DCF42B6CFAE8ED84FFA66A3195B461C | — | 未登记变更目的 |
 | app/web/src/files/FileCenterView.svelte | 已提交且未修改 | 17400 | 5007EC277AB4D5C9EB89984A5C29E23A62772B505F33C0EE910181512806E79C | — | 未登记变更目的 |
-| app/web/src/i18n/feature.ts | ?? | 1159 | 1E69D5BEA69A1954530F90A49D9AE3E819A0C3968AC59D10EF42C7C128B8DF8C | — | 未登记变更目的 |
+| app/web/src/i18n/feature.ts | M | 1357 | C4DDD443A1D5A5704D6BC545CBD666A8E445D71FC3E122230B6C321C62E05042 | — | 未登记变更目的 |
 | app/web/src/i18n/index.test.ts | 已提交且未修改 | 2337 | FE19FA9C3AF35D8786753C489A34CA3E995B8BA4B26EC5EDCF8DDE360ABEADE6 | — | 未登记变更目的 |
 | app/web/src/i18n/index.ts | 已提交且未修改 | 4028 | ABD5288E9184EEA5B818C2114984636A6998EFB3D2BAE42D8311300DB0BA9509 | — | 未登记变更目的 |
 | app/web/src/i18n/locales/en.json | 已提交且未修改 | 22668 | A04C1F23B38E25F97891E26B28BF2191C02ADE98BE04BCB61D03F040B0042961 | — | 未登记变更目的 |
 | app/web/src/i18n/locales/zh-CN.json | 已提交且未修改 | 22290 | DB3EC129466C6D21D4F6A2735D30C64B8BA1E075C57EFC5BD51D6967574C8C37 | — | 未登记变更目的 |
-| app/web/src/i18n/modules/docs-en.json | ?? | 6666 | 3498717D3C576CC958A904E450090215D6B639559CDFA248970EE56E9FD14E21 | — | 未登记变更目的 |
-| app/web/src/i18n/modules/docs-zh-CN.json | ?? | 6723 | D368DEFF23D060DC374CD49EA1934B9E1E7EE6AF8E015A97996F4B1E678154F8 | — | 未登记变更目的 |
-| app/web/src/i18n/modules/tables-en.json | ?? | 38444 | 1D2FAF67FEF54FBA72E0B9C269732671B1F337870E781800DA3EA3EE45486BB1 | — | 未登记变更目的 |
-| app/web/src/i18n/modules/tables-zh-CN.json | ?? | 38807 | 0F0BB1206C8B1FFE376A18D67285EE62AF6B65FCEE83648B0927E9F161D64B92 | — | 未登记变更目的 |
+| app/web/src/i18n/modules/docs-en.json | 已提交且未修改 | 6666 | 3498717D3C576CC958A904E450090215D6B639559CDFA248970EE56E9FD14E21 | — | 未登记变更目的 |
+| app/web/src/i18n/modules/docs-zh-CN.json | 已提交且未修改 | 6723 | D368DEFF23D060DC374CD49EA1934B9E1E7EE6AF8E015A97996F4B1E678154F8 | — | 未登记变更目的 |
+| app/web/src/i18n/modules/tables-en.json | M | 38769 | ADAE032A5F91B01F550404FAE39BC7D05B45BA73433FFB52CE0D9362F13C29A0 | — | 未登记变更目的 |
+| app/web/src/i18n/modules/tables-zh-CN.json | M | 39149 | CC95BD4D4361C628398D2B0A95DE963C663C4D0E4E4874599F92DF9F113B6D64 | — | 未登记变更目的 |
+| app/web/src/i18n/modules/workbooks-en.json | ?? | 7418 | C2A265989481EAF2F1F364E318B29056A926E9D791E106E6A16CC6FEF613CADF | — | 未登记变更目的 |
+| app/web/src/i18n/modules/workbooks-zh-CN.json | ?? | 7687 | 3A60AB854A6BDF2CC45438CAB461C79FEEE45E4D8905E4399AEDBB6360A3A0D4 | — | 未登记变更目的 |
 | app/web/src/main.ts | 已提交且未修改 | 235 | A2C2B41A97441673F8BA77B96AF0D4C9DBB8A3FA60E7B8C75EC586EBD8C8AF0E | — | 未登记变更目的 |
 | app/web/src/mine/MineView.svelte | 已提交且未修改 | 11071 | E8821F113EE479B5F22E60593B8D6EE4DDC567920EBBEDE7334D2A308B7CF861 | — | 未登记变更目的 |
 | app/web/src/progress/ProgressView.svelte | 已提交且未修改 | 12484 | D3E1DD8663BFBB21BA999F30ECED191C8A03A4B0CC0900E628BFF3DCC16CF747 | — | 未登记变更目的 |
-| app/web/src/projects/ProjectHome.svelte | M | 22569 | 153295561470D164EEA2E3E9C4F5DA9F150C4CCED4E13E59A2CC2E6864CE302D | — | 未登记变更目的 |
+| app/web/src/projects/ProjectHome.svelte | 已提交且未修改 | 22569 | 153295561470D164EEA2E3E9C4F5DA9F150C4CCED4E13E59A2CC2E6864CE302D | — | 未登记变更目的 |
 | app/web/src/projects/ProjectsView.svelte | 已提交且未修改 | 18291 | 6F805BADFBAC422D8D7878B4F85B6B1699097527442F55F4742CDAA4B70BFB15 | — | 未登记变更目的 |
 | app/web/src/settings/SettingsPage.svelte | 已提交且未修改 | 18261 | 933E4514B039DD8A4E0DB74552B7582FCB274C84FEDB5F64077A365055413E56 | — | 未登记变更目的 |
-| app/web/src/shell/AppShell.svelte | M | 29886 | E79E0F90B634CF4E9D07D0E725F4380080CE149BB0AD9EC952A354456199546B | — | 未登记变更目的 |
-| app/web/src/styles/tokens.css | M | 5644 | DFC2A0014F7C0D2E010314EDABF8258BA166B65731E40AE83A5056BA2709A642 | — | 未登记变更目的 |
-| app/web/src/tables/BatchUpdateModal.svelte | ?? | 26278 | 7708274F26F3D92410A43FE47E9ADCD7D5DC46A009F192ACA006CD28FEA2DEB4 | — | 未登记变更目的 |
-| app/web/src/tables/CalendarView.svelte | ?? | 32285 | 52EC77928495BFDD4BCE9BC704315873C5CBBE4F076379637158F86D746ED2F8 | — | 未登记变更目的 |
-| app/web/src/tables/FilterSortGroupBar.svelte | ?? | 36272 | BA4EE5843CFB86C628B6EEEA60E95E54D741CE2268E60FCCB3A1C30F115F348A | — | 未登记变更目的 |
-| app/web/src/tables/FormView.svelte | ?? | 14204 | D5FE2F4576236FE424A6E3A8991BE69AEC42859838F883F5F07477304C2C0AA7 | — | 未登记变更目的 |
-| app/web/src/tables/FormulaEditorModal.svelte | ?? | 35451 | F1255A30DB122652FC0B0DEB22AB8889637D88360D035C711A2C792B5226D3DA | — | 未登记变更目的 |
-| app/web/src/tables/GalleryView.svelte | ?? | 9479 | AFE23926C58FC42B83F20D176C1498E41378C05DCBC85398947AEA4142663055 | — | 未登记变更目的 |
-| app/web/src/tables/KanbanView.svelte | ?? | 15612 | 8A79B45FBBD498D4EA19A4BF42A7071F47DAD718FE164040AA6C4C4E2C35B8DE | — | 未登记变更目的 |
-| app/web/src/tables/RecordDetailDrawer.svelte | ?? | 49909 | D4D6C5681721AA10EABA4106AE4ED9AC7082069F4428AD6D38B60DBADA06A25A | — | 未登记变更目的 |
-| app/web/src/tables/SavedViewsBar.svelte | ?? | 13687 | D1CF75EC12A20748623936455EB4EBCA029449BA82AEC3CA773AE4C99DBF3CC7 | — | 未登记变更目的 |
-| app/web/src/tables/TablesWorkspace.svelte | ?? | 204195 | BD202D2AC00193E55308E16F5D66EE058ABCE852BBAADE07A55780FD57D279EA | — | 未登记变更目的 |
-| app/web/src/tables/VirtualTableGrid.svelte | ?? | 151284 | 3A9DFA55B4FFC100AE7AC8BFB49590DFE34A57C7FA8FE26C8BF9201DDC131720 | — | 未登记变更目的 |
-| app/web/src/tables/derivedFormat.test.ts | ?? | 5910 | 6B4838BC9FA4D508F3A150659E1895A17EE0508020886DBC31D3822F589AD4B6 | — | 未登记变更目的 |
-| app/web/src/tables/derivedFormat.ts | ?? | 5841 | 42A7E073154B1A84D66F0E3143D5B19A14788A9A60EBFCC435D65D042C6BB3C0 | — | 未登记变更目的 |
-| app/web/src/tables/pageCache.test.ts | ?? | 2581 | CEECF6BCC362A8A8660248E5FB06BE034F8D5FC43E677C4BAFE50E77C342FC01 | — | 未登记变更目的 |
-| app/web/src/tables/pageCache.ts | ?? | 1148 | 17AB2AD61AB5DCB9ABD3CFE6A0A993513B5ADD3D3C9A70C6C7EFB5C545061532 | — | 未登记变更目的 |
-| app/web/src/tables/types.ts | ?? | 12234 | 5C69BCD0B3F7470F601B2E6D9A9BDE9923340DEBAC099E4FCD236AE3133B498B | — | 未登记变更目的 |
-| app/web/src/tasks/TasksWorkspace.svelte | M | 64875 | 3FE92FDF1FB983F888A3D569F110C73A007654604E32FD2F97BB1A1B641B8041 | — | 未登记变更目的 |
+| app/web/src/shell/AppShell.svelte | 已提交且未修改 | 29886 | E79E0F90B634CF4E9D07D0E725F4380080CE149BB0AD9EC952A354456199546B | — | 未登记变更目的 |
+| app/web/src/styles/tokens.css | 已提交且未修改 | 5644 | DFC2A0014F7C0D2E010314EDABF8258BA166B65731E40AE83A5056BA2709A642 | — | 未登记变更目的 |
+| app/web/src/tables/BatchUpdateModal.svelte | 已提交且未修改 | 26278 | 7708274F26F3D92410A43FE47E9ADCD7D5DC46A009F192ACA006CD28FEA2DEB4 | — | 未登记变更目的 |
+| app/web/src/tables/CalendarView.svelte | 已提交且未修改 | 32285 | 52EC77928495BFDD4BCE9BC704315873C5CBBE4F076379637158F86D746ED2F8 | — | 未登记变更目的 |
+| app/web/src/tables/FilterSortGroupBar.svelte | 已提交且未修改 | 36272 | BA4EE5843CFB86C628B6EEEA60E95E54D741CE2268E60FCCB3A1C30F115F348A | — | 未登记变更目的 |
+| app/web/src/tables/FormView.svelte | 已提交且未修改 | 14204 | D5FE2F4576236FE424A6E3A8991BE69AEC42859838F883F5F07477304C2C0AA7 | — | 未登记变更目的 |
+| app/web/src/tables/FormulaEditorModal.svelte | 已提交且未修改 | 35451 | F1255A30DB122652FC0B0DEB22AB8889637D88360D035C711A2C792B5226D3DA | — | 未登记变更目的 |
+| app/web/src/tables/GalleryView.svelte | 已提交且未修改 | 9479 | AFE23926C58FC42B83F20D176C1498E41378C05DCBC85398947AEA4142663055 | — | 未登记变更目的 |
+| app/web/src/tables/KanbanView.svelte | 已提交且未修改 | 15612 | 8A79B45FBBD498D4EA19A4BF42A7071F47DAD718FE164040AA6C4C4E2C35B8DE | — | 未登记变更目的 |
+| app/web/src/tables/RecordDetailDrawer.svelte | 已提交且未修改 | 49909 | D4D6C5681721AA10EABA4106AE4ED9AC7082069F4428AD6D38B60DBADA06A25A | — | 未登记变更目的 |
+| app/web/src/tables/SavedViewsBar.svelte | 已提交且未修改 | 13687 | D1CF75EC12A20748623936455EB4EBCA029449BA82AEC3CA773AE4C99DBF3CC7 | — | 未登记变更目的 |
+| app/web/src/tables/TablesWorkspace.svelte | M | 209018 | 8E41C20BE88D0DC1FF9EC740702AE952DD9E82F83AFECA8946BF490A26BE9775 | — | 未登记变更目的 |
+| app/web/src/tables/VirtualTableGrid.svelte | 已提交且未修改 | 151284 | 3A9DFA55B4FFC100AE7AC8BFB49590DFE34A57C7FA8FE26C8BF9201DDC131720 | — | 未登记变更目的 |
+| app/web/src/tables/derivedFormat.test.ts | 已提交且未修改 | 5910 | 6B4838BC9FA4D508F3A150659E1895A17EE0508020886DBC31D3822F589AD4B6 | — | 未登记变更目的 |
+| app/web/src/tables/derivedFormat.ts | 已提交且未修改 | 5841 | 42A7E073154B1A84D66F0E3143D5B19A14788A9A60EBFCC435D65D042C6BB3C0 | — | 未登记变更目的 |
+| app/web/src/tables/pageCache.test.ts | 已提交且未修改 | 2581 | CEECF6BCC362A8A8660248E5FB06BE034F8D5FC43E677C4BAFE50E77C342FC01 | — | 未登记变更目的 |
+| app/web/src/tables/pageCache.ts | 已提交且未修改 | 1148 | 17AB2AD61AB5DCB9ABD3CFE6A0A993513B5ADD3D3C9A70C6C7EFB5C545061532 | — | 未登记变更目的 |
+| app/web/src/tables/types.ts | 已提交且未修改 | 12234 | 5C69BCD0B3F7470F601B2E6D9A9BDE9923340DEBAC099E4FCD236AE3133B498B | — | 未登记变更目的 |
+| app/web/src/tasks/TasksWorkspace.svelte | 已提交且未修改 | 64875 | 3FE92FDF1FB983F888A3D569F110C73A007654604E32FD2F97BB1A1B641B8041 | — | 未登记变更目的 |
 | app/web/src/ui/CommentThread.svelte | 已提交且未修改 | 9844 | 06B7B0B29C87880A95A2CCFC33A397960B1FD18C87A1B9D3415B9D64FA6B39EE | — | 未登记变更目的 |
 | app/web/src/ui/ViewStateBanner.svelte | 已提交且未修改 | 1744 | CDCF70EBD2645E5D545B03156F78DE55E40E8C0892911810A84507749A919AD7 | — | 未登记变更目的 |
 | app/web/src/ui/eventStream.ts | 已提交且未修改 | 3113 | AFD042136CE927BC416BAB6DEA8F2F76630AACDEB7885BAB163082A43DEC78D2 | — | 未登记变更目的 |
 | app/web/src/ui/requestGuard.test.ts | 已提交且未修改 | 3026 | CA2EA850F2638D84B63586EE85B57ABD710B54AB03FE0D4470B753026C06A163 | — | 未登记变更目的 |
 | app/web/src/ui/requestGuard.ts | 已提交且未修改 | 3460 | BFBC0C2D07F7BF007B04724CDA891460C2B6B044FD0B75655913FFD2203544A5 | — | 未登记变更目的 |
 | app/web/src/vite-env.d.ts | 已提交且未修改 | 38 | 65996936FBB042915F7B74A200FCDDE7E410F32A669B1AB9597CFAA4B0FADDB5 | — | 未登记变更目的 |
+| app/web/src/workbooks/WorkbookChartsPanel.svelte | ?? | 9921 | 1362C9DE5C689F4551535F41EDED6C83B95346F99754A39AA280E003ECF1E709 | — | 未登记变更目的 |
+| app/web/src/workbooks/WorkbookEditor.svelte | ?? | 82481 | C5A25C7E2FB1B28344C242FAF78BC4DA04C58ED927303ED8AAD20E87C2527556 | — | 未登记变更目的 |
+| app/web/src/workbooks/WorkbookPivotPanel.svelte | ?? | 6219 | 31014DB183F1EB61BDC82F4D3A61130A227656B99D6F68146F9BD62875D3F870 | — | 未登记变更目的 |
+| app/web/src/workbooks/csvPreview.worker.ts | ?? | 2734 | 43CBB6F0370DE734487BC72C3AEA0E685544A9A7C304EFA56BD86281E86A6D86 | — | 未登记变更目的 |
+| app/web/src/workbooks/workbookCalc.worker.ts | ?? | 2494 | A5B3B6D0A4DAAC41F38C56C7FD427565D4FD2200D243474E14EEF895AA3CDF60 | — | 未登记变更目的 |
+| app/web/src/workbooks/workbookWasm.test.ts | ?? | 14250 | 455B0D74F8F62B87B3D289D6953464396341DDC7D3890205B1E8EAA8048972DC | — | 未登记变更目的 |
 | app/web/svelte.config.js | 已提交且未修改 | 116 | 27B75E5640BB04CBBBDD131C7D7D0B27189D69080430F35D0EE9DAAD9CE99930 | — | 未登记变更目的 |
 | app/web/tsconfig.json | 已提交且未修改 | 885 | C1E1388515163ECBD3FC021110A4AA0D38B4FF66AAEE45350C26D930A7862420 | — | 未登记变更目的 |
-| app/web/vite.config.ts | M | 556 | 8AEF5798A9AB686FDA4AF8B69354CC58123462DE0263CA700C4EA1E2E591DFB8 | — | 未登记变更目的 |
+| app/web/vite.config.ts | 已提交且未修改 | 556 | 8AEF5798A9AB686FDA4AF8B69354CC58123462DE0263CA700C4EA1E2E591DFB8 | — | 未登记变更目的 |
 | tools/feature-probes.json | 已提交且未修改 | 7029 | F86C3B7ADEC0ABBF8488BFE1B41F78A9C1996D7C97221B11CABF7CC746531884 | — | 未登记变更目的 |
 | tools/nk-arch-fetch.mjs | 已提交且未修改 | 28005 | C50990731D6AC0B2120347044B6DFDCB713DD056880C42F8C6EFBF1ED3E8AF78 | T003 | 注册表与官方资料取证：fetch、sync、compare |
 | tools/nk-arch-lib.mjs | 已提交且未修改 | 41452 | 8794C65A218C0AAEE489476C5CEE2E1F62335B7C0E59D885C2AA08352EF42115 | T003 | 架构与依赖决策核对：领域逐字比对、单体边界、依赖登记、快照一致性、许可族、商业边界、字体、SQLite、MCP、分发、双语规范与关联条款落点 |
 | tools/nk-arch.mjs | 已提交且未修改 | 18655 | 4B97E6EFF1787FA88D18F6ED9BF933CFAB62CBCBDA57C02958783CF7497901EC | T003 | 决策记录的 check、render 与 verify：生成可读决策记录并从磁盘复核 |
 | tools/nk-baseline.mjs | 已提交且未修改 | 2580 | 8BC41A9F43DAF1AAE0963427748EA58696BFEF3B4B5E77F8AF5A4581896575A8 | T001 | 基线核验：摘要、16 节、195 任务行、A01 至 A28 |
+| tools/nk-build-wasm.mjs | ?? | 6284 | DDAC84707FE5500333BB98C7B838B21E037E3042168093F78E8BEA63B185377F | — | 未登记变更目的 |
 | tools/nk-ci.mjs | 已提交且未修改 | 3888 | DB961E17F1E33CD1A3C56A1F3DDA84B37463141347602B34E79991EA78BBEF65 | — | 未登记变更目的 |
 | tools/nk-conditions.mjs | 已提交且未修改 | 46023 | EFC2EDF0C0BC91011543B9A232220606ABC8C7F85A927E2A808EB6DA1E9629FC | T004 | 外部条件与预算登记的核对、渲染、复核、到期核对与不含秘密的扫描：类别齐全、五项内容、任务编号、状态与验证记录、预检事实、条款原文与落点、费用覆盖、容量阈值、服务配额与 T003 一致 |
 | tools/nk-contract-check.mjs | 已提交且未修改 | 3230 | 8F938F13708B40246112B12FD9E0285C4F1B224DA6E94E69CA8AC3F6E8DF0FD1 | — | 未登记变更目的 |
+| tools/nk-excel-ref-gen.ps1 | ?? | 32501 | 99F747B513B4DA2FF1D51CCB7D6AA1B4802514C2357B40432EA382ED27219B73 | — | 未登记变更目的 |
+| tools/nk-excel-ref-verify.mjs | ?? | 9446 | 89405D4DBDAE8DA723EA1BE8744C0EC10DC59A84CC5A9B95D996FEA09C254A75 | — | 未登记变更目的 |
 | tools/nk-gate.mjs | 已提交且未修改 | 4836 | 70B1D4EA5929B4EA81DD0C8E9CE1431A21E0768C3D3D1A2E15C9D1B08EE3BB26 | — | 未登记变更目的 |
 | tools/nk-handoff.mjs | 已提交且未修改 | 23379 | 6F2F8B64F083F836196A6943D443A0FC1E51C6C0E25E2B63935C7E45462C5E19 | T003 | 交接文件写入与核验（会话计划第 3 节）；T002 登记之后建立，在此补记 |
 | tools/nk-i18n-check.mjs | 已提交且未修改 | 7535 | 565C6EE523D6D7E081948A2C471775C0E0EA68B7BF1F0B11AC8AB59AEA065DCF | — | 未登记变更目的 |
@@ -535,17 +636,19 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | tools/nk-lib.mjs | 已提交且未修改 | 13392 | 7C1028694EF83B5BE42F311835CC5DDCF471C8A5B974E58CE908A1D2554996C2 | T001 | 基线、摘要、时间、锁状态、原子创建/替换/归档与互斥区、工作区摘要 |
 | tools/nk-license-check.mjs | 已提交且未修改 | 7334 | F1E2AFBE22008BCE801CBFD7F88B7050B5D8EBE283F100961C8D9383488412B7 | — | 未登记变更目的 |
 | tools/nk-lock.mjs | 已提交且未修改 | 10006 | 06A18DA4AA6C21D5AD1BCE7CA612328D2C40A47698FBBDC74092E04203766AF0 | T001 | 唯一执行锁：取得、核验、续期、心跳、换项、接管、释放 |
-| tools/nk-precompress-web.mjs | 已提交且未修改 | 3565 | BF36E4D81616E72DE19660B345EE5A8D3948EA78005B5DF0B200DEB242FF2B1A | — | 未登记变更目的 |
+| tools/nk-precompress-web.mjs | M | 3621 | E243D601B42F93CDFFF6EE4145E3BA05ED59242E1AA788AB6DF35C04C195CA3F | — | 未登记变更目的 |
 | tools/nk-remote-e2e.mjs | 已提交且未修改 | 9469 | 2332E61C150A273136538B4866B975AAA02173122A503484BEC28EA46FC61C89 | — | 未登记变更目的 |
 | tools/nk-remote-rust-test.mjs | 已提交且未修改 | 3297 | E289876E9EBBDA27E73DB7EAAFF57634E243486E1FE7781F5731059E5C7B16DF | — | 未登记变更目的 |
 | tools/nk-secret-scan.mjs | 已提交且未修改 | 3268 | CC8B26331090535434918833674001A37FFDF3A5EC7AAF5E9020A3347A66FE75 | — | 未登记变更目的 |
+| tools/nk-t096-excel-roundtrip.ps1 | ?? | 9035 | F622E95A20B80FA9D1512358F0E3A9B0DEE36EE58967687AED465739272D5264 | — | 未登记变更目的 |
+| tools/nk-t096-roundtrip.mjs | ?? | 10061 | CE4D75C6C1C0E30A176F481245816D5434FA91232575F65BE2C5A7D1CB9A6549 | — | 未登记变更目的 |
 | tools/nk-trace.mjs | 已提交且未修改 | 25941 | 8A0624BA6034EA5D3BCD82E883F14805D3F2A53C55B668AAAE0E57E49569BB3D | T002 | 需求追踪表核对与生成：PRD 切块、追踪行解析、零孤项零冲突核对、指定核对、语言登记、render 与 verify |
 | tools/nk-workspace-check.mjs | 已提交且未修改 | 4445 | 9DD90886464E85FCDF8C9340CA7F8D10CFDD712A5B9A752D8369E74A81776975 | — | 未登记变更目的 |
 | tools/test/arch-fetch-negatives.mjs | 已提交且未修改 | 6100 | 2E86CCDDA6C8A7C7F5AF3CDD19F612777F0A35B7A136AC8853A94A7D5EBAA03D | T003 | 抓取工具反例：查询失败不写快照并非零退出、compare 报出四类差异（需联网，只读公开元数据） |
 | tools/test/arch-negatives.mjs | 已提交且未修改 | 16932 | 387DF37AD4059FBDC5AA8C51F6D875A9821530E3B2C4FB39F31E83ABEAE78F8E | T003 | 架构核对反例 48 类，在隔离副本上运行 |
 | tools/test/conditions-negatives.mjs | 已提交且未修改 | 23185 | 295323DA84D3DC532B4C2B279097A7CEB51005748D8D0FC32A1F7EAFAF82D0C9 | T004 | 外部条件登记反例 63 类，在隔离副本上运行 |
 | tools/test/gate-child.mjs | 已提交且未修改 | 658 | 18D64AAE79B682F53A18DE374148FF2B128B2C0AD2043575369E86F4F218D5AF | T001 | 并发闸门子进程 |
-| tools/test/gate-negatives.mjs | M | 5574 | 1B84C5F65575429EA16770BDB5C9DC30FF56B6C4CBE41448031FD62B11A82FCF | — | 未登记变更目的 |
+| tools/test/gate-negatives.mjs | 已提交且未修改 | 5574 | 1B84C5F65575429EA16770BDB5C9DC30FF56B6C4CBE41448031FD62B11A82FCF | — | 未登记变更目的 |
 | tools/test/handoff.test.mjs | 已提交且未修改 | 9745 | 6C98222CAD82C763FDD466769D268FCC57C2868CC74232B39787C372C2EF0E05 | T003 | 交接工具协议测试 2 项，协议测试合计 12 项；在此补记 |
 | tools/test/protocol.test.mjs | 已提交且未修改 | 23913 | 5631A95D2EF6A87209A3B355A7079BC7DD0267A731F57D2AAAFAC12D04363DD0 | T001 | T001 执行协议测试 10 项 |
 | tools/test/t005-negatives.mjs | 已提交且未修改 | 6419 | FB85219588F5E767DF5849E656CB856BFFCCAEC64BA0A538B6E2DE70CF7C91E3 | — | 未登记变更目的 |
@@ -556,48 +659,46 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 
 记录文件分别校验（内容随执行变化，不进入工作区摘要）：
 
-- **执行锁**：持有中：NK-H-AGY-20261214-S03-02，任务 T080 尝试 1，心跳 2026-12-14T16:33:22.701Z
-- **台账**：Nookrel-Progress.md：CFF7489228750862BC9433D8EA389A7237E82192987DD7AA01E9C492FB8C8819，记录 488 条，末条 REC-T080-0488
-- **追踪表**：Nookrel-Traceability.md：254123 字节，SHA-256 4432F5C3104E14F0E57B523F850C60A3D2C7AA0EABCE3800DE5C282B3A4DDC9B；verify 退出 0
-- **证据目录**：evidence/baseline-2026-12-13/：559 个文件，索引摘要 3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F
+- **执行锁**：持有中：NK-H-AGY-20261215-S04-AUDIT，任务 T097 尝试 1，心跳 2026-12-15T01:32:32.438Z
+- **台账**：Nookrel-Progress.md：942FBC2FA172487DA9F5A2328C6B0851024AE9DE69447FEAE157472771DC76AA，记录 574 条，末条 REC-T097-0574
+- **追踪表**：Nookrel-Traceability.md：254024 字节，SHA-256 52D1147FAEA7D3AF041B1B277C17E505DABC5412DBFC7367567031C82B85658C；verify 退出 0
+- **证据目录**：evidence/baseline-2026-12-13/：670 个文件，索引摘要 3B971DCA1CD132A2DB11B939623FEF7D3458F50F7021D364998C04F666C975B9
 
 现有架构决策、接口契约、迁移与兼容限制：
 
-- 块与字段稳定标识体系（V030–V036）：文档块使用稳定 blk_*（doc_documents/doc_blocks/doc_versions/doc_leases/doc_folders/doc_links/doc_block_comments），结构化表使用 tbl_*、fld_*、rec_*、view_*、rel_*、dref_*、fdep_*；字段改名与视图/公式/关联/快照引用全部按稳定 ID 绑定（规范公式以 {fld_xxx} 持久化，动态渲染显示名称）。
-- 数据库迁移连续升至 V036：V030（doc_documents/doc_blocks/doc_versions/doc_leases）、V031（doc_folders/doc_links/doc_block_comments/task_rich_docs）、V032（tbl_tables/tbl_fields/tbl_records/tbl_leases）、V033（tbl_typed_indexes/tbl_field_dependencies/tbl_auto_counters）、V034（tbl_grid_layouts）、V035（tbl_record_history/tbl_record_comments/tbl_record_attachments/tbl_record_task_links/tbl_views/tbl_view_user_prefs/tbl_batch_jobs/tbl_batch_job_items）、V036（tbl_relations/tbl_relation_links/tbl_formula_defs/tbl_formula_deps/tbl_recalc_seq/tbl_computed_cache/doc_table_refs）。
-- 依赖图与增量重算架构（T064/T075–T079）：统一依赖图覆盖 V033 tbl_field_dependencies（公式、全部 8 类视图子配置 view_filter/view_sort/view_group/view_column/kanban/calendar/gallery/form、跨表 relation/lookup/rollup）与 V036 tbl_formula_deps；保存公式执行同表与跨表环路检测并返回完整路径（422 拒存）；增量拓扑重算由项目级单调递增 recalc_seq 守卫，倒序旧 seq 拒写（RejectedStaleSeq），失败保留 last_valid_value 与 last_valid_at_ms 并标记 error，修复后自动恢复 fresh；删列前预览列出完整依赖，支持替换字段原子重写公式 AST/视图/跨表查找汇总或取消零写入。
-- 金额与计算精度及空值语义（T061/T069/T076/T078）：十进制与货币全部使用无浮点漂移的 128 位定点十进制（FixedDecimal / Decimal128，0.10+0.20=0.30 USD）；跨币种无汇率严禁混合相加并返回 currency.mixed_without_fx；公式严格区分 Null、0、空字符串 ""、Error 与 Redacted，IFERROR 永不掩盖敏感列 Redacted。
-- 五通道敏感列与撤权零泄露（T064/T067/T069/T070/T076/T078–T080）：敏感列按 View/Edit/Export/Outbound/Model/Agent 独立裁决，隐藏列不等于后端权限；筛选/排序/分组/查找/汇总/公式/缓存 last_valid_value 及文档实时与快照引用均实时复检成员身份与敏感策略；撤权或无敏感导出权时 Markdown/DOCX/PDF 三种导出均在导出前与发布前返回 403 EXPORT_REF_UNAUTHORIZED 阻断。
-- 内存与首屏预算约束（T058/T065）：文档纯 Rust 有界排版与 PDF 导出内嵌 EC-09 Unifont 子集，取消与撤权实时中断；结构化表采用纯自研二维行+列虚拟网格（VirtualTableGrid.svelte + 10 页 LRU pageCache.ts），42×520 样本下 rendered-rows <= 30、rendered-cells <= 400、cached-pages <= 10，零工作簿分包；非登录页文案拆入懒加载 docs-{zh-CN,en}.json 与 tables-{zh-CN,en}.json，登录首屏 index Brotli 维持在 24,373 B（<= 30,720 B）。
+- EC-10 采用用户批准的方案 A（本机 Microsoft Excel 16.0.20625.20206 x64 zh-cn COM 自动化）作为 T081 与 T096 独立参考环境。
+- T094 复用已登记的 csv + quick-xml 0.42（encoding feature 内置 encoding_rs::GB18030）实现零新增 crate 的三编码分块 CSV 解码与往返。
+- T096 采用 rust_xlsxwriter 基础写出验证 + 自主 zip/quick-xml OOXML 原包保留与回填层（处理 GeneralRef 实体、_xlfn./_xlpm.、动态数组 ref、剥离过期 calcChain 并置 pivotCache refreshOnLoad=1）。
 
 ## 验证
 
 | 测试入口 | 命令 | 预期 |
 | --- | --- | --- |
-| 远程 Rust 全量格式/Clippy/单元测试与 79 套件集成测试（T001–T080） | `node tools/nk-remote-rust-test.mjs --out-dir .nk-work/T080/evidence --tag t080-c01 --fmt` | fmt=OK、clippy=OK（0 警告），21 项适配器单测与 79 个集成测试套件（含 t054–t080）全部 EXIT 0 |
-| 远程 Web 校验/Vitest/生产构建与 Playwright 双语全栈 E2E（T054–T080） | `node tools/nk-remote-e2e.mjs --out-dir .nk-work/T080/evidence --tag t080-c02 --pull-dist --with-backend --spec e2e/t080-doc-table-refs.spec.ts` | svelte-check 0 错误、Vitest 18/18、vite build 与预压缩清单成功（index Brotli 24,373 B <= 30 KiB）、Playwright 与 axe-core 0 违规 |
-| 本地全量门禁与追踪/台账/双语核验 | `node tools/nk-ci.mjs --task T080 --out .nk-work/T080/evidence/t080-c03-ci.json` | 17/17 门禁全绿（0 失败 0 警告 0 跳过） |
+| 全量 Rust 回归（95 套件） | `node tools/nk-remote-rust-test.mjs --fmt --out-dir .nk-work/T097/evidence --tag t097-c01-rust` | cargo fmt/clippy -D warnings 0 警告，95 套件全部通过 |
+| WASM 同源计算核构建 | `node tools/nk-build-wasm.mjs` | 生成 app/web/public/nookrel_domain.wasm 并通过 Vitest workbookWasm.test.ts |
+| T096 真实 Excel 16.0 六样本往返 | `node tools/nk-t096-roundtrip.mjs && pwsh -NoProfile -ExecutionPolicy Bypass -File tools/nk-t096-excel-roundtrip.ps1` | 6/6 样本 79/79 格 0 差异，公式可编辑，ref_06 图表与透视可刷新 |
+| 项目全量门禁 | `node tools/nk-ci.mjs --task T097` | 17/17 门禁全部 PASS（0 失败 0 警告 0 跳过） |
 
 - **环境版本**：Node v24.12.0，win32 x64
-- 本地工作机：Windows (Node v22+)，负责治理工具（nk-lock/nk-ledger/nk-trace/nk-ci/nk-handoff）与本地编辑。
-- 远程构建与实测机：debian@51.161.87.152（Debian 13 x86_64，Rust 1.92+/cargo/clippy/rustfmt、Node/Playwright Chromium、EC-09 GNU Unifont 字体已就绪），仅存私钥路径引用不记秘密内容。
+- 本机 Windows x64（Microsoft Excel 16.0.20625.20206 zh-cn，EC-10 方案 A）+ 远端 Debian 13 构建机（Docker Rust 1.100.1 + Playwright 24.23.0）
 
 数据集：
 
-- PRD §7.4 供应商/资产样例（T075–T076）：Suppliers <-> Assets 1:N 双向关联，$30.00 USD 资产新增与原子转移、两侧汇总精确核对、软删保留 stale 链接并按稳定 ID 恢复无重复。
-- T065 42 列 × 520 行二维虚拟网格压测样本：验证滚动 400 行选区稳定、rendered-rows <= 30、rendered-cells <= 400、LRU 缓存 <= 10 页、中文 IME 保护、全屏原位返回与零工作簿分包。
-- T069 20 条人工基准记录集：覆盖嵌套 AND/OR 条件组、in/not_in、空值、相对日期、$me、多级排序跨页无重漏、二级分组与多币种独立汇总。
-- T078 全部 8 类函数目录示例全量对照集：100% 覆盖 GET /formulas/catalog 每个示例及常规/异常对照（0/""/Null/Error/Redacted、0.10+0.20=USD 0.30、跨币种报错、CJK 文本、月末日期钳位、IFERROR 敏感防泄露）。
-- T058 中文分页与 PDF 排版样本（EC-09 Unifont 子集）：验证分页预览与 PDF 页数一致、中文字形子集嵌入（ToUnicode CMap 可解码）、页眉页脚/表格/引用渲染与撤权中断。
-- T054 文档版本恢复与 T075 记录删除恢复样本：验证文档多版本差异、回放与恢复（保留稳定 blk_*）以及结构化记录软删标记 stale 后恢复无缝重连。
-- T080 文档记录与视图实时/快照引用样本：Assets 表（含敏感列）与 Core Assets 视图在 Ops Report 文档中嵌入 live/snapshot 引用，验证改源更新与冻结过期提示、刷新快照、敏感列裁剪及撤权阻断 MD/DOCX/PDF 导出。
+- app/fixtures/excel-reference/ref_01_conditional_stats.xlsx .. ref_06_charts_pivot.xlsx
+- app/fixtures/excel-reference/manifest.json
+- app/fixtures/excel-reference/expected-cells.json
+- .nk-work/T096/evidence/t096-c02-excel-roundtrip.json
 
 预期与实测：
 
-- T054–T058（文档核心、块能力、组织/双向链接/评论锚点、Markdown/DOCX 双向转换与原件归档、纯 Rust 有界分页与 EC-09 Unifont PDF 导出）：全部独立通过并留证。
-- T059–T064（结构化表核心、编辑租约与批量操作、精确数字/货币/日期/选择/引用/系统列、唯一键与类型转换、依赖登记及 5 通道敏感列）：全部独立通过并留证。
-- T065–T074（二维虚拟网格、剪贴板 4 类预检粘贴/填充/撤销重做、网格布局/排序/条件格式/分组汇总、记录详情与任务双向联动、筛选排序嵌套分组、冻结快照批量更新与防公式注入错误 CSV、个人/共享保存视图、看板/日历/画廊/项目内表单五视图同记录标识互通）：全部独立通过并留证。
-- T075–T080（同项目单双向关联 1:1/1:N/M:N、lookup/rollup、公式受限 AST 与环路路径检测、8 类函数实算与目录示例全验、增量拓扑重算/单调 recalc_seq/失败保留上次有效值与时间/全依赖删列替换取消、文档记录与视图实时/快照引用与撤权导出全拦截）：全部独立通过并留证。
+- T081–T097 共 17 项任务全部通过（REC-T081-0493 .. REC-T097-0574）
+- 95 套件 Rust 回归（含 fmt/clippy -D warnings）全绿
+- 浏览器端 svelte-check 0 错、Vitest 19/19、Playwright 双语 E2E 与 axe-core 0 违规全绿
+- 登录首屏 index Brotli = 24,474 B <= 30,720 B 预算
+- T096 6/6 参考样本真实 Microsoft Excel 16.0.20625.20206 重开重算与透视/图表刷新 79/79 格 0 差异
+- T097 关页离线持久作业（recalc / export_xlsx / export_pdf）、源版本冲突拒覆与重启幂等全部通过
+- 会话 04 全面代码审查与缺陷修复全部完成（JobQueue 按 kind 隔离防窃取、跨项目租约 IDOR 与内部错误脱敏、计算核循环命名防护/LET 聚合与溢出/省略可选参数、T095 GeneralRef 实体解码、T096 原生导出 date1904 与 _xlfn.、Unicode FindReplace 安全切片、前端租约续期心跳与 Worker 初始化重试），并全量重跑 WASM/95 套件 Rust/Playwright E2E/6 样本真实 Excel 16.0 往返/nk-ci 17/17 全部通过
+- nk-ci --task T097 17/17 门禁全绿，nk-ledger verify 574 条记录 / 725 份证据 0 异常
 
 证据位置及摘要：
 
@@ -681,86 +782,95 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 - evidence/baseline-2026-12-13/T078/：5 个文件
 - evidence/baseline-2026-12-13/T079/：5 个文件
 - evidence/baseline-2026-12-13/T080/：5 个文件
-总索引摘要 3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F（559 个文件，5630195 字节）。
+- evidence/baseline-2026-12-13/T081/：6 个文件
+- evidence/baseline-2026-12-13/T082/：8 个文件
+- evidence/baseline-2026-12-13/T083/：6 个文件
+- evidence/baseline-2026-12-13/T084/：6 个文件
+- evidence/baseline-2026-12-13/T085/：6 个文件
+- evidence/baseline-2026-12-13/T086/：7 个文件
+- evidence/baseline-2026-12-13/T087/：7 个文件
+- evidence/baseline-2026-12-13/T088/：7 个文件
+- evidence/baseline-2026-12-13/T089/：7 个文件
+- evidence/baseline-2026-12-13/T090/：7 个文件
+- evidence/baseline-2026-12-13/T091/：6 个文件
+- evidence/baseline-2026-12-13/T092/：6 个文件
+- evidence/baseline-2026-12-13/T093/：6 个文件
+- evidence/baseline-2026-12-13/T094/：6 个文件
+- evidence/baseline-2026-12-13/T095/：6 个文件
+- evidence/baseline-2026-12-13/T096/：8 个文件
+- evidence/baseline-2026-12-13/T097/：6 个文件
+总索引摘要 3B971DCA1CD132A2DB11B939623FEF7D3458F50F7021D364998C04F666C975B9（670 个文件，6414887 字节）。
 
-- **锁归档（governance，另计）**：9 个文件，摘要 21FF9F21AC2BBCC1DFA29A3F85D4CF9A22A4B6C8D6CBEE61A684623CEF1FD5E7
+- **锁归档（governance，另计）**：12 个文件，摘要 D41ADA792B541D840DB904A7B73B462091E5F1C07741E735A7BC6AD08FE0B607
 - **最新失败**：无
 
 必须重跑的回归范围：
 
-- 进入会话 04（T081–T097）修改存储、导出、文档引用或前端懒加载分包时，须回归验证登录首屏 Brotli <= 30,720 B、普通表零工作簿分包隔离（T065/T082）及文档引用导出前鉴权（T080/T093）。
+- 会话 05 领取 T098 前需核对 Nookrel-Handoff.md、Nookrel-Progress.md、Nookrel-Traceability.md 与 nk-gate check --task T098
 
-- **双语与部署覆盖**：双语覆盖：简体中文（zh-CN）与英语（en）全页面/全组件实测与实时切换（保留未保存输入与公式草稿），nk-i18n-check --src --dist 0 问题，全部 T054–T080 Playwright 用例在双语下 axe-core 0 违规；部署覆盖：远程 Debian 13 原生后端 + 嵌入式预压缩静态资源实测，单进程单端口边界未破坏。
+- **双语与部署覆盖**：覆盖 PRD 第 8 章工作簿交互、同源 Rust/WASM 计算核、全部 30 个必测函数、动态数组溢出、1900/1904 日期系统、三类图表与安全图片、基础数据透视表、打印区域与纯 Rust 双语 PDF、文档/任务联动与防越权泄露、UTF-8/UTF-8-BOM/GB18030 分块 CSV 与 Web Worker 预览取消释放、XLSX 有界安全检查与兼容报告、XLSX 可编辑副本导入与自主 OOXML 保留导出层及持久关页后台作业。
 
 ## 外部状态
 
 | 项目 | 状态 |
 | --- | --- |
-| 服务与进程 | 所有测试临时服务已随 Playwright / cargo test 退出清理；无常驻业务进程，无生产发布。 |
-| 作业和租约标识 | 会话 03 执行锁 NK-H-AGY-20261214-S03-01（executor antigravity-s03）将于交接核验完成后停止心跳并正式释放；无未释放文档/数据表业务编辑租约。 |
-| 已创建资源 | 无残留外部持久化资源；全部测试使用隔离临时目录与内存/临时 SQLite。 |
-| 已提交副作用 | 已更新本地工作区代码（V030–V036、docs/tables 后端与前端、embedded 预压缩 dist）、台账（T001–T080）、追踪表与 evidence/baseline-2026-12-13/T054..T080 证据目录；未执行 git push 或生产部署。 |
-| 幂等标识 | 表单提交幂等键（T074）、批量更新冻结作业标识（T070）、单调 recalc_seq（T079）与台账追加记录均具幂等与单调保护。 |
-| 清理范围 | 已清理 .nk-work/drafts 临时草稿目录；.nk-work 各任务工作件与远程构建机 /work 缓存均隔离于受控产物之外。 |
-| 暂停或恢复方式 | 会话 03 在 T080 通过后按边界正常收尾并释放锁；会话 04 启动时重新申请执行锁并从 T081 继续。 |
-| 凭据引用（只记引用，不记秘密） | 远程构建机 SSH 私钥引用为环境变量 NOOKREL_SSH_KEY 指向的本地密钥文件路径（未记录私钥内容或口令）。 |
-| 非适用字段及原因 | 无冻结候选（T160 未到达）；无外部 AI/SMTP/云端模型调用（会话 03 不涉及）。 |
+| 服务与进程 | 本机与远端均无常驻业务服务进程；远端构建机仅保留 Docker 编译缓存目录 /home/debian/nookrel-build/cache。 |
+| 作业和租约标识 | 执行锁 NK-H-AGY-20261215-S04-02 于本交接完成后立即释放，心跳守护 task-63 已停止。 |
+| 已创建资源 | 已生成 6 份权威 Excel 参考夹具（app/fixtures/excel-reference/）及会话 04 全部证据文件（725 份）。 |
+| 已提交副作用 | 仅在当前工作区写入会话 04 代码、测试、夹具、台账与证据，未发布生产、未推送远端仓库。 |
+| 幂等标识 | T097 后台作业使用 SQLite job_queue 与确定性 idempotency_key + wb_ops bg_job_publish 记录防重启重复发布。 |
+| 清理范围 | 所有临时 E2E 容器、临时目录与导出测试容器均通过 trap cleanup 自动清理。 |
+| 暂停或恢复方式 | 会话 05 按会话计划第 2、3 节取得唯一执行权后从 T098 顺序续跑。 |
+| 凭据引用（只记引用，不记秘密） | 远端构建机通过环境变量 NOOKREL_BUILD_HOST 与 NOOKREL_SSH_KEY 引用本机密钥路径，未写入仓库或日志。 |
+| 非适用字段及原因 | 无外部计算服务或第三方 SaaS 连接。 |
 
 ## 待办与风险
 
 待办：
 
-- 会话 03 -> 会话 04 接续移交项（按 Nookrel-Session-Plan.md 第 2.3 节）：已向会话 04 完整提供文档分页与 PDF 排版接口（T058）、结构化字段/公式/依赖图与实时/快照引用样本（T059–T080）、存储/权限/版本与编辑租约基准；待会话 04 在 T081 建立独立 Excel 参考预期、T082 验证工作簿懒加载隔离、T093 接入文档及任务工作簿范围引用、T096 验证文件往返、T097 验证关页后台重算与导出。
-- 后续到期联调保留在追踪表：T098–T102 导入导出与副本权限联动、T103–T104 FTS5 全文搜索、T105 项目主页整合、T110+ 内置 AI 与外部 Agent、T145 自动化规则字段依赖。
+- T098 起由会话 05 接续执行（仅存档/工作簿打开路径、原件/预览/副本权限与数据表导入会话）。
 
 风险：
 
-- T081 强制要求已授权的独立 Excel 参考环境生成预期值；会话 04 启动前须核实该外部条件（EC）是否就绪，若缺失须按实施计划于 T081 阻塞，禁止用被测引擎自造期望或跳过进入 T082。
-- 登录首屏 index Brotli 当前为 24,373 B（预算 30,720 B，余量 6,347 B）；会话 04 引入工作簿 UI 与 WASM 计算核心时必须严格保持独立懒加载分包，严禁污染登录页与普通结构化表首屏。
+- 无已知阻塞或遗留缺陷；后续如修改 workbook_calc.rs 需重新执行 node tools/nk-build-wasm.mjs 同步浏览器端 WASM。
 
-下一项所需权限和环境：保持远程 Debian 13 构建机（51.161.87.152）SSH 可达、Rust/Playwright/WASM 构建工具链就绪，并准备 T081 所需的独立 Excel 参考环境。
+下一项所需权限和环境：未登记
 
 
 ## 恢复核验
 
-- Nookrel-PRD.md（SHA-256 12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66）
-- Nookrel-Implementation-Plan.md（SHA-256 F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78）
-- Nookrel-Session-Plan.md
-- Nookrel-Handoff.md
-- Nookrel-Ledger.jsonl
-- Nookrel-Traceability.md
-- evidence/baseline-2026-12-13/T054..T080
+- Nookrel-Handoff.md + Nookrel-Progress.md + Nookrel-Traceability.md + app/fixtures/excel-reference/manifest.json
 
 恢复当前检查项的步骤：
 
-- 运行 node tools/nk-handoff.mjs verify、node tools/nk-ledger.mjs verify、node tools/nk-trace.mjs verify 复核基线、台账、追踪表与交接完全一致。
-- 确认 T001–T080 连续有效通过且会话 03 执行锁已释放后，申请会话 04 唯一执行锁并启动心跳。
-- 核查 T081 外部参考环境条件，仅从唯一合法入口 T081 开始串行执行。
+- 执行 node tools/nk-handoff.mjs verify 与 node tools/nk-ledger.mjs verify
+- 执行 node tools/nk-gate.mjs check --task T098 --session 05
+- 取得唯一执行权后按会话 05 范围顺序执行
 
-连续业务样例：T054–T080 全部自动化 Rust 集成测试（app/crates/nookrel-web/tests/t054..t080）与 Playwright 双语全栈 E2E 用例（app/web/e2e/t054..t080）及证据目录（evidence/baseline-2026-12-13/T054..T080）已固化并可独立重放；涵盖块与字段稳定标识、依赖图与 recalc_seq 恢复、PRD §7.4 $30 USD 转移、20 条筛选分组基准、100% 公式目录实算、EC-09 中文分页 PDF、版本恢复、42×520 有界 DOM/LRU 内存与文档实时/快照引用撤权拦截。
+连续业务样例：app/fixtures/excel-reference/ref_01_conditional_stats.xlsx .. ref_06_charts_pivot.xlsx,.nk-work/T096/evidence/t096-c02-excel-roundtrip.json
 
 机器核对字段（verify 按此比对）：
 
 ```json
 {
-  "generated_at_utc": "2026-12-14T16:33:22.769Z",
-  "reason": "会话 03（T054–T080）全面审查修复（4 项 P0 + 12 项 P1 安全与完整性加固）与全量回归通过，完成终版交接并放行 T081",
-  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261214T163322Z-046.md",
-  "session": "03",
-  "task": "T080",
+  "generated_at_utc": "2026-12-15T01:32:32.500Z",
+  "reason": "例行更新",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261215T013232Z-050.md",
+  "session": "04",
+  "task": "T097",
   "attempt": 1,
   "status": "通过",
-  "contiguous_passed_through": "T080",
-  "first_unpassed": "T081",
-  "ledger_last_record_id": "REC-T080-0488",
-  "ledger_sha256": "CFF7489228750862BC9433D8EA389A7237E82192987DD7AA01E9C492FB8C8819",
-  "traceability_sha256": "4432F5C3104E14F0E57B523F850C60A3D2C7AA0EABCE3800DE5C282B3A4DDC9B",
+  "contiguous_passed_through": "T097",
+  "first_unpassed": "T098",
+  "ledger_last_record_id": "REC-T097-0574",
+  "ledger_sha256": "942FBC2FA172487DA9F5A2328C6B0851024AE9DE69447FEAE157472771DC76AA",
+  "traceability_sha256": "52D1147FAEA7D3AF041B1B277C17E505DABC5412DBFC7367567031C82B85658C",
   "trace_verify": true,
-  "evidence_digest": "3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F",
-  "evidence_files": 559,
-  "workspace_digest": "AFFD40739B4B9CA46C768B1A3C82EC25B86983643FD0CF5563309F07F5C25A14",
-  "workspace_file_count": 435,
-  "git_head": "701b3d46f255c00d7d7de0e297e5e82e7f1f22d5",
+  "evidence_digest": "3B971DCA1CD132A2DB11B939623FEF7D3458F50F7021D364998C04F666C975B9",
+  "evidence_files": 670,
+  "workspace_digest": "2EAAA35EFC41C9C91398D6402D9B8732272CED6D5D300961E970563DE6966185",
+  "workspace_file_count": 521,
+  "git_head": "c9fa42ff8ff5138c6c5ee326defdd4bebdfb743d",
   "dispatch": "接续下一段"
 }
 ```
@@ -770,8 +880,8 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | 项目 | 值 |
 | --- | --- |
 | 调度结果 | 接续下一段 |
-| 判断依据 | 会话 03 范围内 T054–T080 共 27 项全部逐项独立实测、回归、留证并连续通过（累计连续有效通过 T001–T080 共 80 项），全量 79 个 Rust 集成测试套件与 21 项适配器单测、Vitest 18/18、Playwright 双语（zh-CN & en）全栈 E2E 与 axe-core 0 违规、登录首屏 Brotli 24,373 B <= 30 KiB 及 nk-ci 17/17 门禁全绿。按会话 03 边界止于 T080，未领取 T081，未发布生产。 |
-| 下一次启动 | T081 |
+| 判断依据 | 会话 04（T081–T097）全部 17 项任务按严格串行顺序完成并连续登记为通过（T001–T097 连续通过，574 条台账记录、725 份证据全部校验通过，nk-ci 17/17 门禁全绿，T096 6/6 参考样本真实 Microsoft Excel 16.0.20625.20206 重开重算 79/79 格 0 差异）。依规在 T097 通过后立即停止，不领取 T098，不发布生产。 |
+| 下一次启动 | T098 |
 
 ## 历次交接索引
 
@@ -823,4 +933,8 @@ Git 未提交变化 395 项（本次工作的文件均未提交）。
 | 2026-12-14T12:11:36+08:00 | 会话 02（T030–T053）审查修复与全量回归通过，完成终版交接并放行 T054 | evidence/baseline-2026-12-13/handoff/handoff-20261214T041136Z-044.md | REC-T053-0342 | T053 | T053 通过 | 接续下一段 |
 | 2026-12-14T23:54:23+08:00 | 会话 03（T054–T080）全部逐项实测通过，按边界止于 T080 并放行下一段（T081），不领取 T081、不发布生产 | evidence/baseline-2026-12-13/handoff/handoff-20261214T155423Z-045.md | REC-T080-0488 | T080 | T080 通过 | 接续下一段 |
 | 2026-12-15T00:33:22+08:00 | 会话 03（T054–T080）全面审查修复（4 项 P0 + 12 项 P1 安全与完整性加固）与全量回归通过，完成终版交接并放行 T081 | evidence/baseline-2026-12-13/handoff/handoff-20261214T163322Z-046.md | REC-T080-0488 | T080 | T080 通过 | 接续下一段 |
+| 2026-12-15T00:38:09+08:00 | 外部条件 EC-10（Excel 参考环境）在 T081 到期处于缺口状态，待持授权人员确认授权后方可领取 T081，按实施计划第一章与会话计划第 2、3 节停止并交接（等待解阻） | evidence/baseline-2026-12-13/handoff/handoff-20261214T163809Z-047.md | REC-T080-0488 | T080 | T080 通过 | 等待解阻 |
+| 2026-12-15T06:42:50+08:00 | 例行更新 | evidence/baseline-2026-12-13/handoff/handoff-20261214T224250Z-048.md | REC-T097-0574 | T097 | T094 通过 | 接续下一段 |
+| 2026-12-15T06:43:00+08:00 | 例行更新 | evidence/baseline-2026-12-13/handoff/handoff-20261214T224300Z-049.md | REC-T097-0574 | T097 | T094 通过 | 接续下一段 |
+| 2026-12-15T09:32:32+08:00 | 例行更新 | evidence/baseline-2026-12-13/handoff/handoff-20261215T013232Z-050.md | REC-T097-0574 | T097 | T097 通过 | 接续下一段 |
 

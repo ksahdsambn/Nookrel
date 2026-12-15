@@ -1,0 +1,1 @@
+-rwxr-xr-x 2 1000 1000 299567 Dec 14 16:51 /cache/target-wasm/wasm32-unknown-unknown/release/nookrel_domain.wasm

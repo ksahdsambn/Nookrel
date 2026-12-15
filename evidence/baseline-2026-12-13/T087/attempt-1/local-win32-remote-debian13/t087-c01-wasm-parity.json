@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "wasm_path": "app/web/public/nookrel_domain.wasm",
+  "wasm_bytes": 378747,
+  "wasm_sha256": "F2268CE18BFBA69A4B3A67EDCAEE641B07192731504BC7C8339ECBB9983B7F61",
+  "engine_version": 1,
+  "checks": {
+    "engine_version": true,
+    "arith_51": true,
+    "err_div0": true,
+    "iferror_99": true,
+    "err_value": true,
+    "date_1900_46371": true,
+    "round_0_3": true,
+    "date_1904_44909": true
+  },
+  "failed": []
+}

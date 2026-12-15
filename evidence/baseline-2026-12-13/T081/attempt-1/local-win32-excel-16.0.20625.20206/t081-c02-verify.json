@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "excel_version": "16.0.20625.20206",
+  "workbooks_count": 6,
+  "date_systems": [
+    "1900",
+    "1904"
+  ],
+  "required_functions_covered": 30,
+  "total_pre_post_cell_checks": 122,
+  "negatives_tested": 7,
+  "negatives_intercepted": 7,
+  "negative_results": [
+    {
+      "name": "currency_off_by_0_01",
+      "intercepted": true,
+      "reason": "CURRENCY_MISMATCH: expected 18050 cents, got 18051 cents"
+    },
+    {
+      "name": "float_exceeds_1e9",
+      "intercepted": true,
+      "reason": "FLOAT_TOLERANCE_EXCEEDED: abs=1.999999943436137e-9, rel=1.999999943436137e-9"
+    },
+    {
+      "name": "error_code_mismatch",
+      "intercepted": true,
+      "reason": "ERROR_MISMATCH: expected #DIV/0!, got #VALUE!"
+    },
+    {
+      "name": "array_shape_mismatch",
+      "intercepted": true,
+      "reason": "ARRAY_SHAPE_MISMATCH: expected [3,2], got [2,3]"
+    },
+    {
+      "name": "date_serial_off_by_1",
+      "intercepted": true,
+      "reason": "DATE_SERIAL_MISMATCH: expected 46371, got 46372"
+    },
+    {
+      "name": "string_mismatch",
+      "intercepted": true,
+      "reason": "STRING_MISMATCH: expected \"北京 / Shanghai\", got \"北京/Shanghai\""
+    },
+    {
+      "name": "bool_vs_number_type_mismatch",
+      "intercepted": true,
+      "reason": "TYPE_MISMATCH: expected bool, got number"
+    }
+  ],
+  "problems": []
+}

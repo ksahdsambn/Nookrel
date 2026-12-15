@@ -673,5 +673,12 @@
   "tables.field.delete_replace_required_hint": "This field is referenced by formulas, views, or relations. Select a replacement field or cancel.",
   "tables.field.delete_replace_confirm_btn": "Replace & Delete Field",
   "table.field.has_dependencies": "This field has active dependencies and cannot be deleted without replacement.",
-  "table.field.invalid_replacement": "Selected replacement field is invalid or incompatible."
+  "table.field.invalid_replacement": "Selected replacement field is invalid or incompatible.",
+  "tables.filter.all": "All",
+  "tables.filter.tables": "Data Tables",
+  "tables.filter.workbooks": "Workbooks",
+  "tables.workbook.create_placeholder": "New workbook name",
+  "tables.workbook.create_btn": "New Workbook",
+  "tables.workbook.badge": "Workbook",
+  "tables.workbook.loading": "Lazy-loading workbook editor…"
 }

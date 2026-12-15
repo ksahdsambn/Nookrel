@@ -352,4 +352,35 @@ impl EditLockService {
             .await?;
         res
     }
+
+    /// Read-only inspection of the current non-expired edit lease for a resource.
+    pub async fn inspect_lease(
+        &self,
+        resource_key: &str,
+        now_ms: i64,
+    ) -> Result<Option<EditLease>, EditLockError> {
+        let rk = resource_key.to_owned();
+        let lease = self
+            .pool
+            .read(move |conn| {
+                let row: Option<(String, String, String, i64)> = conn
+                    .query_row(
+                        "SELECT holder_uid, holder_kind, lease_token, expires_at_ms
+                         FROM edit_leases
+                         WHERE resource_key = ?1 AND expires_at_ms > ?2",
+                        params![rk, now_ms],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()?;
+                Ok(row.map(|(holder_uid, holder_kind, lease_token, expires_at_ms)| EditLease {
+                    resource_key: rk,
+                    holder_uid,
+                    holder_kind,
+                    lease_token,
+                    expires_at_ms,
+                }))
+            })
+            .await?;
+        Ok(lease)
+    }
 }

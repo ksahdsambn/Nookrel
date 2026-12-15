@@ -673,5 +673,12 @@
   "tables.field.delete_replace_required_hint": "该字段被其他公式、视图或关联引用，请先选择替换字段或取消删除。",
   "tables.field.delete_replace_confirm_btn": "替换并删除字段",
   "table.field.has_dependencies": "该字段存在未替换的依赖项，无法直接删除。",
-  "table.field.invalid_replacement": "所选替换字段无效或与当前字段不兼容。"
+  "table.field.invalid_replacement": "所选替换字段无效或与当前字段不兼容。",
+  "tables.filter.all": "全部",
+  "tables.filter.tables": "数据表",
+  "tables.filter.workbooks": "工作簿",
+  "tables.workbook.create_placeholder": "新建工作簿名称",
+  "tables.workbook.create_btn": "新建工作簿",
+  "tables.workbook.badge": "工作簿",
+  "tables.workbook.loading": "正在按需加载工作簿编辑器…"
 }

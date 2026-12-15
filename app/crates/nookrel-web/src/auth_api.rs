@@ -79,6 +79,8 @@ pub struct AppServices {
     pub table_formula: Arc<FormulaService>,
     pub table_relations: Arc<RelationService>,
     pub table_views: Arc<TableViewsService>,
+    pub workbooks: nookrel_adapters::workbooks::WorkbookService,
+    pub workbook_jobs: nookrel_adapters::workbook_jobs::WorkbookJobService,
     pub edit_lock: EditLockService,
     pub recovery: AccountRecoveryService,
     pub governance: GovernanceService,
@@ -126,7 +128,14 @@ impl AppServices {
         let table_formula = Arc::new(FormulaService::new(pool.clone()));
         let table_relations = Arc::new(RelationService::new(pool.clone()));
         let table_views = Arc::new(TableViewsService::new(pool.clone()));
+        let workbooks = nookrel_adapters::workbooks::WorkbookService::new(pool.clone());
         let edit_lock = EditLockService::new(pool.clone());
+        let workbook_jobs = nookrel_adapters::workbook_jobs::WorkbookJobService::new(
+            pool.clone(),
+            edit_lock.clone(),
+            state_dir.as_ref().join("wb-artifacts"),
+        );
+        workbook_jobs.spawn_worker();
         let recovery = AccountRecoveryService::new(
             pool.clone(),
             hasher.clone(),
@@ -161,6 +170,8 @@ impl AppServices {
             table_formula,
             table_relations,
             table_views,
+            workbooks,
+            workbook_jobs,
             edit_lock,
             recovery,
             governance,

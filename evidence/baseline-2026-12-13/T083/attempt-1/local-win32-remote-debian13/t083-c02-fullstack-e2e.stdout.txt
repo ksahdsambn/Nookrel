@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T17:26:52Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t083-workbook-sheets.spec.ts:19:3 › T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, Hide, Color, Delete Impact) › verifies all sheet actions, last-visible guard, independent copy, stable sheet_uid link after reorder, delete impact preview, and bilingual axe-core (5.8s)
+
+  1 passed (6.9s)
+## fullstack-e2e=OK

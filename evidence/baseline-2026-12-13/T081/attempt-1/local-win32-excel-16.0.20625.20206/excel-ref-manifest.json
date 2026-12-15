@@ -1,0 +1,255 @@
+{
+  "schema": "nookrel-excel-reference-manifest/1",
+  "task": "T081",
+  "ec_id": "EC-10",
+  "excel_environment": {
+    "application_name": "Microsoft Excel",
+    "version": "16.0",
+    "build": "20625",
+    "version_report": "16.0.20625.20206",
+    "platform": "x64",
+    "client_culture": "zh-cn",
+    "operating_system": "Windows (64-bit) NT 10.00",
+    "generated_at_utc": "2026-12-14T16:45:49Z",
+    "fixed_clock_utc": "2026-12-15T00:00:00Z",
+    "fixed_clock_serial_1900": 46371,
+    "fixed_clock_serial_1904": 44909,
+    "random_contract": "RAND() in [0,1), RANDBETWEEN(1,100) integer in [1,100]; engine tests use deterministic seed=20261215"
+  },
+  "comparison_rules": {
+    "currency_display_exact": "金额按显示精度与约定舍入结果精确比对（差值必须为 0）",
+    "float_1e9": "一般浮点绝对误差 <= 1e-9 或相对误差 <= 1e-9",
+    "date_serial_exact": "日期序列号按对应日期系统（1900/1904）逐项精确相等",
+    "string_exact": "文本逐字符精确相等（含中文与空字符串区分）",
+    "bool_exact": "逻辑值精确相等",
+    "error_exact": "错误类型码精确相等（#DIV/0!, #VALUE!, #NAME?, #N/A, #REF!, #NUM!, #SPILL!）",
+    "array_shape_exact": "动态数组溢出尺寸 [rows, cols] 与逐格值精确相等"
+  },
+  "compatibility_boundary": {
+    "clause": "R08/8.3#11a",
+    "unsupported_not_promised": [
+      "VBA 宏（.xlsm / vbaProject.bin）",
+      "桌面 Excel 历史特性与 Excel 4.0 宏表",
+      "外部数据连接与 Power Query（connections.xml / externalLinks）",
+      "第三方插件与 XLL 扩展"
+    ],
+    "handling_policy": "遇到未支持元素必须列出位置与影响，保留不可变原件，允许只读查看或经用户确认后生成转换副本，严禁静默丢弃公式、样式或对象"
+  },
+  "workbooks": [
+    {
+      "id": "ref_01_conditional_stats",
+      "file": "ref_01_conditional_stats.xlsx",
+      "sha256": "542AA34F6516DF9B35434DBF6CF33BF22D4B77DCF05D08DB7F53192E9E2A8548",
+      "date_system": "1900",
+      "categories": [
+        "条件与容错",
+        "多条件统计"
+      ],
+      "functions": [
+        "IF",
+        "IFS",
+        "AND",
+        "OR",
+        "IFERROR",
+        "ISBLANK",
+        "SUMIFS",
+        "COUNTIFS",
+        "AVERAGEIFS",
+        "SUMPRODUCT",
+        "SUBTOTAL"
+      ],
+      "mutations": [
+        {
+          "new_value": 250.5,
+          "address": "D2",
+          "sheet": "CondStats"
+        },
+        {
+          "new_value": 82,
+          "address": "C6",
+          "sheet": "CondStats"
+        },
+        {
+          "new_value": true,
+          "address": "E4",
+          "sheet": "CondStats"
+        },
+        {
+          "sheet": "CondStats",
+          "row_hidden": {
+            "row": 4,
+            "hidden": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "ref_02_lookup_dynarray",
+      "file": "ref_02_lookup_dynarray.xlsx",
+      "sha256": "410F74FDC9AB102B334E3952A048FA55145B6EA642946E60FE1B434BB63787F7",
+      "date_system": "1900",
+      "categories": [
+        "查找与引用",
+        "动态数组"
+      ],
+      "functions": [
+        "XLOOKUP",
+        "VLOOKUP",
+        "INDEX",
+        "MATCH",
+        "FILTER",
+        "SORT",
+        "UNIQUE",
+        "SEQUENCE"
+      ],
+      "named_ranges": [
+        "SkuCodes",
+        "SkuNames",
+        "SkuPrices",
+        "CatalogTable"
+      ],
+      "mutations": [
+        {
+          "new_value": 99.0,
+          "address": "C5",
+          "sheet": "Catalog"
+        },
+        {
+          "new_value": null,
+          "address": "M3",
+          "sheet": "LookupDyn"
+        }
+      ]
+    },
+    {
+      "id": "ref_03_text_date_1900",
+      "file": "ref_03_text_date_1900.xlsx",
+      "sha256": "52BE2B728BCFEB164E689C431FB323E050891705DA9B3BFA7DD057A1C9E5FFCD",
+      "date_system": "1900",
+      "categories": [
+        "文本与日期"
+      ],
+      "functions": [
+        "TEXT",
+        "TEXTJOIN",
+        "DAYS",
+        "DATEDIF",
+        "EOMONTH",
+        "WORKDAY",
+        "NETWORKDAYS",
+        "DATE"
+      ],
+      "mutations": [
+        {
+          "new_value": 9876.54,
+          "address": "B4",
+          "sheet": "TextDate1900"
+        },
+        {
+          "new_value": "深圳",
+          "address": "B6",
+          "sheet": "TextDate1900"
+        },
+        {
+          "new_formula": "=DATE(2026,2,28)",
+          "address": "B2",
+          "sheet": "TextDate1900"
+        }
+      ]
+    },
+    {
+      "id": "ref_04_date_1904",
+      "file": "ref_04_date_1904.xlsx",
+      "sha256": "10F660C313CFB6423982FA0563A41574987AB3ADA70BE72C0ECB2448562794BD",
+      "date_system": "1904",
+      "categories": [
+        "文本与日期"
+      ],
+      "functions": [
+        "DATE",
+        "EOMONTH",
+        "WORKDAY",
+        "DAYS",
+        "TEXT"
+      ],
+      "mutations": [
+        {
+          "new_formula": "=DATE(2025,1,31)",
+          "address": "B1",
+          "sheet": "Date1904"
+        }
+      ]
+    },
+    {
+      "id": "ref_05_numeric_financial_composite",
+      "file": "ref_05_numeric_financial_composite.xlsx",
+      "sha256": "B0303146997144955ACBAF2C7EBA1018894048C1D35131E83CC7AB1BA350ADBD",
+      "date_system": "1900",
+      "categories": [
+        "数值与财务",
+        "组合表达式"
+      ],
+      "functions": [
+        "ROUND",
+        "PMT",
+        "NPV",
+        "IRR",
+        "LET",
+        "ABS",
+        "SUM",
+        "IF"
+      ],
+      "circular_sheet": "CircularRef",
+      "circular_cells": [
+        "A1",
+        "B1"
+      ],
+      "mutations": [
+        {
+          "new_value": 0.06,
+          "address": "C2",
+          "sheet": "FinComp"
+        },
+        {
+          "new_value": 5200,
+          "address": "A4",
+          "sheet": "FinComp"
+        },
+        {
+          "new_value": 1001.25,
+          "address": "B2",
+          "sheet": "LargeRange"
+        }
+      ]
+    },
+    {
+      "id": "ref_06_charts_pivot",
+      "file": "ref_06_charts_pivot.xlsx",
+      "sha256": "3018379E508B29EC8A39FC6959C217AD2452D74DD6DC3C8F0D8B746DE98701E5",
+      "date_system": "1900",
+      "categories": [
+        "图表与透视表"
+      ],
+      "charts": [
+        "column",
+        "line",
+        "pie"
+      ],
+      "pivot_tables": [
+        "CategoryCostPivot"
+      ],
+      "mutations": [
+        {
+          "new_value": 220,
+          "address": "D2",
+          "sheet": "SourceData"
+        },
+        {
+          "new_value": "Storage",
+          "address": "B6",
+          "sheet": "SourceData"
+        }
+      ]
+    }
+  ]
+}

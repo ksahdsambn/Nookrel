@@ -1,0 +1,144 @@
+import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+
+const axeSource = fs.readFileSync(path.resolve("node_modules/axe-core/axe.min.js"), "utf8");
+const BASE = process.env.NOOKREL_E2E_BASE_URL ?? "http://127.0.0.1:18080";
+const INIT_TOKEN = process.env.NOOKREL_E2E_INIT_TOKEN || "e2e-owner-init-token-2026";
+
+async function runAxe(page: import("@playwright/test").Page) {
+  await page.addScriptTag({ content: axeSource });
+  const results = await page.evaluate(async () => {
+    // @ts-expect-error axe injected globally
+    return await window.axe.run();
+  });
+  expect(results.violations, JSON.stringify(results.violations)).toEqual([]);
+}
+
+test.describe("T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Lease & Version Restore", () => {
+  test("verifies zero workbook/WASM load on ordinary tables, lazy workbook open + WASM calc + persistence + version restore + bilingual + worker cleanup", async ({
+    browser,
+  }) => {
+    const origin = new URL(BASE).origin;
+    const suf = Date.now().toString(36).slice(-5);
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = await ctx.newPage();
+
+    const requestedUrls: string[] = [];
+    page.on("request", (req) => {
+      requestedUrls.push(req.url());
+    });
+
+    // 1. Setup & login
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      const setupRes = await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T082 Team",
+          admin_username: "admin82",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+      expect(setupRes.status()).toBe(201);
+    }
+
+    const loginRes = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin82", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(loginRes.status()).toBe(200);
+    const loginBody = await loginRes.json();
+    const csrf = loginBody.csrf_token as string;
+
+    const projRes = await page.request.post(`${BASE}/api/v1/projects`, {
+      data: { name: `WB Proj ${suf}` },
+      headers: { origin, "x-csrf-token": csrf },
+    });
+    expect(projRes.status()).toBe(201);
+    const projectUid = (await projRes.json()).project.project_uid as string;
+
+    // 2. Open project Tables tab (ordinary structured data tables view)
+    await page.goto(`${BASE}/projects/${projectUid}/tables`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId("tables-type-filter")).toBeVisible();
+
+    // Verify ZERO workbook chunks or .wasm were requested on ordinary tables page!
+    const wbRequestsBefore = requestedUrls.filter(
+      (u) => u.includes("WorkbookEditor") || u.includes("nookrel_domain.wasm") || u.includes("workbookCalc"),
+    );
+    expect(wbRequestsBefore, "Ordinary tables page must NOT load workbook or WASM").toEqual([]);
+
+    // 3. Create a workbook from the Tables workspace
+    await page.getByTestId("new-workbook-name-input").fill(`Budget ${suf}`);
+    await page.getByTestId("create-workbook-btn").click();
+
+    await expect(page.getByTestId("workbook-editor")).toBeVisible();
+    await expect(page.getByTestId("wb-wasm-status")).toContainText("v1", { timeout: 15_000 });
+    await expect(page.getByTestId("wb-lease-status")).toContainText(/编辑权|Lease Held/);
+
+    // Verify WASM was actually fetched lazily now
+    expect(requestedUrls.some((u) => u.includes("nookrel_domain.wasm"))).toBe(true);
+
+    // 4. Enter A1=10, B1=20.5, C1==A1+B1*2 -> verify evaluated value 51
+    await page.getByTestId("wb-cell-A1").click();
+    await page.getByTestId("wb-formula-input").fill("10");
+    await page.getByTestId("wb-apply-cell-btn").click();
+    await expect(page.getByTestId("wb-cell-A1")).toHaveText("10");
+
+    await page.getByTestId("wb-cell-B1").click();
+    await page.getByTestId("wb-formula-input").fill("20.5");
+    await page.getByTestId("wb-apply-cell-btn").click();
+    await expect(page.getByTestId("wb-cell-B1")).toHaveText("20.5");
+
+    await page.getByTestId("wb-cell-C1").click();
+    await page.getByTestId("wb-formula-input").fill("=A1+B1*2");
+    await page.getByTestId("wb-apply-cell-btn").click();
+    await expect(page.getByTestId("wb-cell-C1")).toHaveText("51");
+
+    // 5. Mutate A1 -> 100 -> C1 becomes 141
+    await page.getByTestId("wb-cell-A1").click();
+    await page.getByTestId("wb-formula-input").fill("100");
+    await page.getByTestId("wb-apply-cell-btn").click();
+    await expect(page.getByTestId("wb-cell-C1")).toHaveText("141");
+
+    // 6. Reload page (close & reopen) and verify persistence
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByTestId("filter-type-workbooks").click();
+    const wbTab = page.locator('[data-testid^="workbook-tab-"]').first();
+    await wbTab.click();
+    await expect(page.getByTestId("workbook-editor")).toBeVisible();
+    await expect(page.getByTestId("wb-cell-C1")).toHaveText("141");
+
+    // 7. Restore version 4 (when A1=10, B1=20.5, C1=51) -> verify C1=51 and remains editable
+    await page.getByTestId("wb-versions-btn").click();
+    await expect(page.getByTestId("wb-versions-panel")).toBeVisible();
+    await page.getByTestId("wb-restore-v-4").click();
+    await expect(page.getByTestId("wb-cell-C1")).toHaveText("51");
+
+    // Verify fullscreen toggle & axe-core in zh-CN
+    await page.getByTestId("wb-fullscreen-btn").click();
+    await expect(page.getByTestId("workbook-editor")).toHaveClass(/nk-wb-fullscreen/);
+    await runAxe(page);
+    await page.getByTestId("wb-fullscreen-btn").click();
+
+    // 8. Switch language to English and verify bilingual UI & axe-core
+    await page.getByTestId("tool-avatar").click();
+    await page.getByRole("button", { name: "English" }).click();
+    await page.getByTestId("tool-avatar").click();
+    await expect(page.getByTestId("wb-back-btn")).toHaveText("Back to Tables");
+    await runAxe(page);
+
+    // 9. Leave workbook -> verify Web Worker is terminated (active workers === 0)
+    await page.getByTestId("wb-back-btn").click();
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    const activeWorkers = await page.evaluate(
+      () => (window as unknown as { __nkWorkbookWorkersActive?: number }).__nkWorkbookWorkersActive ?? 0,
+    );
+    expect(activeWorkers).toBe(0);
+
+    await ctx.close();
+  });
+});

@@ -21,6 +21,7 @@ pub mod progress_api;
 pub mod project_api;
 pub mod table_api;
 pub mod task_api;
+pub mod workbook_api;
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
@@ -301,6 +302,7 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(file_api::file_routes())
         .merge(doc_api::doc_routes())
         .merge(table_api::table_routes())
+        .merge(workbook_api::workbook_routes())
         .route("/internal", any(internal_blocked))
         .route("/internal/{*rest}", any(internal_blocked))
         .fallback(get(static_or_spa))

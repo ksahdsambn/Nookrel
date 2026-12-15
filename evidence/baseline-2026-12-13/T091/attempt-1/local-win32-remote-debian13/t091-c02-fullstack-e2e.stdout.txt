@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T19:47:43Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t091-workbook-charts-images.spec.ts:19:3 › T091 Workbook Images & 3 Chart Types (Column, Line, Pie) › verifies column/line/pie SVG charts refresh when source cells change, embedded image, reload editability, and bilingual axe-core (7.4s)
+
+  1 passed (8.5s)
+## fullstack-e2e=OK

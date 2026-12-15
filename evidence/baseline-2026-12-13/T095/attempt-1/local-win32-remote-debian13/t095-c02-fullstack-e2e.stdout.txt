@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T21:16:50Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t095-workbook-xlsx-inspect.spec.ts:128:3 › T095 XLSX Bounded Inspect & Compatibility Report › inspects XLSX, renders immutable SHA-256 & compatibility findings with read-only recommendation, and passes bilingual axe-core (5.1s)
+
+  1 passed (6.1s)
+## fullstack-e2e=OK

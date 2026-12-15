@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T18:58:07Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t087-workbook-cond-stats.spec.ts:19:3 › T087 Conditional, Logical, Error & Multi-Criteria Stats › verifies IFS, SUMIFS, SUMPRODUCT, and SUBTOTAL(109) reacting to hide/unhide rows with bilingual axe-core (6.1s)
+
+  1 passed (7.1s)
+## fullstack-e2e=OK

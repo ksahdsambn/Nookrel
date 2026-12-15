@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T22:40:35Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t097-workbook-bg-jobs.spec.ts:19:3 › T097 Closed-Tab Persistent Background Workbook Jobs › enqueues background XLSX & PDF jobs, closes browser tab immediately, reopens and downloads verified artifacts, and passes bilingual axe-core (5.2s)
+
+  1 passed (6.3s)
+## fullstack-e2e=OK

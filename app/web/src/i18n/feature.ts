@@ -3,7 +3,7 @@ import { formatMessage, type Locale, type MessageCatalog, type MessageParams } f
 const featureCache = new Map<string, MessageCatalog>();
 
 export async function loadFeatureCatalog(
-  feature: "docs" | "tables",
+  feature: "docs" | "tables" | "workbooks",
   locale: Locale,
 ): Promise<MessageCatalog> {
   const key = `${feature}:${locale}`;
@@ -16,6 +16,11 @@ export async function loadFeatureCatalog(
       locale === "en"
         ? await import("./modules/docs-en.json")
         : await import("./modules/docs-zh-CN.json");
+  } else if (feature === "workbooks") {
+    mod =
+      locale === "en"
+        ? await import("./modules/workbooks-en.json")
+        : await import("./modules/workbooks-zh-CN.json");
   } else {
     mod =
       locale === "en"

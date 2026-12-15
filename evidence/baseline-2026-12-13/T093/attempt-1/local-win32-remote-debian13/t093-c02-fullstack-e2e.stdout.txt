@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T20:30:49Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t093-workbook-print-refs.spec.ts:19:3 › T093 Print Area, Page-Break Preview, Bilingual PDF & Range Comments › verifies print area clipping, page-break preview, bilingual PDF export, range comment stale anchor, and axe-core (5.6s)
+
+  1 passed (6.7s)
+## fullstack-e2e=OK

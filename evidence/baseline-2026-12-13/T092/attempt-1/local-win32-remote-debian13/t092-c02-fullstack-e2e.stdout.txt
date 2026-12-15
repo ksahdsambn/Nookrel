@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T20:02:01Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t092-workbook-pivots.spec.ts:19:3 › T092 Workbook PivotTable Grouping, Aggregation, Refresh & Layout Change › verifies pivot grouping, refresh after source edit, reload layout change, and bilingual axe-core (7.6s)
+
+  1 passed (8.6s)
+## fullstack-e2e=OK

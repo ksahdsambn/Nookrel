@@ -241,6 +241,19 @@
   });
 
   let tables = $state<TableSummary[]>([]);
+  // T082 Workbooks list & strict lazy loader (never imported unless a workbook is opened!)
+  interface WorkbookListItem {
+    workbook_uid: string;
+    name: string;
+    current_version: number;
+    sheet_count: number;
+    non_empty_cells: number;
+  }
+  let workbooksList = $state<WorkbookListItem[]>([]);
+  let resourceTypeFilter = $state<"all" | "tables" | "workbooks">("all");
+  let newWorkbookName = $state("");
+  let activeWorkbookUid = $state<string | null>(null);
+  let WorkbookEditorComp = $state<null | typeof import("../workbooks/WorkbookEditor.svelte").default>(null);
   let activeTable = $state<TableDetail | null>(null);
   let records = $state<RecordItem[]>([]);
   let nextCursor = $state<string | null>(null);
@@ -1397,6 +1410,51 @@
     const key = `tables.type.${fieldType}`;
     const label = ft(key);
     return label === key ? fieldType : label;
+  }
+
+  async function loadWorkbooks(): Promise<void> {
+    try {
+      const res = await apiRequest<{ workbooks: WorkbookListItem[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks`,
+      );
+      workbooksList = res.workbooks ?? [];
+    } catch {
+      workbooksList = [];
+    }
+  }
+
+  async function openWorkbook(wbUid: string): Promise<void> {
+    activeWorkbookUid = wbUid;
+    if (!WorkbookEditorComp) {
+      const mod = await import("../workbooks/WorkbookEditor.svelte");
+      WorkbookEditorComp = mod.default;
+    }
+  }
+
+  async function handleCreateWorkbook(e: Event): Promise<void> {
+    e.preventDefault();
+    const name = newWorkbookName.trim();
+    if (!name || !canWrite) return;
+    busy = true;
+    errorMsg = null;
+    try {
+      const res = await apiRequest<{ workbook: { workbook_uid: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { name, date_system: "1900" },
+        },
+      );
+      newWorkbookName = "";
+      await loadWorkbooks();
+      await openWorkbook(res.workbook.workbook_uid);
+    } catch (err) {
+      const ae = err as ApiError;
+      errorMsg = ae?.message ?? String(err);
+    } finally {
+      busy = false;
+    }
   }
 
   async function loadTables(selectUid?: string): Promise<void> {
@@ -3189,6 +3247,7 @@
 
   onMount(() => {
     void loadTables(initialTableUid ?? undefined);
+    void loadWorkbooks();
     const onPageHide = () => {
       void flushGridLayoutSave(true);
       void releaseActiveLeasesQuiet(true);
@@ -3259,31 +3318,108 @@
   </div>
 {/snippet}
 
+{#if activeWorkbookUid}
+  {#if WorkbookEditorComp}
+    <WorkbookEditorComp
+      {t}
+      {locale}
+      {projectUid}
+      workbookUid={activeWorkbookUid}
+      {canWrite}
+      onBack={() => {
+        activeWorkbookUid = null;
+        void loadWorkbooks();
+      }}
+    />
+  {:else}
+    <section class="nk-card" data-testid="workbook-lazy-loading">
+      <ViewStateBanner {t} state="loading" detail={ft("tables.workbook.loading")} />
+    </section>
+  {/if}
+{:else}
 <section class="nk-card" data-testid="tables-workspace">
-  <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
-    <h2 style="margin: 0; font-size: 1.15rem;">{ft("tables.title")}</h2>
-    {#if canWrite}
-      <form class="nk-row" onsubmit={handleCreateTable} data-testid="create-table-form">
-        <input
-          class="nk-input"
-          style="max-width: 14rem;"
-          type="text"
-          aria-label={ft("tables.create_placeholder")}
-          placeholder={ft("tables.create_placeholder")}
-          data-testid="new-table-name-input"
-          bind:value={newTableName}
-        />
+  <div class="nk-row" style="justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+    <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+      <h2 style="margin: 0; font-size: 1.15rem;">{ft("tables.title")}</h2>
+      <div class="nk-row" style="gap: 0.25rem;" role="group" data-testid="tables-type-filter">
         <button
-          type="submit"
-          class="nk-button nk-button-primary"
-          disabled={busy || !newTableName.trim()}
-          data-testid="create-table-btn"
-        >
-          {ft("tables.create_btn")}
-        </button>
-      </form>
+          type="button"
+          class={`nk-button ${resourceTypeFilter === "all" ? "nk-button-primary" : ""}`}
+          data-testid="filter-type-all"
+          onclick={() => (resourceTypeFilter = "all")}
+        >{ft("tables.filter.all")}</button>
+        <button
+          type="button"
+          class={`nk-button ${resourceTypeFilter === "tables" ? "nk-button-primary" : ""}`}
+          data-testid="filter-type-tables"
+          onclick={() => (resourceTypeFilter = "tables")}
+        >{ft("tables.filter.tables")}</button>
+        <button
+          type="button"
+          class={`nk-button ${resourceTypeFilter === "workbooks" ? "nk-button-primary" : ""}`}
+          data-testid="filter-type-workbooks"
+          onclick={() => (resourceTypeFilter = "workbooks")}
+        >{ft("tables.filter.workbooks")}</button>
+      </div>
+    </div>
+    {#if canWrite}
+      <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+        <form class="nk-row" onsubmit={handleCreateTable} data-testid="create-table-form">
+          <input
+            class="nk-input"
+            style="max-width: 12rem;"
+            type="text"
+            aria-label={ft("tables.create_placeholder")}
+            placeholder={ft("tables.create_placeholder")}
+            data-testid="new-table-name-input"
+            bind:value={newTableName}
+          />
+          <button
+            type="submit"
+            class="nk-button nk-button-primary"
+            disabled={busy || !newTableName.trim()}
+            data-testid="create-table-btn"
+          >
+            {ft("tables.create_btn")}
+          </button>
+        </form>
+        <form class="nk-row" onsubmit={handleCreateWorkbook} data-testid="create-workbook-form">
+          <input
+            class="nk-input"
+            style="max-width: 12rem;"
+            type="text"
+            aria-label={ft("tables.workbook.create_placeholder")}
+            placeholder={ft("tables.workbook.create_placeholder")}
+            data-testid="new-workbook-name-input"
+            bind:value={newWorkbookName}
+          />
+          <button
+            type="submit"
+            class="nk-button"
+            disabled={busy || !newWorkbookName.trim()}
+            data-testid="create-workbook-btn"
+          >
+            {ft("tables.workbook.create_btn")}
+          </button>
+        </form>
+      </div>
     {/if}
   </div>
+
+  {#if resourceTypeFilter !== "tables" && workbooksList.length > 0}
+    <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;" data-testid="workbook-list-tabs">
+      {#each workbooksList as wb (wb.workbook_uid)}
+        <button
+          type="button"
+          class="nk-button"
+          data-testid={`workbook-tab-${wb.workbook_uid}`}
+          onclick={() => void openWorkbook(wb.workbook_uid)}
+        >
+          [{ft("tables.workbook.badge")}] {wb.name} (v{wb.current_version})
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#if errorMsg}
     <div class="nk-alert-error" role="alert" data-testid="tables-error">{errorMsg}</div>
@@ -5177,3 +5313,4 @@
     />
   {/if}
 </section>
+{/if}

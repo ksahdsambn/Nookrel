@@ -477,24 +477,31 @@
         "T171"
       ],
       "purpose": "T081 首次需要一个正版桌面 Excel 作为独立参考环境，生成参考工作簿、参考计算值与逐格对照清单，并登记参考环境的版本；T097、T171 用同一批样本核对计算结果。",
-      "unattended_entry": "参考环境没有无人值守入口：由持授权人员一次性在桌面 Excel 中生成并导出样本（XLSX、公式文本与逐格参考值）到登记的样本目录；执行 Agent 只读取导出文件，此后不再需要参考环境",
+      "unattended_entry": "本机 Windows 桌面版 Microsoft Excel 16.0（16.0.20625.20206，x64，zh-cn）经由 PowerShell COM（Excel.Application）在隔离临时目录生成合成参考工作簿并导出逐格期望值清单；产物存入登记的样本与证据目录，构建机与后续验收仅读取导出产物与参考工作簿",
       "secret_refs": [],
       "limits": [
         "只保存合成数据的样本、公式文本与参考值",
-        "不再分发 Excel 程序、模板与受保护内容；授权边界由持授权人员按 Microsoft 产品条款核对",
+        "不再分发 Excel 程序、模板与受保护内容；授权边界已由持授权人员按方案 A 确认",
         "样本不含任何真实业务数据"
       ],
       "cleanup": [
-        "只保留登记的样本与清单，删除生成过程中的临时文件"
+        "只保留登记的样本与清单，删除生成过程中的临时文件并退出 Excel COM 进程"
       ],
       "missing_impact": "公式与格式兼容没有对照基准，T081、T097、T171 及工作簿往返验收不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "持授权人员",
-      "authorization": "待持授权人员确认 Microsoft 产品条款允许在测试中生成并保存参考值",
+      "authorization": "用户作为持授权人员于 2026-12-15 明确确认选择方案 A：授权使用本机已安装的 Microsoft Excel 16.0.20625.20206（x64，zh-cn，Office16MondoVL_KMS_Client，LicenseStatus=1）作为独立参考环境，基于合成数据生成并保存参考工作簿、公式文本与逐格期望值，不分发 Excel 程序或模板",
       "resolve_by": "T081",
       "clauses": [
         "§08/8.3#9"
-      ]
+      ],
+      "verified": {
+        "at": "2026-12-14T16:40:11Z",
+        "summary": "持授权人员明确确认方案 A 后复核本机 Microsoft Excel 16.0.20625.20206（x64，zh-cn，Office16MondoVL_KMS_Client，LicenseStatus=1），经 PowerShell COM 探针实测 XLOOKUP/LET/TEXTJOIN 计算正确并正常释放进程。",
+        "evidence": [
+          "ec10-excel-precheck.txt"
+        ]
+      }
     },
     {
       "id": "EC-11",

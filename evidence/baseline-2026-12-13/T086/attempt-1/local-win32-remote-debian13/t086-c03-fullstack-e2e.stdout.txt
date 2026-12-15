@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T18:41:00Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t086-workbook-refs-deps.spec.ts:19:3 › T086 Workbook Named Ranges, Ref Relocation & Formula Tracing › verifies named range creation, evaluation, formula tracing, deletion #NAME? propagation, reload persistence, and bilingual axe-core (6.2s)
+
+  1 passed (7.3s)
+## fullstack-e2e=OK

@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-15T01:32:32.500Z",
+  "reason": "例行更新",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261215T013232Z-050.md",
+  "session": "04",
+  "task": "T097",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T097",
+  "first_unpassed": "T098",
+  "ledger_last_record_id": "REC-T097-0574",
+  "ledger_sha256": "942FBC2FA172487DA9F5A2328C6B0851024AE9DE69447FEAE157472771DC76AA",
+  "traceability_sha256": "52D1147FAEA7D3AF041B1B277C17E505DABC5412DBFC7367567031C82B85658C",
+  "trace_verify": true,
+  "evidence_digest": "3B971DCA1CD132A2DB11B939623FEF7D3458F50F7021D364998C04F666C975B9",
+  "evidence_files": 670,
+  "workspace_digest": "2EAAA35EFC41C9C91398D6402D9B8732272CED6D5D300961E970563DE6966185",
+  "workspace_file_count": 521,
+  "git_head": "c9fa42ff8ff5138c6c5ee326defdd4bebdfb743d",
+  "dispatch": "接续下一段"
+}

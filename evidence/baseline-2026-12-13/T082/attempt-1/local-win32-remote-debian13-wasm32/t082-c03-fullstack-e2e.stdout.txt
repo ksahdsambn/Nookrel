@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T17:04:03Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t082-workbooks-core.spec.ts:19:3 › T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Lease & Version Restore › verifies zero workbook/WASM load on ordinary tables, lazy workbook open + WASM calc + persistence + version restore + bilingual + worker cleanup (6.0s)
+
+  1 passed (7.1s)
+## fullstack-e2e=OK

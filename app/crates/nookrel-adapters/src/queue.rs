@@ -210,9 +210,83 @@ impl JobQueue {
         }
     }
 
+    /// Return the earliest deadline for a specific job `kind`, if any.
+    pub async fn next_deadline_ms_for_kind(&self, kind: &str) -> Result<Option<i64>, QueueError> {
+        self.db_poll_count.fetch_add(1, Ordering::SeqCst);
+        let k = kind.to_owned();
+        let deadline = self
+            .pool
+            .read(move |conn| {
+                let d: Option<i64> = conn.query_row(
+                    "SELECT MIN(ts) FROM (
+                        SELECT MIN(run_after_ms) AS ts FROM job_queue WHERE status = 'pending' AND kind = ?1
+                        UNION ALL
+                        SELECT MIN(lease_expires_at_ms) AS ts FROM job_queue WHERE status = 'running' AND kind = ?1 AND lease_expires_at_ms IS NOT NULL
+                    )",
+                    [k],
+                    |r| r.get(0),
+                )?;
+                Ok(d)
+            })
+            .await?;
+        Ok(deadline)
+    }
+
+    /// Event-driven wait for a specific job `kind`.
+    pub async fn wait_until_ready_for_kind(
+        &self,
+        kind: &str,
+        now_ms_fn: impl Fn() -> i64,
+    ) -> Result<(), QueueError> {
+        let notified = self.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+
+        match self.next_deadline_ms_for_kind(kind).await? {
+            None => {
+                notified.await;
+                Ok(())
+            }
+            Some(deadline) => {
+                let now = now_ms_fn();
+                if deadline <= now {
+                    return Ok(());
+                }
+                let sleep_ms = (deadline - now) as u64;
+                tokio::select! {
+                    () = tokio::time::sleep(Duration::from_millis(sleep_ms)) => Ok(()),
+                    () = &mut notified => Ok(()),
+                }
+            }
+        }
+    }
+
     /// Claim the highest-priority due job (first reclaiming any expired leases).
     pub async fn claim_next(
         &self,
+        worker_id: &str,
+        now_ms: i64,
+        lease_ms: i64,
+    ) -> Result<Option<ClaimedJob>, QueueError> {
+        self.claim_next_internal(None, worker_id, now_ms, lease_ms)
+            .await
+    }
+
+    /// Claim the highest-priority due job matching a specific `kind` (never touching other kinds).
+    pub async fn claim_next_by_kind(
+        &self,
+        kind: &str,
+        worker_id: &str,
+        now_ms: i64,
+        lease_ms: i64,
+    ) -> Result<Option<ClaimedJob>, QueueError> {
+        self.claim_next_internal(Some(kind.to_owned()), worker_id, now_ms, lease_ms)
+            .await
+    }
+
+    async fn claim_next_internal(
+        &self,
+        kind_filter: Option<String>,
         worker_id: &str,
         now_ms: i64,
         lease_ms: i64,
@@ -252,8 +326,29 @@ impl JobQueue {
                     attempts: i64,
                     max_attempts: i64,
                 }
-                let candidate: Option<CandidateRow> = tx
-                    .query_row(
+                let candidate: Option<CandidateRow> = if let Some(ref kf) = kind_filter {
+                    tx.query_row(
+                        "SELECT job_id, kind, priority, payload_json, checkpoint_json, attempts, max_attempts
+                         FROM job_queue
+                         WHERE status = 'pending' AND kind = ?1 AND run_after_ms <= ?2
+                         ORDER BY priority DESC, run_after_ms ASC, created_at_ms ASC
+                         LIMIT 1",
+                        params![kf, now_ms],
+                        |r| {
+                            Ok(CandidateRow {
+                                job_id: r.get(0)?,
+                                kind: r.get(1)?,
+                                priority: r.get(2)?,
+                                payload_json: r.get(3)?,
+                                checkpoint_json: r.get(4)?,
+                                attempts: r.get(5)?,
+                                max_attempts: r.get(6)?,
+                            })
+                        },
+                    )
+                    .optional()?
+                } else {
+                    tx.query_row(
                         "SELECT job_id, kind, priority, payload_json, checkpoint_json, attempts, max_attempts
                          FROM job_queue
                          WHERE status = 'pending' AND run_after_ms <= ?1
@@ -272,7 +367,8 @@ impl JobQueue {
                             })
                         },
                     )
-                    .optional()?;
+                    .optional()?
+                };
 
                 let Some(CandidateRow {
                     job_id,

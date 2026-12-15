@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T19:11:27Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t088-workbook-lookup-dynarray.spec.ts:19:3 › T088 Lookup, Reference & Dynamic Array Spill › verifies XLOOKUP, FILTER spill, and #SPILL! blocker conflict + resolution with bilingual axe-core (6.2s)
+
+  1 passed (7.3s)
+## fullstack-e2e=OK

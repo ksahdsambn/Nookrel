@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T19:34:18Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t090-workbook-financial-let.spec.ts:19:3 › T090 Numeric Precision, Financial (PMT/NPV/IRR) & LET Composite › verifies ROUND, PMT, NPV, IRR, non-converging #NUM!, and LET composite recalc with bilingual axe-core (6.6s)
+
+  1 passed (7.7s)
+## fullstack-e2e=OK

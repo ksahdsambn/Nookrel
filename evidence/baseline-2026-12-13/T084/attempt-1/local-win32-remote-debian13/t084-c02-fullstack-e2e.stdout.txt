@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T17:40:40Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t084-workbook-edit-ops.spec.ts:19:3 › T084 Workbook Name Box, Range Ops, Cross-Sheet Paste Special, Fill, Find/Replace & Undo/Redo › verifies name box jump, fill series, cross-sheet paste values, insert row + undo/redo, find & replace, reload persistence, and bilingual axe-core (5.8s)
+
+  1 passed (6.8s)
+## fullstack-e2e=OK

@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-14T16:38:09.697Z",
+  "reason": "外部条件 EC-10（Excel 参考环境）在 T081 到期处于缺口状态，待持授权人员确认授权后方可领取 T081，按实施计划第一章与会话计划第 2、3 节停止并交接（等待解阻）",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261214T163809Z-047.md",
+  "session": "04",
+  "task": "T080",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T080",
+  "first_unpassed": "T081",
+  "ledger_last_record_id": "REC-T080-0488",
+  "ledger_sha256": "CFF7489228750862BC9433D8EA389A7237E82192987DD7AA01E9C492FB8C8819",
+  "traceability_sha256": "4432F5C3104E14F0E57B523F850C60A3D2C7AA0EABCE3800DE5C282B3A4DDC9B",
+  "trace_verify": true,
+  "evidence_digest": "3896D266089CB93BAD807CECB99BC72C83F632AB176F7EAF33A7C1228B61233F",
+  "evidence_files": 559,
+  "workspace_digest": "AFFD40739B4B9CA46C768B1A3C82EC25B86983643FD0CF5563309F07F5C25A14",
+  "workspace_file_count": 435,
+  "git_head": "c9fa42ff8ff5138c6c5ee326defdd4bebdfb743d",
+  "dispatch": "等待解阻"
+}

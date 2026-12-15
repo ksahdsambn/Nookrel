@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T20:59:06Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t094-workbook-csv.spec.ts:19:3 › T094 CSV Worker Preview, Cancel Cleanup, Import & Formula-Safe Export › verifies Web Worker CSV preview, cancel releases worker, import preserves leading zeros & embedded newlines, safe CSV export, and bilingual axe-core (5.2s)
+
+  1 passed (6.2s)
+## fullstack-e2e=OK

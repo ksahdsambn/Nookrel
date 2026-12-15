@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-14T17:55:16Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t085-workbook-format-protect.spec.ts:19:3 › T085 Workbook Formatting, Merge, Freeze, Hide, Row-Intact Sort, Validation, Protection & Comments › verifies styles, row-intact sort, protected range write denial, validation denial, comments, reload persistence, and bilingual axe-core (6.8s)
+
+  1 passed (7.9s)
+## fullstack-e2e=OK
