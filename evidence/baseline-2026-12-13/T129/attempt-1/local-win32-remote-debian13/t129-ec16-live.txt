@@ -1,0 +1,201 @@
+## ec16-t129-start 2026-12-15T23:41:05Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t129-1733676:8080",
+  "token_redacted": "nka_***ae",
+  "total_checks": 36,
+  "checks": [
+    {
+      "name": "openapi_status",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "openapi_version_3_1",
+      "ok": true,
+      "detail": "openapi=3.1.0"
+    },
+    {
+      "name": "openapi_bearer_scheme",
+      "ok": true,
+      "detail": "components.securitySchemes.bearerAuth present"
+    },
+    {
+      "name": "openapi_ext_meta_path",
+      "ok": true,
+      "detail": "paths['/api/v1/ext/meta'] present"
+    },
+    {
+      "name": "valid_rest_meta",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "meta_channel_rest",
+      "ok": true,
+      "detail": "channel=rest"
+    },
+    {
+      "name": "meta_identity_fields",
+      "ok": true,
+      "detail": "agent_uid=agt-d7c07080fbd85afa6d5d2901"
+    },
+    {
+      "name": "tracing_request_id_header",
+      "ok": true,
+      "detail": "x-request-id=ec16-18a28187"
+    },
+    {
+      "name": "rate_limit_headers_present",
+      "ok": true,
+      "detail": "limit=60 rem=59"
+    },
+    {
+      "name": "missing_bearer_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "malformed_bearer_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "invalid_bearer_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "web_cookie_rejected",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "revoked_token_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_REVOKED"
+    },
+    {
+      "name": "expired_token_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_EXPIRED"
+    },
+    {
+      "name": "mcp_token_on_rest_403_channel_mismatch",
+      "ok": true,
+      "detail": "status=403 code=CHANNEL_MISMATCH"
+    },
+    {
+      "name": "model_key_on_rest_403_channel_mismatch",
+      "ok": true,
+      "detail": "status=403 code=CHANNEL_MISMATCH"
+    },
+    {
+      "name": "bilingual_err_status_400",
+      "ok": true,
+      "detail": "zh=400 en=400"
+    },
+    {
+      "name": "bilingual_stable_codes",
+      "ok": true,
+      "detail": "code=VALIDATION_ERROR message_id=ext.request.validation_error"
+    },
+    {
+      "name": "bilingual_localized_messages",
+      "ok": true,
+      "detail": "zh=\"请求参数校验失败：limit must be between 1 and 100\" en=\"Invalid request parameter: limit must be between 1 and 100\""
+    },
+    {
+      "name": "cursor_page_1_status",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "cursor_page_1_limit",
+      "ok": true,
+      "detail": "len=2"
+    },
+    {
+      "name": "cursor_no_dup_prj-50c213046afeb70d689d5b74",
+      "ok": true,
+      "detail": "duplicate=prj-50c213046afeb70d689d5b74"
+    },
+    {
+      "name": "cursor_no_dup_prj-b91efc6db78a48ed715bc02c",
+      "ok": true,
+      "detail": "duplicate=prj-b91efc6db78a48ed715bc02c"
+    },
+    {
+      "name": "cursor_page_2_status",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "cursor_page_2_limit",
+      "ok": true,
+      "detail": "len=1"
+    },
+    {
+      "name": "cursor_no_dup_prj-8e0ab068b9090145c5fff4cd",
+      "ok": true,
+      "detail": "duplicate=prj-8e0ab068b9090145c5fff4cd"
+    },
+    {
+      "name": "cursor_terminates_cleanly",
+      "ok": true,
+      "detail": "pages=2 items=3"
+    },
+    {
+      "name": "invalid_cursor_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "over_limit_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "idempotency_first_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "idempotency_echo_uid",
+      "ok": true,
+      "detail": "echo_uid=echo_6d4e924c1fa7c65aa90f"
+    },
+    {
+      "name": "idempotency_replay_200_same_uid",
+      "ok": true,
+      "detail": "status=200 uid=echo_6d4e924c1fa7c65aa90f hdr=true"
+    },
+    {
+      "name": "idempotency_conflict_409",
+      "ok": true,
+      "detail": "status=409 code=IDEMPOTENCY_KEY_CONFLICT"
+    },
+    {
+      "name": "idempotency_missing_key_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "rate_limit_429_triggered",
+      "ok": true,
+      "detail": "status=429 code=RATE_LIMITED retry-after=60"
+    }
+  ],
+  "extra_live_checks": {
+    "authorized_projects_returned": 3,
+    "private_project_excluded": true,
+    "result_ref_create_status": 201,
+    "result_ref_read_status": 200,
+    "result_ref_uid": "eref_7a1261f414ae3376d09c"
+  }
+}
+## ec16-t129=OK
+
+--- STDERR ---
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s

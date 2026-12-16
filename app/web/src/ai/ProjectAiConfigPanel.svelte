@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
+  import type { Locale } from "../i18n/index";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -61,15 +62,21 @@
 
   let {
     t,
+    locale = "zh-CN",
     projectUid,
+    currentUserUid = "",
     canEdit = false,
     onClose,
   }: {
     t: Translator;
+    locale?: Locale;
     projectUid: string;
+    currentUserUid?: string;
     canEdit?: boolean;
     onClose: () => void;
   } = $props();
+
+  let PreAuthPolicyComp = $state<Component<any> | null>(null);
 
   let loading = $state(true);
   let saving = $state(false);
@@ -261,6 +268,9 @@
 
   onMount(() => {
     void loadConfig();
+    void import("./AiPreAuthPolicyPanel.svelte").then((m) => {
+      PreAuthPolicyComp = m.default;
+    });
   });
 </script>
 
@@ -618,5 +628,9 @@
         </div>
       {/if}
     </form>
+  {/if}
+
+  {#if PreAuthPolicyComp}
+    <PreAuthPolicyComp {t} {locale} {projectUid} {currentUserUid} {canEdit} />
   {/if}
 </section>

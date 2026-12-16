@@ -305,25 +305,25 @@ struct StoredItemImpact {
 }
 
 #[derive(Debug, Clone)]
-struct StoredPlanRow {
-    plan_uid: String,
-    project_uid: String,
-    session_uid: Option<String>,
-    initiator_uid: String,
-    executor_uid: String,
-    channel: String,
-    title: String,
-    summary_json: String,
-    status: String,
-    scope_json: String,
-    input_versions_json: String,
-    target_versions_json: String,
-    impact_summary_json: String,
-    conflict_details_json: String,
-    plan_hash: String,
-    expires_at_ms: i64,
-    created_at_ms: i64,
-    updated_at_ms: i64,
+pub(crate) struct StoredPlanRow {
+    pub(crate) plan_uid: String,
+    pub(crate) project_uid: String,
+    pub(crate) session_uid: Option<String>,
+    pub(crate) initiator_uid: String,
+    pub(crate) executor_uid: String,
+    pub(crate) channel: String,
+    pub(crate) title: String,
+    pub(crate) summary_json: String,
+    pub(crate) status: String,
+    pub(crate) scope_json: String,
+    pub(crate) input_versions_json: String,
+    pub(crate) target_versions_json: String,
+    pub(crate) impact_summary_json: String,
+    pub(crate) conflict_details_json: String,
+    pub(crate) plan_hash: String,
+    pub(crate) expires_at_ms: i64,
+    pub(crate) created_at_ms: i64,
+    pub(crate) updated_at_ms: i64,
 }
 
 fn now_ms() -> i64 {
@@ -356,7 +356,7 @@ fn normalize_locale(raw: Option<&str>) -> String {
     }
 }
 
-fn canonical_resource_kind(raw: &str) -> &'static str {
+pub(crate) fn canonical_resource_kind(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
         "record" | "table_record" | "tbl_record" | "tbl_records" => "tbl_record",
         "table" | "tbl_table" | "tbl_tables" => "tbl_table",
@@ -411,16 +411,35 @@ fn compute_source_records_amount(input_versions: &[BoundResourceVersion]) -> (bo
 }
 
 #[derive(Debug, Clone)]
-struct AuthorizedProjectActor {
-    project_id: i64,
-    actor_uid: String,
-    project_role: Option<String>,
-    team_role: Option<String>,
-    is_root_admin: bool,
+pub(crate) struct AuthorizedProjectActor {
+    pub(crate) project_id: i64,
+    pub(crate) actor_uid: String,
+    pub(crate) project_role: Option<String>,
+    pub(crate) team_role: Option<String>,
+    pub(crate) is_root_admin: bool,
+    pub(crate) is_agent: bool,
+    pub(crate) explicit_deny_actions: Vec<String>,
+    pub(crate) granted_actions: Vec<String>,
 }
 
 impl AuthorizedProjectActor {
-    fn can_write(&self) -> bool {
+    pub(crate) fn has_explicit_deny(&self, action: &str) -> bool {
+        self.explicit_deny_actions
+            .iter()
+            .any(|a| a.eq_ignore_ascii_case(action))
+    }
+
+    pub(crate) fn can_write(&self) -> bool {
+        if self.has_explicit_deny("edit_content") {
+            return false;
+        }
+        if self.is_agent {
+            return self.project_role.as_deref() == Some("agent")
+                && self
+                    .granted_actions
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case("edit_content"));
+        }
         self.is_root_admin
             || matches!(
                 self.project_role.as_deref(),
@@ -428,15 +447,19 @@ impl AuthorizedProjectActor {
             )
     }
 
-    fn field_access_context(&self) -> FieldAccessContext {
-        let project_role = if self.is_root_admin && self.project_role.is_none() {
+    pub(crate) fn field_access_context(&self) -> FieldAccessContext {
+        let project_role = if self.is_root_admin && !self.is_agent && self.project_role.is_none() {
             Some("project_admin".to_owned())
         } else {
             self.project_role.clone()
         };
         FieldAccessContext {
             subject_uid: self.actor_uid.clone(),
-            subject_kind: SubjectKind::Human,
+            subject_kind: if self.is_agent {
+                SubjectKind::Agent
+            } else {
+                SubjectKind::Human
+            },
             project_role,
             team_role: self.team_role.clone(),
             channel: FieldAccessChannel::Model,
@@ -494,7 +517,7 @@ fn redact_record_map_for_actor(
     }
 }
 
-fn redact_bound_versions_for_actor(
+pub(crate) fn redact_bound_versions_for_actor(
     conn: &Connection,
     actor: &AuthorizedProjectActor,
     versions: &mut [BoundResourceVersion],
@@ -525,7 +548,7 @@ fn redact_bound_versions_for_actor(
     Ok(())
 }
 
-fn read_live_resource(
+pub(crate) fn read_live_resource(
     conn: &Connection,
     actor: &AuthorizedProjectActor,
     resource_kind: &str,
@@ -783,7 +806,7 @@ fn diff_snapshot_changed_fields(expected: &Value, current: &Value) -> Vec<String
     entries.into_iter().map(|e| e.field).collect()
 }
 
-fn evaluate_live_conflicts(
+pub(crate) fn evaluate_live_conflicts(
     conn: &Connection,
     actor: &AuthorizedProjectActor,
     input_versions: &[BoundResourceVersion],
@@ -987,7 +1010,7 @@ fn compute_plan_hash(inputs: &PlanHashInputs<'_>) -> String {
     out
 }
 
-fn load_stored_plan(
+pub(crate) fn load_stored_plan(
     conn: &Connection,
     project_id: i64,
     plan_uid: &str,
@@ -1026,7 +1049,7 @@ fn load_stored_plan(
     .optional()
 }
 
-fn load_plan_items(
+pub(crate) fn load_plan_items(
     conn: &Connection,
     plan_uid: &str,
 ) -> Result<Vec<ChangePlanItemRecord>, rusqlite::Error> {
@@ -1094,7 +1117,7 @@ fn load_plan_items(
     rows.collect()
 }
 
-fn hydrate_plan_detail(
+pub(crate) fn hydrate_plan_detail(
     conn: &Connection,
     actor: &AuthorizedProjectActor,
     row: StoredPlanRow,
@@ -1441,20 +1464,60 @@ impl AiChangePlanService {
                 let Some(project_id) = proj_id else {
                     return Ok(None);
                 };
-                let project_role: Option<String> = conn
+                let user_info: Option<(i64, String, String)> = conn
                     .query_row(
-                        "SELECT role
-                         FROM project_memberships
-                         WHERE project_id = ?1 AND subject_uid = ?2
-                         LIMIT 1",
-                        params![project_id, &actor],
-                        |r| r.get(0),
+                        "SELECT id, account_kind, status FROM users WHERE user_uid = ?1 LIMIT 1",
+                        params![&actor],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()?;
-                if !is_root_admin && project_role.is_none() {
+                let mut subject_keys = vec![actor.clone()];
+                let mut is_agent = false;
+                if let Some((uid_num, ref kind, _)) = user_info
+                    && kind == "agent"
+                {
+                    is_agent = true;
+                    if let Some(agent_uid) = conn
+                        .query_row(
+                            "SELECT agent_uid FROM agents WHERE web_user_id = ?1 LIMIT 1",
+                            params![uid_num],
+                            |r| r.get::<_, String>(0),
+                        )
+                        .optional()?
+                        && agent_uid != actor
+                    {
+                        subject_keys.push(agent_uid);
+                    }
+                }
+                let mut membership: Option<(String, String, String)> = None;
+                for sk in &subject_keys {
+                    let row: Option<(String, String, String)> = conn
+                        .query_row(
+                            "SELECT role, explicit_deny_actions, granted_actions
+                             FROM project_memberships
+                             WHERE project_id = ?1 AND subject_uid = ?2
+                             LIMIT 1",
+                            params![project_id, sk],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        )
+                        .optional()?;
+                    if row.is_some() {
+                        membership = row;
+                        break;
+                    }
+                }
+                let (project_role, deny_csv, grant_csv) = match membership {
+                    Some((r, d, g)) => (Some(r), d, g),
+                    None => (None, String::new(), String::new()),
+                };
+                if project_role.as_deref() == Some("agent") {
+                    is_agent = true;
+                }
+                let effective_root_admin = is_root_admin && !is_agent;
+                if !effective_root_admin && project_role.is_none() {
                     return Ok(Some(None));
                 }
-                let team_role: Option<String> = if is_root_admin {
+                let team_role: Option<String> = if effective_root_admin {
                     Some("root_admin".to_owned())
                 } else {
                     conn.query_row(
@@ -1468,12 +1531,27 @@ impl AiChangePlanService {
                     )
                     .optional()?
                 };
+                let explicit_deny_actions = deny_csv
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                let granted_actions = grant_csv
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
                 Ok(Some(Some(AuthorizedProjectActor {
                     project_id,
                     actor_uid: actor,
                     project_role,
                     team_role,
-                    is_root_admin,
+                    is_root_admin: effective_root_admin,
+                    is_agent,
+                    explicit_deny_actions,
+                    granted_actions,
                 })))
             })
             .await?;
@@ -2266,7 +2344,7 @@ impl AiChangePlanService {
                 };
                 if matches!(
                     row.status.as_str(),
-                    "approved" | "executed" | "canceled" | "rejected"
+                    "approved" | "executed" | "consumed" | "canceled" | "rejected"
                 ) {
                     return Ok(Err(AiChangePlanError::Conflict(format!(
                         "cannot repreview change plan while status is '{}'",
@@ -2466,6 +2544,15 @@ impl AiChangePlanService {
                         now,
                         &puid,
                     ],
+                )?;
+
+                tx.execute(
+                    "UPDATE ai_approvals
+                     SET status = 'superseded',
+                         decision_reason = 'plan_repreviewed',
+                         updated_at_ms = ?1
+                     WHERE plan_uid = ?2 AND status = 'pending'",
+                    params![now, &puid],
                 )?;
 
                 tx.execute(

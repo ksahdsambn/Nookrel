@@ -46,6 +46,8 @@ pub struct ActiveSession {
     pub user_uid: String,
     pub username_norm: String,
     pub locale: String,
+    pub account_kind: String,
+    pub agent_uid: Option<String>,
     pub csrf_token: String,
     pub device_label: String,
     pub source_ip: String,
@@ -276,6 +278,8 @@ impl SessionService {
             session_auth_gen: i64,
             current_auth_gen: i64,
             must_change_password: bool,
+            account_kind: String,
+            agent_uid: Option<String>,
         }
         let row: Option<Row> = self
             .pool
@@ -285,9 +289,10 @@ impl SessionService {
                             s.csrf_token, s.device_label, s.source_ip, s.last_reauth_at_ms,
                             s.expires_at_ms, s.revoked_at_ms, u.status, s.auth_generation,
                             COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1),
-                            u.must_change_password
+                            u.must_change_password, u.account_kind, a.agent_uid
                      FROM sessions s
                      JOIN users u ON u.id = s.user_id
+                     LEFT JOIN agents a ON a.web_user_id = u.id
                      WHERE s.token_hash = ?1",
                     [token_hash],
                     |r| {
@@ -307,6 +312,8 @@ impl SessionService {
                             session_auth_gen: r.get(12)?,
                             current_auth_gen: r.get(13)?,
                             must_change_password: r.get::<_, i64>(14)? != 0,
+                            account_kind: r.get(15)?,
+                            agent_uid: r.get(16)?,
                         })
                     },
                 )
@@ -336,6 +343,8 @@ impl SessionService {
             user_uid: r.user_uid,
             username_norm: r.username_norm,
             locale: r.locale,
+            account_kind: r.account_kind,
+            agent_uid: r.agent_uid,
             csrf_token: r.csrf_token,
             device_label: r.device_label,
             source_ip: r.source_ip,
@@ -615,6 +624,8 @@ impl SessionService {
             session_auth_gen: i64,
             current_auth_gen: i64,
             must_change_password: bool,
+            account_kind: String,
+            agent_uid: Option<String>,
         }
         let row: Option<Row> = self
             .pool
@@ -624,9 +635,10 @@ impl SessionService {
                             s.csrf_token, s.device_label, s.source_ip, s.last_reauth_at_ms,
                             s.expires_at_ms, s.revoked_at_ms, u.status, s.auth_generation,
                             COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1),
-                            u.must_change_password
+                            u.must_change_password, u.account_kind, a.agent_uid
                      FROM sessions s
                      JOIN users u ON u.id = s.user_id
+                     LEFT JOIN agents a ON a.web_user_id = u.id
                      WHERE s.token_hash = ?1",
                     [token_hash],
                     |r| {
@@ -646,6 +658,8 @@ impl SessionService {
                             session_auth_gen: r.get(12)?,
                             current_auth_gen: r.get(13)?,
                             must_change_password: r.get::<_, i64>(14)? != 0,
+                            account_kind: r.get(15)?,
+                            agent_uid: r.get(16)?,
                         })
                     },
                 )
@@ -673,6 +687,8 @@ impl SessionService {
                 user_uid: r.user_uid,
                 username_norm: r.username_norm,
                 locale: r.locale,
+                account_kind: r.account_kind,
+                agent_uid: r.agent_uid,
                 csrf_token: r.csrf_token,
                 device_label: r.device_label,
                 source_ip: r.source_ip,

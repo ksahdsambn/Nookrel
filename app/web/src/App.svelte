@@ -17,10 +17,14 @@
   let catalog = $state<MessageCatalog>({});
   let ready = $state(false);
   let routePath = $state("/");
+  let routeSearch = $state("");
   let isDraftTestRoute = $state(false);
   let status = $state<AuthStatus | null>(null);
   let DraftTestComp = $state<Component<any> | null>(null);
   let AppShellComp = $state<Component<any> | null>(null);
+  let OAuthConsentComp = $state<Component<any> | null>(null);
+
+  const isOAuthAuthorizeRoute = $derived(routePath === "/oauth/authorize");
 
   const t = $derived((id: string, params?: Record<string, string | number | Date>) =>
     formatMessage(locale, catalog, id, params),
@@ -62,10 +66,13 @@
   }
 
   function navigate(path: string, state: Record<string, unknown> = {}): void {
-    if (window.location.pathname !== path) {
+    const current = window.location.pathname + window.location.search;
+    if (current !== path) {
       window.history.pushState(state, "", path);
     }
-    routePath = path;
+    const qIdx = path.indexOf("?");
+    routePath = qIdx >= 0 ? path.slice(0, qIdx) : path;
+    routeSearch = qIdx >= 0 ? path.slice(qIdx) : "";
   }
 
   async function ensureAppShell(): Promise<void> {
@@ -74,6 +81,24 @@
       AppShellComp = mod.default;
     }
   }
+
+  async function ensureOAuthConsent(): Promise<void> {
+    if (!OAuthConsentComp) {
+      const mod = await import("./oauth/OAuthConsentView.svelte");
+      OAuthConsentComp = mod.default;
+    }
+  }
+
+  $effect(() => {
+    if (!ready || !status?.authenticated || !status.user || status.user.must_change_password) {
+      return;
+    }
+    if (isOAuthAuthorizeRoute) {
+      void ensureOAuthConsent();
+    } else {
+      void ensureAppShell();
+    }
+  });
 
   async function refreshAuthStatus(): Promise<void> {
     try {
@@ -84,7 +109,11 @@
         const userLoc = normalizeLocaleTag(s.user.locale);
         await applyLocale(userLoc, false, false);
         if (!s.user.must_change_password) {
-          await ensureAppShell();
+          if (routePath === "/oauth/authorize") {
+            await ensureOAuthConsent();
+          } else {
+            await ensureAppShell();
+          }
         }
       } else {
         const guestLoc = resolveGuestLocale(window.localStorage);
@@ -127,9 +156,13 @@
     const nextLoc = normalizeLocaleTag(effectiveLocale);
     await applyLocale(nextLoc, false, false);
     if (!user.must_change_password) {
-      await ensureAppShell();
-      if (!routePath.startsWith("/projects/")) {
-        navigate("/");
+      if (routePath === "/oauth/authorize") {
+        await ensureOAuthConsent();
+      } else {
+        await ensureAppShell();
+        if (!routePath.startsWith("/projects/")) {
+          navigate("/");
+        }
       }
     }
   }
@@ -153,8 +186,10 @@
 
   onMount(() => {
     routePath = window.location.pathname;
+    routeSearch = window.location.search;
     const onPop = () => {
       routePath = window.location.pathname;
+      routeSearch = window.location.search;
     };
     window.addEventListener("popstate", onPop);
 
@@ -178,7 +213,7 @@
   });
 </script>
 
-{#if ready && status?.authenticated && status.user && !status.user.must_change_password && AppShellComp}
+{#if ready && status?.authenticated && status.user && !status.user.must_change_password && !isOAuthAuthorizeRoute && AppShellComp}
   <AppShellComp
     {t}
     {locale}
@@ -199,6 +234,7 @@
           <button
             type="button"
             class="nk-button"
+            data-testid={`locale-btn-${loc}`}
             aria-pressed={locale === loc}
             onclick={() => void handleLocaleClick(loc)}
           >
@@ -212,7 +248,19 @@
         <p class="nk-muted">Nookrel</p>
       {:else if isDraftTestRoute && DraftTestComp}
         <DraftTestComp {t} />
+      {:else if isOAuthAuthorizeRoute && status?.authenticated && status.user && !status.user.must_change_password && OAuthConsentComp}
+        <OAuthConsentComp
+          {t}
+          {locale}
+          user={status.user}
+          search={routeSearch}
+        />
       {:else if status}
+        {#if isOAuthAuthorizeRoute && !status.authenticated}
+          <div class="nk-card nk-auth-card" role="status" data-testid="oauth-login-required">
+            <p class="nk-muted">{t("oauth.consent.login_required")}</p>
+          </div>
+        {/if}
         <AuthFlow
           {t}
           {locale}

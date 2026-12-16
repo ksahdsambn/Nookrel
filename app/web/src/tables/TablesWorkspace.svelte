@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
@@ -254,6 +254,50 @@
   let newWorkbookName = $state("");
   let activeWorkbookUid = $state<string | null>(null);
   let WorkbookEditorComp = $state<null | typeof import("../workbooks/WorkbookEditor.svelte").default>(null);
+  let aiBlueprintOpen = $state(false);
+  let AiBlueprintComp = $state<Component<any> | null>(null);
+  let sampleDrawerOpen = $state(false);
+  let SampleDrawerComp = $state<Component<any> | null>(null);
+  let aiTableOpsOpen = $state(false);
+  let AiTableOpsComp = $state<Component<any> | null>(null);
+  let aiAutofillOpen = $state(false);
+  let AiAutofillComp = $state<Component<any> | null>(null);
+
+  function toggleAiBlueprint(): void {
+    aiBlueprintOpen = !aiBlueprintOpen;
+    if (aiBlueprintOpen && !AiBlueprintComp) {
+      void import("../ai/AiTableBlueprintModal.svelte").then((m) => {
+        AiBlueprintComp = m.default;
+      });
+    }
+  }
+
+  function toggleSampleDrawer(): void {
+    sampleDrawerOpen = !sampleDrawerOpen;
+    if (sampleDrawerOpen && !SampleDrawerComp) {
+      void import("../ai/TableSampleRecordsDrawer.svelte").then((m) => {
+        SampleDrawerComp = m.default;
+      });
+    }
+  }
+
+  function toggleAiTableOps(): void {
+    aiTableOpsOpen = !aiTableOpsOpen;
+    if (aiTableOpsOpen && !AiTableOpsComp) {
+      void import("../ai/AiTableOpsPanel.svelte").then((m) => {
+        AiTableOpsComp = m.default;
+      });
+    }
+  }
+
+  function toggleAiAutofill(): void {
+    aiAutofillOpen = !aiAutofillOpen;
+    if (aiAutofillOpen && !AiAutofillComp) {
+      void import("../ai/AiAutofillPanel.svelte").then((m) => {
+        AiAutofillComp = m.default;
+      });
+    }
+  }
   let activeTable = $state<TableDetail | null>(null);
   let lastExportResult = $state<{
     format: string;
@@ -3476,9 +3520,35 @@
             {ft("tables.workbook.create_btn")}
           </button>
         </form>
+        <button
+          type="button"
+          class="nk-button nk-button-primary"
+          aria-expanded={aiBlueprintOpen}
+          data-testid="ai-table-builder-open-btn"
+          onclick={toggleAiBlueprint}
+        >
+          {t("ai.table_bp.open_btn")}
+        </button>
       </div>
     {/if}
   </div>
+
+  {#if aiBlueprintOpen && canWrite}
+    {#if AiBlueprintComp}
+      <AiBlueprintComp
+        {t}
+        {projectUid}
+        onClose={() => (aiBlueprintOpen = false)}
+        onCommitted={(createdUids: string[]) => {
+          void loadTables(createdUids[0]);
+        }}
+      />
+    {:else}
+      <section class="nk-card" data-testid="ai-table-blueprint-modal">
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      </section>
+    {/if}
+  {/if}
 
   {#if resourceTypeFilter !== "tables" && workbooksList.length > 0}
     <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;" data-testid="workbook-list-tabs">
@@ -3521,6 +3591,69 @@
     </div>
 
     {#if activeTable}
+      {#if aiTableOpsOpen}
+        {#if AiTableOpsComp}
+          <AiTableOpsComp
+            {t}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            tableName={activeTable.name}
+            fields={activeTable.fields}
+            {canWrite}
+            {activeViewUid}
+            {activeFilter}
+            {activeSorts}
+            {activeGroups}
+            {currentPageRecordUids}
+            selectedRecordUids={selectedGridRecordUids}
+            onClose={() => (aiTableOpsOpen = false)}
+            onMutated={() => {
+              void handleBatchJobCompleted();
+            }}
+          />
+        {:else}
+          <section class="nk-card" data-testid="ai-table-ops-panel">
+            <p class="nk-muted">{t("system.status.loading")}</p>
+          </section>
+        {/if}
+      {/if}
+      {#if aiAutofillOpen}
+        {#if AiAutofillComp}
+          <AiAutofillComp
+            {t}
+            {projectUid}
+            tableUid={activeTable.table_uid}
+            tableName={activeTable.name}
+            fields={activeTable.fields}
+            {canWrite}
+            onClose={() => (aiAutofillOpen = false)}
+            onMutated={() => {
+              void handleBatchJobCompleted();
+            }}
+          />
+        {:else}
+          <section class="nk-card" data-testid="ai-autofill-panel">
+            <p class="nk-muted">{t("system.status.loading")}</p>
+          </section>
+        {/if}
+      {/if}
+      {#if sampleDrawerOpen}
+        {#if SampleDrawerComp}
+          <SampleDrawerComp
+            {t}
+            tableUid={activeTable.table_uid}
+            {canWrite}
+            onClose={() => (sampleDrawerOpen = false)}
+            onPromoted={() => {
+              if (activeTable) void openTable(activeTable.table_uid);
+            }}
+          />
+        {:else}
+          <section class="nk-card" data-testid="table-sample-records-drawer">
+            <p class="nk-muted">{t("system.status.loading")}</p>
+          </section>
+        {/if}
+      {/if}
       <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;" data-testid="active-table-header">
         <div>
           <strong data-testid="active-table-name">{activeTable.name}</strong>
@@ -3531,6 +3664,33 @@
             {ft("tables.record_count", { count: activeTable.record_count })}
           </span>
           <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem;" data-testid="table-export-toolbar">
+            <button
+              type="button"
+              class="nk-button nk-button-primary"
+              aria-expanded={aiTableOpsOpen}
+              data-testid="ai-table-ops-open-btn"
+              onclick={toggleAiTableOps}
+            >
+              {t("ai.table_ops.open_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              aria-expanded={aiAutofillOpen}
+              data-testid="ai-autofill-open-btn"
+              onclick={toggleAiAutofill}
+            >
+              {t("ai.autofill.open_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              aria-expanded={sampleDrawerOpen}
+              data-testid="table-samples-open-btn"
+              onclick={toggleSampleDrawer}
+            >
+              {t("ai.samples.open_btn")}
+            </button>
             <button
               type="button"
               class="nk-button"
@@ -3702,6 +3862,7 @@
                   <option value="updated_at">{ft("tables.type.updated_at")}</option>
                   <option value="updated_by">{ft("tables.type.updated_by")}</option>
                   <option value="formula">{ft("tables.type.formula")}</option>
+                  <option value="ai_fill">{t("ai.autofill.field_type_label")}</option>
                 </select>
                 {#if newFieldType === "text"}
                   <label class="nk-row" style="gap: 0.25rem;">
@@ -5204,7 +5365,13 @@
         {:else if records.length === 0}
           <p class="nk-muted" data-testid="records-empty">{ft("tables.record_empty")}</p>
         {:else}
-          <div style="overflow-x: auto;">
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div
+            role="region"
+            aria-label={activeTable.name}
+            tabindex="0"
+            style="overflow-x: auto;"
+          >
             <table style="width: 100%; border-collapse: collapse;" data-testid="basic-records-table">
               <thead>
                 <tr>

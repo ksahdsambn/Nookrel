@@ -73,6 +73,7 @@ pub const ALLOWED_FIELD_TYPES: &[&str] = &[
     "lookup",
     "rollup",
     "formula",
+    "ai_fill",
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -2324,6 +2325,14 @@ impl TableService {
                     "human",
                     now,
                 )?;
+                upsert_record_field_origins_in_tx(
+                    &tx,
+                    record_id,
+                    &changed_keys,
+                    "manual",
+                    &actor,
+                    now,
+                )?;
                 if let Err(e) = recalc_downstream_formulas_in_tx(
                     &tx,
                     project_id,
@@ -3049,6 +3058,14 @@ impl TableService {
                                 None,
                                 &actor,
                                 "human",
+                                now,
+                            )?;
+                            upsert_record_field_origins_in_tx(
+                                &tx,
+                                rec_id,
+                                &changed_keys,
+                                "manual",
+                                &actor,
                                 now,
                             )?;
                             if pending_index_values.insert(rec_id, merged.clone()).is_none() {
@@ -4220,4 +4237,32 @@ impl TableService {
             })
             .await?
     }
+}
+
+/// Upsert field provenance in `tbl_record_field_origins` (V051, shared by T125 & T126).
+pub(crate) fn upsert_record_field_origins_in_tx(
+    conn: &Connection,
+    record_id: i64,
+    field_uids: &[String],
+    origin: &str,
+    actor_uid: &str,
+    now_ms: i64,
+) -> rusqlite::Result<()> {
+    for fuid in field_uids {
+        let clean = fuid.trim();
+        if clean.is_empty() {
+            continue;
+        }
+        conn.execute(
+            "INSERT INTO tbl_record_field_origins (
+                record_id, field_uid, origin, updated_by_uid, updated_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(record_id, field_uid) DO UPDATE SET
+                origin = excluded.origin,
+                updated_by_uid = excluded.updated_by_uid,
+                updated_at_ms = excluded.updated_at_ms",
+            params![record_id, clean, origin, actor_uid, now_ms],
+        )?;
+    }
+    Ok(())
 }

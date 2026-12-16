@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T18:11:16Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/t120-preauth-policy.spec.ts:31:3 › T120 AI Pre-Authorization, 4-Level Policy Adjudication, Split-Request Limits & Bilingual a11y › verifies create/revoke low-risk preauth, default_preview -> preauth -> split-request cap -> unset overwrite cap -> high-risk manual -> forbidden, plan policy badge, bilingual & axe 0 violations (7.9s)
+  ✓  2 e2e/t121-execution-and-browser-agent.spec.ts:19:3 › T121 AI Execution Runtime, Readback Verification, Partial Retry, Batch Restore & Browser-Agent Gate › verifies real browser-Agent write gate, self-approval block, human reject, 2nd-item partial failure -> retry-failed-only, manual-edit-preserving batch restore, Activity attribution, bilingual & axe 0 violations (10.3s)
+
+  2 passed (11.5s)
+## fullstack-e2e=OK

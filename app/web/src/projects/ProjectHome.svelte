@@ -579,7 +579,9 @@
     {#if ProjectAiConfigComp}
       <ProjectAiConfigComp
         {t}
+        {locale}
         projectUid={project.project_uid}
+        currentUserUid={userUid}
         canEdit={project.my_role === "project_admin" && project.status === "active"}
         onClose={closeAiConfigPanel}
       />
@@ -801,6 +803,7 @@
           projectUid={project.project_uid}
           canWrite={project.my_role !== "viewer" && project.status === "active"}
           isProjectAdmin={project.my_role === "project_admin" && project.status === "active"}
+          {onNavigate}
         />
       {:else}
         <ViewStateBanner {t} state="loading" />

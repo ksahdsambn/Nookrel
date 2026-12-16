@@ -754,7 +754,7 @@
         "T175"
       ],
       "purpose": "T135 首次需要一个支持自定义请求头的真实 MCP 客户端，用专用令牌连接、断开、重连并核对工具发现、进度与取消；T137、T175 复用同一客户端做双通道对照与令牌轮换。",
-      "unattended_entry": "候选为官方参考客户端 MCP Inspector（开源，经公共注册表取得，许可在首次使用前核对）：以批处理方式启动其命令行客户端并用专用令牌连接测试实例；用户可改用指定的其他客户端",
+      "unattended_entry": "官方开源 @modelcontextprotocol/sdk 1.32.2（MIT 许可，提供 Client 与 StreamableHTTPClientTransport，支持自定义认证请求头）配合 tools/clients/nk-mcp-client.mjs，以及 app/Cargo.lock 已锁定的官方 Rust SDK rmcp 3.13.0（transport-streamable-http-client）；均在隔离测试环境中以批处理方式连接本地/容器回环 /mcp 入口",
       "secret_refs": [],
       "limits": [
         "只连接测试实例",
@@ -763,13 +763,19 @@
       ],
       "cleanup": [
         "撤销用例创建的令牌",
-        "删除客户端的本地缓存与安装目录"
+        "删除客户端的本地缓存与临时安装目录"
       ],
       "missing_impact": "真实客户端的连接、断开重连与协议协商无法实测，T135、T137、T175 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "执行 Agent",
-      "authorization": "开源参考客户端按其许可使用；若用户指定其他客户端，由用户授权",
-      "resolve_by": "T135",
+      "authorization": "官方开源 @modelcontextprotocol/sdk 1.32.2（MIT 许可，经 EC-25 只读核对）与已锁定的 rmcp 3.13.0（MIT/Apache-2.0），仅在隔离测试环境使用",
+      "verified": {
+        "at": "2026-12-16T02:44:01Z",
+        "summary": "在远端构建机 ns573869（Node v24.23.0）经 EC-25 核对官方 @modelcontextprotocol/sdk 1.32.2（MIT 许可）并在临时隔离目录验证 Client 与 StreamableHTTPClientTransport 自定义请求头构造后立即清理；同时核对 app/Cargo.lock 已锁定 rmcp 3.13.0（transport-streamable-http-client）。",
+        "evidence": [
+          "ec17-mcp-client-precheck.txt"
+        ]
+      },
       "clauses": [
         "§11/11.2#2"
       ]
@@ -783,20 +789,28 @@
         "T175"
       ],
       "purpose": "T136 首次需要一个支持受保护资源元数据发现、授权码与 PKCE 的 MCP 客户端，完整走通授权页、同意范围、刷新轮换与撤销。",
-      "unattended_entry": "用户指定或认可客户端后登记：客户端名称与版本、启动方式与回调地址；授权页由执行 Agent 在浏览器自动化中操作，其余步骤由客户端以批处理方式完成",
+      "unattended_entry": "用户于 2026-12-16T09:33+08:00 明确授权使用官方开源 @modelcontextprotocol/sdk 1.32.2（MIT 许可，经 EC-25 核对）的 OAuth 2.1 + PKCE 客户端（StreamableHTTPClientTransport + OAuthClientProvider，经 tools/clients/nk-mcp-client.mjs 批处理驱动），配合 Playwright 在远端 Debian 13 隔离容器中操作双语 /oauth/authorize 同意页，回环测试后立即清理",
       "secret_refs": [],
       "limits": [
         "只连接测试实例",
-        "客户端注册信息只用于测试，不写入生产配置"
+        "客户端注册信息只用于测试，不写入生产配置",
+        "仅使用合成数据，测试后立即清理临时容器与委托记录"
       ],
       "cleanup": [
-        "撤销委托与客户端注册"
+        "撤销委托与客户端注册",
+        "删除临时测试容器与客户端缓存"
       ],
       "missing_impact": "标准 OAuth 授权流程无法端到端实测，T136、T175 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户指定或认可支持标准授权的客户端",
-      "resolve_by": "T136",
+      "authorization": "用户于 2026-12-16T09:33+08:00 明确授权：在隔离远端 Debian 13 容器中使用官方开源 @modelcontextprotocol/sdk 1.32.2（MIT 许可）+ Playwright 操作双语 /oauth/authorize 同意页完成 T136/T175 OAuth 2.1 + PKCE 实测",
+      "verified": {
+        "at": "2026-12-16T03:17:00Z",
+        "summary": "用户于 2026-12-16T09:33+08:00 明确授权以官方 MIT 许可 @modelcontextprotocol/sdk 1.32.2（已于 EC-17 在远端 Debian 13 Node v24.23.0 核验可用）配合 Playwright 操作双语 /oauth/authorize 同意页执行隔离 OAuth 2.1 + PKCE 端到端实测。",
+        "evidence": [
+          "ec18-oauth-mcp-client-precheck.txt"
+        ]
+      },
       "clauses": [
         "§11/11.2#2",
         "§11/11.2#3"

@@ -1,0 +1,25 @@
+# EC-17 Precheck Evidence (Real MCP Client with Custom Auth Header)
+
+- Verified UTC: 2026-12-16T02:44:01Z
+- Host: ns573869 (Debian 13 x86_64, Node v24.23.0, npm 11.21.3)
+- Scope: EC-25 read-only public registry metadata check + isolated ephemeral temp directory import verification (cleaned up immediately on exit; zero permanent host changes; zero secrets).
+
+## 1. Official TypeScript/Node MCP Client SDK (@modelcontextprotocol/sdk)
+- Package: @modelcontextprotocol/sdk
+- Version: 1.32.2
+- License: MIT
+- Homepage: https://modelcontextprotocol.io
+- Verified exports:
+  - @modelcontextprotocol/sdk/client/index.js -> Client (function)
+  - @modelcontextprotocol/sdk/client/streamableHttp.js -> StreamableHTTPClientTransport (function)
+  - Custom requestInit header support: verified (custom_header_transport_ok = true)
+- Ephemeral temp directory cleanup: confirmed via trap EXIT.
+
+## 2. Official Rust MCP SDK Client (rmcp)
+- Crate: rmcp = "=3.13.0" (default-features = false)
+- Features pinned in app/Cargo.toml: transport-streamable-http-server, transport-streamable-http-client
+- Locked in app/Cargo.lock: version 3.13.0, checksum 3649431065fbd379791432dfdf5568c27223f07b1ee12f3f911242c8766f2fe7
+- Offline verification: ready for real Streamable HTTP client tests in T135/T137/T175.
+
+## Conclusion
+EC-17 satisfies T135/T137/T175 requirements with MIT-licensed official @modelcontextprotocol/sdk 1.32.2 and locked rmcp 3.13.0 Streamable HTTP clients supporting custom HTTP authentication headers.

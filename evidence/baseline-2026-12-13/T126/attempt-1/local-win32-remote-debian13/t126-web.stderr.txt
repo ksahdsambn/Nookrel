@@ -1,0 +1,19 @@
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+[PLUGIN_TIMINGS] JavaScript callbacks ran for 3.7s of the 3.9s build (94%).
+
+  total  %build  calls   avg    max  callback
+   3.3s     84%     47  70ms  532ms  plugin vite-plugin-svelte:compile · transform
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+
+[PLUGIN_TIMINGS] JavaScript callbacks ran for 4.0s of the 4.3s build (93%).
+
+  total  %build  calls   avg    max  callback
+   3.6s     83%     47  76ms  650ms  plugin vite-plugin-svelte:compile · transform
+
+Learn more at https://rolldown.rs/reference/InputOptions.checks#bundlertimings
+

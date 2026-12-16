@@ -1,0 +1,30 @@
+   Compiling nookrel-adapters v0.1.0 (/work/crates/nookrel-adapters)
+warning: field `project_id` is never read
+   --> crates/nookrel-adapters/src/ai_table_ops.rs:285:5
+    |
+282 | struct StoredBatchHeader {
+    |        ----------------- field in this struct
+...
+285 |     project_id: i64,
+    |     ^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `record_id` is never read
+   --> crates/nookrel-adapters/src/ai_table_ops.rs:300:5
+    |
+296 | struct StoredBatchRow {
+    |        -------------- field in this struct
+...
+300 |     record_id: i64,
+    |     ^^^^^^^^^
+
+   Compiling nookrel-web v0.1.0 (/work/crates/nookrel-web)
+warning: `nookrel-adapters` (lib) generated 2 warnings
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 14s
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

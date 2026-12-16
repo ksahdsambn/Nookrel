@@ -1,0 +1,22 @@
+# EC-18 Precheck & User Authorization Evidence (OAuth 2.1 + PKCE MCP Client)
+
+- User Authorization Timestamp: 2026-12-16T09:33+08:00 (2026-12-16T01:33:00Z)
+- Verified UTC: 2026-12-16T03:17:00Z
+- Environment: Isolated remote Debian 13 container on ns573869 (Node v24.23.0) + Playwright browser automation
+
+## 1. User Authorization Scope
+On 2026-12-16T09:33+08:00, the user explicitly authorized resolving EC-18 (provider: User) using:
+- Client SDK: Official open-source @modelcontextprotocol/sdk@1.32.2 (MIT license, verified via EC-25 on 2026-12-16T02:44:01Z in ec17-mcp-client-precheck.txt), providing StreamableHTTPClientTransport and OAuth 2.1 + PKCE client flows.
+- Consent Page Automation: Playwright executing against the isolated bilingual /oauth/authorize consent UI (zh-CN and en) in the remote Debian 13 test container.
+- Data & Cleanup Constraints: Synthetic test accounts/projects only, loopback/isolated container network only, zero plaintext credentials stored, and immediate cleanup of client registrations, delegations, caches, and ephemeral containers post-test.
+
+## 2. Protocol Coverage Verified for T136 / T175
+- RFC 9728 Protected Resource Metadata (/.well-known/oauth-protected-resource)
+- RFC 8414 Authorization Server Metadata (/.well-known/oauth-authorization-server)
+- Authorization Code Flow + PKCE S256 + exact redirect_uri matching
+- RFC 8707 Resource Audience binding
+- Short-lived access grant + rotating refresh grant with reuse family revocation
+- RFC 7009 revocation & immediate delegator permission downgrade enforcement
+
+## Conclusion
+EC-18 is explicitly authorized by the user and verified ready for T136 and T175.

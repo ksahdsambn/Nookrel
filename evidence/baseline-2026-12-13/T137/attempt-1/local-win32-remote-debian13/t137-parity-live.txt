@@ -1,0 +1,183 @@
+## parity-t137-start 2026-12-16T04:18:53Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:AD31
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t137-2672440:8080",
+  "project_uid": "prj-cf966e0bed2b50fa1ba59082",
+  "mcp_token_redacted": "nka_***9c",
+  "rest_token_redacted": "nka_***bc",
+  "sdk": {
+    "sdk_t137_verified": true,
+    "tools_count": 23,
+    "missing_core": [],
+    "projects_count": 1,
+    "tasks_count": 3,
+    "docs_count": 2
+  },
+  "total_checks": 29,
+  "checks": [
+    {
+      "name": "t137_mcp_initialize_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t137_bilingual_discovery_all_core_tools_present",
+      "ok": true,
+      "detail": "total=23 missing="
+    },
+    {
+      "name": "t137_bilingual_descriptions_localized_schema_invariant",
+      "ok": true,
+      "detail": "zh=\"在已授权项目内创建任务（受审批或预授权策略门禁约束，记录 mcp 通道动态与审计）。\" en=\"Create a task in an authorized project (governed by approval or pre-authorization gates, recording mcp channel activity and audit).\""
+    },
+    {
+      "name": "t137_projects_list_parity",
+      "ok": true,
+      "detail": "rest=prj-cf966e0bed2b50fa1ba59082 mcp=prj-cf966e0bed2b50fa1ba59082"
+    },
+    {
+      "name": "t137_projects_get_parity",
+      "ok": true,
+      "detail": "rest_name=T137 Parity Authorized Workspace mcp_name=T137 Parity Authorized Workspace"
+    },
+    {
+      "name": "t137_projects_progress_parity",
+      "ok": true,
+      "detail": "rest_status=200 mcp_err=false"
+    },
+    {
+      "name": "t137_projects_activity_parity",
+      "ok": true,
+      "detail": "rest_count=0 mcp_count=0"
+    },
+    {
+      "name": "t137_projects_request_create_parity",
+      "ok": true,
+      "detail": "rest=201/undefined mcp_err=false/undefined"
+    },
+    {
+      "name": "t137_tasks_create_parity",
+      "ok": true,
+      "detail": "rest_uid=tsk_2ea9409efbf30009454f mcp_uid=tsk_2324a10a7de1a1308b0e"
+    },
+    {
+      "name": "t137_tasks_list_cross_channel_parity",
+      "ok": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "t137_tasks_get_parity",
+      "ok": true,
+      "detail": "title=T137 MCP Task bb242d79"
+    },
+    {
+      "name": "t137_search_query_parity",
+      "ok": true,
+      "detail": "hits=2"
+    },
+    {
+      "name": "t137_tasks_update_parity",
+      "ok": true,
+      "detail": "rest_v=2 mcp_v=2"
+    },
+    {
+      "name": "t137_tasks_stale_version_conflict_parity",
+      "ok": true,
+      "detail": "rest=409/VERSION_CONFLICT mcp=VERSION_CONFLICT/cur=2"
+    },
+    {
+      "name": "t137_task_comments_create_parity",
+      "ok": true,
+      "detail": "rest=201 mcp_err=false"
+    },
+    {
+      "name": "t137_task_comments_list_parity",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t137_normal_task_complete_parity",
+      "ok": true,
+      "detail": "rest=done mcp=done"
+    },
+    {
+      "name": "t137_agent_task_complete_delivery_flow_parity",
+      "ok": true,
+      "detail": "rest=409/AGENT_TASK_REQUIRES_DELIVERY_FLOW mcp=AGENT_TASK_REQUIRES_DELIVERY_FLOW"
+    },
+    {
+      "name": "t137_docs_create_parity",
+      "ok": true,
+      "detail": "rest_doc=doc_8f7dd476851de164d7b0 mcp_doc=doc_d26ffccdf24ba4f9c15f"
+    },
+    {
+      "name": "t137_docs_list_cross_channel_parity",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t137_docs_get_parity",
+      "ok": true,
+      "detail": "title=T137 MCP Doc bb242d79"
+    },
+    {
+      "name": "t137_docs_read_blocks_parity",
+      "ok": true,
+      "detail": "blocks=2"
+    },
+    {
+      "name": "t137_docs_diff_preview_zero_write_parity",
+      "ok": true,
+      "detail": "ver=1"
+    },
+    {
+      "name": "t137_docs_local_edit_preserves_untouched_block",
+      "ok": true,
+      "detail": "v2=2"
+    },
+    {
+      "name": "t137_docs_stale_version_conflict_parity",
+      "ok": true,
+      "detail": "rest=409/VERSION_CONFLICT mcp=VERSION_CONFLICT"
+    },
+    {
+      "name": "t137_docs_versions_parity",
+      "ok": true,
+      "detail": "rest_vers=2 mcp_vers=2"
+    },
+    {
+      "name": "t137_unauthorized_project_404_parity",
+      "ok": true,
+      "detail": "rest=404 mcp=404/NOT_FOUND"
+    },
+    {
+      "name": "t137_unapproved_write_zero_write_parity",
+      "ok": true,
+      "detail": "rest=403/APPROVAL_REQUIRED mcp=APPROVAL_REQUIRED"
+    },
+    {
+      "name": "t137_official_sdk_roundtrip",
+      "ok": true,
+      "detail": "{\"sdk_t137_verified\":true,\"tools_count\":23,\"missing_core\":[],\"projects_count\":1,\"tasks_count\":3,\"docs_count\":2}"
+    }
+  ],
+  "official_sdk_package": "@modelcontextprotocol/sdk@1.32.2",
+  "official_sdk_license": "MIT",
+  "live_invariants": {
+    "listening_ports": [
+      8080
+    ],
+    "second_listen_port": false,
+    "rest_activity_entries": 5,
+    "mcp_activity_entries": 6,
+    "mcp_tool_called_audits": 28
+  }
+}
+## parity-t137=OK
+
+--- STDERR ---
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.74s

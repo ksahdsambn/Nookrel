@@ -226,6 +226,7 @@ fn main() -> ExitCode {
             probe_db_path.is_file() && probe_pool.is_healthy()
         })),
         services: Some(services),
+        allow_test_fault_injection: false,
     };
     let app = build_router_with_state(state);
 

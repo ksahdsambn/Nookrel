@@ -51,13 +51,22 @@
     return raw.length > 0 ? raw : null;
   }
 
+  function readRunUidFromSearch(): string | null {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("run")?.trim() ?? "";
+    return raw.length > 0 ? raw : null;
+  }
+
   // Utility panels
   const initialQueryPlanUid = readPlanUidFromSearch();
+  const initialQueryRunUid = readRunUidFromSearch();
   let activeUtility = $state<"none" | "search" | "quick_create" | "notifications" | "avatar">("none");
-  let aiOpen = $state(Boolean(initialQueryPlanUid));
+  let aiOpen = $state(Boolean(initialQueryPlanUid || initialQueryRunUid));
   let aiInitialSessionUid = $state<string | null>(null);
   let aiInitialPlanUid = $state<string | null>(initialQueryPlanUid);
+  let aiInitialRunUid = $state<string | null>(initialQueryRunUid);
   let lastHandledQueryPlanUid: string | null = initialQueryPlanUid;
+  let lastHandledQueryRunUid: string | null = initialQueryRunUid;
   let lastFocusBeforeAi: HTMLElement | null = null;
   let isOffline = $state(typeof navigator !== "undefined" ? !navigator.onLine : false);
   let loadingPrefs = $state(true);
@@ -330,9 +339,20 @@
 
   function syncPlanFromLocation(): void {
     const queryPlanUid = readPlanUidFromSearch();
-    if (queryPlanUid && queryPlanUid !== lastHandledQueryPlanUid) {
+    if (!queryPlanUid) {
+      lastHandledQueryPlanUid = null;
+    } else if (queryPlanUid !== lastHandledQueryPlanUid) {
       lastHandledQueryPlanUid = queryPlanUid;
       aiInitialPlanUid = queryPlanUid;
+      aiOpen = true;
+      void ensureAiSidebarLoaded();
+    }
+    const queryRunUid = readRunUidFromSearch();
+    if (!queryRunUid) {
+      lastHandledQueryRunUid = null;
+    } else if (queryRunUid !== lastHandledQueryRunUid) {
+      lastHandledQueryRunUid = queryRunUid;
+      aiInitialRunUid = queryRunUid;
       aiOpen = true;
       void ensureAiSidebarLoaded();
     }
@@ -407,6 +427,9 @@
   async function closeAi(): Promise<void> {
     aiOpen = false;
     aiInitialPlanUid = null;
+    aiInitialRunUid = null;
+    lastHandledQueryPlanUid = null;
+    lastHandledQueryRunUid = null;
     await tick();
     if (lastFocusBeforeAi && lastFocusBeforeAi.isConnected) {
       lastFocusBeforeAi.focus({ preventScroll: true });
@@ -683,11 +706,26 @@
                   <span class="nk-muted">x{n.aggregate_count}</span>
                 {/if}
               </div>
-              {#if !n.read}
-                <button type="button" class="nk-button" data-testid={`notif-read-${n.notif_uid}`} onclick={() => void markNotifRead(n.notif_uid)}>
-                  {t("notif.drawer.mark_read")}
-                </button>
-              {/if}
+              <div class="nk-row">
+                {#if n.kind === "ai_pending_approval"}
+                  <button
+                    type="button"
+                    class="nk-button"
+                    data-testid={`notif-open-approvals-${n.notif_uid}`}
+                    onclick={() => {
+                      activeUtility = "none";
+                      onNavigate("/mine");
+                    }}
+                  >
+                    {t("notif.action.open_pending_approvals")}
+                  </button>
+                {/if}
+                {#if !n.read}
+                  <button type="button" class="nk-button" data-testid={`notif-read-${n.notif_uid}`} onclick={() => void markNotifRead(n.notif_uid)}>
+                    {t("notif.drawer.mark_read")}
+                  </button>
+                {/if}
+              </div>
             </li>
           {/each}
         </ul>
@@ -850,7 +888,7 @@
       {:else if activeSection === "mine" && !routePath.includes("/detail/") && MineComp}
         <section class="nk-card" data-testid="section-mine">
           <h1>{t("app.page.mine_title")}</h1>
-          <MineComp {t} onSetDefaultHome={setDefaultHome} {onNavigate} onResumeAiSession={openAiSession} />
+          <MineComp {t} {locale} onSetDefaultHome={setDefaultHome} {onNavigate} onResumeAiSession={openAiSession} />
           <form
             onsubmit={(e) => {
               e.preventDefault();
@@ -1003,6 +1041,7 @@
           projectUid={activeProjectUid}
           initialSessionUid={aiInitialSessionUid}
           initialPlanUid={aiInitialPlanUid}
+          initialRunUid={aiInitialRunUid}
           onClose={() => void closeAi()}
         />
       {:else}

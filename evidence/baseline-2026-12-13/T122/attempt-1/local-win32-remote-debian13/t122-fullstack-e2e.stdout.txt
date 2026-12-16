@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T18:35:14Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t122-ai-project-planning.spec.ts:19:3 › T122 Built-in AI Project Planning, Partial Cancel, Idempotent Commit, Minutes-to-Tasks & Bilingual a11y › verifies can_create_project guard, NL preview (zero writes), partial task cancel, idempotent commit (zero duplicates), doc-to-tasks preview, bilingual zh-CN/en & axe 0 violations (10.4s)
+  ✓  1 e2e/t121-execution-and-browser-agent.spec.ts:19:3 › T121 AI Execution Runtime, Readback Verification, Partial Retry, Batch Restore & Browser-Agent Gate › verifies real browser-Agent write gate, self-approval block, human reject, 2nd-item partial failure -> retry-failed-only, manual-edit-preserving batch restore, Activity attribution, bilingual & axe 0 violations (12.1s)
+
+  2 passed (13.3s)
+## fullstack-e2e=OK

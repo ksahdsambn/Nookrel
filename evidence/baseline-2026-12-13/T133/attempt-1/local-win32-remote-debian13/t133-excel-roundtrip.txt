@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "excel_version": "16.0",
+  "source_xlsx": ".nk-work/T133/evidence/t133-exported.xlsx",
+  "sheet_count": 2,
+  "sheet_names": [
+    "Sheet1",
+    "Summary-b14ba7"
+  ],
+  "initial": {
+    "B2_val": 10.0,
+    "B3_val": 25.0,
+    "C2_formula": "=B2*2",
+    "C2_val": 20.0,
+    "C3_formula": "=B3*2",
+    "C3_val": 50.0,
+    "B4_formula": "=SUM(B2:B3)",
+    "B4_val": 35.0,
+    "C4_formula": "=SUM(C2:C3)",
+    "C4_val": 70.0,
+    "B2_numfmt": "G/通用格式"
+  },
+  "after_edit_B2_to_100": {
+    "B2_val": 100.0,
+    "C2_val": 200.0,
+    "B4_val": 125.0,
+    "C4_val": 250.0
+  },
+  "editable_save_copy_bytes": 9462
+}

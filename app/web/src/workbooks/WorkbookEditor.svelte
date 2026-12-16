@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
@@ -142,6 +142,25 @@
   let fullscreen = $state(false);
   let zoomPct = $state(100);
   let showVersions = $state(false);
+  let aiWorkbookOpsOpen = $state(false);
+  let AiWorkbookOpsComp = $state<Component<any> | null>(null);
+
+  function toggleAiWorkbookOps(): void {
+    aiWorkbookOpsOpen = !aiWorkbookOpsOpen;
+    if (aiWorkbookOpsOpen && !AiWorkbookOpsComp) {
+      void import("../ai/AiWorkbookOpsPanel.svelte").then((m) => {
+        AiWorkbookOpsComp = m.default;
+      });
+    }
+  }
+
+  function formatSelectionA1(): string {
+    const r1 = Math.min(selectedRow, selEndRow);
+    const r2 = Math.max(selectedRow, selEndRow);
+    const c1 = Math.min(selectedCol, selEndCol);
+    const c2 = Math.max(selectedCol, selEndCol);
+    return `${cellAddr(r1, c1)}:${cellAddr(r2, c2)}`;
+  }
   let versions = $state<VersionSummary[]>([]);
   let renameDraft = $state("");
   let deletePreview = $state<{
@@ -1622,11 +1641,42 @@
       <button type="button" class="nk-button" data-testid="wb-versions-btn" onclick={() => void openVersions()}>
         {ft("workbooks.versions_btn")}
       </button>
+      <button
+        type="button"
+        class="nk-button nk-button-primary"
+        aria-expanded={aiWorkbookOpsOpen}
+        data-testid="wb-ai-ops-open-btn"
+        onclick={toggleAiWorkbookOps}
+      >
+        {t("ai.wb_ops.open_btn")}
+      </button>
       <button type="button" class="nk-button" data-testid="wb-recalc-btn" onclick={() => void runWasmRecalc()}>
         {ft("workbooks.recalc")}
       </button>
     </div>
   </div>
+
+  {#if aiWorkbookOpsOpen && detail}
+    {#if AiWorkbookOpsComp}
+      <AiWorkbookOpsComp
+        {t}
+        {projectUid}
+        {workbookUid}
+        workbookName={detail.name}
+        sheets={detail.sheets}
+        {activeSheetUid}
+        currentSelectionRange={formatSelectionA1()}
+        {leaseToken}
+        {canWrite}
+        onClose={() => (aiWorkbookOpsOpen = false)}
+        onMutated={() => void loadWorkbook()}
+      />
+    {:else}
+      <section class="nk-card" data-testid="ai-wb-ops-panel">
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      </section>
+    {/if}
+  {/if}
 
   {#if detail}
     <div style="font-size: 0.82rem; color: var(--nk-muted); margin-bottom: 0.5rem;" data-testid="wb-chunks-stat">

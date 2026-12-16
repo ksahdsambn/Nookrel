@@ -54,7 +54,7 @@ fn request_locale_header(headers: &HeaderMap) -> Option<&str> {
         .filter(|s| !s.is_empty())
 }
 
-fn map_plan_err(err: AiChangePlanError, rid: String) -> Response {
+pub(crate) fn map_plan_err(err: AiChangePlanError, rid: String) -> Response {
     match err {
         AiChangePlanError::NotFound(m) => {
             api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
@@ -497,14 +497,18 @@ async fn submit_change_plan_for_approval(
         .unwrap_or(false);
 
     match services
-        .ai_change_plans
-        .submit_for_approval(&active.user_uid, is_root, &rid, &project_uid, &plan_uid)
+        .ai_approvals
+        .submit_plan_for_approval(&active.user_uid, is_root, &rid, &project_uid, &plan_uid, None)
         .await
     {
-        Ok(plan) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "plan": plan }))).into_response(),
+        Ok((plan, approval)) => with_private_headers(
+            (
+                StatusCode::OK,
+                Json(json!({ "plan": plan, "approval": approval })),
+            )
+                .into_response(),
         ),
-        Err(e) => map_plan_err(e, rid),
+        Err(e) => crate::ai_approvals_api::map_approval_err(e, rid),
     }
 }
 

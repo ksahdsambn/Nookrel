@@ -1,0 +1,227 @@
+## ec16-t134-start 2026-12-16T02:41:59Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t134-2431226:8080",
+  "token_redacted": "nka_***14",
+  "file_uid": "fil_00c00be7f8edcb0a",
+  "plan_uid": "pln_6b5ba3f1175930b60101",
+  "approval_uid": "apr_9ad0c49cabeba7258dff",
+  "total_checks": 41,
+  "checks": [
+    {
+      "name": "t134_openapi_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/files",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/files"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/files/{file_uid}/versions",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/files/{file_uid}/versions"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/files/upload-sessions",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/files/upload-sessions"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/files/{file_uid}/download",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/files/{file_uid}/download"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/files/{file_uid}/parse-status",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/files/{file_uid}/parse-status"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/change-plans",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/change-plans"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/change-plans/{plan_uid}/submit-for-approval",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/change-plans/{plan_uid}/submit-for-approval"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/approvals/{approval_uid}",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/approvals/{approval_uid}"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/cancel",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/cancel"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/retry",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/retry"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/restore-request",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/ai/runs/{run_uid}/restore-request"
+    },
+    {
+      "name": "t134_openapi_path_/api/v1/ext/projects/{project_uid}/resources/{kind}/{uid}/versions",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/resources/{kind}/{uid}/versions"
+    },
+    {
+      "name": "t134_has_project_uid",
+      "ok": true,
+      "detail": "project_uid=prj-64bd1f1fef1c86b22c61e2a6"
+    },
+    {
+      "name": "t134_upload_v1_session_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t134_upload_v1_chunk_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_upload_v1_complete_201",
+      "ok": true,
+      "detail": "status=201 ver=1"
+    },
+    {
+      "name": "t134_upload_v2_session_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t134_upload_v2_chunk_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_upload_v2_complete_201",
+      "ok": true,
+      "detail": "status=201 ver=2"
+    },
+    {
+      "name": "t134_list_files_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_list_file_versions_200",
+      "ok": true,
+      "detail": "status=200 count=2"
+    },
+    {
+      "name": "t134_parse_status_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_download_latest_v2_exact",
+      "ok": true,
+      "detail": "status=200 len=39"
+    },
+    {
+      "name": "t134_download_original_v1_immutable",
+      "ok": true,
+      "detail": "status=200 len=31"
+    },
+    {
+      "name": "t134_download_no_grant_403",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "t134_download_revoked_401_or_403",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t134_upload_unapproved_403",
+      "ok": true,
+      "detail": "status=403 code=APPROVAL_REQUIRED"
+    },
+    {
+      "name": "t134_create_plan_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t134_submit_plan_201_pending",
+      "ok": true,
+      "detail": "status=201 apr_status=pending"
+    },
+    {
+      "name": "t134_get_approval_200_readonly",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_resource_versions_200",
+      "ok": true,
+      "detail": "status=200 count=2"
+    },
+    {
+      "name": "t134_run_status_paginated_200",
+      "ok": true,
+      "detail": "status=200 steps=1"
+    },
+    {
+      "name": "t134_run_result_ref_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_retry_run_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_retry_run_idempotent_replay",
+      "ok": true,
+      "detail": "status=200 replay=true"
+    },
+    {
+      "name": "t134_cancel_run_first_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t134_cancel_run_idempotent",
+      "ok": true,
+      "detail": "status=200 already=true"
+    },
+    {
+      "name": "t134_restore_request_201_pending_no_direct_mutation",
+      "ok": true,
+      "detail": "status=201 direct=false apr=pending"
+    },
+    {
+      "name": "t134_expired_result_ref_410",
+      "ok": true,
+      "detail": "status=410 code=RESULT_REF_EXPIRED"
+    }
+  ],
+  "extra_live_checks": {
+    "task_immutable_after_restore_request": true,
+    "task_version": 1
+  }
+}
+## ec16-t134=OK
+
+--- STDERR ---
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.14s

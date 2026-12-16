@@ -2195,6 +2195,644 @@ pub const MIGRATIONS: &[Migration] = &[
             );
         ",
     },
+    Migration {
+        version: 45,
+        name: "045_ai_approvals",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_approvals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                approval_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT NOT NULL REFERENCES ai_change_plans(plan_uid) ON DELETE CASCADE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                approval_kind TEXT NOT NULL DEFAULT 'write_approval' CHECK (approval_kind IN ('write_approval')),
+                channel TEXT NOT NULL DEFAULT 'builtin_ai',
+                initiator_uid TEXT NOT NULL,
+                initiator_kind TEXT NOT NULL DEFAULT 'human',
+                executor_uid TEXT NOT NULL,
+                executor_kind TEXT NOT NULL DEFAULT 'human',
+                bound_plan_hash TEXT NOT NULL,
+                bound_input_versions_json TEXT NOT NULL DEFAULT '[]',
+                bound_target_versions_json TEXT NOT NULL DEFAULT '[]',
+                bound_active_item_uids_json TEXT NOT NULL DEFAULT '[]',
+                required_permission_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','revoked','expired','superseded','consumed')),
+                decision_mode TEXT NOT NULL DEFAULT 'manual' CHECK (decision_mode IN ('manual','pre_authorized')),
+                preauth_uid TEXT,
+                decided_by_uid TEXT,
+                decided_by_kind TEXT,
+                decision_reason TEXT NOT NULL DEFAULT '',
+                lock_verified_at_ms INTEGER,
+                verified_resource_keys_json TEXT NOT NULL DEFAULT '[]',
+                consumed_by_run_uid TEXT,
+                consumed_at_ms INTEGER,
+                expires_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                decided_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_approvals_project_status
+                ON ai_approvals(project_id, status, expires_at_ms);
+            CREATE INDEX IF NOT EXISTS idx_ai_approvals_plan
+                ON ai_approvals(plan_uid, created_at_ms DESC);
+
+            CREATE TABLE notifications_v045 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notif_uid TEXT NOT NULL UNIQUE,
+                recipient_uid TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT,
+                kind TEXT NOT NULL CHECK (kind IN ('assign', 'mention', 'reply', 'takeover', 'cancel', 'due_reminder', 'ai_pending_approval', 'ai_approval_decided')),
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                actor_uid TEXT NOT NULL,
+                group_key TEXT NOT NULL,
+                aggregate_count INTEGER NOT NULL DEFAULT 1,
+                title TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                read_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO notifications_v045 (
+                id, notif_uid, recipient_uid, project_id, project_uid, kind,
+                resource_type, resource_uid, actor_uid, group_key, aggregate_count,
+                title, detail, read_at_ms, created_at_ms, updated_at_ms
+            )
+            SELECT
+                id, notif_uid, recipient_uid, project_id, project_uid, kind,
+                resource_type, resource_uid, actor_uid, group_key, aggregate_count,
+                title, detail, read_at_ms, created_at_ms, updated_at_ms
+            FROM notifications;
+            DROP TABLE notifications;
+            ALTER TABLE notifications_v045 RENAME TO notifications;
+            CREATE INDEX IF NOT EXISTS idx_notifications_recipient ON notifications(recipient_uid, read_at_ms, updated_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 46,
+        name: "046_ai_pre_authorizations",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_pre_authorizations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                preauth_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                subject_uid TEXT NOT NULL,
+                subject_kind TEXT NOT NULL CHECK (subject_kind IN ('human', 'agent')),
+                allowed_channels_json TEXT NOT NULL DEFAULT '[\"builtin_ai\"]',
+                allowed_actions_json TEXT NOT NULL,
+                scope_json TEXT NOT NULL DEFAULT '{}',
+                max_per_run INTEGER NOT NULL CHECK (max_per_run >= 1),
+                max_cumulative INTEGER NOT NULL CHECK (max_cumulative >= max_per_run),
+                max_overwrite_count INTEGER,
+                window_secs INTEGER NOT NULL DEFAULT 86400 CHECK (window_secs >= 60),
+                allow_auto_complete INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked', 'expired')),
+                granted_by_uid TEXT NOT NULL,
+                revoked_by_uid TEXT,
+                revoke_reason TEXT NOT NULL DEFAULT '',
+                expires_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                revoked_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_preauth_lookup
+                ON ai_pre_authorizations(project_id, subject_uid, status, expires_at_ms);
+
+            CREATE TABLE IF NOT EXISTS ai_preauth_usage (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                preauth_uid TEXT NOT NULL REFERENCES ai_pre_authorizations(preauth_uid) ON DELETE CASCADE,
+                run_key TEXT NOT NULL,
+                window_bucket INTEGER NOT NULL,
+                item_count INTEGER NOT NULL,
+                overwrite_count INTEGER NOT NULL DEFAULT 0,
+                recorded_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_preauth_usage_run
+                ON ai_preauth_usage(preauth_uid, run_key);
+            CREATE INDEX IF NOT EXISTS idx_ai_preauth_usage_window
+                ON ai_preauth_usage(preauth_uid, window_bucket);
+
+            CREATE TABLE IF NOT EXISTS ai_policy_adjudications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                adjudication_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                subject_uid TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                action_kind TEXT NOT NULL,
+                run_key TEXT NOT NULL,
+                decision TEXT NOT NULL CHECK (decision IN ('forbidden', 'per_action_manual_confirm', 'auto_commit_pre_authorized', 'default_preview')),
+                reason_code TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                preauth_uid TEXT,
+                manual_approval_uid TEXT,
+                verification_required INTEGER NOT NULL DEFAULT 0,
+                item_count INTEGER NOT NULL,
+                overwrite_count INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_policy_adjudications_project
+                ON ai_policy_adjudications(project_id, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 47,
+        name: "047_ai_execution_runs",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                plan_uid TEXT NOT NULL REFERENCES ai_change_plans(plan_uid) ON DELETE CASCADE,
+                approval_uid TEXT,
+                preauth_uid TEXT,
+                batch_uid TEXT NOT NULL UNIQUE,
+                channel TEXT NOT NULL,
+                initiator_uid TEXT NOT NULL,
+                initiator_kind TEXT NOT NULL,
+                executor_uid TEXT NOT NULL,
+                executor_kind TEXT NOT NULL,
+                approver_uid TEXT,
+                model_uid TEXT,
+                model_id TEXT,
+                tool_names_json TEXT NOT NULL DEFAULT '[]',
+                input_versions_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL CHECK (status IN ('preparing', 'pending_confirmation', 'running', 'succeeded', 'partial_failed', 'failed', 'canceled', 'restored')),
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                completion_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                total_steps INTEGER NOT NULL DEFAULT 0,
+                succeeded_steps INTEGER NOT NULL DEFAULT 0,
+                failed_steps INTEGER NOT NULL DEFAULT 0,
+                skipped_steps INTEGER NOT NULL DEFAULT 0,
+                cancel_requested INTEGER NOT NULL DEFAULT 0,
+                idempotency_key TEXT,
+                error_summary TEXT NOT NULL DEFAULT '',
+                recovery_report_json TEXT NOT NULL DEFAULT '{}',
+                started_at_ms INTEGER,
+                finished_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_ai_runs_idempotency
+                ON ai_runs(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_ai_runs_project_time
+                ON ai_runs(project_id, created_at_ms DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_ai_runs_plan
+                ON ai_runs(plan_uid, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_run_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                step_uid TEXT NOT NULL UNIQUE,
+                run_uid TEXT NOT NULL REFERENCES ai_runs(run_uid) ON DELETE CASCADE,
+                plan_item_uid TEXT NOT NULL,
+                seq_no INTEGER NOT NULL,
+                resource_kind TEXT NOT NULL,
+                resource_uid TEXT,
+                action_kind TEXT NOT NULL,
+                expected_version INTEGER,
+                before_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                after_payload_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'succeeded', 'failed', 'canceled', 'restored', 'restore_conflict')),
+                applied_version INTEGER,
+                readback_verified INTEGER NOT NULL DEFAULT 0,
+                readback_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                readback_error TEXT NOT NULL DEFAULT '',
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                error_code TEXT NOT NULL DEFAULT '',
+                error_message TEXT NOT NULL DEFAULT '',
+                started_at_ms INTEGER,
+                finished_at_ms INTEGER,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_run_steps_run
+                ON ai_run_steps(run_uid, seq_no ASC);
+        ",
+    },
+    Migration {
+        version: 48,
+        name: "048_ai_project_planning",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_project_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_plan_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT,
+                initiator_uid TEXT NOT NULL,
+                idempotency_key TEXT,
+                prompt_text TEXT NOT NULL DEFAULT '',
+                template_key TEXT NOT NULL DEFAULT 'software_dev',
+                project_draft_json TEXT NOT NULL DEFAULT '{}',
+                modules_draft_json TEXT NOT NULL DEFAULT '[]',
+                lists_draft_json TEXT NOT NULL DEFAULT '[]',
+                tasks_draft_json TEXT NOT NULL DEFAULT '[]',
+                auth_scope_json TEXT NOT NULL DEFAULT '{}',
+                created_project_uid TEXT,
+                created_resources_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'partial_failed', 'committed', 'canceled')),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (initiator_uid, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_project_plans_initiator
+                ON ai_project_plans(initiator_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 49,
+        name: "049_ai_doc_report_bindings",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_doc_report_bindings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                binding_uid TEXT NOT NULL UNIQUE,
+                doc_uid TEXT NOT NULL,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                generated_at_ms INTEGER NOT NULL,
+                criteria_text TEXT NOT NULL DEFAULT '',
+                bound_sources_json TEXT NOT NULL DEFAULT '[]',
+                unconfirmed_inferences_json TEXT NOT NULL DEFAULT '[]',
+                computed_totals_json TEXT NOT NULL DEFAULT '{}',
+                last_refreshed_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_doc_report_bindings_doc
+                ON ai_doc_report_bindings(project_id, doc_uid, updated_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 50,
+        name: "050_ai_table_blueprints",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_sample_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sample_uid TEXT NOT NULL UNIQUE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                values_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_sample_records_table
+                ON tbl_sample_records(table_id, id ASC);
+
+            CREATE TABLE IF NOT EXISTS ai_table_blueprints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                blueprint_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                initiator_uid TEXT NOT NULL,
+                idempotency_key TEXT,
+                prompt_text TEXT NOT NULL DEFAULT '',
+                draft_schema_json TEXT NOT NULL DEFAULT '{}',
+                conflicts_json TEXT NOT NULL DEFAULT '[]',
+                formula_validations_json TEXT NOT NULL DEFAULT '[]',
+                created_table_uids_json TEXT NOT NULL DEFAULT '[]',
+                created_tables_json TEXT NOT NULL DEFAULT '[]',
+                created_sample_count INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'committed', 'canceled')),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (project_id, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_table_blueprints_project
+                ON ai_table_blueprints(project_id, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 51,
+        name: "051_ai_table_ops",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_record_field_origins (
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                field_uid TEXT NOT NULL,
+                origin TEXT NOT NULL CHECK (origin IN ('manual', 'ai_batch', 'ai_autofill', 'import')),
+                updated_by_uid TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (record_id, field_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_record_field_origins_origin
+                ON tbl_record_field_origins(record_id, origin);
+
+            CREATE TABLE IF NOT EXISTS ai_table_batches (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                table_uid TEXT NOT NULL,
+                initiator_uid TEXT NOT NULL,
+                scope TEXT NOT NULL CHECK (scope IN ('current_page', 'selected', 'all_filtered')),
+                protect_manual_values INTEGER NOT NULL DEFAULT 1,
+                field_patches_json TEXT NOT NULL DEFAULT '{}',
+                idempotency_key TEXT,
+                status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'succeeded', 'partial_failed', 'failed')),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (project_id, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_table_batches_table
+                ON ai_table_batches(project_id, table_id, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_table_batch_rows (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                row_uid TEXT NOT NULL UNIQUE,
+                batch_uid TEXT NOT NULL REFERENCES ai_table_batches(batch_uid) ON DELETE CASCADE,
+                seq_no INTEGER NOT NULL,
+                record_id INTEGER NOT NULL,
+                record_uid TEXT NOT NULL,
+                expected_version INTEGER NOT NULL,
+                applied_version INTEGER,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed', 'manual_protected')),
+                patch_json TEXT NOT NULL DEFAULT '{}',
+                protected_field_uids_json TEXT NOT NULL DEFAULT '[]',
+                applied_field_uids_json TEXT NOT NULL DEFAULT '[]',
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                error_code TEXT NOT NULL DEFAULT '',
+                error_message TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_table_batch_rows_batch
+                ON ai_table_batch_rows(batch_uid, seq_no ASC);
+        ",
+    },
+    Migration {
+        version: 52,
+        name: "052_ai_autofill_columns",
+        sql: "
+            CREATE TABLE IF NOT EXISTS tbl_ai_fill_configs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                config_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                table_id INTEGER NOT NULL REFERENCES tbl_tables(id) ON DELETE CASCADE,
+                table_uid TEXT NOT NULL,
+                field_uid TEXT NOT NULL,
+                input_field_uids_json TEXT NOT NULL DEFAULT '[]',
+                model_uid TEXT,
+                model_id TEXT,
+                prompt_template TEXT NOT NULL DEFAULT '',
+                output_type TEXT NOT NULL DEFAULT 'text',
+                output_constraints_json TEXT NOT NULL DEFAULT '{}',
+                trigger_mode TEXT NOT NULL DEFAULT 'manual' CHECK (trigger_mode IN ('manual', 'on_create', 'on_input_change', 'scheduled')),
+                overwrite_scope TEXT NOT NULL DEFAULT 'empty_only' CHECK (overwrite_scope IN ('empty_only', 'ai_only', 'all_with_confirm')),
+                protect_manual_values INTEGER NOT NULL DEFAULT 1,
+                daily_call_limit INTEGER NOT NULL DEFAULT 100 CHECK (daily_call_limit >= 0),
+                monthly_call_limit INTEGER NOT NULL DEFAULT 3000 CHECK (monthly_call_limit >= 0),
+                calls_used_today INTEGER NOT NULL DEFAULT 0,
+                calls_used_month INTEGER NOT NULL DEFAULT 0,
+                usage_day_key TEXT NOT NULL DEFAULT '',
+                usage_month_key TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (table_id, field_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_ai_fill_configs_table
+                ON tbl_ai_fill_configs(project_id, table_id, field_uid);
+
+            CREATE TABLE IF NOT EXISTS tbl_ai_fill_cell_states (
+                record_id INTEGER NOT NULL REFERENCES tbl_records(id) ON DELETE CASCADE,
+                record_uid TEXT NOT NULL,
+                field_uid TEXT NOT NULL,
+                config_uid TEXT NOT NULL,
+                last_input_hash TEXT NOT NULL DEFAULT '',
+                last_input_version INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL CHECK (status IN ('succeeded', 'failed', 'skipped_manual', 'skipped_non_empty', 'skipped_dedup', 'blocked_quota')),
+                model_uid TEXT,
+                model_id TEXT,
+                source_summary_json TEXT NOT NULL DEFAULT '{}',
+                failure_reason TEXT NOT NULL DEFAULT '',
+                trigger_source TEXT NOT NULL DEFAULT '',
+                ran_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (record_id, field_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_tbl_ai_fill_states_config
+                ON tbl_ai_fill_cell_states(config_uid, ran_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 53,
+        name: "053_ai_workbook_plans",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_workbook_op_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                op_plan_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                workbook_uid TEXT NOT NULL,
+                initiator_uid TEXT NOT NULL,
+                idempotency_key TEXT,
+                title TEXT NOT NULL DEFAULT '',
+                bound_version INTEGER NOT NULL,
+                ops_json TEXT NOT NULL DEFAULT '[]',
+                target_ranges_json TEXT NOT NULL DEFAULT '[]',
+                diffs_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'committed', 'canceled')),
+                applied_version INTEGER,
+                recalc_job_id TEXT,
+                readback_verified INTEGER NOT NULL DEFAULT 0,
+                readback_cells_json TEXT NOT NULL DEFAULT '[]',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (project_id, workbook_uid, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_wb_op_plans_wb
+                ON ai_workbook_op_plans(project_id, workbook_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 54,
+        name: "054_ai_insights",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ai_project_summaries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                summary_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('home_summary', 'weekly_report', 'risk_analysis')),
+                generated_at_ms INTEGER NOT NULL,
+                criteria_json TEXT NOT NULL DEFAULT '{}',
+                filter_scope_json TEXT NOT NULL DEFAULT '{}',
+                source_versions_json TEXT NOT NULL DEFAULT '[]',
+                omissions_json TEXT NOT NULL DEFAULT '[]',
+                unconfirmed_inferences_json TEXT NOT NULL DEFAULT '[]',
+                stale_recalculating INTEGER NOT NULL DEFAULT 0 CHECK (stale_recalculating IN (0, 1)),
+                partial_failure_notice TEXT NOT NULL DEFAULT '',
+                content_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_project_summaries_proj_kind
+                ON ai_project_summaries(project_id, kind, generated_at_ms DESC, id DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_full_workspace_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workspace_plan_uid TEXT NOT NULL UNIQUE,
+                plan_uid TEXT,
+                initiator_uid TEXT NOT NULL,
+                idempotency_key TEXT,
+                prompt_text TEXT NOT NULL,
+                template_key TEXT NOT NULL,
+                locale TEXT NOT NULL DEFAULT 'zh-CN',
+                project_draft_json TEXT NOT NULL,
+                modules_draft_json TEXT NOT NULL DEFAULT '[]',
+                lists_draft_json TEXT NOT NULL DEFAULT '[]',
+                tasks_draft_json TEXT NOT NULL DEFAULT '[]',
+                docs_draft_json TEXT NOT NULL DEFAULT '[]',
+                tables_draft_json TEXT NOT NULL DEFAULT '[]',
+                workbooks_draft_json TEXT NOT NULL DEFAULT '[]',
+                auth_scope_json TEXT NOT NULL DEFAULT '{}',
+                created_project_uid TEXT,
+                created_resources_json TEXT NOT NULL DEFAULT '{}',
+                cross_links_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'preview' CHECK (status IN ('preview', 'partial_failed', 'committed', 'canceled')),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (initiator_uid, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ai_full_workspace_plans_init
+                ON ai_full_workspace_plans(initiator_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 55,
+        name: "055_external_rest_and_agent_caps",
+        sql: "
+            ALTER TABLE agent_tokens ADD COLUMN last_used_at_ms INTEGER;
+            ALTER TABLE agents ADD COLUMN can_create_project INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE agents ADD COLUMN locale TEXT NOT NULL DEFAULT 'zh-CN';
+
+            CREATE TABLE IF NOT EXISTS ext_result_refs (
+                ref_uid TEXT PRIMARY KEY,
+                agent_uid TEXT NOT NULL,
+                project_uid TEXT NOT NULL,
+                content_type TEXT NOT NULL DEFAULT 'application/json',
+                payload_json TEXT NOT NULL,
+                expires_at_ms INTEGER NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_ext_result_refs_exp
+                ON ext_result_refs(expires_at_ms);
+            CREATE INDEX IF NOT EXISTS idx_ext_result_refs_agent
+                ON ext_result_refs(agent_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 56,
+        name: "056_ext_project_creation_requests",
+        sql: "
+            CREATE TABLE IF NOT EXISTS ext_project_creation_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_uid TEXT NOT NULL UNIQUE,
+                agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
+                agent_uid TEXT NOT NULL,
+                channel TEXT NOT NULL CHECK (channel IN ('rest', 'mcp')),
+                idempotency_key TEXT,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                icon TEXT NOT NULL DEFAULT 'folder',
+                color TEXT NOT NULL DEFAULT '#2563eb',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                owner_user_uid TEXT NOT NULL,
+                requested_agent_access INTEGER NOT NULL DEFAULT 0 CHECK (requested_agent_access IN (0, 1)),
+                requested_agent_role TEXT NOT NULL DEFAULT 'editor',
+                requested_agent_actions_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'pending_human_confirmation'
+                    CHECK (status IN ('pending_human_confirmation', 'approved', 'rejected')),
+                decided_by_user_uid TEXT,
+                decided_note TEXT NOT NULL DEFAULT '',
+                granted_agent_access INTEGER NOT NULL DEFAULT 0 CHECK (granted_agent_access IN (0, 1)),
+                granted_agent_role TEXT,
+                granted_agent_actions_json TEXT NOT NULL DEFAULT '[]',
+                created_project_uid TEXT,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                decided_at_ms INTEGER,
+                UNIQUE (agent_uid, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ext_proj_req_owner
+                ON ext_project_creation_requests(owner_user_uid, status, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_ext_proj_req_agent
+                ON ext_project_creation_requests(agent_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 57,
+        name: "057_mcp_oauth21",
+        sql: "
+            CREATE TABLE IF NOT EXISTS oauth_clients (
+                client_id TEXT PRIMARY KEY,
+                client_name TEXT NOT NULL,
+                registration_kind TEXT NOT NULL CHECK (registration_kind IN ('pre_registered', 'cimd', 'dynamic')),
+                redirect_uris_json TEXT NOT NULL,
+                allowed_scopes_json TEXT NOT NULL DEFAULT '[]',
+                linked_agent_uid TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_oauth_clients_agent
+                ON oauth_clients(linked_agent_uid, status);
+
+            CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+                code_hash TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+                user_uid TEXT NOT NULL,
+                agent_uid TEXT NOT NULL,
+                redirect_uri TEXT NOT NULL,
+                resource_audience TEXT NOT NULL,
+                scopes_json TEXT NOT NULL,
+                project_uids_json TEXT NOT NULL,
+                code_challenge TEXT NOT NULL,
+                code_challenge_method TEXT NOT NULL CHECK (code_challenge_method = 'S256'),
+                expires_at_ms INTEGER NOT NULL,
+                consumed_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS oauth_delegations (
+                delegation_uid TEXT PRIMARY KEY,
+                client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+                identity_mode TEXT NOT NULL CHECK (identity_mode IN ('user_delegated', 'independent_service')),
+                delegator_user_uid TEXT,
+                agent_uid TEXT NOT NULL,
+                resource_audience TEXT NOT NULL,
+                scopes_json TEXT NOT NULL,
+                project_uids_json TEXT NOT NULL,
+                expires_at_ms INTEGER NOT NULL,
+                revoked_at_ms INTEGER,
+                revoke_reason TEXT NOT NULL DEFAULT '',
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_oauth_delegations_user
+                ON oauth_delegations(delegator_user_uid, revoked_at_ms, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_oauth_delegations_agent
+                ON oauth_delegations(agent_uid, revoked_at_ms);
+
+            CREATE TABLE IF NOT EXISTS oauth_tokens (
+                token_uid TEXT PRIMARY KEY,
+                delegation_uid TEXT NOT NULL REFERENCES oauth_delegations(delegation_uid) ON DELETE CASCADE,
+                token_kind TEXT NOT NULL CHECK (token_kind IN ('access', 'refresh')),
+                token_hash TEXT NOT NULL UNIQUE,
+                family_uid TEXT NOT NULL,
+                rotated_to_token_uid TEXT,
+                resource_audience TEXT NOT NULL,
+                expires_at_ms INTEGER NOT NULL,
+                revoked_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_oauth_tokens_family
+                ON oauth_tokens(family_uid, token_kind, revoked_at_ms);
+            CREATE INDEX IF NOT EXISTS idx_oauth_tokens_delegation
+                ON oauth_tokens(delegation_uid, revoked_at_ms);
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.

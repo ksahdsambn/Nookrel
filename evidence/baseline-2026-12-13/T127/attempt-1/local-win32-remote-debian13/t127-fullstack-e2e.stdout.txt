@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T21:51:39Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t126-ai-autofill.spec.ts:31:3 › T126 AI Auto-Fill Column (ai_fill), Dedup, Manual Protection, Type Validation, Quota & Bilingual a11y › verifies self-loop block, config+run, manual override protection, zero-call dedup, per-cell regenerate, wrong output type rejection, 429 quota block, zh-CN/en & axe 0 violations (15.1s)
+  ✓  1 e2e/t127-ai-workbooks.spec.ts:25:3 › T127 AI Workbook Operations, Stale Version Conflict, Background Recalc, XLSX Export & Bilingual a11y › verifies zero-write preview, 409 VERSION_CONFLICT on cell edit after preview, repreview -> commit -> recalc + untouched cell preservation, headless XLSX export readback, bilingual zh-CN/en & axe 0 violations (16.8s)
+
+  2 passed (18.1s)
+## fullstack-e2e=OK

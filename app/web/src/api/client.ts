@@ -4,6 +4,7 @@ export interface ApiError {
   message_id: string;
   message: string;
   request_id?: string;
+  details?: Record<string, unknown>;
 }
 
 export interface SessionUser {
@@ -94,6 +95,7 @@ export async function apiRequest<T>(
         typeof errObj.message_id === "string" ? errObj.message_id : "system.error.internal",
       message: typeof errObj.message === "string" ? errObj.message : resp.statusText,
       ...(typeof errObj.request_id === "string" ? { request_id: errObj.request_id } : {}),
+      details: errObj,
     };
     throw err;
   }

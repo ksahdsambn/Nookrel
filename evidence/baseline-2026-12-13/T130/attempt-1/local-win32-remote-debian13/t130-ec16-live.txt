@@ -1,0 +1,155 @@
+## ec16-t130-start 2026-12-16T00:08:06Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t130-1963747:8080",
+  "token_redacted": "nka_***1a",
+  "total_checks": 28,
+  "checks": [
+    {
+      "name": "t130_openapi_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_openapi_path_/api/v1/ext/projects/{project_uid}",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}"
+    },
+    {
+      "name": "t130_openapi_path_/api/v1/ext/search",
+      "ok": true,
+      "detail": "path=/api/v1/ext/search"
+    },
+    {
+      "name": "t130_openapi_path_/api/v1/ext/projects/{project_uid}/progress",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/progress"
+    },
+    {
+      "name": "t130_openapi_path_/api/v1/ext/projects/{project_uid}/activity",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/activity"
+    },
+    {
+      "name": "t130_openapi_path_/api/v1/ext/projects/creation-requests",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/creation-requests"
+    },
+    {
+      "name": "t130_list_projects_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_has_authorized_project",
+      "ok": true,
+      "detail": "project_uid=prj-8a49aa9061afe4a544d95c60"
+    },
+    {
+      "name": "t130_unauth_excluded_from_list",
+      "ok": true,
+      "detail": "unauth=prj-8bb318bfb2c5aa5559eb952b"
+    },
+    {
+      "name": "t130_get_authorized_project_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_get_unauthorized_project_404",
+      "ok": true,
+      "detail": "status=404 code=NOT_FOUND"
+    },
+    {
+      "name": "t130_search_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_search_no_unauth_hits",
+      "ok": true,
+      "detail": "hits=2"
+    },
+    {
+      "name": "t130_search_no_canary_leak",
+      "ok": true,
+      "detail": "canary absent from search hits"
+    },
+    {
+      "name": "t130_search_unauth_project_404",
+      "ok": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "t130_progress_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_progress_unauth_404",
+      "ok": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "t130_activity_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_activity_unauth_404",
+      "ok": true,
+      "detail": "status=404"
+    },
+    {
+      "name": "t130_case_a_no_create_403",
+      "ok": true,
+      "detail": "status=403 code=PROJECT_CREATE_FORBIDDEN"
+    },
+    {
+      "name": "t130_case_b_request_201_pending",
+      "ok": true,
+      "detail": "status=201 req_status=pending_human_confirmation"
+    },
+    {
+      "name": "t130_case_b_idempotent_replay",
+      "ok": true,
+      "detail": "status=201 uid=pcreq_601764a7d94231b9bf0b"
+    },
+    {
+      "name": "t130_agent_self_approval_blocked",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t130_case_b_human_approve_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_case_b_agent_zero_access_404",
+      "ok": true,
+      "detail": "status=404 proj=prj-7a3587af7f656bacaa8a"
+    },
+    {
+      "name": "t130_case_c_request_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t130_case_c_human_approve_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t130_case_c_agent_approved_access_200",
+      "ok": true,
+      "detail": "status=200 proj=prj-46b824163661ce52fb37"
+    }
+  ]
+}
+## ec16-t130=OK
+
+--- STDERR ---
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.92s

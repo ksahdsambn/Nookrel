@@ -1,0 +1,11 @@
+## EC-10 Microsoft Excel COM Live Roundtrip (T138 MCP-Exported XLSX)
+excel_version=16.0
+source_bytes=6024
+source_sha256=a71116c39f1d7e2669b1ed775f22fca631dd51c05684cb9decc5ee2ec52f20b0
+sheet_count=2
+sheet1_name=Sheet1
+before: B2=10 B3=25 C2=20 (=B2*2) B4=35 (=SUM(B2:B3)) C4=70 (=SUM(C2:C3))
+edit: B2 10 -> 100 + CalculateFullRebuild()
+after: C2=200 B4=125 C4=250
+roundtrip_ok=True
+EXCEL_LEFT=0

@@ -1,0 +1,215 @@
+## ec16-t132-start 2026-12-16T01:43:15Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t132-2282894:8080",
+  "token_redacted": "nka_***b4",
+  "total_checks": 39,
+  "checks": [
+    {
+      "name": "t132_openapi_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/relations",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/relations"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/formulas/validate",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/formulas/validate"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields/{field_uid}/formula",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields/{field_uid}/formula"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/views",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/views"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/query",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/query"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/aggregate",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/aggregate"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/batch",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/records/batch"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields/{field_uid}/autofill/run",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/fields/{field_uid}/autofill/run"
+    },
+    {
+      "name": "t132_openapi_path_/api/v1/ext/projects/{project_uid}/tables/{table_uid}/export",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tables/{table_uid}/export"
+    },
+    {
+      "name": "t132_has_project_uid",
+      "ok": true,
+      "detail": "project_uid=prj-c9a582fffd971dcfd043c620"
+    },
+    {
+      "name": "t132_create_vendor_table_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t132_create_asset_table_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t132_schema_field_uids",
+      "ok": true,
+      "detail": "all field_uids present"
+    },
+    {
+      "name": "t132_get_schema_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_create_field_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t132_patch_field_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_create_relation_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t132_validate_formula_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_set_formula_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_circular_formula_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "t132_create_view_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t132_list_views_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_batch_create_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_query_records_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_batch_update_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_batch_stale_409",
+      "ok": true,
+      "detail": "status=409 code=VERSION_CONFLICT"
+    },
+    {
+      "name": "t132_aggregate_200_engine",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_export_csv_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_export_json_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t132_sensitive_query_redacted",
+      "ok": true,
+      "detail": "canary absent in query"
+    },
+    {
+      "name": "t132_sensitive_agg_redacted",
+      "ok": true,
+      "detail": "canary absent in aggregate"
+    },
+    {
+      "name": "t132_sensitive_export_redacted",
+      "ok": true,
+      "detail": "canary absent in export"
+    },
+    {
+      "name": "t132_no_schema_grant_403",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "t132_no_export_grant_403",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "t132_unapproved_write_403",
+      "ok": true,
+      "detail": "status=403 code=APPROVAL_REQUIRED"
+    }
+  ],
+  "extra_live_checks": {
+    "autofill_missing_approval_status": 403,
+    "autofill_human_approved_status": 200,
+    "autofill_succeeded_count": 1,
+    "autofill_replay_consumed_status": 403
+  }
+}
+## ec16-t132=OK
+
+--- STDERR ---
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s

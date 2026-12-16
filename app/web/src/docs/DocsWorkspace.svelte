@@ -6,6 +6,11 @@
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import type { DocBlockDTO } from "./ProseMirrorEditor.svelte";
   import DocTableRefsPanel from "./DocTableRefsPanel.svelte";
+  import {
+    formatDocAiError,
+    normalizeFreshnessResponse,
+    type DocSourceFreshness,
+  } from "../ai/docAiHelpers";
 
   type Translator = (id: string, params?: MessageParams) => string;
 
@@ -73,6 +78,7 @@
     userUid,
     canWrite,
     isProjectAdmin,
+    onNavigate,
   }: {
     t: Translator;
     locale: Locale;
@@ -80,7 +86,92 @@
     userUid: string;
     canWrite: boolean;
     isProjectAdmin: boolean;
+    onNavigate?: (path: string) => void;
   } = $props();
+
+  let convertingDocToTasks = $state(false);
+  let docAiToolsOpen = $state(false);
+  let docAiGenerateOpen = $state(false);
+  let AiDocToolsComp = $state<Component<any> | null>(null);
+  let docFreshness = $state<DocSourceFreshness | null>(null);
+  let refreshingReport = $state(false);
+
+  async function ensureAiDocToolsLoaded(): Promise<void> {
+    if (!AiDocToolsComp) {
+      const m = await import("../ai/AiDocToolsPanel.svelte");
+      AiDocToolsComp = m.default;
+    }
+  }
+
+  function toggleDocAiTools(): void {
+    docAiToolsOpen = !docAiToolsOpen;
+    if (docAiToolsOpen) void ensureAiDocToolsLoaded();
+  }
+
+  function toggleDocAiGenerate(): void {
+    docAiGenerateOpen = !docAiGenerateOpen;
+    if (docAiGenerateOpen) void ensureAiDocToolsLoaded();
+  }
+
+  async function loadDocFreshness(docUid: string): Promise<void> {
+    try {
+      const raw = await apiRequest<unknown>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/ai/docs/${encodeURIComponent(docUid)}/source-freshness`,
+      );
+      docFreshness = normalizeFreshnessResponse(raw);
+    } catch {
+      docFreshness = null;
+    }
+  }
+
+  async function openPlanFromDoc(planUid: string): Promise<void> {
+    await releaseCurrentLease();
+    if (onNavigate) {
+      onNavigate(`/projects/${encodeURIComponent(projectUid)}?plan=${encodeURIComponent(planUid)}`);
+    }
+  }
+
+  async function handleRefreshReportPreview(): Promise<void> {
+    if (!activeDoc || refreshingReport) return;
+    refreshingReport = true;
+    errorMsg = null;
+    try {
+      const res = await apiRequest<{ plan: { plan_uid: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/ai/docs/${encodeURIComponent(activeDoc.doc_uid)}/refresh-report/preview`,
+        { method: "POST", csrf: true, body: {} },
+      );
+      if (res.plan?.plan_uid) {
+        await openPlanFromDoc(res.plan.plan_uid);
+      }
+    } catch (e) {
+      errorMsg = formatDocAiError(t, e);
+    } finally {
+      refreshingReport = false;
+    }
+  }
+
+  async function handleDocToTasks(): Promise<void> {
+    if (!activeDoc || convertingDocToTasks) return;
+    convertingDocToTasks = true;
+    errorMsg = null;
+    try {
+      const res = await apiRequest<{ plan: { plan_uid: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/ai/docs/${encodeURIComponent(activeDoc.doc_uid)}/to-tasks/preview`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {},
+        },
+      );
+      if (res.plan?.plan_uid && onNavigate) {
+        onNavigate(`/projects/${encodeURIComponent(projectUid)}?plan=${encodeURIComponent(res.plan.plan_uid)}`);
+      }
+    } catch (e) {
+      errorMsg = e instanceof Error ? e.message : t("ai.planning.error.no_tasks");
+    } finally {
+      convertingDocToTasks = false;
+    }
+  }
 
   let docsCatalog = $state<MessageCatalog>({});
   const tf = $derived((id: string, params?: MessageParams) =>
@@ -243,6 +334,7 @@
     } catch {
       // Ignore secondary panel errors.
     }
+    void loadDocFreshness(docUid);
   }
 
   async function togglePin(): Promise<void> {
@@ -751,6 +843,8 @@
     paginatedPreview = null;
     await releaseCurrentLease();
     activeDoc = null;
+    docFreshness = null;
+    docAiToolsOpen = false;
     await loadList();
   }
 
@@ -817,7 +911,26 @@
           <button type="button" class="nk-button" onclick={() => void createFolder()} data-testid="doc-folder-create-btn">
             {tf("docs.folder_create")}
           </button>
+          <button
+            type="button"
+            class="nk-button"
+            aria-expanded={docAiGenerateOpen}
+            onclick={toggleDocAiGenerate}
+            data-testid="doc-ai-generate-open-btn"
+          >
+            {t("ai.doc.generate_open_btn")}
+          </button>
         </div>
+      {/if}
+
+      {#if docAiGenerateOpen && AiDocToolsComp}
+        <AiDocToolsComp
+          {t}
+          {projectUid}
+          mode="generate"
+          onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
+          onClose={() => (docAiGenerateOpen = false)}
+        />
       {/if}
 
       {#if folders.length > 0}
@@ -922,6 +1035,26 @@
               {tf("docs.save_manual")}
             </button>
           {/if}
+          <button
+            type="button"
+            class="nk-button"
+            aria-expanded={docAiToolsOpen}
+            onclick={toggleDocAiTools}
+            data-testid="doc-ai-tools-btn"
+          >
+            {t("ai.doc.tools_open_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            disabled={convertingDocToTasks}
+            onclick={() => void handleDocToTasks()}
+            data-testid="doc-to-tasks-btn"
+          >
+            {convertingDocToTasks
+              ? t("ai.planning.doc_to_tasks_busy")
+              : t("ai.planning.doc_to_tasks_btn")}
+          </button>
           <button type="button" class="nk-button" onclick={() => void toggleVersions()} data-testid="doc-versions-btn">
             {tf("docs.versions_toggle")}
           </button>
@@ -963,6 +1096,75 @@
           {/if}
         </div>
       </div>
+
+      {#if docFreshness?.source_updated}
+        <section
+          class="nk-doc-freshness-banner"
+          role="alert"
+          aria-label={t("ai.doc.source_updated_title")}
+          data-testid="doc-source-updated-banner"
+        >
+          <div class="nk-row" style="justify-content: space-between;">
+            <strong>{t("ai.doc.source_updated_title")}</strong>
+            <button
+              type="button"
+              class="nk-button nk-button-primary"
+              disabled={refreshingReport}
+              data-testid="doc-refresh-report-btn"
+              onclick={() => void handleRefreshReportPreview()}
+            >
+              {refreshingReport ? t("ai.doc.refreshing_report") : t("ai.doc.refresh_report_btn")}
+            </button>
+          </div>
+          <p style="margin: 0.3rem 0 0 0; font-size: 0.85rem;">
+            {t("ai.doc.source_updated_desc")}
+          </p>
+          {#if docFreshness.stale_sources.length > 0}
+            <ul style="margin: 0.3rem 0 0 0; padding-left: 1.1rem; font-size: 0.83rem;">
+              {#each docFreshness.stale_sources as st, idx (`${idx}:${st.resource_uid}`)}
+                <li>
+                  {t("ai.doc.source_stale_item", {
+                    kind: st.resource_kind,
+                    uid: st.resource_uid,
+                    bound: String(st.bound_version),
+                    current: String(st.current_version ?? t("ai.plan.none")),
+                  })}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
+
+      {#if docFreshness && docFreshness.unconfirmed_inferences.length > 0}
+        <section
+          class="nk-doc-inferences-box"
+          aria-label={t("ai.doc.inferences_title")}
+          data-testid="doc-unconfirmed-inferences"
+        >
+          <strong>{t("ai.doc.inferences_title")}</strong>
+          <ul style="margin: 0.25rem 0 0 0; padding-left: 1.1rem; font-size: 0.84rem;">
+            {#each docFreshness.unconfirmed_inferences as inf, idx (`${idx}:${inf}`)}
+              <li>
+                <span class="nk-doc-inf-pill">{t("ai.doc.inference_badge")}</span>
+                {inf}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      {#if docAiToolsOpen && AiDocToolsComp}
+        <AiDocToolsComp
+          {t}
+          {projectUid}
+          mode="doc"
+          docUid={activeDoc.doc_uid}
+          blocks={editBlocks}
+          onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
+          onClose={() => (docAiToolsOpen = false)}
+        />
+      {/if}
 
       <div class="docs-lease-bar" data-testid="doc-lease-status">
         {#if leaseTakenOver}
@@ -1257,5 +1459,31 @@
     border: 1px solid #cbd5e1;
     border-radius: 6px;
     background: #f8fafc;
+  }
+  .nk-doc-freshness-banner {
+    margin: 0.5rem 0;
+    padding: 0.65rem 0.75rem;
+    border-radius: 6px;
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+  }
+  .nk-doc-inferences-box {
+    margin: 0.5rem 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+  }
+  .nk-doc-inf-pill {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    border-radius: 999px;
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+    font-size: 0.76rem;
+    font-weight: 600;
+    margin-right: 0.35rem;
   }
 </style>

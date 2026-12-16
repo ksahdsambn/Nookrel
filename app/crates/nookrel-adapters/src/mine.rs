@@ -5,6 +5,10 @@
 //! live revocation detection so revoked favorites cannot be opened), recent
 //! visits, `@mentions`, and personal default home preference.
 
+use crate::ai_approvals::user_can_approve_pending_row;
+use crate::ai_change_plans::{
+    BoundResourceVersion, ImpactSummary, evaluate_live_conflicts, redact_bound_versions_for_actor,
+};
 use crate::db::{DbError, DbPool};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
@@ -106,6 +110,25 @@ pub struct MineMentionItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct MinePendingApprovalItem {
+    pub approval_uid: String,
+    pub plan_uid: String,
+    pub project_uid: String,
+    pub project_name: String,
+    pub plan_title: String,
+    pub channel: String,
+    pub initiator_uid: String,
+    pub executor_uid: String,
+    pub bound_plan_hash: String,
+    pub active_items_count: usize,
+    pub total_amount: f64,
+    pub expires_at_ms: i64,
+    pub is_expired: bool,
+    pub has_conflicts: bool,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct MineCounts {
     pub today: usize,
     pub overdue: usize,
@@ -118,6 +141,7 @@ pub struct MineCounts {
     pub favorites_invalid: usize,
     pub recent_visits: usize,
     pub mentions: usize,
+    pub pending_approvals: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +159,7 @@ pub struct MineWorkspace {
     pub favorites: Vec<MineFavoriteItem>,
     pub recent_visits: Vec<MineRecentItem>,
     pub mentions: Vec<MineMentionItem>,
+    pub pending_approvals: Vec<MinePendingApprovalItem>,
 }
 
 fn parse_ymd(s: &str) -> Option<Date> {
@@ -418,6 +443,156 @@ impl MineService {
                         }
                     }
 
+                    // Pending AI write approvals (active human with live write permission only;
+                    // agents and revoked/downgraded viewers always receive []).
+                    let mut pending_approvals = Vec::new();
+                    {
+                        let user_kind_status: Option<(String, String)> = conn
+                            .query_row(
+                                "SELECT account_kind, status FROM users WHERE user_uid = ?1 LIMIT 1",
+                                params![user_uid],
+                                |r| Ok((r.get(0)?, r.get(1)?)),
+                            )
+                            .optional()?;
+                        let is_active_human = matches!(
+                            user_kind_status,
+                            Some((ref k, ref s)) if k == "human" && s == "active"
+                        );
+                        if is_active_human {
+                            struct RawPendingApproval {
+                                approval_uid: String,
+                                plan_uid: String,
+                                project_id: i64,
+                                project_uid: String,
+                                project_name: String,
+                                plan_title: String,
+                                channel: String,
+                                initiator_uid: String,
+                                executor_uid: String,
+                                bound_plan_hash: String,
+                                current_plan_hash: String,
+                                bound_input_versions_json: String,
+                                bound_target_versions_json: String,
+                                bound_active_item_uids_json: String,
+                                required_permission_json: String,
+                                impact_summary_json: String,
+                                approval_expires_at_ms: i64,
+                                plan_expires_at_ms: i64,
+                                created_at_ms: i64,
+                            }
+                            let mut astmt = conn.prepare(
+                                "SELECT a.approval_uid, a.plan_uid, a.project_id, a.project_uid,
+                                        pr.name, pl.title, a.channel, a.initiator_uid, a.executor_uid,
+                                        a.bound_plan_hash, pl.plan_hash,
+                                        a.bound_input_versions_json, a.bound_target_versions_json,
+                                        a.bound_active_item_uids_json, a.required_permission_json,
+                                        pl.impact_summary_json, a.expires_at_ms, pl.expires_at_ms,
+                                        a.created_at_ms
+                                 FROM ai_approvals a
+                                 JOIN ai_change_plans pl ON pl.plan_uid = a.plan_uid
+                                 JOIN projects pr ON pr.id = a.project_id
+                                 WHERE a.status = 'pending'
+                                   AND a.approval_kind = 'write_approval'
+                                   AND pr.deleted_at_ms IS NULL
+                                   AND pr.status = 'active'
+                                 ORDER BY a.created_at_ms DESC, a.id DESC
+                                 LIMIT 100",
+                            )?;
+                            let raw_rows = astmt
+                                .query_map([], |r| {
+                                    Ok(RawPendingApproval {
+                                        approval_uid: r.get(0)?,
+                                        plan_uid: r.get(1)?,
+                                        project_id: r.get(2)?,
+                                        project_uid: r.get(3)?,
+                                        project_name: r.get(4)?,
+                                        plan_title: r.get(5)?,
+                                        channel: r.get(6)?,
+                                        initiator_uid: r.get(7)?,
+                                        executor_uid: r.get(8)?,
+                                        bound_plan_hash: r.get(9)?,
+                                        current_plan_hash: r.get(10)?,
+                                        bound_input_versions_json: r.get(11)?,
+                                        bound_target_versions_json: r.get(12)?,
+                                        bound_active_item_uids_json: r.get(13)?,
+                                        required_permission_json: r.get(14)?,
+                                        impact_summary_json: r.get(15)?,
+                                        approval_expires_at_ms: r.get(16)?,
+                                        plan_expires_at_ms: r.get(17)?,
+                                        created_at_ms: r.get(18)?,
+                                    })
+                                })?
+                                .collect::<Result<Vec<_>, _>>()?;
+
+                            for raw in raw_rows {
+                                let (can_see, auth_actor) = user_can_approve_pending_row(
+                                    conn,
+                                    raw.project_id,
+                                    &user_uid,
+                                    &raw.required_permission_json,
+                                )?;
+                                if !can_see {
+                                    continue;
+                                }
+                                let mut bound_inputs: Vec<BoundResourceVersion> =
+                                    serde_json::from_str(&raw.bound_input_versions_json)
+                                        .unwrap_or_default();
+                                let mut bound_targets: Vec<BoundResourceVersion> =
+                                    serde_json::from_str(&raw.bound_target_versions_json)
+                                        .unwrap_or_default();
+                                redact_bound_versions_for_actor(
+                                    conn,
+                                    &auth_actor,
+                                    &mut bound_inputs,
+                                )?;
+                                redact_bound_versions_for_actor(
+                                    conn,
+                                    &auth_actor,
+                                    &mut bound_targets,
+                                )?;
+                                let conflicts = evaluate_live_conflicts(
+                                    conn,
+                                    &auth_actor,
+                                    &bound_inputs,
+                                    &bound_targets,
+                                )?;
+                                let has_conflicts = !conflicts.is_empty()
+                                    || raw.bound_plan_hash != raw.current_plan_hash;
+                                let expires_at_ms =
+                                    raw.approval_expires_at_ms.min(raw.plan_expires_at_ms);
+                                let is_expired = now_ms > expires_at_ms;
+                                let impact: ImpactSummary =
+                                    serde_json::from_str(&raw.impact_summary_json)
+                                        .unwrap_or_default();
+                                let bound_items: Vec<String> =
+                                    serde_json::from_str(&raw.bound_active_item_uids_json)
+                                        .unwrap_or_default();
+                                let active_items_count = if impact.active_items_count > 0 {
+                                    impact.active_items_count
+                                } else {
+                                    bound_items.len()
+                                };
+                                pending_approvals.push(MinePendingApprovalItem {
+                                    approval_uid: raw.approval_uid,
+                                    plan_uid: raw.plan_uid,
+                                    project_uid: raw.project_uid,
+                                    project_name: raw.project_name,
+                                    plan_title: raw.plan_title,
+                                    channel: raw.channel,
+                                    initiator_uid: raw.initiator_uid,
+                                    executor_uid: raw.executor_uid,
+                                    bound_plan_hash: raw.bound_plan_hash,
+                                    active_items_count,
+                                    total_amount: impact.total_amount,
+                                    expires_at_ms,
+                                    is_expired,
+                                    has_conflicts,
+                                    created_at_ms: raw.created_at_ms,
+                                });
+                            }
+                        }
+                    }
+
                     let favorites_accessible = favorites.iter().filter(|f| f.accessible).count();
                     let favorites_invalid = favorites.len() - favorites_accessible;
 
@@ -433,6 +608,7 @@ impl MineService {
                         favorites_invalid,
                         recent_visits: recent_visits.len(),
                         mentions: mentions.len(),
+                        pending_approvals: pending_approvals.len(),
                     };
 
                     Ok(MineWorkspace {
@@ -449,6 +625,7 @@ impl MineService {
                         favorites,
                         recent_visits,
                         mentions,
+                        pending_approvals,
                     })
                 })())
             })

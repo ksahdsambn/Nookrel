@@ -1,0 +1,192 @@
+## ec16-t133-start 2026-12-16T02:12:58Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t133-2356293:8080",
+  "token_redacted": "nka_***1e",
+  "workbook_uid": "wb_aac769139c5e8e7e0b5054c1",
+  "saved_xlsx": "/data/t133-exported.xlsx",
+  "total_checks": 34,
+  "checks": [
+    {
+      "name": "t133_openapi_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/sheets",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/sheets"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/read",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/read"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/write",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/write"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/append",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/append"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/format",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/format"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/formula",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/ranges/formula"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/recalc",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/recalc"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/verify",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/verify"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/versions",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/versions"
+    },
+    {
+      "name": "t133_openapi_path_/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/export",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/workbooks/{workbook_uid}/export"
+    },
+    {
+      "name": "t133_has_project_uid",
+      "ok": true,
+      "detail": "project_uid=prj-43e7b3e6f152ae8db8e14e77"
+    },
+    {
+      "name": "t133_create_wb_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t133_list_wbs_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_list_sheets_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_create_sheet_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t133_write_range_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_stale_write_409_conflict",
+      "ok": true,
+      "detail": "status=409 code=VERSION_CONFLICT"
+    },
+    {
+      "name": "t133_stale_write_no_overwrite",
+      "ok": true,
+      "detail": "val=[[10]]"
+    },
+    {
+      "name": "t133_append_rows_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_format_range_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_set_formulas_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t133_recalc_200_succeeded",
+      "ok": true,
+      "detail": "status=200 job=succeeded"
+    },
+    {
+      "name": "t133_verify_readback_ok",
+      "ok": true,
+      "detail": "status=200 ok=true"
+    },
+    {
+      "name": "t133_save_version_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t133_list_versions_200",
+      "ok": true,
+      "detail": "status=200 count=8"
+    },
+    {
+      "name": "t133_export_xlsx_200_verified",
+      "ok": true,
+      "detail": "status=200 bytes=6019 formulas=4 sheets=2"
+    },
+    {
+      "name": "t133_xlsx_zip_magic",
+      "ok": true,
+      "detail": "len=6019"
+    },
+    {
+      "name": "t133_saved_xlsx_disk",
+      "ok": true,
+      "detail": "path=/data/t133-exported.xlsx"
+    },
+    {
+      "name": "t133_export_pdf_200",
+      "ok": true,
+      "detail": "status=200 bytes=3046"
+    },
+    {
+      "name": "t133_no_workbooks_grant_403",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "t133_no_export_grant_403",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "t133_unapproved_write_403",
+      "ok": true,
+      "detail": "status=403 code=APPROVAL_REQUIRED"
+    }
+  ],
+  "headless_verification": {
+    "web_sessions_before": 0,
+    "web_sessions_after": 0
+  }
+}
+## Saved XLSX locally (6019 bytes)
+## ec16-t133=OK
+
+--- STDERR ---
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.02s

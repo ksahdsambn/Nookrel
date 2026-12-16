@@ -69,6 +69,7 @@
     projectUid,
     initialSessionUid,
     initialPlanUid = null,
+    initialRunUid = null,
     onClose,
   }: {
     t: Translator;
@@ -76,6 +77,7 @@
     projectUid: string | null;
     initialSessionUid: string | null;
     initialPlanUid?: string | null | undefined;
+    initialRunUid?: string | null | undefined;
     onClose: () => void;
   } = $props();
 
@@ -97,9 +99,19 @@
   let planDrawerMode = $state<"auto" | "open" | "closed">("auto");
   let ChangePlanDrawerComp = $state<Component<any> | null>(null);
   let lastHandledInitialPlanUid = $state<string | null>(null);
+  let activePlanUidOverride = $state<string | null>(null);
+  let convertingSessionToTasks = $state(false);
+  let convertingSessionToDoc = $state(false);
+  let runDrawerMode = $state<"auto" | "open" | "closed">("auto");
+  let RunStatusDrawerComp = $state<Component<any> | null>(null);
+  let lastHandledInitialRunUid = $state<string | null>(null);
 
   const planDrawerOpen = $derived(
     planDrawerMode === "open" || (planDrawerMode === "auto" && Boolean(initialPlanUid?.trim())),
+  );
+
+  const runDrawerOpen = $derived(
+    runDrawerMode === "open" || (runDrawerMode === "auto" && Boolean(initialRunUid?.trim())),
   );
 
   async function ensureChangePlanDrawerLoaded(): Promise<void> {
@@ -109,11 +121,78 @@
     }
   }
 
+  async function ensureRunStatusDrawerLoaded(): Promise<void> {
+    if (!RunStatusDrawerComp) {
+      const m = await import("./AiRunStatusDrawer.svelte");
+      RunStatusDrawerComp = m.default;
+    }
+  }
+
+  function closeRunDrawer(): void {
+    runDrawerMode = "closed";
+  }
+
   function togglePlanDrawer(): void {
     const next = !planDrawerOpen;
     planDrawerMode = next ? "open" : "closed";
     if (next) {
       void ensureChangePlanDrawerLoaded();
+    }
+  }
+
+  async function handleSessionToTasks(): Promise<void> {
+    if (!activeSession || convertingSessionToTasks) return;
+    const puid = activeSession.project_uid || projectUid || "";
+    if (!puid) return;
+    convertingSessionToTasks = true;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{ plan: { plan_uid: string } }>(
+        `/api/v1/projects/${encodeURIComponent(puid)}/ai/sessions/${encodeURIComponent(activeSession.session_uid)}/to-tasks/preview`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {},
+        },
+      );
+      if (res.plan?.plan_uid) {
+        activePlanUidOverride = res.plan.plan_uid;
+        planDrawerMode = "open";
+        void ensureChangePlanDrawerLoaded();
+      }
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      convertingSessionToTasks = false;
+    }
+  }
+
+  async function handleSessionToDoc(): Promise<void> {
+    if (!activeSession || convertingSessionToDoc) return;
+    const puid = activeSession.project_uid || projectUid || "";
+    if (!puid) return;
+    convertingSessionToDoc = true;
+    errMsg = null;
+    try {
+      const res = await apiRequest<{ plan: { plan_uid: string } }>(
+        `/api/v1/projects/${encodeURIComponent(puid)}/ai/sessions/${encodeURIComponent(activeSession.session_uid)}/to-doc/preview`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            title: activeSession.title.trim() || undefined,
+          },
+        },
+      );
+      if (res.plan?.plan_uid) {
+        activePlanUidOverride = res.plan.plan_uid;
+        planDrawerMode = "open";
+        void ensureChangePlanDrawerLoaded();
+      }
+    } catch (e) {
+      errMsg = formatError(e);
+    } finally {
+      convertingSessionToDoc = false;
     }
   }
 
@@ -432,6 +511,20 @@
     }
   });
 
+  $effect(() => {
+    const targetRunUid = initialRunUid?.trim() || null;
+    if (targetRunUid && targetRunUid !== lastHandledInitialRunUid) {
+      lastHandledInitialRunUid = targetRunUid;
+      runDrawerMode = "open";
+    }
+  });
+
+  $effect(() => {
+    if (runDrawerOpen && !RunStatusDrawerComp) {
+      void ensureRunStatusDrawerLoaded();
+    }
+  });
+
   onMount(() => {
     void (async () => {
       try {
@@ -490,8 +583,8 @@
       <ChangePlanDrawerComp
         {t}
         {locale}
-        {projectUid}
-        initialPlanUid={initialPlanUid ?? null}
+        projectUid={activeSession?.project_uid || projectUid}
+        initialPlanUid={activePlanUidOverride ?? initialPlanUid ?? null}
         onClose={closePlanDrawer}
       />
     {:else}
@@ -499,6 +592,26 @@
         class="nk-plan-drawer"
         aria-label={t("ai.plan.title")}
         data-testid="ai-change-plan-drawer"
+      >
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      </section>
+    {/if}
+  {/if}
+
+  {#if runDrawerOpen}
+    {#if RunStatusDrawerComp}
+      <RunStatusDrawerComp
+        {t}
+        {locale}
+        {projectUid}
+        initialRunUid={initialRunUid ?? null}
+        onClose={closeRunDrawer}
+      />
+    {:else}
+      <section
+        class="nk-plan-drawer"
+        aria-label={t("ai.run.drawer_title")}
+        data-testid="ai-run-status-drawer"
       >
         <p class="nk-muted">{t("system.status.loading")}</p>
       </section>
@@ -723,7 +836,32 @@
         >
           {t("ai.actions.copy")}
         </button>
+        <button
+          type="button"
+          class="nk-button"
+          disabled={convertingSessionToTasks || activeSession.messages.length === 0}
+          data-testid="ai-session-to-tasks-btn"
+          onclick={() => void handleSessionToTasks()}
+        >
+          {convertingSessionToTasks
+            ? t("ai.planning.session_to_tasks_busy")
+            : t("ai.planning.session_to_tasks_btn")}
+        </button>
+        <button
+          type="button"
+          class="nk-button"
+          disabled={convertingSessionToDoc || activeSession.messages.length === 0}
+          data-testid="ai-session-to-doc-btn"
+          onclick={() => void handleSessionToDoc()}
+        >
+          {convertingSessionToDoc
+            ? t("ai.doc.session_to_doc_busy")
+            : t("ai.doc.session_to_doc_btn")}
+        </button>
       </div>
+      <p class="nk-muted" style="margin: 0; font-size: 0.8rem;" data-testid="ai-session-private-note">
+        {t("ai.doc.session_private_note")}
+      </p>
     </form>
   {/if}
 </aside>

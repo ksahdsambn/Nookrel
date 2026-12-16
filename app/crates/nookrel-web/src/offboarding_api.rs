@@ -333,6 +333,56 @@ async fn issue_agent_credential(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct AgentWebLoginBody {
+    enabled: bool,
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    password: Option<String>,
+}
+
+async fn configure_agent_web_login(
+    State(state): State<WebState>,
+    Path(agent_uid): Path<String>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<AgentWebLoginBody>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (active, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(a) => a,
+            Err(r) => return r,
+        };
+    if !is_root_admin(&svc, active.user_id).await {
+        return map_off_err(&OffboardingError::Forbidden, rid);
+    }
+    match svc
+        .offboarding
+        .configure_agent_web_login(
+            &active.user_uid,
+            &agent_uid,
+            body.enabled,
+            body.username.as_deref(),
+            body.password.as_deref(),
+            &rid,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(res) => with_private_headers((StatusCode::OK, Json(res)).into_response()),
+        Err(e) => map_off_err(&e, rid),
+    }
+}
+
 pub fn offboarding_routes() -> Router<WebState> {
     Router::new()
         .route(
@@ -349,5 +399,9 @@ pub fn offboarding_routes() -> Router<WebState> {
         .route(
             "/api/v1/agents/{agent_uid}/credentials",
             post(issue_agent_credential),
+        )
+        .route(
+            "/api/v1/agents/{agent_uid}/web-login",
+            post(configure_agent_web_login),
         )
 }

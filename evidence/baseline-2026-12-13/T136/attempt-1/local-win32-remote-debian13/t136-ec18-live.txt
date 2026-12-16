@@ -1,0 +1,178 @@
+## ec18-t136-start 2026-12-16T03:39:00Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:A3BF
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t136-2555664:8080",
+  "client_id": "oclt_0efa1d1bfa74852813cb26a1",
+  "resource_audience": "http://srv-t136-2555664:8080/mcp",
+  "sdk": {
+    "sdk_oauth_verified": true,
+    "sdk_prm_resource": "http://srv-t136-2555664:8080/mcp",
+    "sdk_as_issuer": "http://srv-t136-2555664:8080",
+    "tools_count": 3,
+    "has_progress_probe": true,
+    "call_is_error": false
+  },
+  "total_checks": 28,
+  "checks": [
+    {
+      "name": "t136_mcp_401_www_authenticate_prm",
+      "ok": true,
+      "detail": "status=401 www-auth=Bearer resource_metadata=\"http://srv-t136-2555664:8080/.well-known/oauth-protected-resource\""
+    },
+    {
+      "name": "t136_rfc9728_protected_resource_metadata",
+      "ok": true,
+      "detail": "status=200 body={\"authorization_servers\":[\"http://srv-t136-2555664:8080\"],\"bearer_methods_supported\":[\"header\"],\"resource\":\"http://srv-t136-2555664:8080/mcp\",\"resource_documentation\":\"http://srv-t136-2555664:8080/api/v1/openapi.json\",\"scopes_supported\":[\"mcp:read\",\"mcp:write\",\"projects:read\",\"tasks:read\",\"tasks:write\",\"docs:read\",\"docs:write\",\"tables:read\",\"tables:write\",\"workbooks:read\",\"workbooks:write\",\"files:read\",\"files:write\"]}"
+    },
+    {
+      "name": "t136_rfc9728_mcp_subpath_metadata",
+      "ok": true,
+      "detail": "status=200 resource=http://srv-t136-2555664:8080/mcp"
+    },
+    {
+      "name": "t136_rfc8414_authorization_server_metadata",
+      "ok": true,
+      "detail": "status=200 body={\"authorization_endpoint\":\"http://srv-t136-2555664:8080/oauth/authorize\",\"client_id_metadata_document_supported\":true,\"code_challenge_methods_supported\":[\"S256\"],\"grant_types_supported\":[\"authorization_code\",\"refresh_token\"],\"issuer\":\"http://srv-t136-2555664:8080\",\"registration_endpoint\":\"http://srv-t136-2555664:8080/oauth/register\",\"response_modes_supported\":[\"query\"],\"response_types_supported\":[\"code\"],\"revocation_endpoint\":\"http://srv-t136-2555664:8080/oauth/revoke\",\"scopes_supported\":[\"mcp:read\",\"mcp:write\",\"projects:read\",\"tasks:read\",\"tasks:write\",\"docs:read\",\"docs:write\",\"tables:read\",\"tables:write\",\"workbooks:read\",\"workbooks:write\",\"files:read\",\"files:write\"],\"token_endpoint\":\"http://srv-t136-2555664:8080/oauth/token\",\"token_endpoint_auth_methods_supported\":[\"none\",\"client_secret_post\"]}"
+    },
+    {
+      "name": "t136_oauth_register_client_201",
+      "ok": true,
+      "detail": "status=201 body={\"allowed_scopes\":[\"mcp:read\",\"tasks:read\"],\"client_id\":\"oclt_0efa1d1bfa74852813cb26a1\",\"client_id_issued_at\":1797392353,\"client_name\":\"nk-mcp-client-t136\",\"created_at_ms\":1797392353460,\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"linked_agent_uid\":\"agt_54c67b20f1887576\",\"redirect_uris\":[\"http://127.0.0.1:19999/oauth-cb\"],\"registration_kind\":\"dynamic\",\"response_types\":[\"code\"],\"status\":\"active\",\"token_endpoint_auth_method\":\"none\",\"updated_at_ms\":1797392353460}"
+    },
+    {
+      "name": "t136_human_delegator_login_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_authorize_context_bilingual_preview",
+      "ok": true,
+      "detail": "status=200 body={\"context\":{\"agent_display_name\":\"LiveOAuthMcpAgent\",\"agent_uid\":\"agt_54c67b20f1887576\",\"available_projects\":[{\"agent_role\":\"agent\",\"project_name\":\"T136 EC-18 OAuth Workspace\",\"project_uid\":\"prj-4b38908e6ab36adc1277adf9\",\"user_role\":\"editor\"}],\"client_id\":\"oclt_0efa1d1bfa74852813cb26a1\",\"client_name\":\"nk-mcp-client-t136\",\"expires_in_secs\":604800,\"identity_mode\":\"user_delegated\",\"redirect_uri\":\"http://127.0.0.1:19999/oauth-cb\",\"registration_kind\":\"dynamic\",\"requested_scopes\":[{\"access_level\":\"read\",\"label_en\":\"Read authorized projects and resources\",\"label_zh\":\"读取已授权项目与资源（只读）\",\"scope\":\"mcp:read\"},{\"access_level\":\"read\",\"label_en\":\"Read tasks and comments\",\"label_zh\":\"读取任务与评论\",\"scope\":\"tasks:read\"}],\"resource_audience\":\"http://srv-t136-2555664:8080/mcp\",\"risk_notices_en\":[\"The authorized client will access selected projects under your delegated identity (user_delegated), strictly capped by the live intersection of your role and this Agent's grants.\",\"If your project role is downgraded or removed, or if you revoke this delegation, access is terminated immediately.\"],\"risk_notices_zh\":[\"授权后的客户端将以您的委托身份（user_delegated）访问上述项目，权限严格不超过您与该 Agent 的实时权限交集。\",\"如您的项目角色被降级或移除，或您随时吊销此委托，访问权限将立即失效。\"],\"state\":\"st_deny_2c5c53ce\"}}"
+    },
+    {
+      "name": "t136_authorize_deny_access_denied",
+      "ok": true,
+      "detail": "status=200 body={\"decision\":\"denied\",\"redirect_url\":\"http://127.0.0.1:19999/oauth-cb?error=access_denied&state=st_deny_2c5c53ce\",\"state\":\"st_deny_2c5c53ce\",\"error\":\"access_denied\"}"
+    },
+    {
+      "name": "t136_authorize_approve_issues_code",
+      "ok": true,
+      "detail": "status=200 code=nko_***9c"
+    },
+    {
+      "name": "t136_wrong_pkce_verifier_400",
+      "ok": true,
+      "detail": "status=400 error=invalid_grant"
+    },
+    {
+      "name": "t136_wrong_redirect_uri_400",
+      "ok": true,
+      "detail": "status=400 error=invalid_grant"
+    },
+    {
+      "name": "t136_code_exchange_200_tokens",
+      "ok": true,
+      "detail": "status=200 mode=user_delegated"
+    },
+    {
+      "name": "t136_auth_code_single_use_replay_400",
+      "ok": true,
+      "detail": "status=400 error=invalid_grant"
+    },
+    {
+      "name": "t136_oauth_mcp_initialize_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_oauth_mcp_tools_list_200",
+      "ok": true,
+      "detail": "status=200 tools=3"
+    },
+    {
+      "name": "t136_oauth_mcp_tool_call_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_official_sdk_oauth_roundtrip",
+      "ok": true,
+      "detail": "{\"sdk_oauth_verified\":true,\"sdk_prm_resource\":\"http://srv-t136-2555664:8080/mcp\",\"sdk_as_issuer\":\"http://srv-t136-2555664:8080\",\"tools_count\":3,\"has_progress_probe\":true,\"call_is_error\":false}"
+    },
+    {
+      "name": "t136_wrong_audience_rejected_at_token",
+      "ok": true,
+      "detail": "status=400 error=invalid_grant"
+    },
+    {
+      "name": "t136_refresh_token_rotation_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_rotated_access_token_works_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_refresh_reuse_detected_400",
+      "ok": true,
+      "detail": "status=400 error=invalid_grant"
+    },
+    {
+      "name": "t136_refresh_reuse_revokes_family_access_token_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t136_refresh_reuse_revokes_family_refresh_token_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "t136_rfc7009_revoke_200",
+      "ok": true,
+      "detail": "status=200 body={\"matched\":true,\"revoked\":true}"
+    },
+    {
+      "name": "t136_revoked_access_token_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t136_list_human_delegations_200",
+      "ok": true,
+      "detail": "status=200 delUid=odlg_16776aa74cc3e1b2cb96e6db"
+    },
+    {
+      "name": "t136_revoke_delegation_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t136_delegation_revoke_invalidates_token_401",
+      "ok": true,
+      "detail": "status=401"
+    }
+  ],
+  "official_sdk_package": "@modelcontextprotocol/sdk@1.32.2",
+  "official_sdk_license": "MIT",
+  "live_invariants": {
+    "listening_ports": [
+      8080
+    ],
+    "second_listen_port": false,
+    "delegator_downgrade_immediate_hide": true,
+    "delegator_downgrade_immediate_deny_code": "FORBIDDEN",
+    "refresh_reuse_audits": 2,
+    "delegation_revoked_audits": 1,
+    "user_delegated_tool_audits": 2
+  }
+}
+## ec18-t136=OK
+
+--- STDERR ---
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s

@@ -10,14 +10,24 @@ use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
 use nookrel_adapters::account_recovery::{AccountRecoveryService, RecoveryError, SmtpConfig};
 use nookrel_adapters::activity::ActivityService;
+use nookrel_adapters::ai_approvals::AiApprovalService;
+use nookrel_adapters::ai_autofill::AiAutofillService;
 use nookrel_adapters::ai_change_plans::AiChangePlanService;
 use nookrel_adapters::ai_context::AiContextService;
+use nookrel_adapters::ai_documents::AiDocumentService;
 use nookrel_adapters::ai_embeddings::AiEmbeddingService;
+use nookrel_adapters::ai_execution::AiExecutionService;
 use nookrel_adapters::ai_file_analysis::AiFileAnalysisService;
+use nookrel_adapters::ai_insights::AiInsightsService;
 use nookrel_adapters::ai_models::{AiModelService, ephemeral_master_keyring};
+use nookrel_adapters::ai_policy::AiPolicyService;
+use nookrel_adapters::ai_project_planning::AiProjectPlanningService;
 use nookrel_adapters::ai_runtime::AiRuntimeService;
 use nookrel_adapters::ai_sessions::AiSessionService;
+use nookrel_adapters::ai_table_blueprints::AiTableBlueprintService;
+use nookrel_adapters::ai_table_ops::AiTableOpsService;
 use nookrel_adapters::ai_tools::AiToolService;
+use nookrel_adapters::ai_workbooks::AiWorkbookService;
 use nookrel_adapters::auth::{AuthError, AuthService, LoginRateLimiter, RateLimitConfig};
 use nookrel_adapters::bootstrap::{BootstrapError, BootstrapService, InitRequest};
 use nookrel_adapters::credentials::{CredentialService, MasterKeyRing};
@@ -32,11 +42,14 @@ use nookrel_adapters::doc_pdf::TypesetCoordinator;
 use nookrel_adapters::doc_table_refs::DocTableRefService;
 use nookrel_adapters::documents::DocumentService;
 use nookrel_adapters::edit_lock::EditLockService;
+use nookrel_adapters::external_ops::ExternalOpsService;
 use nookrel_adapters::file_center::FileCenterService;
 use nookrel_adapters::file_security::FileBudget;
 use nookrel_adapters::file_store::FileStore;
 use nookrel_adapters::file_uploads::FileUploadService;
+use nookrel_adapters::mcp_server::McpServerService;
 use nookrel_adapters::mine::MineService;
+use nookrel_adapters::oauth_service::OAuthService;
 use nookrel_adapters::offboarding::OffboardingService;
 use nookrel_adapters::notifications::NotificationService;
 use nookrel_adapters::progress::ProgressService;
@@ -105,6 +118,19 @@ pub struct AppServices {
     pub ai_file_analysis: AiFileAnalysisService,
     pub ai_tools: AiToolService,
     pub ai_change_plans: AiChangePlanService,
+    pub ai_approvals: AiApprovalService,
+    pub ai_policy: AiPolicyService,
+    pub ai_execution: AiExecutionService,
+    pub ai_project_planning: AiProjectPlanningService,
+    pub ai_documents: AiDocumentService,
+    pub ai_table_blueprints: AiTableBlueprintService,
+    pub ai_table_ops: AiTableOpsService,
+    pub ai_autofill: AiAutofillService,
+    pub ai_workbooks: AiWorkbookService,
+    pub ai_insights: AiInsightsService,
+    pub external_ops: ExternalOpsService,
+    pub mcp_server: McpServerService,
+    pub oauth: OAuthService,
     pub edit_lock: EditLockService,
     pub recovery: AccountRecoveryService,
     pub governance: GovernanceService,
@@ -228,6 +254,45 @@ impl AppServices {
         );
         let ai_tools = AiToolService::new(pool.clone(), ai_context.clone());
         let ai_change_plans = AiChangePlanService::new(pool.clone());
+        let ai_approvals =
+            AiApprovalService::new(pool.clone(), notifications.clone(), edit_lock.clone());
+        let ai_policy = AiPolicyService::new(pool.clone());
+        let ai_execution = AiExecutionService::new(
+            pool.clone(),
+            ai_approvals.clone(),
+            ai_policy.clone(),
+            edit_lock.clone(),
+            notifications.clone(),
+            activity.clone(),
+        );
+        let ai_project_planning = AiProjectPlanningService::new(
+            pool.clone(),
+            ai_change_plans.clone(),
+            activity.clone(),
+        );
+        let ai_documents = AiDocumentService::new(pool.clone(), ai_change_plans.clone());
+        let ai_table_blueprints =
+            AiTableBlueprintService::new(pool.clone(), ai_change_plans.clone());
+        let ai_table_ops = AiTableOpsService::new(pool.clone(), ai_change_plans.clone());
+        let ai_autofill = AiAutofillService::new(pool.clone()).with_ai_runtime(ai_runtime.clone());
+        let ai_workbooks = AiWorkbookService::with_jobs(
+            pool.clone(),
+            ai_change_plans.clone(),
+            edit_lock.clone(),
+            workbook_jobs.clone(),
+        );
+        let ai_insights = AiInsightsService::new(
+            pool.clone(),
+            ai_change_plans.clone(),
+            ProgressService::new(pool.clone()),
+            workbooks.clone(),
+            activity.clone(),
+        );
+        let external_ops = ExternalOpsService::new(pool.clone(), credentials.clone())
+            .with_file_store(file_store.clone())
+            .with_ai_runtime(ai_runtime.clone());
+        let mcp_server = McpServerService::new(pool.clone(), external_ops.clone());
+        let oauth = OAuthService::new(pool.clone());
         let recovery = AccountRecoveryService::new(
             pool.clone(),
             hasher.clone(),
@@ -278,6 +343,19 @@ impl AppServices {
             ai_file_analysis,
             ai_tools,
             ai_change_plans,
+            ai_approvals,
+            ai_policy,
+            ai_execution,
+            ai_project_planning,
+            ai_documents,
+            ai_table_blueprints,
+            ai_table_ops,
+            ai_autofill,
+            ai_workbooks,
+            ai_insights,
+            external_ops,
+            mcp_server,
+            oauth,
             edit_lock,
             recovery,
             governance,
@@ -287,6 +365,15 @@ impl AppServices {
             session_ttl_ms: DEFAULT_SESSION_TTL_MS,
             reauth_max_age_ms: DEFAULT_REAUTH_MAX_AGE_MS,
         })
+    }
+
+    pub fn with_external_rate_limit(
+        mut self,
+        cfg: nookrel_adapters::external_ops::RateLimitConfig,
+    ) -> Self {
+        self.external_ops = self.external_ops.with_rate_limit(cfg);
+        self.mcp_server = McpServerService::new(self.pool.clone(), self.external_ops.clone());
+        self
     }
 }
 
@@ -343,6 +430,34 @@ fn extract_raw_session_token(jar: &CookieJar, secure_cookies: bool) -> Option<St
         COOKIE_NAME_DEV
     };
     jar.get(name).map(|c| c.value().to_owned())
+}
+
+pub(crate) fn extract_raw_session_token_from_headers(
+    headers: &HeaderMap,
+    secure_cookies: bool,
+) -> Option<String> {
+    let target = if secure_cookies {
+        COOKIE_NAME_SECURE
+    } else {
+        COOKIE_NAME_DEV
+    };
+    for hv in headers.get_all(header::COOKIE) {
+        let Ok(raw) = hv.to_str() else {
+            continue;
+        };
+        for part in raw.split(';') {
+            let trimmed = part.trim();
+            if let Some((k, v)) = trimmed.split_once('=')
+                && k.trim() == target
+            {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Some(val.to_owned());
+                }
+            }
+        }
+    }
+    None
 }
 
 #[derive(Debug, Serialize)]

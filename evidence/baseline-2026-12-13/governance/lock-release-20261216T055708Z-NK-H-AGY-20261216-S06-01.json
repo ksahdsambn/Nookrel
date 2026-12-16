@@ -1,0 +1,23 @@
+{
+  "schema": "nookrel-execution-lock/1",
+  "baseline": {
+    "date": "2026-12-13",
+    "dir": "baseline-2026-12-13",
+    "prd_sha256": "12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66",
+    "plan_sha256": "F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78"
+  },
+  "holder_id": "NK-H-AGY-20261216-S06-01",
+  "executor": "Antigravity-Session06-Swarm",
+  "session": "会话 06",
+  "workspace": "D:\\codex\\Nookrel",
+  "host": "DESKTOP-1KJUG0E",
+  "task": "T138",
+  "attempt": 1,
+  "acquired_at": "2026-12-15T16:21:34.108Z",
+  "acquired_at_local": "2026-12-16T00:21:34+08:00",
+  "heartbeat_at": "2026-12-16T05:56:09.534Z",
+  "expires_at": "2026-12-16T06:01:09.534Z",
+  "interval_s": 60,
+  "ttl_s": 300,
+  "takeover": null
+}

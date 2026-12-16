@@ -1,0 +1,185 @@
+## ec17-t135-start 2026-12-16T03:14:49Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:8411
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t135-2512251:8080",
+  "token_redacted": "nka_***c8",
+  "negotiated_protocol_version": "2025-11-25",
+  "sdk": {
+    "sdk_verified": true,
+    "tools_count_initial": 4,
+    "tools_count_reconnect": 4,
+    "has_progress_probe": true,
+    "call_is_error": false
+  },
+  "total_checks": 30,
+  "checks": [
+    {
+      "name": "t135_missing_bearer_401_www_auth",
+      "ok": true,
+      "detail": "status=401 www-auth=Bearer resource_metadata=\"http://srv-t135-2512251:8080/.well-known/oauth-protected-resource\""
+    },
+    {
+      "name": "t135_invalid_bearer_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t135_web_cookie_rejected",
+      "ok": true,
+      "detail": "status=403 code=CHANNEL_MISMATCH"
+    },
+    {
+      "name": "t135_rest_token_on_mcp_403_channel_mismatch",
+      "ok": true,
+      "detail": "status=403 code=CHANNEL_MISMATCH"
+    },
+    {
+      "name": "t135_model_key_on_mcp_403_channel_mismatch",
+      "ok": true,
+      "detail": "status=403 code=CHANNEL_MISMATCH"
+    },
+    {
+      "name": "t135_revoked_token_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t135_expired_token_401",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t135_initialize_200_max_2025_11_25",
+      "ok": true,
+      "detail": "status=200 negotiated=2025-11-25 sid=mcpses_0b4a3009545da5d13301269394370afe"
+    },
+    {
+      "name": "t135_initialized_notification_ok",
+      "ok": true,
+      "detail": "status=202"
+    },
+    {
+      "name": "t135_protocol_2026_07_28_header_ok",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t135_invalid_protocol_400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "name": "t135_bilingual_tool_names_invariant",
+      "ok": true,
+      "detail": "count=4 names=nookrel.diag.progress_probe,nookrel.diag.projects_scope,nookrel.diag.tasks_probe,nookrel.diag.tables_probe"
+    },
+    {
+      "name": "t135_bilingual_descriptions_localized",
+      "ok": true,
+      "detail": "zh=\"只读诊断工具：按步骤发出进度通知并支持协作取消，不会创建或启动任何业务任务。\" en=\"Read-only diagnostic probe that emits step progress notifications and supports cooperative cancellation without starting any business tasks.\""
+    },
+    {
+      "name": "t135_tools_page_1_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t135_tools_page_1_bound",
+      "ok": true,
+      "detail": "len=2"
+    },
+    {
+      "name": "t135_tools_no_dup_nookrel.diag.progress_probe",
+      "ok": true,
+      "detail": "dup=nookrel.diag.progress_probe"
+    },
+    {
+      "name": "t135_tools_no_dup_nookrel.diag.projects_scope",
+      "ok": true,
+      "detail": "dup=nookrel.diag.projects_scope"
+    },
+    {
+      "name": "t135_tools_page_2_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t135_tools_page_2_bound",
+      "ok": true,
+      "detail": "len=2"
+    },
+    {
+      "name": "t135_tools_no_dup_nookrel.diag.tasks_probe",
+      "ok": true,
+      "detail": "dup=nookrel.diag.tasks_probe"
+    },
+    {
+      "name": "t135_tools_no_dup_nookrel.diag.tables_probe",
+      "ok": true,
+      "detail": "dup=nookrel.diag.tables_probe"
+    },
+    {
+      "name": "t135_tools_pagination_complete",
+      "ok": true,
+      "detail": "paged=4 full=4"
+    },
+    {
+      "name": "t135_hidden_tool_direct_call_denied",
+      "ok": true,
+      "detail": "tool=nookrel.diag.workbooks_probe status=200 isError=true"
+    },
+    {
+      "name": "t135_progress_notifications_streamed",
+      "ok": true,
+      "detail": "status=200 progress_events=4"
+    },
+    {
+      "name": "t135_cancel_notification_accepted",
+      "ok": true,
+      "detail": "status=202"
+    },
+    {
+      "name": "t135_inflight_call_cancelled_cooperatively",
+      "ok": true,
+      "detail": "status=200 events=2"
+    },
+    {
+      "name": "t135_disconnect_ok",
+      "ok": true,
+      "detail": "status=204"
+    },
+    {
+      "name": "t135_reconnect_new_session_200",
+      "ok": true,
+      "detail": "status=200 new_sid=mcpses_66a462b804cb4d84e68a5122a112ca0a"
+    },
+    {
+      "name": "t135_reconnect_tools_list_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t135_official_sdk_roundtrip",
+      "ok": true,
+      "detail": "{\"sdk_verified\":true,\"tools_count_initial\":4,\"tools_count_reconnect\":4,\"has_progress_probe\":true,\"call_is_error\":false}"
+    }
+  ],
+  "official_sdk_package": "@modelcontextprotocol/sdk@1.32.2",
+  "official_sdk_license": "MIT",
+  "live_invariants": {
+    "listening_ports": [
+      8080
+    ],
+    "second_listen_port": false,
+    "auto_started_tasks": 0,
+    "denied_tool_audits": 1,
+    "channel_mismatch_audits": 3
+  }
+}
+## ec17-t135=OK
+
+--- STDERR ---
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s

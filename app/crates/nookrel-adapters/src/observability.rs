@@ -115,6 +115,7 @@ pub fn redact_secrets(input: &str) -> String {
             || tok.starts_with("nks_")
             || tok.starts_with("nkr-rec-")
             || tok.starts_with("nka_")
+            || tok.starts_with("nko_")
         {
             tokens.push("[REDACTED]".to_owned());
             continue;

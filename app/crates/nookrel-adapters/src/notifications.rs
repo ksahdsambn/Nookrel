@@ -374,8 +374,28 @@ impl NotificationService {
     }
 
     /// Create or aggregate an in-app notification, respect mute/email preference, and publish SSE event.
+    /// Skips self-notifications where `recipient_uid == actor_uid`.
     pub async fn notify(&self, input: NotifyInput) -> Result<Option<NotificationRecord>, NotificationError> {
-        if input.recipient_uid.trim().is_empty() || input.recipient_uid == input.actor_uid {
+        self.notify_inner(input, false).await
+    }
+
+    /// Create or aggregate an in-app notification even when `recipient_uid == actor_uid`
+    /// (used for solo-admin / self-initiated built-in AI pending-approval notifications).
+    pub async fn notify_allow_self(
+        &self,
+        input: NotifyInput,
+    ) -> Result<Option<NotificationRecord>, NotificationError> {
+        self.notify_inner(input, true).await
+    }
+
+    async fn notify_inner(
+        &self,
+        input: NotifyInput,
+        allow_self: bool,
+    ) -> Result<Option<NotificationRecord>, NotificationError> {
+        if input.recipient_uid.trim().is_empty()
+            || (!allow_self && input.recipient_uid == input.actor_uid)
+        {
             return Ok(None);
         }
         let tx_hub = self.tx.clone();

@@ -1,0 +1,322 @@
+## parity-t138-start 2026-12-16T05:09:21Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:981F
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t138-2787227:8080",
+  "project_uid": "prj-7f8754d86696ba0cfecfe635",
+  "mcp_token_redacted": "nka_***98",
+  "rest_token_redacted": "nka_***6f",
+  "workbook_xlsx_sha256": "a71116c39f1d7e2669b1ed775f22fca631dd51c05684cb9decc5ee2ec52f20b0",
+  "sdk": {
+    "sdk_t138_verified": true,
+    "tools_count": 70,
+    "missing_tools": [],
+    "tables_count": 3,
+    "workbooks_count": 1,
+    "files_count": 1
+  },
+  "total_checks": 56,
+  "checks": [
+    {
+      "name": "t138_mcp_initialize_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t138_bilingual_discovery_all_45_tools_present",
+      "ok": true,
+      "detail": "total=70 missing="
+    },
+    {
+      "name": "t138_bilingual_descriptions_localized_schema_invariant",
+      "ok": true,
+      "detail": "zh=\"无头导出可编辑 XLSX（经 calamine 校验保留公式与格式）或双语 A4 PDF（base64 返回）。\" en=\"Headlessly export editable XLSX (calamine-verified with formulas and formatting) or bilingual A4 PDF encoded as base64.\""
+    },
+    {
+      "name": "t138_has_project_uid",
+      "ok": true,
+      "detail": "project_uid=prj-7f8754d86696ba0cfecfe635"
+    },
+    {
+      "name": "t138_tables_create_vendor_mcp",
+      "ok": true,
+      "detail": "uid=tbl_6a39515b0739a7dc"
+    },
+    {
+      "name": "t138_tables_create_asset_mcp",
+      "ok": true,
+      "detail": "uid=tbl_4ec06be34891e9b5 err="
+    },
+    {
+      "name": "t138_tables_list_parity",
+      "ok": true,
+      "detail": "count=3"
+    },
+    {
+      "name": "t138_tables_schema_get_parity",
+      "ok": true,
+      "detail": "uid=tbl_4ec06be34891e9b5"
+    },
+    {
+      "name": "t138_tables_fields_create_mcp",
+      "ok": true,
+      "detail": "fid=fld_022839db0ece222e"
+    },
+    {
+      "name": "t138_tables_fields_update_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_tables_relations_create_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_tables_formulas_validate_mcp",
+      "ok": true,
+      "detail": "valid=true"
+    },
+    {
+      "name": "t138_tables_formulas_set_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_tables_circular_formula_rejected_mcp",
+      "ok": true,
+      "detail": "code=VALIDATION_ERROR"
+    },
+    {
+      "name": "t138_tables_views_create_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_tables_views_list_parity",
+      "ok": true,
+      "detail": "rest=1 mcp=1"
+    },
+    {
+      "name": "t138_tables_records_batch_mcp",
+      "ok": true,
+      "detail": "created=2"
+    },
+    {
+      "name": "t138_tables_records_query_parity",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t138_tables_records_aggregate_parity",
+      "ok": true,
+      "detail": "mcp_agg={\"buckets\":[],\"field_uid\":\"fld_cc2366468b810a5e\",\"op\":\"sum\",\"redacted_field_uids\":[],\"table_uid\":\"tbl_4ec06be34891e9b5\",\"total_matched\":2,\"value\":10}"
+    },
+    {
+      "name": "t138_tables_autofill_unapproved_denied_mcp",
+      "ok": true,
+      "detail": "err=true code=APPROVAL_REQUIRED"
+    },
+    {
+      "name": "t138_tables_autofill_run_approved_mcp",
+      "ok": true,
+      "detail": "err=false code=undefined"
+    },
+    {
+      "name": "t138_tables_export_parity",
+      "ok": true,
+      "detail": "len=138"
+    },
+    {
+      "name": "t138_tables_sensitive_redaction_parity",
+      "ok": true,
+      "detail": "leaked=false redacted_match=true"
+    },
+    {
+      "name": "t138_workbooks_create_mcp",
+      "ok": true,
+      "detail": "wb=wb_3b2c1a1f441bb5cedd8eed11"
+    },
+    {
+      "name": "t138_workbooks_list_parity",
+      "ok": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "t138_workbooks_sheets_create_mcp",
+      "ok": true,
+      "detail": "ver=2"
+    },
+    {
+      "name": "t138_workbooks_sheets_list_parity",
+      "ok": true,
+      "detail": "sheets=2"
+    },
+    {
+      "name": "t138_workbooks_ranges_write_mcp",
+      "ok": true,
+      "detail": "ver=3"
+    },
+    {
+      "name": "t138_workbooks_ranges_append_mcp",
+      "ok": true,
+      "detail": "ver=4"
+    },
+    {
+      "name": "t138_workbooks_ranges_format_mcp",
+      "ok": true,
+      "detail": "ver=5"
+    },
+    {
+      "name": "t138_workbooks_ranges_formula_mcp",
+      "ok": true,
+      "detail": "ver=6"
+    },
+    {
+      "name": "t138_workbooks_recalc_mcp",
+      "ok": true,
+      "detail": "ver=7"
+    },
+    {
+      "name": "t138_workbooks_ranges_read_parity",
+      "ok": true,
+      "detail": "rows=[[35,70]]"
+    },
+    {
+      "name": "t138_workbooks_verify_mcp",
+      "ok": true,
+      "detail": "ok=true"
+    },
+    {
+      "name": "t138_workbooks_versions_save_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_workbooks_versions_list_parity",
+      "ok": true,
+      "detail": "count=8"
+    },
+    {
+      "name": "t138_workbooks_export_xlsx_parity",
+      "ok": true,
+      "detail": "sha_match=true bytes=6024"
+    },
+    {
+      "name": "t138_files_upload_create_v1_mcp",
+      "ok": true,
+      "detail": "sid=upl_c77c57d623b7ddea027a"
+    },
+    {
+      "name": "t138_files_upload_chunk_v1_mcp",
+      "ok": true,
+      "detail": "err=false"
+    },
+    {
+      "name": "t138_files_upload_complete_v1_mcp",
+      "ok": true,
+      "detail": "file=fil_4530c7624c5dda8b"
+    },
+    {
+      "name": "t138_files_upload_v2_mcp",
+      "ok": true,
+      "detail": "ver=2"
+    },
+    {
+      "name": "t138_files_list_parity",
+      "ok": true,
+      "detail": "file=fil_4530c7624c5dda8b"
+    },
+    {
+      "name": "t138_files_versions_parity",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t138_files_parse_status_parity",
+      "ok": true,
+      "detail": "status=ok"
+    },
+    {
+      "name": "t138_files_download_v2_and_immutable_v1_parity",
+      "ok": true,
+      "detail": "v2_len=33 v1_len=25"
+    },
+    {
+      "name": "t138_files_download_revoked_token_rejected",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "name": "t138_plans_create_mcp",
+      "ok": true,
+      "detail": "plan=pln_3fcea39138da23093375"
+    },
+    {
+      "name": "t138_plans_submit_mcp",
+      "ok": true,
+      "detail": "apr=apr_a69445604250fd3519e4"
+    },
+    {
+      "name": "t138_approvals_get_readonly_parity",
+      "ok": true,
+      "detail": "status=pending"
+    },
+    {
+      "name": "t138_resources_versions_parity",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t138_runs_get_paginated_parity",
+      "ok": true,
+      "detail": "steps=1"
+    },
+    {
+      "name": "t138_result_refs_get_parity",
+      "ok": true,
+      "detail": "ref=ref_deea7edd58620f1f1b3f"
+    },
+    {
+      "name": "t138_runs_request_restore_approval_gated_zero_direct_mutation",
+      "ok": true,
+      "detail": "direct=false apr=pending"
+    },
+    {
+      "name": "t138_runs_cancel_idempotent_mcp",
+      "ok": true,
+      "detail": "already=true"
+    },
+    {
+      "name": "t138_runs_retry_idempotent_mcp",
+      "ok": true,
+      "detail": "replay=true"
+    },
+    {
+      "name": "t138_official_sdk_roundtrip",
+      "ok": true,
+      "detail": "{\"sdk_t138_verified\":true,\"tools_count\":70,\"missing_tools\":[],\"tables_count\":3,\"workbooks_count\":1,\"files_count\":1}"
+    }
+  ],
+  "official_sdk_package": "@modelcontextprotocol/sdk@1.32.2",
+  "official_sdk_license": "MIT",
+  "live_invariants": {
+    "listening_ports": [
+      8080
+    ],
+    "second_listen_port": false,
+    "web_sessions_before": 0,
+    "web_sessions_after": 0,
+    "task_immutable_after_restore_request": true,
+    "task_version": 1,
+    "mcp_exported_xlsx_bytes": 6024,
+    "mcp_tool_called_audits": 58
+  }
+}
+## mcp-xlsx-extracted=OK
+## parity-t138=OK
+
+--- STDERR ---
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s

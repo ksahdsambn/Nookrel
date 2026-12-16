@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T22:51:13Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t128-ai-insights-and-planner.spec.ts:19:3 › T128 Project Home AI Summary, Progress Weekly Report & Risk Analysis, and 6-Resource Full Workspace Planner › verifies one-shot 6-resource full workspace plan (preview/cancel/commit/cross-links), Project Home ai_summary refresh/sources/to-tasks/to-doc, Progress weekly report & read-only risk analysis preserving manual health_status, bilingual zh-CN/en & axe 0 violations (15.4s)
+  ✓  1 e2e/t127-ai-workbooks.spec.ts:25:3 › T127 AI Workbook Operations, Stale Version Conflict, Background Recalc, XLSX Export & Bilingual a11y › verifies zero-write preview, 409 VERSION_CONFLICT on cell edit after preview, repreview -> commit -> recalc + untouched cell preservation, headless XLSX export readback, bilingual zh-CN/en & axe 0 violations (16.8s)
+
+  2 passed (17.9s)
+## fullstack-e2e=OK

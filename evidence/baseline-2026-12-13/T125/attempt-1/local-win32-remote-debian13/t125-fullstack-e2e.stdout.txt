@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T20:30:21Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t125-ai-table-ops.spec.ts:31:3 › T125 AI Conditional Query, Engine Aggregates, Frozen Batch Update, Manual Protection & Retry › verifies per-currency engine aggregates, frozen targets with post-preview insert, manual-value protection, partial failure errors.csv + retry-failed-only, bilingual zh-CN/en & axe 0 violations (15.5s)
+  ✓  1 e2e/t124-ai-table-blueprints.spec.ts:19:3 › T124 AI Table Blueprints, Circular Formula Rejection, Sample Isolation & Bilingual a11y › verifies circular formula block, asset+vendor preview (zero tables), idempotent commit (real=0, samples>0), sample drawer promote, bilingual zh-CN/en & axe 0 violations (15.6s)
+
+  2 passed (16.7s)
+## fullstack-e2e=OK

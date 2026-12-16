@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-16T03:35:08Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t136-oauth-consent.spec.ts:26:3 › T136 OAuth 2.1 + PKCE Bilingual Consent View, Focus/Route Preservation & End-to-End Token Exchange › verifies unauthenticated redirect preservation, instant zh-CN/en switch with zero early submit, narrow-screen & desktop axe 0 violations, Deny error=access_denied, Approve code exchange & live /mcp call (13.3s)
+  ✓  1 e2e/t128-ai-insights-and-planner.spec.ts:19:3 › T128 Project Home AI Summary, Progress Weekly Report & Risk Analysis, and 6-Resource Full Workspace Planner › verifies one-shot 6-resource full workspace plan (preview/cancel/commit/cross-links), Project Home ai_summary refresh/sources/to-tasks/to-doc, Progress weekly report & read-only risk analysis preserving manual health_status, bilingual zh-CN/en & axe 0 violations (16.3s)
+
+  2 passed (17.5s)
+## fullstack-e2e=OK

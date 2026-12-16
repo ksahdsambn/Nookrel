@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
@@ -93,6 +93,17 @@
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
+  let aiInsightsOpen = $state(false);
+  let AiInsightsComp = $state<Component<any> | null>(null);
+
+  function toggleAiInsights(): void {
+    aiInsightsOpen = !aiInsightsOpen;
+    if (aiInsightsOpen && !AiInsightsComp) {
+      void import("../ai/AiProgressInsightsPanel.svelte").then((m) => {
+        AiInsightsComp = m.default;
+      });
+    }
+  }
 
   // Filters
   let dueSoonDays = $state(7);
@@ -187,6 +198,34 @@
     {/if}
     {#if infoMsg}
       <div class="nk-alert-success" role="status" data-testid="progress-info">{infoMsg}</div>
+    {/if}
+
+    {#if projectUid}
+      <div class="nk-row" style="margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+        <button
+          type="button"
+          class="nk-button nk-button-primary"
+          aria-expanded={aiInsightsOpen}
+          data-testid="progress-ai-insights-open-btn"
+          onclick={toggleAiInsights}
+        >
+          {t("ai.insights.progress_open_btn")}
+        </button>
+      </div>
+      {#if aiInsightsOpen}
+        {#if AiInsightsComp}
+          <AiInsightsComp
+            {t}
+            {projectUid}
+            {onNavigate}
+            onClose={() => (aiInsightsOpen = false)}
+          />
+        {:else}
+          <section class="nk-card" data-testid="ai-progress-insights-panel">
+            <p class="nk-muted">{t("system.status.loading")}</p>
+          </section>
+        {/if}
+      {/if}
     {/if}
 
     <div class="nk-card">

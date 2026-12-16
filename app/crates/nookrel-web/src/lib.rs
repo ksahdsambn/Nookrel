@@ -9,13 +9,23 @@
 //! - Direct `rustls` (TLS 1.2/1.3, ring provider) PEM config loading
 
 pub mod activity_api;
+pub mod ai_approvals_api;
+pub mod ai_autofill_api;
 pub mod ai_change_plans_api;
 pub mod ai_context_api;
+pub mod ai_documents_api;
 pub mod ai_embeddings_api;
+pub mod ai_execution_api;
 pub mod ai_file_analysis_api;
+pub mod ai_insights_api;
 pub mod ai_model_api;
+pub mod ai_planning_api;
+pub mod ai_policy_api;
 pub mod ai_sessions_api;
+pub mod ai_table_blueprints_api;
+pub mod ai_table_ops_api;
 pub mod ai_tools_api;
+pub mod ai_workbooks_api;
 pub mod auth_api;
 pub mod comment_api;
 pub mod doc_api;
@@ -23,11 +33,17 @@ pub mod events_api;
 pub mod exchange_api;
 pub mod file_api;
 pub mod generated_assets;
+pub mod mcp_api;
 pub mod mine_api;
+pub mod oauth_api;
 pub mod offboarding_api;
 pub mod progress_api;
 pub mod project_api;
 pub mod project_template_api;
+pub mod rest_ext_api;
+pub mod rest_ext_files_exec_api;
+pub mod rest_ext_tables_api;
+pub mod rest_ext_workbooks_api;
 pub mod search_api;
 pub mod table_api;
 pub mod task_api;
@@ -35,8 +51,9 @@ pub mod tower_migration_api;
 pub mod workbook_api;
 
 use axum::body::Body;
-use axum::extract::{ConnectInfo, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, routing::{any, get}};
 use axum_extra::extract::cookie::CookieJar;
@@ -63,6 +80,9 @@ pub struct WebState {
     pub trusted_proxies: Arc<Vec<IpAddr>>,
     pub readiness_probe: Option<ReadinessProbe>,
     pub services: Option<Arc<auth_api::AppServices>>,
+    /// Explicit test-only toggle allowing HTTP fault-injection & mock-output fields.
+    /// Always `false` in production; tests must opt in explicitly.
+    pub allow_test_fault_injection: bool,
 }
 
 impl Default for WebState {
@@ -72,7 +92,15 @@ impl Default for WebState {
             trusted_proxies: Arc::new(Vec::new()),
             readiness_probe: None,
             services: None,
+            allow_test_fault_injection: false,
         }
+    }
+}
+
+impl WebState {
+    pub fn with_test_fault_injection(mut self, enabled: bool) -> Self {
+        self.allow_test_fault_injection = enabled;
+        self
     }
 }
 
@@ -262,6 +290,10 @@ async fn static_or_spa(uri: Uri, headers: HeaderMap) -> Response {
         || raw_path.starts_with("/internal/")
         || raw_path.starts_with("/api/")
         || raw_path.starts_with("/health/")
+        || raw_path == "/mcp"
+        || raw_path.starts_with("/mcp/")
+        || raw_path.starts_with("/.well-known/")
+        || (raw_path.starts_with("/oauth/") && raw_path != "/oauth/authorize")
     {
         return with_private_headers((StatusCode::NOT_FOUND, "not found").into_response());
     }
@@ -288,6 +320,103 @@ async fn static_or_spa(uri: Uri, headers: HeaderMap) -> Response {
     StatusCode::NOT_FOUND.into_response()
 }
 
+fn is_browser_agent_write_allowlisted(path: &str) -> bool {
+    if matches!(
+        path,
+        "/api/v1/auth/login"
+            | "/api/v1/auth/logout"
+            | "/api/v1/auth/logout-all"
+            | "/api/v1/auth/me/password"
+            | "/api/v1/auth/me/locale"
+            | "/api/v1/auth/locale"
+    ) {
+        return true;
+    }
+    if let Some(rest) = path.strip_prefix("/api/v1/projects/")
+        && let Some((_proj, tail)) = rest.split_once('/')
+    {
+        return tail == "ai/change-plans"
+            || tail.starts_with("ai/change-plans/")
+            || tail == "ai/policy/adjudicate"
+            || tail == "ai/runs"
+            || tail.starts_with("ai/runs/")
+            || tail == "ai/tools/invoke"
+            || tail.starts_with("ai/approvals/")
+            || tail == "ai/pre-authorizations"
+            || tail.starts_with("ai/pre-authorizations/");
+    }
+    false
+}
+
+/// Unified Browser-Agent Write Gate (T121):
+/// Routes every `/api/v1/*` mutating call from an `account_kind == 'agent'` web session
+/// through the unified approval / pre-authorization service (`403 AGENT_APPROVAL_REQUIRED`
+/// + denied audit `agent.browser_write_denied` when unapproved).
+async fn browser_agent_write_gate(
+    State(state): State<WebState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let is_mutation = matches!(
+        *req.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    );
+    let path = req.uri().path().to_owned();
+    if !is_mutation
+        || !path.starts_with("/api/v1/")
+        || path.starts_with("/api/v1/ext/")
+        || is_browser_agent_write_allowlisted(&path)
+    {
+        return next.run(req).await;
+    }
+    let Some(ref svc) = state.services else {
+        return next.run(req).await;
+    };
+    let Some(raw_token) =
+        auth_api::extract_raw_session_token_from_headers(req.headers(), svc.secure_cookies)
+    else {
+        return next.run(req).await;
+    };
+    let Ok((session, _must_change)) = svc
+        .sessions
+        .validate_session_with_flags(&raw_token, auth_api::now_ms())
+        .await
+    else {
+        return next.run(req).await;
+    };
+    if !session.account_kind.eq_ignore_ascii_case("agent") {
+        return next.run(req).await;
+    }
+
+    let rid = auth_api::request_id(req.headers());
+    let approval_uid = req
+        .headers()
+        .get("x-nookrel-approval-uid")
+        .and_then(|v| v.to_str().ok());
+    let preauth_uid = req
+        .headers()
+        .get("x-nookrel-preauth-uid")
+        .and_then(|v| v.to_str().ok());
+
+    match svc
+        .ai_execution
+        .authorize_browser_agent_direct_write(
+            &session.user_uid,
+            session.agent_uid.as_deref(),
+            &rid,
+            approval_uid,
+            preauth_uid,
+            req.method().as_str(),
+            &path,
+            None,
+        )
+        .await
+    {
+        Ok(()) => next.run(req).await,
+        Err(e) => ai_execution_api::map_execution_err(e, rid),
+    }
+}
+
 /// Build the single-port application router with explicit `WebState`.
 pub fn build_router_with_state(state: WebState) -> Router {
     let _ = (
@@ -297,6 +426,7 @@ pub fn build_router_with_state(state: WebState) -> Router {
         core::any::type_name::<tracing::Span>(),
         nookrel_domain::blake3_hex(b""),
     );
+    let gate_state = state.clone();
     Router::new()
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
@@ -325,10 +455,27 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(ai_file_analysis_api::ai_file_analysis_routes())
         .merge(ai_tools_api::ai_tools_routes())
         .merge(ai_change_plans_api::ai_change_plans_routes())
+        .merge(ai_approvals_api::ai_approvals_routes())
+        .merge(ai_policy_api::ai_policy_routes())
+        .merge(ai_execution_api::ai_execution_routes())
+        .merge(ai_planning_api::ai_planning_routes())
+        .merge(ai_documents_api::ai_documents_routes())
+        .merge(ai_table_blueprints_api::ai_table_blueprints_routes())
+        .merge(ai_table_ops_api::ai_table_ops_routes())
+        .merge(ai_autofill_api::ai_autofill_routes())
+        .merge(ai_workbooks_api::ai_workbooks_routes())
+        .merge(ai_insights_api::ai_insights_routes())
+        .merge(rest_ext_api::rest_ext_routes())
+        .merge(mcp_api::mcp_routes())
+        .merge(oauth_api::oauth_routes())
         .route("/internal", any(internal_blocked))
         .route("/internal/{*rest}", any(internal_blocked))
         .fallback(get(static_or_spa))
         .with_state(state)
+        .layer(middleware::from_fn_with_state(
+            gate_state,
+            browser_agent_write_gate,
+        ))
         .layer(RequestBodyLimitLayer::new(5 * 1024 * 1024))
 }
 

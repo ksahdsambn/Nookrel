@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError, type SessionUser } from "../api/client";
   import type { Locale } from "../i18n/index";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
@@ -70,6 +70,17 @@
   let selectedGroup = $state("");
   let showArchived = $state(false);
   let viewMode = $state<"cards" | "list">("cards");
+  let aiPlannerOpen = $state(false);
+  let AiPlannerComp = $state<Component<any> | null>(null);
+
+  function toggleAiPlanner(): void {
+    aiPlannerOpen = !aiPlannerOpen;
+    if (aiPlannerOpen && !AiPlannerComp) {
+      void import("../ai/AiProjectPlannerModal.svelte").then((m) => {
+        AiPlannerComp = m.default;
+      });
+    }
+  }
 
   // Create form
   let name = $state("");
@@ -376,6 +387,17 @@
       </p>
     </div>
     <div class="nk-row" role="group" aria-label={t("app.page.projects_title")}>
+      {#if canCreate}
+        <button
+          type="button"
+          class="nk-button nk-button-primary"
+          aria-expanded={aiPlannerOpen}
+          data-testid="open-ai-planner-btn"
+          onclick={toggleAiPlanner}
+        >
+          {t("ai.planning.open_btn")}
+        </button>
+      {/if}
       <button
         type="button"
         class="nk-button"
@@ -396,6 +418,26 @@
       </button>
     </div>
   </div>
+
+  {#if aiPlannerOpen && canCreate}
+    {#if AiPlannerComp}
+      <AiPlannerComp
+        {t}
+        locale={locale ?? "zh-CN"}
+        userUid={user.user_uid}
+        onClose={() => (aiPlannerOpen = false)}
+        onCreated={(puid: string) => {
+          aiPlannerOpen = false;
+          void loadProjects();
+          onOpenProject(puid);
+        }}
+      />
+    {:else}
+      <section class="nk-card" data-testid="ai-project-planner-modal">
+        <p class="nk-muted">{t("system.status.loading")}</p>
+      </section>
+    {/if}
+  {/if}
 
   <div class="nk-row" style="margin-bottom: 1rem;">
     <div class="nk-field" style="flex: 1; min-width: 14rem; margin-bottom: 0;">

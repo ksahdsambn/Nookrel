@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T17:37:08Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/t120-preauth-policy.spec.ts:31:3 › T120 AI Pre-Authorization, 4-Level Policy Adjudication, Split-Request Limits & Bilingual a11y › verifies create/revoke low-risk preauth, default_preview -> preauth -> split-request cap -> unset overwrite cap -> high-risk manual -> forbidden, plan policy badge, bilingual & axe 0 violations (7.8s)
+  ✓  2 e2e/t119-approvals.spec.ts:40:3 › T119 AI Approval Engine, MineView Pending Approvals, Notifications, Conflict Re-preview & Bilingual a11y › verifies submit -> notification -> MineView reject, deep-link -> source conflict ($70->$45->$75) -> repreview -> approve -> bilingual switch -> revoke, narrow screen & axe 0 violations (13.4s)
+
+  2 passed (14.6s)
+## fullstack-e2e=OK

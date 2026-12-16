@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-16T09:40:04.137Z",
+  "reason": "会话 06（T119–T138）全量审查加固修复与回归通过，终版交接放行下一段（T139）",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261216T094004Z-056.md",
+  "session": "会话 06",
+  "task": "T138",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T138",
+  "first_unpassed": "T139",
+  "ledger_last_record_id": "REC-T138-0770",
+  "ledger_sha256": "24F86256599B6392852F39DAEFA22D1E30794B26F33BF101C5D51F69961E1D76",
+  "traceability_sha256": "5C59C59A8306BD3F93142934F7E4C2849817C938A680C58E2B00A7FCEBBBEF8C",
+  "trace_verify": true,
+  "evidence_digest": "72AEE4E63596532874612C2D73E28EE47380D1E0BAE2CD32CDAC6A1C6EB1BD54",
+  "evidence_files": 874,
+  "workspace_digest": "3BE410EE7A8716DEC604223AFF8106A71964AD45CB5BEC3E6400009EADCDFDB1",
+  "workspace_file_count": 831,
+  "git_head": "02cc82ffddd696e3303bcd5c9498a73a569a8b08",
+  "dispatch": "接续下一段"
+}

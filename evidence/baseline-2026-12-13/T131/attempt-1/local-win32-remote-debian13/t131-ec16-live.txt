@@ -1,0 +1,165 @@
+## ec16-t131-start 2026-12-16T00:39:15Z
+## server-ready=OK
+{
+  "ok": true,
+  "base_url": "http://srv-t131-2061519:8080",
+  "token_redacted": "nka_***0b",
+  "total_checks": 30,
+  "checks": [
+    {
+      "name": "t131_openapi_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/tasks",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tasks"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/tasks/{task_uid}",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tasks/{task_uid}"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/complete",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/complete"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/comments",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/comments"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/docs",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/docs"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/blocks",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/blocks"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/diff-preview",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/diff-preview"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/local-edit",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/local-edit"
+    },
+    {
+      "name": "t131_openapi_path_/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/versions",
+      "ok": true,
+      "detail": "path=/api/v1/ext/projects/{project_uid}/docs/{doc_uid}/versions"
+    },
+    {
+      "name": "t131_has_project_uid",
+      "ok": true,
+      "detail": "project_uid=prj-440a1f5f4ee582074a25a991"
+    },
+    {
+      "name": "t131_task_create_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t131_task_readback_v1",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t131_task_update_200",
+      "ok": true,
+      "detail": "status=200 ver=2"
+    },
+    {
+      "name": "t131_task_stale_409_conflict",
+      "ok": true,
+      "detail": "status=409 code=VERSION_CONFLICT"
+    },
+    {
+      "name": "t131_task_stale_no_overwrite",
+      "ok": true,
+      "detail": "title=T131 Task Updated d18486 ver=2"
+    },
+    {
+      "name": "t131_comment_create_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t131_comment_readback",
+      "ok": true,
+      "detail": "status=200 count=1"
+    },
+    {
+      "name": "t131_normal_task_complete_200",
+      "ok": true,
+      "detail": "status=200 task_status=done"
+    },
+    {
+      "name": "t131_agent_task_complete_409_delivery_flow",
+      "ok": true,
+      "detail": "status=409 code=AGENT_TASK_REQUIRES_DELIVERY_FLOW"
+    },
+    {
+      "name": "t131_rejected_approval_403_zero_write",
+      "ok": true,
+      "detail": "status=403 code=APPROVAL_REQUIRED"
+    },
+    {
+      "name": "t131_unapproved_write_403_zero_write",
+      "ok": true,
+      "detail": "status=403 code=APPROVAL_REQUIRED"
+    },
+    {
+      "name": "t131_doc_create_201",
+      "ok": true,
+      "detail": "status=201"
+    },
+    {
+      "name": "t131_doc_read_blocks_200",
+      "ok": true,
+      "detail": "status=200 count=2"
+    },
+    {
+      "name": "t131_doc_diff_preview_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t131_doc_diff_zero_write",
+      "ok": true,
+      "detail": "ver=1"
+    },
+    {
+      "name": "t131_doc_local_edit_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t131_doc_untouched_block_preserved",
+      "ok": true,
+      "detail": "b1_uid=blk-2"
+    },
+    {
+      "name": "t131_doc_stale_409_conflict",
+      "ok": true,
+      "detail": "status=409 code=VERSION_CONFLICT"
+    },
+    {
+      "name": "t131_doc_versions_200",
+      "ok": true,
+      "detail": "status=200 count=2"
+    }
+  ]
+}
+## ec16-t131=OK
+
+--- STDERR ---
+   Compiling nookrel-server v0.1.0 (/work/crates/nookrel-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.96s

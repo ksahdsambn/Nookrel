@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T17:08:26Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/t118-change-plans.spec.ts:40:3 › T118 AI Change Plan Preview Drawer, Partial Cancel, Conflict Recovery, Export & Bilingual a11y › verifies bound metadata, diff filtering & pagination, dependency cancel block, stale conflict reload/keep-copy/repreview (70->75), CSV export, bilingual switch, zero business writes & axe 0 violations (5.6s)
+  ✓  2 e2e/t119-approvals.spec.ts:40:3 › T119 AI Approval Engine, MineView Pending Approvals, Notifications, Conflict Re-preview & Bilingual a11y › verifies submit -> notification -> MineView reject, deep-link -> source conflict ($70->$45->$75) -> repreview -> approve -> bilingual switch -> revoke, narrow screen & axe 0 violations (9.0s)
+
+  2 passed (10.2s)
+## fullstack-e2e=OK

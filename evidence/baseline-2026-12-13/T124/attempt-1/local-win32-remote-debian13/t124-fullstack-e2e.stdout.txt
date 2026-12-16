@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-15T20:04:56Z
+## server-ready=OK
+
+Running 2 tests using 2 workers
+
+  ✓  2 e2e/t123-ai-documents.spec.ts:56:3 › T123 AI Document Selection Edit, Report Generation, Source Freshness, Publish Preview & Bilingual a11y › verifies block-scoped selection edit preserving untouched blocks, table-backed report generation + data check + source-updated warning + refresh, session-to-doc cancel zero team docs, bilingual & axe 0 violations (7.4s)
+  ✓  1 e2e/t124-ai-table-blueprints.spec.ts:19:3 › T124 AI Table Blueprints, Circular Formula Rejection, Sample Isolation & Bilingual a11y › verifies circular formula block, asset+vendor preview (zero tables), idempotent commit (real=0, samples>0), sample drawer promote, bilingual zh-CN/en & axe 0 violations (11.8s)
+
+  2 passed (12.9s)
+## fullstack-e2e=OK

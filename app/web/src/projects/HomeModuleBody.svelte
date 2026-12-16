@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest } from "../api/client";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
@@ -101,6 +101,15 @@
   let copiedLink = $state(false);
   let busy = $state(false);
   let localError = $state<string | null>(null);
+  let AiHomeSummaryComp = $state<Component<any> | null>(null);
+
+  $effect(() => {
+    if (mod.kind === "ai_summary" && !AiHomeSummaryComp) {
+      void import("../ai/AiHomeSummaryCard.svelte").then((m) => {
+        AiHomeSummaryComp = m.default;
+      });
+    }
+  });
 
   async function loadModuleData(): Promise<void> {
     const puid = encodeURIComponent(projectUid);
@@ -493,6 +502,14 @@
       </ul>
     {/if}
 
+  {:else if mod.kind === "ai_summary"}
+    {#if AiHomeSummaryComp}
+      <AiHomeSummaryComp {t} {projectUid} {canWrite} {onNavigate} />
+    {:else}
+      <p class="nk-muted" style="margin: 0;" data-testid="ai-home-summary-loading">
+        {t("system.status.loading")}
+      </p>
+    {/if}
   {:else}
     <p class="nk-muted" style="margin: 0;">{t("project.home.ai_pending")}</p>
   {/if}

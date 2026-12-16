@@ -1,6 +1,25 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest } from "../api/client";
+  import {
+    approvalStatusLabel,
+    canRevokeApproval,
+    formatApprovalError,
+    isApprovalConflictLikeError,
+    selectLatestApproval,
+    type ApprovalRecordSummary,
+  } from "./approvalHelpers";
+  import {
+    formatRunError,
+    selectLatestRun,
+    type AiRunDetail,
+  } from "./executionHelpers";
+  import {
+    formatPolicyReason,
+    inferPlanPolicyPreview,
+    policyDecisionLabel,
+    type PolicyAdjudicationRecord,
+  } from "./policyHelpers";
   import type { Locale } from "../i18n/index";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
@@ -79,6 +98,10 @@
     has_more: boolean;
   }
 
+  export type ChangePlanApproval = ApprovalRecordSummary & {
+    conflicts?: ChangePlanConflictItem[];
+  };
+
   interface NormalizedDiffEntry {
     field: string;
     before: string;
@@ -111,6 +134,12 @@
 
   let planUidInput = $state("");
   let plan = $state<ChangePlanDetail | null>(null);
+  let approval = $state<ChangePlanApproval | null>(null);
+  let latestRun = $state<AiRunDetail | null>(null);
+  let runDrawerOpen = $state(false);
+  let RunStatusDrawerComp = $state<Component<any> | null>(null);
+  let executingRun = $state(false);
+  let policyPreview = $state<PolicyAdjudicationRecord | null>(null);
   let items = $state<ChangePlanItem[]>([]);
   let itemsTotal = $state(0);
   let currentPage = $state(1);
@@ -127,6 +156,8 @@
   let togglingItemUid = $state<string | null>(null);
   let repreviewing = $state(false);
   let submitting = $state(false);
+  let decidingAction = $state<"approve" | "reject" | "revoke" | null>(null);
+  let decisionReason = $state("");
   let exporting = $state(false);
 
   let errMsg = $state<string | null>(null);
@@ -142,16 +173,27 @@
 
   const conflictList = $derived.by((): ChangePlanConflictItem[] => {
     const raw = plan?.conflict_details?.conflicts;
-    return Array.isArray(raw) ? raw : [];
+    if (Array.isArray(raw) && raw.length > 0) return raw;
+    if (approval?.status === "pending" && Array.isArray(approval.conflicts)) {
+      return approval.conflicts;
+    }
+    return [];
   });
 
   const hasConflict = $derived.by((): boolean => {
     if (!plan) return false;
+    const pendingApprovalIssue =
+      approval?.status === "pending" &&
+      (Boolean(approval.has_conflicts) ||
+        Boolean(approval.is_expired) ||
+        Boolean(approval.plan_changed));
     return (
       conflictOverride ||
       plan.status === "stale" ||
+      plan.status === "expired" ||
       Boolean(plan.has_conflicts) ||
       Boolean(plan.is_expired) ||
+      pendingApprovalIssue ||
       conflictList.length > 0
     );
   });
@@ -168,14 +210,18 @@
 
   const isSubmitDisabled = $derived.by((): boolean => {
     if (!plan) return true;
-    if (submitting || loadingPlan || repreviewing) return true;
+    if (submitting || loadingPlan || repreviewing || decidingAction !== null) return true;
     if (!plan.impact_summary.valid_for_approval) return true;
     if (
       plan.status === "invalid" ||
       plan.status === "stale" ||
+      plan.status === "expired" ||
       plan.status === "pending_approval" ||
       plan.status === "submitted" ||
       plan.status === "approved" ||
+      plan.status === "rejected" ||
+      plan.status === "revoked" ||
+      plan.status === "consumed" ||
       plan.status === "canceled"
     ) {
       return true;
@@ -283,6 +329,14 @@
         return t("ai.plan.status.approved");
       case "rejected":
         return t("ai.plan.status.rejected");
+      case "revoked":
+        return t("ai.plan.status.revoked");
+      case "expired":
+        return t("ai.plan.status.expired");
+      case "superseded":
+        return t("ai.plan.status.superseded");
+      case "consumed":
+        return t("ai.plan.status.consumed");
       case "canceled":
         return t("ai.plan.status.canceled");
       default:
@@ -470,13 +524,120 @@
     }
   }
 
+  async function loadPolicyPreview(targetPlan: ChangePlanDetail, targetProjectUid: string): Promise<void> {
+    if (!targetPlan.plan_uid || !targetProjectUid) {
+      policyPreview = null;
+      return;
+    }
+    try {
+      const previewInput = inferPlanPolicyPreview(
+        items,
+        targetPlan.impact_summary.active_items_count,
+      );
+      const res = await apiRequest<{ adjudication: PolicyAdjudicationRecord }>(
+        `/api/v1/projects/${encodeURIComponent(targetProjectUid)}/ai/policy/adjudicate`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            subject_uid: targetPlan.executor_uid || targetPlan.initiator_uid,
+            channel: targetPlan.channel || "builtin_ai",
+            action_kind: previewInput.action_kind,
+            resource_kind: previewInput.resource_kind,
+            run_key: targetPlan.plan_uid,
+            item_count: previewInput.item_count,
+            overwrite_count: previewInput.overwrite_count,
+            reserve_usage: false,
+          },
+        },
+      );
+      policyPreview = res.adjudication;
+    } catch {
+      policyPreview = null;
+    }
+  }
+
+  async function ensureRunDrawerLoaded(): Promise<void> {
+    if (!RunStatusDrawerComp) {
+      const m = await import("./AiRunStatusDrawer.svelte");
+      RunStatusDrawerComp = m.default;
+    }
+  }
+
+  async function loadLatestRun(targetPlanUid: string, targetProjectUid: string): Promise<void> {
+    if (!targetPlanUid || !targetProjectUid) {
+      latestRun = null;
+      return;
+    }
+    try {
+      const res = await apiRequest<{ runs: AiRunDetail[] }>(
+        `/api/v1/projects/${encodeURIComponent(targetProjectUid)}/ai/runs?plan_uid=${encodeURIComponent(targetPlanUid)}`,
+      );
+      latestRun = selectLatestRun(res.runs ?? []);
+    } catch {
+      latestRun = null;
+    }
+  }
+
+  async function handleExecuteApprovedPlan(): Promise<void> {
+    if (!plan || !approval || !effectiveProjectUid || executingRun) return;
+    executingRun = true;
+    errMsg = null;
+    statusNotice = null;
+    try {
+      const idemKey = `exec-${approval.approval_uid}`;
+      const res = await apiRequest<{ run: AiRunDetail }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/runs`,
+        {
+          method: "POST",
+          csrf: true,
+          idempotencyKey: idemKey,
+          body: {
+            plan_uid: plan.plan_uid,
+            approval_uid: approval.approval_uid,
+            idempotency_key: idemKey,
+          },
+        },
+      );
+      latestRun = res.run;
+      runDrawerOpen = true;
+      await ensureRunDrawerLoaded();
+      statusNotice = t("ai.run.executed_notice");
+      await loadPlan(plan.plan_uid, currentPage, true);
+    } catch (e) {
+      errMsg = formatRunError(t, e);
+    } finally {
+      executingRun = false;
+    }
+  }
+
+  function handleOpenLatestRun(): void {
+    runDrawerOpen = true;
+    void ensureRunDrawerLoaded();
+  }
+
+  async function loadLatestApproval(targetPlanUid: string, targetProjectUid: string): Promise<void> {
+    if (!targetPlanUid || !targetProjectUid) {
+      approval = null;
+      return;
+    }
+    try {
+      const res = await apiRequest<{ approvals: ChangePlanApproval[] }>(
+        `/api/v1/projects/${encodeURIComponent(targetProjectUid)}/ai/approvals?plan_uid=${encodeURIComponent(targetPlanUid)}`,
+      );
+      approval = selectLatestApproval(res.approvals ?? []);
+    } catch {
+      approval = null;
+    }
+  }
+
   async function loadPlan(targetPlanUid: string, page = 1, preserveNotice = false): Promise<void> {
     const puid = projectUid || plan?.project_uid || "";
     const trimmedUid = targetPlanUid.trim();
     if (!trimmedUid || !puid) return;
     loadingPlan = true;
-    errMsg = null;
     if (!preserveNotice) {
+      errMsg = null;
       statusNotice = null;
       keepCopyNotice = false;
       exportNotice = null;
@@ -489,13 +650,20 @@
       planUidInput = res.plan.plan_uid;
       if (
         res.plan.status !== "stale" &&
+        res.plan.status !== "expired" &&
         !res.plan.has_conflicts &&
         !res.plan.is_expired &&
         !(res.plan.conflict_details?.conflicts?.length)
       ) {
         conflictOverride = false;
       }
-      await loadItems(res.plan.plan_uid, res.plan.project_uid || puid, page);
+      const resolvedPuid = res.plan.project_uid || puid;
+      await Promise.all([
+        loadItems(res.plan.plan_uid, resolvedPuid, page),
+        loadLatestApproval(res.plan.plan_uid, resolvedPuid),
+        loadLatestRun(res.plan.plan_uid, resolvedPuid),
+      ]);
+      void loadPolicyPreview(res.plan, resolvedPuid);
     } catch (e) {
       errMsg = formatError(e);
     } finally {
@@ -512,6 +680,7 @@
 
   async function handleReload(): Promise<void> {
     if (!plan) return;
+    errMsg = null;
     keepCopyNotice = false;
     exportNotice = null;
     await loadPlan(plan.plan_uid, currentPage, true);
@@ -554,7 +723,11 @@
       plan = res.plan;
       conflictOverride = false;
       statusNotice = t("ai.plan.repreview_done");
-      await loadItems(res.plan.plan_uid, res.plan.project_uid || effectiveProjectUid, 1);
+      const resolvedPuid = res.plan.project_uid || effectiveProjectUid;
+      await Promise.all([
+        loadItems(res.plan.plan_uid, resolvedPuid, 1),
+        loadLatestApproval(res.plan.plan_uid, resolvedPuid),
+      ]);
     } catch (e) {
       errMsg = formatError(e);
     } finally {
@@ -671,22 +844,111 @@
     statusNotice = null;
     keepCopyNotice = false;
     try {
-      const res = await apiRequest<{ plan: ChangePlanDetail }>(
+      const res = await apiRequest<{ plan: ChangePlanDetail; approval?: ChangePlanApproval }>(
         `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/change-plans/${encodeURIComponent(plan.plan_uid)}/submit-for-approval`,
         { method: "POST", csrf: true, body: {} },
       );
       plan = res.plan;
       conflictOverride = false;
+      decisionReason = "";
+      if (res.approval) {
+        approval = res.approval;
+      } else {
+        await loadLatestApproval(res.plan.plan_uid, res.plan.project_uid || effectiveProjectUid);
+      }
       statusNotice = t("ai.plan.submit_ok");
     } catch (e) {
       if (isConflictError(e)) {
         conflictOverride = true;
         await loadPlan(plan.plan_uid, currentPage, true);
       } else {
-        errMsg = formatError(e);
+        errMsg = formatApprovalError(t, e);
       }
     } finally {
       submitting = false;
+    }
+  }
+
+  async function handleApprove(): Promise<void> {
+    if (!plan || !approval || !effectiveProjectUid || decidingAction !== null) return;
+    decidingAction = "approve";
+    errMsg = null;
+    statusNotice = null;
+    keepCopyNotice = false;
+    try {
+      const body: Record<string, string> = {
+        expected_plan_hash: approval.bound_plan_hash,
+      };
+      if (decisionReason.trim()) {
+        body.note = decisionReason.trim();
+      }
+      const res = await apiRequest<{ approval: ChangePlanApproval }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/approvals/${encodeURIComponent(approval.approval_uid)}/approve`,
+        { method: "POST", csrf: true, body },
+      );
+      approval = res.approval;
+      conflictOverride = false;
+      decisionReason = "";
+      statusNotice = t("ai.approval.approve_ok");
+      await loadPlan(plan.plan_uid, currentPage, true);
+    } catch (e) {
+      errMsg = formatApprovalError(t, e);
+      if (isApprovalConflictLikeError(e) || isConflictError(e)) {
+        conflictOverride = true;
+      }
+      await loadPlan(plan.plan_uid, currentPage, true);
+    } finally {
+      decidingAction = null;
+    }
+  }
+
+  async function handleReject(): Promise<void> {
+    if (!plan || !approval || !effectiveProjectUid || decidingAction !== null) return;
+    decidingAction = "reject";
+    errMsg = null;
+    statusNotice = null;
+    try {
+      const body: Record<string, string> = {};
+      if (decisionReason.trim()) {
+        body.reason = decisionReason.trim();
+      }
+      const res = await apiRequest<{ approval: ChangePlanApproval }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/approvals/${encodeURIComponent(approval.approval_uid)}/reject`,
+        { method: "POST", csrf: true, body },
+      );
+      approval = res.approval;
+      decisionReason = "";
+      statusNotice = t("ai.approval.reject_ok");
+      await loadPlan(plan.plan_uid, currentPage, true);
+    } catch (e) {
+      errMsg = formatApprovalError(t, e);
+    } finally {
+      decidingAction = null;
+    }
+  }
+
+  async function handleRevoke(): Promise<void> {
+    if (!plan || !approval || !effectiveProjectUid || decidingAction !== null) return;
+    decidingAction = "revoke";
+    errMsg = null;
+    statusNotice = null;
+    try {
+      const body: Record<string, string> = {};
+      if (decisionReason.trim()) {
+        body.reason = decisionReason.trim();
+      }
+      const res = await apiRequest<{ approval: ChangePlanApproval }>(
+        `/api/v1/projects/${encodeURIComponent(effectiveProjectUid)}/ai/approvals/${encodeURIComponent(approval.approval_uid)}/revoke`,
+        { method: "POST", csrf: true, body },
+      );
+      approval = res.approval;
+      decisionReason = "";
+      statusNotice = t("ai.approval.revoke_ok");
+      await loadPlan(plan.plan_uid, currentPage, true);
+    } catch (e) {
+      errMsg = formatApprovalError(t, e);
+    } finally {
+      decidingAction = null;
     }
   }
 
@@ -858,6 +1120,158 @@
       </section>
     {/if}
 
+    {#if approval}
+      <section class="nk-plan-box nk-plan-approval" data-testid="plan-approval-panel">
+        <h3 class="nk-plan-subtitle">{t("ai.approval.panel_title")}</h3>
+        <p class="nk-muted nk-plan-readonly-note" data-testid="plan-approval-nolock-note">
+          {t("ai.approval.nolock_note")}
+        </p>
+        <dl class="nk-plan-dl">
+          <div>
+            <dt>{t("ai.approval.uid_label")}</dt>
+            <dd class="nk-plan-mono" data-testid="plan-approval-uid">{approval.approval_uid}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.approval.status_label")}</dt>
+            <dd>
+              <span
+                class={`nk-plan-status-pill nk-plan-approval-status-${approval.status}`}
+                data-approval-status={approval.status}
+                data-testid="plan-approval-status"
+              >
+                {approvalStatusLabel(t, approval.status)}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("ai.approval.hash_label")}</dt>
+            <dd class="nk-plan-mono" data-testid="plan-approval-hash">{approval.bound_plan_hash}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.approval.expires_label")}</dt>
+            <dd data-testid="plan-approval-expires">{formatExpiresAt(approval.expires_at_ms)}</dd>
+          </div>
+          {#if approval.decided_by_uid}
+            <div>
+              <dt>{t("ai.approval.decided_by")}</dt>
+              <dd data-testid="plan-approval-decided-by">{approval.decided_by_uid}</dd>
+            </div>
+          {/if}
+          {#if approval.decision_reason}
+            <div>
+              <dt>{t("ai.approval.decision_reason")}</dt>
+              <dd data-testid="plan-approval-decision-reason">{approval.decision_reason}</dd>
+            </div>
+          {/if}
+          {#if approval.lock_verified_at_ms}
+            <div>
+              <dt>{t("ai.approval.lock_verified")}</dt>
+              <dd data-testid="plan-approval-lock-verified">
+                {formatExpiresAt(approval.lock_verified_at_ms)}
+              </dd>
+            </div>
+          {/if}
+        </dl>
+
+        {#if approval.status === "pending" && approval.block_reason}
+          <p class="nk-plan-warning" role="alert" data-testid="plan-approval-block-reason">
+            {formatApprovalError(t, { code: approval.block_reason, message: approval.block_reason })}
+          </p>
+        {/if}
+
+        {#if approval.status === "pending" || canRevokeApproval(approval)}
+          <div class="nk-field nk-plan-approval-reason">
+            <label for="nk-plan-approval-reason">{t("ai.approval.reason_label")}</label>
+            <input
+              id="nk-plan-approval-reason"
+              class="nk-input"
+              type="text"
+              placeholder={t("ai.approval.reason_placeholder")}
+              data-testid="plan-approval-reason-input"
+              bind:value={decisionReason}
+            />
+          </div>
+          <div class="nk-row nk-plan-approval-actions">
+            {#if approval.status === "pending"}
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                disabled={decidingAction !== null || loadingPlan || repreviewing}
+                data-testid="plan-approve-btn"
+                onclick={() => void handleApprove()}
+              >
+                {decidingAction === "approve"
+                  ? t("ai.approval.approving")
+                  : t("ai.approval.approve_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button nk-button-danger"
+                disabled={decidingAction !== null || loadingPlan || repreviewing}
+                data-testid="plan-reject-btn"
+                onclick={() => void handleReject()}
+              >
+                {decidingAction === "reject"
+                  ? t("ai.approval.rejecting")
+                  : t("ai.approval.reject_btn")}
+              </button>
+            {/if}
+            {#if approval.status === "approved" && !approval.consumed_at_ms}
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                disabled={executingRun || decidingAction !== null || loadingPlan}
+                data-testid="plan-execute-btn"
+                onclick={() => void handleExecuteApprovedPlan()}
+              >
+                {executingRun ? t("ai.run.executing") : t("ai.run.execute_btn")}
+              </button>
+            {/if}
+            {#if canRevokeApproval(approval)}
+              <button
+                type="button"
+                class="nk-button"
+                disabled={decidingAction !== null || loadingPlan || repreviewing || executingRun}
+                data-testid="plan-revoke-btn"
+                onclick={() => void handleRevoke()}
+              >
+                {decidingAction === "revoke"
+                  ? t("ai.approval.revoking")
+                  : t("ai.approval.revoke_btn")}
+              </button>
+            {/if}
+          </div>
+        {/if}
+
+        {#if latestRun}
+          <div class="nk-row" style="margin-top: 0.35rem;">
+            <button
+              type="button"
+              class="nk-button"
+              data-testid="plan-open-run-btn"
+              onclick={handleOpenLatestRun}
+            >
+              {t("ai.run.open_latest_btn")} ({latestRun.run_uid})
+            </button>
+          </div>
+        {/if}
+      </section>
+    {/if}
+
+    {#if runDrawerOpen && RunStatusDrawerComp}
+      <RunStatusDrawerComp
+        {t}
+        {locale}
+        projectUid={effectiveProjectUid}
+        initialRunUid={latestRun?.run_uid ?? null}
+        initialRun={latestRun}
+        onClose={() => (runDrawerOpen = false)}
+        onRunUpdated={(updated: AiRunDetail) => {
+          latestRun = updated;
+        }}
+      />
+    {/if}
+
     <section class="nk-plan-box" data-testid="plan-meta">
       <h3 class="nk-plan-subtitle">{t("ai.plan.meta_title")}</h3>
       <dl class="nk-plan-dl">
@@ -940,6 +1354,17 @@
           ? t("ai.plan.impact_valid")
           : t("ai.plan.impact_invalid")}
       </p>
+      {#if policyPreview}
+        <p class="nk-plan-policy-row" data-testid="plan-policy-badge" data-decision={policyPreview.decision}>
+          <span class="nk-muted">{t("ai.policy.plan_badge_label")}:</span>
+          <span class={`nk-plan-status-pill nk-plan-policy-${policyPreview.decision}`}>
+            {policyDecisionLabel(t, policyPreview.decision)}
+          </span>
+          <span class="nk-muted">
+            {formatPolicyReason(t, policyPreview.reason_code, policyPreview.reason)}
+          </span>
+        </p>
+      {/if}
       {#if plan.impact_summary.broken_dependency_count > 0}
         <p class="nk-plan-warning" role="alert" data-testid="plan-invalid-warning">
           {t("ai.plan.broken_dep_warning", { count: plan.impact_summary.broken_dependency_count })}
@@ -1005,7 +1430,13 @@
       {:else if items.length === 0}
         <p class="nk-muted" data-testid="plan-items-empty">{t("ai.plan.items_empty")}</p>
       {:else}
-        <div class="nk-plan-table-wrap">
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div
+          class="nk-plan-table-wrap"
+          role="region"
+          aria-label={t("ai.plan.filter_title")}
+          tabindex="0"
+        >
           <table class="nk-plan-table" data-testid="plan-items-list">
             <thead>
               <tr>
@@ -1428,6 +1859,81 @@
     border-top: 1px solid var(--nk-border, #cbd5e1);
     padding-top: 0.65rem;
     justify-content: flex-end;
+  }
+
+  .nk-plan-approval {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .nk-plan-approval-reason {
+    margin-top: 0.25rem;
+    margin-bottom: 0;
+  }
+
+  .nk-plan-approval-actions {
+    gap: 0.45rem;
+  }
+
+  .nk-plan-approval-status-pending {
+    background: #eff6ff;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+  }
+
+  .nk-plan-approval-status-approved,
+  .nk-plan-approval-status-consumed {
+    background: var(--nk-success-bg, #f0fdf4);
+    color: var(--nk-success, #166534);
+    border: 1px solid #bbf7d0;
+  }
+
+  .nk-plan-approval-status-rejected,
+  .nk-plan-approval-status-revoked {
+    background: var(--nk-danger-bg, #fef2f2);
+    color: var(--nk-danger, #b91c1c);
+    border: 1px solid #fecaca;
+  }
+
+  .nk-plan-approval-status-expired,
+  .nk-plan-approval-status-superseded {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+  }
+
+  .nk-plan-policy-row {
+    margin: 0.45rem 0 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+  }
+
+  .nk-plan-policy-forbidden {
+    background: var(--nk-danger-bg, #fef2f2);
+    color: var(--nk-danger, #b91c1c);
+    border: 1px solid #fecaca;
+  }
+
+  .nk-plan-policy-per_action_manual_confirm {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+  }
+
+  .nk-plan-policy-auto_commit_pre_authorized {
+    background: var(--nk-success-bg, #f0fdf4);
+    color: var(--nk-success, #166534);
+    border: 1px solid #bbf7d0;
+  }
+
+  .nk-plan-policy-default_preview {
+    background: #eff6ff;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
   }
 
   .nk-sr-only {

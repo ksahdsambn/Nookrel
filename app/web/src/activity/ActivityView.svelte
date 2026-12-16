@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
+  import { buildRunDeepLink } from "../ai/executionHelpers";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
@@ -236,6 +237,16 @@
                   >
                     {t("activity.batch.expand")}
                   </button>
+                  {#if item.resource_type === "ai_run" || item.resource_uid.startsWith("run-")}
+                    <button
+                      type="button"
+                      class="nk-button"
+                      data-testid={`activity-open-run-${item.resource_uid}`}
+                      onclick={() => onNavigate(buildRunDeepLink(item.project_uid, item.resource_uid))}
+                    >
+                      {t("ai.run.open_from_activity")}
+                    </button>
+                  {/if}
                 </div>
                 {#if expandedBatches.includes(item.batch_uid)}
                   <ul class="nk-list" style="margin-top: 0.35rem;" data-testid={`batch-items-${item.batch_uid}`}>

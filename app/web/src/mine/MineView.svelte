@@ -1,6 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { apiRequest } from "../api/client";
+  import { buildPlanDeepLink, formatApprovalError } from "../ai/approvalHelpers";
+  import { buildRunDeepLink, runStatusLabel, type AiRunDetail } from "../ai/executionHelpers";
+  import type { Locale } from "../i18n/index";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -42,6 +45,24 @@
     created_at_ms: number;
   }
 
+  interface MinePendingApprovalItem {
+    approval_uid: string;
+    plan_uid: string;
+    project_uid: string;
+    project_name: string;
+    plan_title: string;
+    channel: string;
+    initiator_uid: string;
+    executor_uid: string;
+    bound_plan_hash: string;
+    active_items_count: number;
+    total_amount: number | string;
+    expires_at_ms: number;
+    is_expired: boolean;
+    has_conflicts: boolean;
+    created_at_ms: number;
+  }
+
   interface MineCounts {
     today: number;
     overdue: number;
@@ -54,6 +75,7 @@
     favorites_invalid: number;
     recent_visits: number;
     mentions: number;
+    pending_approvals?: number;
   }
 
   interface MineWorkspace {
@@ -70,6 +92,7 @@
     favorites: MineFavoriteItem[];
     recent_visits: MineRecentItem[];
     mentions: MineMentionItem[];
+    pending_approvals?: MinePendingApprovalItem[];
   }
 
   interface MineAiSessionItem {
@@ -84,11 +107,13 @@
 
   let {
     t,
+    locale = "zh-CN",
     onSetDefaultHome,
     onNavigate,
     onResumeAiSession,
   }: {
     t: Translator;
+    locale?: Locale;
     onSetDefaultHome: (home: "projects" | "mine") => Promise<void>;
     onNavigate: (path: string) => void;
     onResumeAiSession?: (sessionUid: string) => void;
@@ -96,8 +121,12 @@
 
   let data = $state<MineWorkspace | null>(null);
   let aiSessions = $state<MineAiSessionItem[]>([]);
+  let recentAiRuns = $state<AiRunDetail[]>([]);
   let loading = $state(true);
   let errMsg = $state<string | null>(null);
+  let approvalBusyUid = $state<string | null>(null);
+  let approvalErrMsg = $state<string | null>(null);
+  let approvalNotice = $state<string | null>(null);
   let activeTab = $state<
     "today" | "overdue" | "due_soon" | "assigned" | "subtasks" | "created" | "done"
   >("assigned");
@@ -117,6 +146,29 @@
       aiSessions = res.sessions ?? [];
     } catch {
       aiSessions = [];
+    }
+    const candidateProjectUids = Array.from(
+      new Set([
+        ...(data?.recent_visits ?? []).slice(0, 3).map((r) => r.project_uid),
+        ...aiSessions.slice(0, 2).map((s) => s.project_uid),
+      ]),
+    ).slice(0, 3);
+    if (candidateProjectUids.length > 0) {
+      const lists = await Promise.all(
+        candidateProjectUids.map((puid) =>
+          apiRequest<{ runs: AiRunDetail[] }>(
+            `/api/v1/projects/${encodeURIComponent(puid)}/ai/runs`,
+          )
+            .then((r) => r.runs ?? [])
+            .catch(() => [] as AiRunDetail[]),
+        ),
+      );
+      recentAiRuns = lists
+        .flat()
+        .sort((a, b) => b.created_at_ms - a.created_at_ms)
+        .slice(0, 6);
+    } else {
+      recentAiRuns = [];
     }
   }
 
@@ -141,6 +193,75 @@
     await onSetDefaultHome(home);
     await loadMine();
   }
+
+  function formatApprovalExpiry(ms: number): string {
+    if (!Number.isFinite(ms) || ms <= 0) return t("ai.plan.none");
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(ms));
+    } catch {
+      return new Date(ms).toISOString();
+    }
+  }
+
+  function openPendingApproval(item: MinePendingApprovalItem): void {
+    onNavigate(buildPlanDeepLink(item.project_uid, item.plan_uid));
+  }
+
+  async function approvePendingItem(item: MinePendingApprovalItem): Promise<void> {
+    if (approvalBusyUid) return;
+    approvalBusyUid = item.approval_uid;
+    approvalErrMsg = null;
+    approvalNotice = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(item.project_uid)}/ai/approvals/${encodeURIComponent(item.approval_uid)}/approve`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { expected_plan_hash: item.bound_plan_hash },
+        },
+      );
+      approvalNotice = t("mine.pending_approvals.approved_notice");
+      await loadMine();
+    } catch (e) {
+      approvalErrMsg = formatApprovalError(t, e);
+      await loadMine();
+    } finally {
+      approvalBusyUid = null;
+    }
+  }
+
+  async function rejectPendingItem(item: MinePendingApprovalItem): Promise<void> {
+    if (approvalBusyUid) return;
+    approvalBusyUid = item.approval_uid;
+    approvalErrMsg = null;
+    approvalNotice = null;
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(item.project_uid)}/ai/approvals/${encodeURIComponent(item.approval_uid)}/reject`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {},
+        },
+      );
+      approvalNotice = t("mine.pending_approvals.rejected_notice");
+      await loadMine();
+    } catch (e) {
+      approvalErrMsg = formatApprovalError(t, e);
+      await loadMine();
+    } finally {
+      approvalBusyUid = null;
+    }
+  }
+
+  const pendingApprovals = $derived(data?.pending_approvals ?? []);
+  const pendingApprovalsCount = $derived(
+    data?.counts?.pending_approvals ?? pendingApprovals.length,
+  );
 
   const currentList = $derived.by((): MineTaskItem[] => {
     if (!data) return [];
@@ -179,7 +300,7 @@
     </div>
   {:else if data}
     <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
-      <span class="nk-muted">{t("app.tools.default_home")}:</span>
+      <span class="nk-muted">{t("app.tools.default_home_label")}:</span>
       <button
         type="button"
         class="nk-button"
@@ -268,6 +389,87 @@
         </ul>
       {/if}
     </div>
+
+    <section class="nk-card" style="margin-bottom: 1rem;" data-testid="mine-pending-approvals">
+      <h2>
+        {t("mine.pending_approvals.title")}
+        (<span data-testid="mine-pending-approvals-count">{pendingApprovalsCount}</span>)
+      </h2>
+      {#if approvalErrMsg}
+        <p class="nk-alert-error" role="alert" data-testid="mine-approval-error">{approvalErrMsg}</p>
+      {/if}
+      {#if approvalNotice}
+        <p class="nk-alert-success" role="status" data-testid="mine-approval-notice">{approvalNotice}</p>
+      {/if}
+      {#if pendingApprovals.length === 0}
+        <p class="nk-muted" data-testid="mine-pending-approvals-empty">
+          {t("mine.pending_approvals.empty")}
+        </p>
+      {:else}
+        <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem;">
+          {#each pendingApprovals as item (item.approval_uid)}
+            <li
+              class="nk-row"
+              style="justify-content: space-between; align-items: center; padding: 0.6rem; border: 1px solid var(--nk-border, #cbd5e1); border-radius: 6px; gap: 0.6rem;"
+              data-testid={`mine-approval-${item.approval_uid}`}
+            >
+              <div style="min-width: 12rem; flex: 1 1 auto;">
+                <div class="nk-row" style="gap: 0.4rem; align-items: center;">
+                  <strong>{item.plan_title}</strong>
+                  {#if item.has_conflicts}
+                    <span
+                      style="display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;"
+                      data-testid={`mine-approval-conflict-${item.approval_uid}`}
+                    >
+                      {t("mine.pending_approvals.badge_conflict")}
+                    </span>
+                  {/if}
+                  {#if item.is_expired}
+                    <span
+                      style="display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
+                      data-testid={`mine-approval-expired-${item.approval_uid}`}
+                    >
+                      {t("mine.pending_approvals.badge_expired")}
+                    </span>
+                  {/if}
+                </div>
+                <div class="nk-muted" style="font-size: 0.85rem;">
+                  {item.project_name} · {t("mine.pending_approvals.items_count", { count: item.active_items_count })} · {t("mine.pending_approvals.total_amount", { amount: String(item.total_amount) })} · {t("mine.pending_approvals.expires_at", { time: formatApprovalExpiry(item.expires_at_ms) })}
+                </div>
+              </div>
+              <div class="nk-row" style="gap: 0.45rem;">
+                <button
+                  type="button"
+                  class="nk-button"
+                  data-testid={`mine-approval-open-${item.approval_uid}`}
+                  onclick={() => openPendingApproval(item)}
+                >
+                  {t("mine.pending_approvals.open_btn")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button nk-button-primary"
+                  disabled={approvalBusyUid === item.approval_uid}
+                  data-testid={`mine-approval-approve-${item.approval_uid}`}
+                  onclick={() => void approvePendingItem(item)}
+                >
+                  {t("mine.pending_approvals.approve_btn")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button nk-button-danger"
+                  disabled={approvalBusyUid === item.approval_uid}
+                  data-testid={`mine-approval-reject-${item.approval_uid}`}
+                  onclick={() => void rejectPendingItem(item)}
+                >
+                  {t("mine.pending_approvals.reject_btn")}
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem;">
       <section class="nk-card" data-testid="mine-favorites">
@@ -364,6 +566,37 @@
                   onclick={() => handleResumeAiSession(s.session_uid)}
                 >
                   {t("ai.mine.resume")}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <section class="nk-card" data-testid="mine-ai-runs">
+        <h2>{t("mine.ai_runs.title")} ({recentAiRuns.length})</h2>
+        {#if recentAiRuns.length === 0}
+          <p class="nk-muted">{t("mine.ai_runs.empty")}</p>
+        {:else}
+          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+            {#each recentAiRuns as r (r.run_uid)}
+              <li
+                class="nk-row"
+                style="justify-content: space-between; align-items: center; gap: 0.5rem;"
+                data-testid={`mine-ai-run-${r.run_uid}`}
+              >
+                <div>
+                  <strong>{r.run_uid}</strong>
+                  <div class="nk-muted" style="font-size: 0.85rem;">
+                    {runStatusLabel(t, r.status)} · {r.channel}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="nk-button"
+                  data-testid={`mine-ai-run-open-${r.run_uid}`}
+                  onclick={() => onNavigate(buildRunDeepLink(r.project_uid, r.run_uid))}
+                >
+                  {t("mine.ai_runs.open_btn")}
                 </button>
               </li>
             {/each}
