@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T18:41:21Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t145-automation-templates-deps.spec.ts:28:3 › T145 Bilingual Automation Templates Gallery, Zero-Duplicate Event Dispatch, Field Delete Dependencies & A11y › verifies all 6 bilingual templates, default disabled instantiation, zero-duplicate due_soon dispatch, automation_rule + ai_autofill field delete dependencies & zh-CN/en 390x844 axe 0 violations (4.1s)
+
+  1 passed (5.2s)
+## fullstack-e2e=OK

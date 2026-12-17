@@ -10,6 +10,8 @@ use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
 use nookrel_adapters::account_recovery::{AccountRecoveryService, RecoveryError, SmtpConfig};
 use nookrel_adapters::activity::ActivityService;
+use nookrel_adapters::agent_dispatch::AgentDispatchService;
+use nookrel_adapters::agent_management::AgentManagementService;
 use nookrel_adapters::ai_approvals::AiApprovalService;
 use nookrel_adapters::ai_autofill::AiAutofillService;
 use nookrel_adapters::ai_change_plans::AiChangePlanService;
@@ -29,6 +31,10 @@ use nookrel_adapters::ai_table_ops::AiTableOpsService;
 use nookrel_adapters::ai_tools::AiToolService;
 use nookrel_adapters::ai_workbooks::AiWorkbookService;
 use nookrel_adapters::auth::{AuthError, AuthService, LoginRateLimiter, RateLimitConfig};
+use nookrel_adapters::automations::AutomationService;
+use nookrel_adapters::backup_service::{
+    BackupService, ephemeral_backup_keyring, load_backup_keyring_from_file,
+};
 use nookrel_adapters::bootstrap::{BootstrapError, BootstrapService, InitRequest};
 use nookrel_adapters::credentials::{CredentialService, MasterKeyRing};
 use nookrel_adapters::db::DbPool;
@@ -50,15 +56,21 @@ use nookrel_adapters::file_uploads::FileUploadService;
 use nookrel_adapters::mcp_server::McpServerService;
 use nookrel_adapters::mine::MineService;
 use nookrel_adapters::oauth_service::OAuthService;
+use nookrel_adapters::object_gc::ObjectGcService;
+use nookrel_adapters::observability::OpsStatusService;
 use nookrel_adapters::offboarding::OffboardingService;
 use nookrel_adapters::notifications::NotificationService;
 use nookrel_adapters::progress::ProgressService;
+use nookrel_adapters::project_export::ProjectExportService;
 use nookrel_adapters::projects::ProjectService;
+use nookrel_adapters::restore_service::RestoreService;
 use nookrel_adapters::table_formula::FormulaService;
 use nookrel_adapters::table_relations::RelationService;
 use nookrel_adapters::table_views::TableViewsService;
 use nookrel_adapters::tables::TableService;
 use nookrel_adapters::tasks::TaskService;
+use nookrel_adapters::volume_migration::VolumeMigrationService;
+use nookrel_adapters::webhooks::WebhookService;
 use nookrel_adapters::session::{
     ActiveSession, COOKIE_NAME_DEV, COOKIE_NAME_SECURE, SessionError, SessionService,
     UserProfileSummary, build_clear_session_cookie, verify_write_origin_and_csrf,
@@ -129,6 +141,16 @@ pub struct AppServices {
     pub ai_workbooks: AiWorkbookService,
     pub ai_insights: AiInsightsService,
     pub external_ops: ExternalOpsService,
+    pub agent_management: AgentManagementService,
+    pub agent_dispatch: AgentDispatchService,
+    pub webhooks: WebhookService,
+    pub automations: AutomationService,
+    pub project_export: ProjectExportService,
+    pub backups: BackupService,
+    pub restore: RestoreService,
+    pub object_gc: ObjectGcService,
+    pub volume_migration: VolumeMigrationService,
+    pub ops_status: OpsStatusService,
     pub mcp_server: McpServerService,
     pub oauth: OAuthService,
     pub edit_lock: EditLockService,
@@ -225,7 +247,7 @@ impl AppServices {
         let ai_models = AiModelService::new(
             pool.clone(),
             credentials.clone(),
-            ai_keyring,
+            ai_keyring.clone(),
             governor.clone(),
         );
         let ai_runtime = AiRuntimeService::new(
@@ -291,6 +313,12 @@ impl AppServices {
         let external_ops = ExternalOpsService::new(pool.clone(), credentials.clone())
             .with_file_store(file_store.clone())
             .with_ai_runtime(ai_runtime.clone());
+        let agent_management = AgentManagementService::new(pool.clone(), credentials.clone());
+        let agent_dispatch = AgentDispatchService::new(pool.clone());
+        let webhooks = WebhookService::new(pool.clone(), credentials.clone(), ai_keyring);
+        let automations = AutomationService::new(pool.clone()).with_webhooks(webhooks.clone());
+        let project_export =
+            ProjectExportService::new(pool.clone(), file_store.clone(), state_dir.as_ref());
         let mcp_server = McpServerService::new(pool.clone(), external_ops.clone());
         let oauth = OAuthService::new(pool.clone());
         let recovery = AccountRecoveryService::new(
@@ -299,8 +327,75 @@ impl AppServices {
             sessions.clone(),
             smtp.clone(),
         );
-        let governance =
-            GovernanceService::new(pool.clone(), hasher.clone(), sessions.clone(), state_dir);
+        let governance = GovernanceService::new(
+            pool.clone(),
+            hasher.clone(),
+            sessions.clone(),
+            state_dir.as_ref(),
+        );
+        let backup_dir_env = std::env::var("NOOKREL_BACKUP_DIR")
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from);
+        let replication_dir_env = std::env::var("NOOKREL_BACKUP_REPLICATION_DIR")
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from);
+        let offline_dir_env = std::env::var("NOOKREL_BACKUP_OFFLINE_DIR")
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from);
+        let effective_backup_dir = backup_dir_env
+            .clone()
+            .unwrap_or_else(|| state_dir.as_ref().join("backups"));
+        let backup_keyring = match std::env::var("NOOKREL_BACKUP_KEY_FILE")
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+        {
+            Some(key_file) => load_backup_keyring_from_file(
+                Path::new(&key_file),
+                state_dir.as_ref(),
+                &effective_backup_dir,
+            )
+            .map_err(|e| format!("failed to load NOOKREL_BACKUP_KEY_FILE: {e}"))?,
+            None => ephemeral_backup_keyring().map_err(|e| e.to_string())?,
+        };
+        let backups = BackupService::new(
+            pool.clone(),
+            file_store.clone(),
+            governance.clone(),
+            backup_keyring,
+            state_dir.as_ref(),
+        )
+        .with_default_dirs(backup_dir_env.clone(), replication_dir_env, offline_dir_env);
+        let restore = RestoreService::new(
+            pool.clone(),
+            backups.clone(),
+            file_store.clone(),
+            governance.clone(),
+            sessions.clone(),
+            hasher.clone(),
+            search_index.clone(),
+            state_dir.as_ref(),
+        );
+        let object_gc = ObjectGcService::new(
+            pool.clone(),
+            file_store.clone(),
+            state_dir.as_ref(),
+            backup_dir_env.clone(),
+        );
+        let volume_migration =
+            VolumeMigrationService::new(pool.clone(), governance.clone(), restore.clone());
+        let ops_status = OpsStatusService::new(
+            pool.clone(),
+            file_store.clone(),
+            state_dir.as_ref(),
+            backup_dir_env,
+        );
         Ok(Self {
             pool,
             hasher,
@@ -354,6 +449,16 @@ impl AppServices {
             ai_workbooks,
             ai_insights,
             external_ops,
+            agent_management,
+            agent_dispatch,
+            webhooks,
+            automations,
+            project_export,
+            backups,
+            restore,
+            object_gc,
+            volume_migration,
+            ops_status,
             mcp_server,
             oauth,
             edit_lock,
@@ -373,6 +478,11 @@ impl AppServices {
     ) -> Self {
         self.external_ops = self.external_ops.with_rate_limit(cfg);
         self.mcp_server = McpServerService::new(self.pool.clone(), self.external_ops.clone());
+        self
+    }
+
+    pub fn with_backups(mut self, backups: BackupService) -> Self {
+        self.backups = backups;
         self
     }
 }
@@ -402,7 +512,7 @@ fn peer_ip(extensions: &Extensions) -> Option<IpAddr> {
         })
 }
 
-fn effective_allowed_origin(
+pub(crate) fn effective_allowed_origin(
     state: &WebState,
     svc: &AppServices,
     headers: &HeaderMap,

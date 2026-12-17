@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T16:11:51Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t047-mine-workspace.spec.ts:43:3 › T047 Personal workspace (Mine) › changes default home, completes task in-place, separates subtasks, invalidates revoked favorite, 0 axe violations (5.6s)
+
+  1 passed (6.6s)
+## fullstack-e2e=OK

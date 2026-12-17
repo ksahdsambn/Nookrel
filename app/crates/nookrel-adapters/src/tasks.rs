@@ -1847,8 +1847,28 @@ impl TaskService {
                     let ts = now_ms();
                     // Independent cancel flag: preserves status, prior_status, blocked_reason, and history.
                     tx.execute(
-                        "UPDATE tasks SET is_cancelled = 1, cancelled_at_ms = ?1, updated_by_uid = ?2, updated_at_ms = ?1, version = ?3 WHERE id = ?4",
+                        "UPDATE tasks
+                         SET is_cancelled = 1,
+                             cancelled_at_ms = ?1,
+                             agent_exec_state = CASE WHEN agent_exec_state IS NOT NULL THEN 'cancelled' ELSE NULL END,
+                             updated_by_uid = ?2,
+                             updated_at_ms = ?1,
+                             version = ?3
+                         WHERE id = ?4",
                         params![ts, actor_uid, ver + 1, task_id],
+                    )?;
+                    tx.execute(
+                        "UPDATE agent_task_dispatches
+                         SET execution_state = 'cancelled',
+                             lease_generation = lease_generation + 1,
+                             lease_token_hash = NULL,
+                             lease_channel = NULL,
+                             lease_holder_id = NULL,
+                             lease_claimed_at_ms = NULL,
+                             lease_expires_at_ms = NULL,
+                             updated_at_ms = ?1
+                         WHERE task_id = ?2",
+                        params![ts, task_id],
                     )?;
                     emit_business_event(&tx, &actor_uid, "task.cancelled", "task", &task_uid, ver + 1)?;
                     tx.commit()?;

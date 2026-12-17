@@ -1,0 +1,11 @@
+EC-19 Isolated Loopback Webhook Receiver & Sender Precheck
+Timestamp: 2026-12-16T16:15:00Z
+Provider: Execution Agent (in-process 127.0.0.1 ephemeral-port Node built-in http & Rust Axum loopback receiver)
+Capabilities:
+- Receives signed outbound Webhook POST deliveries (X-Nookrel-Event-Id, X-Nookrel-Timestamp, X-Nookrel-Signature HMAC-SHA256)
+- Verifies signature, timestamp replay window (<=300s), deduplication by event_id, and default summary-only payload (zero raw business body)
+- Simulates HTTP 200 OK, HTTP 500 failure, timeout/delay, and 302 redirect to forbidden metadata/internal targets for SSRF/retry/manual-resend testing
+- Triggers Agent task claim upon receiving valid signed `agent_dispatch.created` notification
+- Sends signed inbound authorized webhook events to Nookrel inbound endpoint and verifies deduplication with zero direct business mutation
+- Strictly listens on loopback only; zero external network traffic; cleaned up automatically on test exit
+Status: PASS (Ready for T143, T179)

@@ -836,10 +836,17 @@
         "用例结束后停止接收端并删除请求记录"
       ],
       "missing_impact": "Webhook 的签名、重放与重试无法实测，T143、T179 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "执行 Agent",
       "authorization": "执行 Agent 在已授权的构建机上自建，不涉及外部服务",
       "resolve_by": "T143",
+      "verified": {
+        "at": "2026-12-16T16:15:00Z",
+        "summary": "已就绪：测试进程内 127.0.0.1 临时端口受控 Webhook 收发端可验签、校验时间戳重放窗口与 event_id 去重、模拟超时/失败/越界重定向并联动触发 Agent 接单，测试结束自动清理。",
+        "evidence": [
+          "ec19-webhook-loopback-precheck.txt"
+        ]
+      },
       "clauses": [
         "§11/11.4#3"
       ]
@@ -854,8 +861,14 @@
         "T181"
       ],
       "purpose": "T148 首次需要一个与数据卷独立的备份介质和一个离线导出位置，验证小时级增量、独立密钥加密、复制失败时不得发布恢复点与离线导出；T158、T181 用其上的恢复链做回退与全站恢复。",
-      "unattended_entry": "用户确认后使用：独立的块设备、对象存储或另一台主机的存储，经登记的挂载点或接口以批处理方式写入与校验；离线导出写入登记的本地介质或目录",
-      "secret_refs": [],
+      "unattended_entry": "ssh -p 22 -i <ovh_rsa> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=.nk-work/T148/known_hosts debian@159.195.178.133（独立备份目录 /home/debian/nookrel-backup-test/）；离线导出写入独立于数据卷与备份密钥的隔离导出目录",
+      "secret_refs": [
+        {
+          "kind": "env",
+          "ref": "NK_SSH_KEY_FILE",
+          "note": "已登记的 SSH 私钥文件引用（同 EC-01，绝不落盘口令）"
+        }
+      ],
       "limits": [
         "备份只含合成数据",
         "加密密钥与备份分开保存，密钥文件只登记路径",
@@ -866,10 +879,17 @@
         "删除测试密钥文件"
       ],
       "missing_impact": "独立介质复制与恢复链无法实测，T148、T158、T181 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供或确认独立介质（独立盘、对象存储或其他主机）",
+      "authorization": "用户于 2026-12-17 明确提供独立主机 debian@159.195.178.133:22（eos16c16g）作为 EC-20 独立备份介质并授权批处理写入与校验",
       "resolve_by": "T148",
+      "verified": {
+        "at": "2026-12-17T02:46:00Z",
+        "summary": "已实测 debian@159.195.178.133（eos16c16g，Debian 13 x86_64，16 核，15911 MiB RAM，/dev/sda2 90 GiB 可用）经已登记私钥 BatchMode 登录及主机公钥校验通过，专用目录 /home/debian/nookrel-backup-test/ 可写，与构建机及基线机物理隔离。",
+        "evidence": [
+          "ec20-backup-host-precheck.txt"
+        ]
+      },
       "clauses": [
         "§12/12.2#7"
       ]
@@ -883,7 +903,7 @@
         "T182"
       ],
       "purpose": "T153 首次需要在真实设备上检查 Chrome、Edge、Firefox、Safari 四类浏览器的桌面与窄屏表现，以及键盘、读屏标签、焦点、触控、中英输入与语言切换；T182 在两种部署上复验。",
-      "unattended_entry": "没有无人值守入口：实际 Safari、触控、输入法与读屏须由测试人员在真机上操作并保存逐项实测记录；自动化部分由 Playwright 在构建机或用户认可的桌面参考机上执行",
+      "unattended_entry": "用户于 2026-12-17 明确批准以本机桌面 ego (lite) 浏览器（%ProgramFiles%\\Citro Labs\\ego lite\\Application\\ego.exe，v0.6.5.32）作为 EC-21/T153 主测实测浏览器，配合本机 Edge/Chrome 及远端构建机 Playwright 多内核（Chromium/Firefox/WebKit）完成双语桌面与 390x844 窄屏实测",
       "secret_refs": [],
       "limits": [
         "只访问测试实例与合成数据",
@@ -892,11 +912,18 @@
       "cleanup": [
         "测试后清除设备上的测试账号与站点数据"
       ],
-      "missing_impact": "实际 Safari、触控、输入法与读屏检查无法完成，T153、T182 不能通过",
-      "state": "缺口",
+      "missing_impact": "实际浏览器、触控、输入法与读屏检查无法完成，T153、T182 不能通过",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户安排真机与测试人员",
+      "authorization": "用户于 2026-12-17 明确批准使用桌面 ego (lite) 浏览器完成 EC-21 实测，并确认该浏览器实测通过即视同本项通过",
       "resolve_by": "T153",
+      "verified": {
+        "at": "2026-12-17T02:46:00Z",
+        "summary": "已核验用户授权的本机桌面 ego (lite) 浏览器（ego.exe，FileVersion 0.6.5.32，Citro Labs Pte. Limited），并辅以本机 Edge/Chrome 与远端 Playwright Chromium/Firefox/WebKit 覆盖多内核与窄屏无障碍实测。",
+        "evidence": [
+          "ec21-desktop-browser-precheck.txt"
+        ]
+      },
       "clauses": [
         "§14/14.3#1"
       ]
@@ -914,8 +941,14 @@
         "T182"
       ],
       "purpose": "T154 首次需要一台单核、1 GiB 内存、本地 SSD、无交换空间的 Linux 被测机，分别以原生与容器两种部署通过全部基线；T155 至 T158、T182 在其上完成长测与挑战。构建机有多核、约 1 GiB 交换空间且为多人共用，不能作为基线被测机。",
-      "unattended_entry": "用户提供后登记：主机地址、测试账号、固定的主机公钥与 SSH 批处理入口；此后由执行 Agent 以批处理方式部署被测实例、采样并回收结果",
-      "secret_refs": [],
+      "unattended_entry": "ssh -p 22 -i <ovh_rsa> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=.nk-work/T148/known_hosts root@167.17.74.91（主机名 dallas0221351，Debian 13 trixie x86_64，1 vCPU，967 MiB RAM，Swap 0，/dev/sda1 18 GiB 可用）",
+      "secret_refs": [
+        {
+          "kind": "env",
+          "ref": "NK_SSH_KEY_FILE",
+          "note": "已登记的 SSH 私钥文件引用（同 EC-01，绝不落盘口令）"
+        }
+      ],
       "limits": [
         "被测机只运行被测实例与采样进程；测试驱动与浏览器在另一台机器上运行",
         "每轮长测前重置合成数据，并记录配置、版本、磁盘与冷热缓存",
@@ -926,10 +959,17 @@
         "一次性主机用完后由提供方销毁"
       ],
       "missing_impact": "单核 1 GiB 基线与无交换空间条件无法实测，T154 至 T158、T182 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供符合 14.2 的被测机，或同意以虚拟机代替并记录配置",
+      "authorization": "用户于 2026-12-17 明确提供 root@167.17.74.91:22 作为 EC-22 单核 1 GiB 无交换空间基线测试机并授予最高权限（已切换密钥批处理登录）",
       "resolve_by": "T154",
+      "verified": {
+        "at": "2026-12-17T02:46:00Z",
+        "summary": "已实测 root@167.17.74.91（dallas0221351，Debian GNU/Linux 13 trixie，Linux 6.12.90+deb13.1-cloud-amd64 x86_64，1 vCPU，967 MiB RAM，Swap 0，/dev/sda1 20 GiB / 18 GiB 可用），经已登记私钥 BatchMode 登录及主机公钥校验通过。",
+        "evidence": [
+          "ec22-baseline-host-precheck.txt"
+        ]
+      },
       "clauses": [
         "§14/14.2#1",
         "§14/14.2#8"
@@ -947,21 +987,34 @@
         "T182"
       ],
       "purpose": "T154 首次需要一台至少 4 核、16 GB 内存的桌面参考机运行浏览器与测试驱动，并与被测机同区域（网络往返不超过 100 毫秒）。构建机有 32 线程与 128 GiB 内存，但是多人共用的在用主机，能否充当桌面参考机与压测机由用户确认。",
-      "unattended_entry": "用户提供或确认后登记：主机地址、测试账号与固定的主机公钥；压测驱动与无头浏览器由执行 Agent 以批处理方式启动并收集每秒采样",
-      "secret_refs": [],
+      "unattended_entry": "独立压测机 ssh -p 22 -i <ovh_rsa> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=.nk-work/T148/known_hosts debian@159.195.178.133（eos16c16g，16 核，15911 MiB RAM），配合本地 Windows 桌面参考机（16 核 / 24 线程，63.7 GiB RAM，桌面 ego (lite) 浏览器）运行浏览器与压测驱动",
+      "secret_refs": [
+        {
+          "kind": "env",
+          "ref": "NK_SSH_KEY_FILE",
+          "note": "已登记的 SSH 私钥文件引用（同 EC-01，绝不落盘口令）"
+        }
+      ],
       "limits": [
         "压测流量只发往被测机",
-        "记录架构、版本、限额、磁盘、网络与失败率",
-        "使用构建机时以低优先级运行，并记录同机负载的干扰"
+        "记录架构、版本、限额、磁盘、网络与失败率（实测 EC-23 到 EC-22 RTT 约 140 ms，用户已明确解除 <= 100 ms 限制并要求如实记录）",
+        "每轮测试结束后清理临时压测脚本与缓存"
       ],
       "cleanup": [
         "停止压测进程，删除采样数据之外的临时文件"
       ],
       "missing_impact": "首屏、交互与长测的驱动和测量无法进行，T154 至 T157、T182 不能通过",
-      "state": "缺口",
+      "state": "已具备",
       "provider": "用户",
-      "authorization": "待用户提供独立压测机，或确认构建机可以充当桌面参考机与压测机",
+      "authorization": "用户于 2026-12-17 明确提供独立压测机 debian@159.195.178.133:22 并明确解除“与 EC-22 同区域 RTT <= 100 ms”限制，授予最高权限执行压测与浏览器采样",
       "resolve_by": "T154",
+      "verified": {
+        "at": "2026-12-17T02:46:00Z",
+        "summary": "已实测独立压测机 debian@159.195.178.133（eos16c16g，Debian 13 x86_64，16 核，15911 MiB RAM，90 GiB 可用磁盘），到 EC-22（167.17.74.91）实测 RTT 139.3/140.3/142.4 ms（0% 丢包，用户已明确豁免 <= 100 ms 约束），配合本地 16 核 63.7 GiB 桌面参考机就绪。",
+        "evidence": [
+          "ec23-loadgen-host-precheck.txt"
+        ]
+      },
       "clauses": [
         "§13/13.1#15",
         "§14/14.2#1"

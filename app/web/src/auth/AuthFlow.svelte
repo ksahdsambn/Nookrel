@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { apiRequest, type ApiError, type AuthStatus, type SessionUser, setCsrfToken } from "../api/client";
   import type { Locale } from "../i18n/index";
 
@@ -58,8 +59,16 @@
 
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
+  let OwnerRecoveryComp = $state<Component<any> | null>(null);
 
   $effect(() => {
+    if (routePath.startsWith("/restore-recover") && !OwnerRecoveryComp) {
+      void import("../settings/OwnerRecoveryPanel.svelte")
+        .then((m) => {
+          OwnerRecoveryComp = m.default;
+        })
+        .catch(() => {});
+    }
     if (routePath.startsWith("/invite/")) {
       const tok = decodeURIComponent(routePath.slice("/invite/".length));
       if (tok && !inviteToken) inviteToken = tok;
@@ -436,6 +445,19 @@
         </button>
       </div>
     </form>
+  {:else if routePath.startsWith("/restore-recover")}
+    {#if OwnerRecoveryComp}
+      <OwnerRecoveryComp
+        {t}
+        onRecovered={async () => {
+          onNavigate("/settings/backups");
+          await onInitialized();
+        }}
+        onBackLogin={() => onNavigate("/login")}
+      />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
   {:else if routePath.startsWith("/verify-email")}
     <h1>{t("auth.verify.title")}</h1>
     {#if verifyDone}
@@ -492,6 +514,14 @@
       </button>
       <button type="button" class="nk-button-link" onclick={() => onNavigate("/invite")}>
         {t("auth.login.invite_link")}
+      </button>
+      <button
+        type="button"
+        class="nk-button-link"
+        data-testid="owner-recovery-link"
+        onclick={() => onNavigate("/restore-recover")}
+      >
+        {t("auth.login.owner_recovery_link")}
       </button>
     </div>
     <p class="nk-muted" style="margin-top: 1rem;">{t("auth.login.recovery_note")}</p>

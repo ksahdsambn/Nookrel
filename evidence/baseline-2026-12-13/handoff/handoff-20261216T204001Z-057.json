@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-16T20:40:01.323Z",
+  "reason": "会话 07 执行至 T147 全部连续通过（T139–T147 共 9 项，T001–T147 连续 147 项），T148 到期外部条件 EC-20（独立备份介质与离线导出位置，提供方：用户）处于缺口状态，按实施计划第一章与会话计划第 2.2.6、3 节于 T147 通过后、T148 领取前停止并交接（等待解阻），不跳过、不提前开发后续任务、不发布生产",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261216T204001Z-057.md",
+  "session": "会话 07",
+  "task": "T147",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T147",
+  "first_unpassed": "T148",
+  "ledger_last_record_id": "REC-T147-0811",
+  "ledger_sha256": "8AEFB7B7D695BA41DBD4D98821A1BB64F69E95627C593C795EF271C5E4350E1B",
+  "traceability_sha256": "F7F09D7F9C745324F444E21BB576CA30769411AD8B42612E60B58A1FAA2D47D8",
+  "trace_verify": true,
+  "evidence_digest": "26B2E99350777EDB1B7B2AC237D6AB127BDA7D10A738F14481431241B12E679D",
+  "evidence_files": 948,
+  "workspace_digest": "62725D810CCF50A12C44CEF84BAD024DDF7B882BF86FFE33537A32A23C5AA42A",
+  "workspace_file_count": 901,
+  "git_head": "3885ce0a10382588820be8d297e8b62febbb63ed",
+  "dispatch": "等待解阻"
+}

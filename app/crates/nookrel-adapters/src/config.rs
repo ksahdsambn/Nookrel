@@ -15,6 +15,9 @@ use time::OffsetDateTime;
 pub const VOLUME_MARKER_FILE: &str = ".nookrel-volume.json";
 /// OS-level exclusive lock file preventing two instances from owning the same `data_dir`.
 pub const INSTANCE_LOCK_FILE: &str = "nookrel.instance.lock";
+/// Retired-volume marker written atomically on whole-volume migration cutover (T150).
+/// Startup MUST refuse any `data_dir` containing this file to guarantee zero dual-write.
+pub const VOLUME_RETIRED_FILE: &str = "volume.retired";
 /// Minimum raw key length (32 bytes = 256 bits).
 pub const MIN_MASTER_KEY_BYTES: usize = 32;
 
@@ -208,6 +211,14 @@ pub struct VolumeIdentity {
     pub initialized_at_rfc3339: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VolumeRetiredMarker {
+    pub migration_id: String,
+    pub instance_id: String,
+    pub migrated_to: String,
+    pub retired_at_ms: i64,
+}
+
 /// Active exclusive lock on `data_dir`. Released automatically when dropped.
 #[derive(Debug)]
 pub struct InstanceLockGuard {
@@ -242,6 +253,13 @@ pub enum StartupError {
     },
     #[error("data directory is already locked by another Nookrel instance")]
     AlreadyLocked,
+    #[error(
+        "VOLUME_RETIRED_MIGRATED: volume was migrated (migration_id={migration_id}) to '{migrated_to}'; refusing startup to prevent dual-write"
+    )]
+    VolumeRetired {
+        migration_id: String,
+        migrated_to: String,
+    },
     #[error("I/O error: {0}")]
     Io(String),
 }
@@ -505,6 +523,57 @@ pub fn check_not_network_fs(target: &Path) -> Result<(), StartupError> {
     Ok(())
 }
 
+/// Acquire the OS-level exclusive lock on a Nookrel volume directory (`INSTANCE_LOCK_FILE`).
+pub fn acquire_volume_lock(data_dir: &Path) -> Result<InstanceLockGuard, StartupError> {
+    let lock_path = data_dir.join(INSTANCE_LOCK_FILE);
+    let lock_file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|e| StartupError::DirectoryPermission(e.to_string()))?;
+    lock_file
+        .try_lock()
+        .map_err(|_| StartupError::AlreadyLocked)?;
+    Ok(InstanceLockGuard {
+        _file: lock_file,
+        lock_path,
+    })
+}
+
+/// Read `.nookrel-volume.json` if present in `data_dir`.
+pub fn read_volume_identity(data_dir: &Path) -> Result<Option<VolumeIdentity>, StartupError> {
+    let marker_path = data_dir.join(VOLUME_MARKER_FILE);
+    if !marker_path.exists() {
+        return Ok(None);
+    }
+    let raw = fs::read_to_string(&marker_path)
+        .map_err(|e| StartupError::Io(format!("read volume marker failed: {e}")))?;
+    let identity: VolumeIdentity = serde_json::from_str(&raw)
+        .map_err(|e| StartupError::Io(format!("corrupt volume marker: {e}")))?;
+    Ok(Some(identity))
+}
+
+/// Check whether `data_dir` has been retired by whole-volume migration (T150).
+pub fn check_volume_not_retired(data_dir: &Path) -> Result<(), StartupError> {
+    let retired_path = data_dir.join(VOLUME_RETIRED_FILE);
+    if retired_path.exists() {
+        let parsed = fs::read_to_string(&retired_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<VolumeRetiredMarker>(&s).ok());
+        let (migration_id, migrated_to) = match parsed {
+            Some(m) => (m.migration_id, m.migrated_to),
+            None => ("unknown".to_owned(), "unknown".to_owned()),
+        };
+        return Err(StartupError::VolumeRetired {
+            migration_id,
+            migrated_to,
+        });
+    }
+    Ok(())
+}
+
 /// Verify `data_dir` exists, is a local writable directory, acquire an exclusive OS lock,
 /// and validate (or explicitly first-initialize) the volume identity marker.
 pub fn verify_and_lock_volume(
@@ -517,6 +586,7 @@ pub fn verify_and_lock_volume(
     }
 
     check_not_network_fs(&cfg.data_dir)?;
+    check_volume_not_retired(&cfg.data_dir)?;
 
     // Check empty volume before creating any lock/marker files when first-init is forbidden.
     let marker_path = cfg.data_dir.join(VOLUME_MARKER_FILE);
@@ -525,23 +595,7 @@ pub fn verify_and_lock_volume(
     }
 
     // Acquire OS-level exclusive lock on data_dir first so concurrent startups get AlreadyLocked.
-    let lock_path = cfg.data_dir.join(INSTANCE_LOCK_FILE);
-    let lock_file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&lock_path)
-        .map_err(|e| StartupError::DirectoryPermission(e.to_string()))?;
-
-    lock_file
-        .try_lock()
-        .map_err(|_| StartupError::AlreadyLocked)?;
-
-    let guard = InstanceLockGuard {
-        _file: lock_file,
-        lock_path,
-    };
+    let guard = acquire_volume_lock(&cfg.data_dir)?;
 
     // Verify write permission with a unique PID-scoped probe filename (safe against prior crashes).
     let probe_path = cfg

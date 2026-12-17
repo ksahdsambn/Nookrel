@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
@@ -201,6 +201,16 @@
 
   // T041 Three views (list / board / calendar) & drag-drop state
   let viewMode = $state<"list" | "board" | "calendar">("list");
+  let dispatchOpen = $state(false);
+  let AgentDispatchComp = $state<Component<any> | null>(null);
+
+  async function toggleAgentDispatch(): Promise<void> {
+    dispatchOpen = !dispatchOpen;
+    if (dispatchOpen && !AgentDispatchComp) {
+      const mod = await import("./AgentDispatchPanel.svelte");
+      AgentDispatchComp = mod.default;
+    }
+  }
   let draggedTaskUid = $state<string | null>(null);
   let calYear = $state(2026);
   let calMonth = $state(12); // 1..12
@@ -939,7 +949,31 @@
     >
       {t("task.view.calendar")}
     </button>
+    <button
+      type="button"
+      class="nk-button"
+      aria-pressed={dispatchOpen}
+      data-testid="open-agent-dispatch-btn"
+      onclick={() => void toggleAgentDispatch()}
+    >
+      {t("tasks.dispatch.open_btn")}
+    </button>
   </div>
+
+  {#if dispatchOpen}
+    {#if AgentDispatchComp}
+      <AgentDispatchComp
+        {t}
+        {locale}
+        {projectUid}
+        {canWrite}
+        assignables={workspace.assignables}
+        onDispatched={() => void loadWorkspace()}
+      />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {/if}
 
   <div class="nk-grid-2" data-testid="tasks-workspace">
     <div>

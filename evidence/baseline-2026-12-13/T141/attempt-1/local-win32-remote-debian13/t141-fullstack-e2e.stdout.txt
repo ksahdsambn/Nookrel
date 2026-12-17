@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-16T14:55:29Z
+## server-ready=OK
+
+Running 2 tests using 1 worker
+
+  ✓  1 e2e/t140-agent-dispatch.spec.ts:19:3 › T140 Bilingual Agent Task Dispatch Panel, Preflight, Remind & A11y › verifies under-privileged preflight/submit block, offline warning, separate base/exec badges, remind persistence, duplicate warning, zh-CN/en & 390x844 axe 0 violations (4.8s)
+  ✓  2 e2e/t141-agent-lifecycle.spec.ts:19:3 › T141 Bilingual Agent Dispatch Lifecycle (Progress, Sanitization, Approval Pause/Resolve, Reassign, Cancel & A11y) › verifies progress sanitization, approval-pause approve/reject transitions, reassign cutoff, cancel persistence, zh-CN/en & 390x844 axe 0 violations (5.2s)
+
+  2 passed (11.2s)
+## fullstack-e2e=OK

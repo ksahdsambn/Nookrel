@@ -1,0 +1,149 @@
+## clients-t143-start 2026-12-16T16:43:19Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:8065
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+## ec19-loopback-mode=container-shared-netns-127.0.0.1
+{
+  "ok": true,
+  "base_url": "http://127.0.0.1:8080",
+  "project_uid": "prj-84f89a5c1a8d796eee82aa9f",
+  "agent_uid": "agt_5cbd734299783b54",
+  "task_uid": "tsk_22c3e4345b62fc9fbc85",
+  "use_sdk": true,
+  "mcp_transport": "official-sdk",
+  "webhook_receiver_base_url": "http://127.0.0.1:40543",
+  "webhooks": {
+    "ok_uid": "whk_580c7691347983b99f04",
+    "redirect_uid": "whk_95f72882fa73a4e52b6c",
+    "timeout_uid": "whk_bde276989455fc90f563",
+    "flaky_uid": "whk_29f4f2103dcccd8b9035",
+    "flaky_delivery_uid": "wdel_a22f5fa5b23c0f86fd3d",
+    "inbound_source_uid": "inwh_179357de927b832a8d16"
+  },
+  "secrets_redacted": {
+    "agent_rest_token": "nka_***15",
+    "agent_mcp_token": "nka_***6c",
+    "ok_webhook_secret": "whse***65",
+    "inbound_source_secret": "whse***e1",
+    "claimed_lease_token": "nkl_***ea"
+  },
+  "total_checks": 23,
+  "checks": [
+    {
+      "name": "t143_auth_status_200",
+      "ok": true,
+      "detail": "status=200 initialized=false"
+    },
+    {
+      "name": "t143_bootstrap_setup_201",
+      "ok": true,
+      "detail": "status=201 admin_uid=usr-f47a7dd6c2242fcc8a346646"
+    },
+    {
+      "name": "t143_root_admin_login_200",
+      "ok": true,
+      "detail": "status=200 uid=usr-f47a7dd6c2242fcc8a346646"
+    },
+    {
+      "name": "t143_create_project_201",
+      "ok": true,
+      "detail": "status=201 project=prj-84f89a5c1a8d796eee82aa9f"
+    },
+    {
+      "name": "t143_create_agent_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_5cbd734299783b54 rest=nka_***15 mcp=nka_***6c"
+    },
+    {
+      "name": "t143_reject_metadata_ssrf_target",
+      "ok": true,
+      "detail": "status=403 code=OUTBOUND_TARGET_BLOCKED"
+    },
+    {
+      "name": "t143_reject_unapproved_private_loopback_target",
+      "ok": true,
+      "detail": "status=403 code=OUTBOUND_TARGET_BLOCKED"
+    },
+    {
+      "name": "t143_create_ok_webhook_onetime_secret_201",
+      "ok": true,
+      "detail": "status=201 uid=whk_580c7691347983b99f04 secret=whse***65"
+    },
+    {
+      "name": "t143_reread_webhooks_zero_plaintext_secret",
+      "ok": true,
+      "detail": "status=200 leaked=false"
+    },
+    {
+      "name": "t143_dispatch_task_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_22c3e4345b62fc9fbc85"
+    },
+    {
+      "name": "t143_outbound_dispatch_webhook_signed_and_summary_only",
+      "ok": true,
+      "detail": "received=true sig_ok=true tampered_rejected=true resource_uid=tsk_22c3e4345b62fc9fbc85 leaked_sentinel=false"
+    },
+    {
+      "name": "t143_valid_signed_webhook_triggers_mcp_claim_tampered_ignored",
+      "ok": true,
+      "detail": "transport=official-sdk claimed=true state=claimed lease=nkl_***ea"
+    },
+    {
+      "name": "t143_redirect_to_metadata_blocked_not_delivered",
+      "ok": true,
+      "detail": "status=dead_letter err=OUTBOUND_REDIRECT_BLOCKED: outbound target blocked: cloud metadata endpoint unconditionally forbidden: 169.254.169.254"
+    },
+    {
+      "name": "t143_timeout_delivery_marked_failed_or_dead_letter",
+      "ok": true,
+      "detail": "status=dead_letter attempts=1 err=delivery timeout after 400ms"
+    },
+    {
+      "name": "t143_flaky_first_attempt_fails_500",
+      "ok": true,
+      "detail": "delivery=wdel_a22f5fa5b23c0f86fd3d status=dead_letter http=500"
+    },
+    {
+      "name": "t143_manual_resend_recovers_to_delivered",
+      "ok": true,
+      "detail": "status=200 del_status=delivered attempts=2"
+    },
+    {
+      "name": "t143_create_inbound_source_onetime_secret_201",
+      "ok": true,
+      "detail": "status=201 source=inwh_179357de927b832a8d16 secret=whse***e1"
+    },
+    {
+      "name": "t143_inbound_invalid_signature_rejected_401",
+      "ok": true,
+      "detail": "status=401 code=WEBHOOK_SIGNATURE_INVALID"
+    },
+    {
+      "name": "t143_inbound_expired_timestamp_rejected_401",
+      "ok": true,
+      "detail": "status=401 code=WEBHOOK_TIMESTAMP_EXPIRED"
+    },
+    {
+      "name": "t143_inbound_valid_signed_event_201_not_dedup",
+      "ok": true,
+      "detail": "status=201 accepted=true dedup=false"
+    },
+    {
+      "name": "t143_inbound_duplicate_event_id_deduplicated_200",
+      "ok": true,
+      "detail": "status=200 accepted=true dedup=true"
+    },
+    {
+      "name": "t143_inbound_event_registered_once_zero_business_writes",
+      "ok": true,
+      "detail": "matching_events=1 tasks_before=1 tasks_after=1"
+    },
+    {
+      "name": "t143_output_secrets_and_signing_keys_redacted_clean",
+      "ok": true,
+      "detail": "verified_zero_raw_secrets=12"
+    }
+  ]
+}
+## clients-t143=OK

@@ -792,4 +792,19 @@ impl FileStore {
             .await
             .map_err(FileStoreError::from)?
     }
+
+    /// Returns `true` when any active online backup currently holds a pin on `blake3_hex`.
+    pub fn has_active_backup_pin(
+        conn: &rusqlite::Connection,
+        blake3_hex: &str,
+    ) -> Result<bool, rusqlite::Error> {
+        let pinned: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM backup_object_pins WHERE object_kind = 'file_blob' AND object_key = ?1 LIMIT 1",
+                params![blake3_hex],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(pinned.is_some())
+    }
 }

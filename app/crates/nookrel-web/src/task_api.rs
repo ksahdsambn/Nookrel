@@ -1112,7 +1112,10 @@ pub fn task_routes() -> Router<WebState> {
             "/api/v1/projects/{project_uid}/milestones/{milestone_uid}",
             post(update_milestone),
         )
-        .route("/api/v1/projects/{project_uid}/tasks", post(create_task))
+        .route(
+            "/api/v1/projects/{project_uid}/tasks",
+            get(get_workspace).post(create_task),
+        )
         .route(
             "/api/v1/projects/{project_uid}/tasks/{task_uid}",
             get(get_task).post(update_task),

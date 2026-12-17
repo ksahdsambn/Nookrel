@@ -2084,13 +2084,15 @@ impl OAuthService {
                         display_name: String,
                         owner_user_id: i64,
                         status: String,
+                        needs_owner_reconfirmation: i64,
                         mcp_enabled: i64,
                         can_create_project: i64,
                         locale: String,
                     }
                     let agent: Option<AgentRow> = conn
                         .query_row(
-                            "SELECT id, display_name, owner_user_id, status, mcp_enabled,
+                            "SELECT id, display_name, owner_user_id, status,
+                                    needs_owner_reconfirmation, mcp_enabled,
                                     can_create_project, locale
                              FROM agents
                              WHERE agent_uid = ?1
@@ -2102,9 +2104,10 @@ impl OAuthService {
                                     display_name: r.get(1)?,
                                     owner_user_id: r.get(2)?,
                                     status: r.get(3)?,
-                                    mcp_enabled: r.get(4)?,
-                                    can_create_project: r.get(5)?,
-                                    locale: r.get(6)?,
+                                    needs_owner_reconfirmation: r.get(4)?,
+                                    mcp_enabled: r.get(5)?,
+                                    can_create_project: r.get(6)?,
+                                    locale: r.get(7)?,
                                 })
                             },
                         )
@@ -2114,9 +2117,13 @@ impl OAuthService {
                             "linked agent no longer exists".to_owned(),
                         )));
                     };
-                    if ag.status != "active" || ag.mcp_enabled == 0 {
+                    if ag.status != "active"
+                        || ag.needs_owner_reconfirmation != 0
+                        || ag.mcp_enabled == 0
+                    {
                         return Ok(Err(ExternalOpsError::TokenRevoked(
-                            "linked agent disabled or MCP channel off".to_owned(),
+                            "linked agent disabled, requires reconfirmation, or MCP channel off"
+                                .to_owned(),
                         )));
                     }
 

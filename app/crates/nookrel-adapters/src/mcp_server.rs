@@ -21,6 +21,9 @@
 //! - Zero auto-start (`R11/11.3#2b`): connecting MCP or calling `nookrel.diag.progress_probe`
 //!   NEVER creates/starts business tasks or spawns external programs.
 
+use crate::agent_dispatch::AgentDispatchService;
+use crate::agent_management::AgentManagementService;
+use crate::credentials::CredentialService;
 use crate::db::{DbError, DbPool};
 use crate::external_ops::{
     ExtApiErrorPayload, ExternalCaller, ExternalChannel, ExternalOpsError, ExternalOpsService,
@@ -451,7 +454,9 @@ impl LiveAgentCapabilities {
             }
             spec.required_categories.iter().any(|cat| {
                 !p.denies.iter().any(|d| d == cat)
-                    && p.grants.iter().any(|g| g == cat || g == "*")
+                    && p.grants
+                        .iter()
+                        .any(|g| g == cat || (*cat != "member_manage" && g == "*"))
             })
         })
     }
@@ -491,7 +496,10 @@ impl LiveAgentCapabilities {
             let allowed = !row.denies.iter().any(|d| d == "*")
                 && spec.required_categories.iter().any(|cat| {
                     !row.denies.iter().any(|d| d == cat)
-                        && row.grants.iter().any(|g| g == cat || g == "*")
+                        && row
+                            .grants
+                            .iter()
+                            .any(|g| g == cat || (*cat != "member_manage" && g == "*"))
                 });
             if !allowed {
                 return Err(ExternalOpsError::Forbidden(format!(
@@ -798,6 +806,8 @@ fn render_tool_descriptor(spec: &McpToolSpec, locale: Locale) -> McpToolDescript
 pub struct McpServerService {
     pool: Arc<DbPool>,
     external_ops: ExternalOpsService,
+    agent_management: AgentManagementService,
+    agent_dispatch: AgentDispatchService,
     sessions: Arc<Mutex<HashMap<String, McpSessionInfo>>>,
     inflight: Arc<Mutex<HashMap<String, McpCancelToken>>>,
 }
@@ -806,9 +816,14 @@ impl McpServerService {
     pub fn new(pool: Arc<DbPool>, external_ops: ExternalOpsService) -> Self {
         // Retain compile-time linkage to locked `rmcp = "=3.13.0"` transport config.
         let _ = rmcp_streamable_http_server_config_type_name();
+        let agent_management =
+            AgentManagementService::new(pool.clone(), CredentialService::new(pool.clone()));
+        let agent_dispatch = AgentDispatchService::new(pool.clone());
         Self {
             pool,
             external_ops,
+            agent_management,
+            agent_dispatch,
             sessions: Arc::new(Mutex::new(HashMap::new())),
             inflight: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -1034,6 +1049,68 @@ impl McpServerService {
     where
         F: Fn(McpProgressEvent) + Send + Sync,
     {
+        let project_uid_for_log = arguments
+            .get("project_uid")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let now = now_ms(now_override);
+        let res = self
+            .call_tool_inner(
+                caller,
+                request_id,
+                tool_name,
+                arguments,
+                cancel_token,
+                on_progress,
+                now_override,
+            )
+            .await;
+        let ch = if caller.oauth_delegation_uid.is_some() {
+            "oauth_mcp"
+        } else {
+            "mcp"
+        };
+        let (outcome, status_code) = match &res {
+            Ok(_) => ("allowed", 200_i64),
+            Err(e) => {
+                let (st, _) = e.to_api_payload(caller.effective_locale, request_id);
+                let out = if st == 403 { "denied" } else { "error" };
+                (out, i64::from(st))
+            }
+        };
+        let _ = self
+            .agent_management
+            .record_call_log(
+                &caller.agent_uid,
+                Some(&caller.token_uid),
+                ch,
+                tool_name.trim(),
+                project_uid_for_log.as_deref(),
+                outcome,
+                status_code,
+                request_id,
+                now,
+            )
+            .await;
+        res
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn call_tool_inner<F>(
+        &self,
+        caller: &ExternalCaller,
+        request_id: &str,
+        tool_name: &str,
+        arguments: Value,
+        cancel_token: McpCancelToken,
+        on_progress: F,
+        now_override: Option<i64>,
+    ) -> Result<McpCallToolOutput, ExternalOpsError>
+    where
+        F: Fn(McpProgressEvent) + Send + Sync,
+    {
         let clean_name = tool_name.trim();
         let Some(spec) = all_mcp_tool_specs().find(|t| t.name == clean_name) else {
             return Err(ExternalOpsError::NotFound(format!(
@@ -1135,6 +1212,8 @@ impl McpServerService {
 
         if let Some(collab_res) = dispatch_collab_tool(
             &self.external_ops,
+            &self.agent_management,
+            &self.agent_dispatch,
             caller,
             &caps,
             request_id,

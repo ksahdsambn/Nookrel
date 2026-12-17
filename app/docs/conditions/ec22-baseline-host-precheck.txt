@@ -1,0 +1,14 @@
+EC-22 单核 1 GiB 无交换空间基线测试机预检记录
+验证时间: 2026-12-17T02:46:00Z
+授权来源: 用户于 2026-12-17 明确提供 root@167.17.74.91:22 作为 EC-22 基线测试机并授予最高权限；已配置受登记私钥认证（BatchMode=yes，不保存任何明文口令）
+
+主机与资源实测:
+- 主机地址: 167.17.74.91:22 (hostname: dallas0221351)
+- 操作系统: Debian GNU/Linux 13 (trixie), Linux 6.12.90+deb13.1-cloud-amd64 x86_64
+- CPU: 1 vCPU
+- 内存: 967 MiB RAM (约 1 GiB，可用 692 MiB)
+- 交换空间: Swap 0 MiB (swapon --show 为空，严格无交换空间)
+- 本地磁盘: /dev/sda1 20 GiB 总容量，18 GiB 可用 (使用率 6%)
+- 预装工具: /usr/bin/python3, /usr/bin/curl (T154 阶段按用户授权安装 Docker 以依次实测原生与单容器双部署)
+- 批处理入口: ssh -i <ovh_rsa> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=.nk-work/T148/known_hosts root@167.17.74.91
+- 结论: EC-22 已具备，严格满足 PRD 14.2 单核 1 GiB 无交换空间基线测试机要求。

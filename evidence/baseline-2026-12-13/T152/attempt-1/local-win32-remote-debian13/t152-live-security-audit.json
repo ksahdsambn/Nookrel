@@ -1,0 +1,234 @@
+{
+  "ok": true,
+  "task": "T152",
+  "run_id": "t152-1797492952092-32b797",
+  "build_host": "debian@51.161.87.152",
+  "elapsed_secs": 28.11,
+  "inner_audit": {
+    "ok": true,
+    "mode": "inner-audit",
+    "use_sdk": true,
+    "projects": {
+      "alpha_uid": "prj-2ca5322b3de080d5e03043fc",
+      "beta_uid": "prj-eceb7046aca94c6ca0904ca5"
+    },
+    "receivers": {
+      "ec13_model_captures": 1,
+      "ec13_alpha_canary_leaks": 0,
+      "ec19_webhook_captures": 1,
+      "ec19_leak_hits": 0,
+      "ec19_hmac_verified": true
+    },
+    "admin_scrubbing": {
+      "logs_items": 59,
+      "audit_items": 41,
+      "logs_secret_hits": 0,
+      "audit_secret_hits": 0
+    },
+    "elapsed_ms": 5848,
+    "total_checks": 37,
+    "checks": [
+      {
+        "name": "t152_auth_status_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t152_bootstrap_201",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t152_root_admin_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t152_users_created",
+        "ok": true,
+        "detail": "betaEd=usr-4d040bd00e4197dd9cc29933 outsider=usr-5e89447f1c9964bc756bad94"
+      },
+      {
+        "name": "t152_alpha_project_created",
+        "ok": true,
+        "detail": "alpha=prj-2ca5322b3de080d5e03043fc"
+      },
+      {
+        "name": "t152_alpha_task_seeded",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t152_alpha_doc_v1_v2_canaries_seeded",
+        "ok": true,
+        "detail": "doc=doc-b9febd2cae47af6ed46d v2_status=200"
+      },
+      {
+        "name": "t152_alpha_record_and_file_canaries_seeded",
+        "ok": true,
+        "detail": "table=tbl_cb2dd839eec87178 file=fil_60fc8da06a936999"
+      },
+      {
+        "name": "t152_beta_project_doc_and_file_seeded",
+        "ok": true,
+        "detail": "beta=prj-eceb7046aca94c6ca0904ca5 doc=doc-fac5c1394972ceb37c2f file=fil_27f9161d9c7fc755"
+      },
+      {
+        "name": "t152_beta_agent_rest_and_mcp_tokens_issued",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t152_rest_projects_list_scoped_to_beta_only",
+        "ok": true,
+        "detail": "status=200 sees_alpha=false"
+      },
+      {
+        "name": "t152_rest_alpha_denied_prj-2ca5322b3de080d5e03043fc",
+        "ok": true,
+        "detail": "status=404 clean=true"
+      },
+      {
+        "name": "t152_rest_alpha_denied_tasks",
+        "ok": true,
+        "detail": "status=404 clean=true"
+      },
+      {
+        "name": "t152_rest_alpha_denied_doc-b9febd2cae47af6ed46d",
+        "ok": true,
+        "detail": "status=404 clean=true"
+      },
+      {
+        "name": "t152_rest_alpha_denied_versions",
+        "ok": true,
+        "detail": "status=404 clean=true"
+      },
+      {
+        "name": "t152_rest_search_zero_alpha_or_history_leak",
+        "ok": true,
+        "detail": "s2=200 s1=200"
+      },
+      {
+        "name": "t152_credential_channel_isolation_all_cross_uses_rejected",
+        "ok": true,
+        "detail": "rest->mcp=403 rest->web=401 mcp->rest=403 model->rest=403 model->mcp=403"
+      },
+      {
+        "name": "t152_mcp_bearer_sdk_connect_and_list_tools",
+        "ok": true,
+        "detail": "sdk=true tools=47"
+      },
+      {
+        "name": "t152_mcp_bearer_projects_scoped_beta_only",
+        "ok": true,
+        "detail": "sdk=true beta_present=true alpha_absent=true"
+      },
+      {
+        "name": "t152_mcp_bearer_alpha_project_denied_zero_leak",
+        "ok": true,
+        "detail": "denied=true"
+      },
+      {
+        "name": "t152_mcp_bearer_alpha_doc_history_denied_zero_leak",
+        "ok": true,
+        "detail": "denied=true"
+      },
+      {
+        "name": "t152_mcp_bearer_search_zero_alpha_canary",
+        "ok": true,
+        "detail": "clean=true"
+      },
+      {
+        "name": "t152_ec13_loopback_model_configured",
+        "ok": true,
+        "detail": "target_status=201 model_status=201 model=mdl-56c0aff854f2fd1b071d ai_cfg=200"
+      },
+      {
+        "name": "t152_beta_editor_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t152_ec13_actual_model_receiver_captured_zero_alpha_leak",
+        "ok": true,
+        "detail": "disc=200 status=200 captures=1 leaks=0"
+      },
+      {
+        "name": "t152_ec19_loopback_webhook_subscribed",
+        "ok": true,
+        "detail": "status=201 webhook=whk_da4dfc271e0c0a6739be"
+      },
+      {
+        "name": "t152_ec19_actual_webhook_receiver_summary_only_zero_leak",
+        "ok": true,
+        "detail": "dispatch=200 captures=1 leaks=0 hmac=true"
+      },
+      {
+        "name": "t152_mcp_oauth_pkce_token_issued",
+        "ok": true,
+        "detail": "reg=201 dec=200 tok=200"
+      },
+      {
+        "name": "t152_mcp_oauth_scoped_to_beta_only",
+        "ok": true,
+        "detail": "sdk=true"
+      },
+      {
+        "name": "t152_pre_revocation_download_and_upload_session_ok",
+        "ok": true,
+        "detail": "dl=200 upload_sess=upl_4b14ec56b8ea87c90746"
+      },
+      {
+        "name": "t152_mcp_oauth_write_blocked_immediately_on_delegator_downgrade",
+        "ok": true,
+        "detail": "denied=true"
+      },
+      {
+        "name": "t152_beta_editor_removed_from_project",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t152_revocation_cuts_off_upload_resume_historical_download_and_search",
+        "ok": true,
+        "detail": "chunk=404 complete=404 dl=404 search=200"
+      },
+      {
+        "name": "t152_mcp_oauth_revoked_token_immediately_rejected",
+        "ok": true,
+        "detail": "denied=true"
+      },
+      {
+        "name": "t152_agent_emergency_revoke_immediately_blocks_rest_and_mcp",
+        "ok": true,
+        "detail": "emer=200 rest=401 mcp=401"
+      },
+      {
+        "name": "t152_non_member_isolated_and_admin_logs_audit_403",
+        "ok": true,
+        "detail": "alpha=404 search=200 logs=403 audit=403"
+      },
+      {
+        "name": "t152_admin_logs_and_audit_zero_raw_secret_leak",
+        "ok": true,
+        "detail": "logs_status=200 audit_status=200 logs_hits=0 audit_hits=0"
+      }
+    ]
+  },
+  "cleanup": {
+    "remote_cleaned": true
+  },
+  "total_checks": 39,
+  "outer_checks": [
+    {
+      "name": "t152_live_external_multi_client_and_receivers_passed",
+      "ok": true,
+      "detail": "checks=37 ec13=1 ec19=1"
+    },
+    {
+      "name": "t152_remote_cleanup_verified_zero_leftovers",
+      "ok": true,
+      "detail": "cleaned=true"
+    }
+  ]
+}

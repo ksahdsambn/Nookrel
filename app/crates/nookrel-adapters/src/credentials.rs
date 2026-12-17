@@ -294,6 +294,7 @@ impl CredentialService {
             expires_at_ms: i64,
             revoked_at_ms: Option<i64>,
             agent_status: String,
+            needs_owner_reconfirmation: i64,
             rest_enabled: i64,
             mcp_enabled: i64,
         }
@@ -302,7 +303,8 @@ impl CredentialService {
             .read(move |conn| {
                 conn.query_row(
                     "SELECT t.token_uid, t.agent_id, t.channel, t.project_uid,
-                            t.expires_at_ms, t.revoked_at_ms, a.status, a.rest_enabled, a.mcp_enabled
+                            t.expires_at_ms, t.revoked_at_ms, a.status,
+                            a.needs_owner_reconfirmation, a.rest_enabled, a.mcp_enabled
                      FROM agent_tokens t
                      JOIN agents a ON a.id = t.agent_id
                      WHERE t.token_hash = ?1",
@@ -316,8 +318,9 @@ impl CredentialService {
                             expires_at_ms: r.get(4)?,
                             revoked_at_ms: r.get(5)?,
                             agent_status: r.get(6)?,
-                            rest_enabled: r.get(7)?,
-                            mcp_enabled: r.get(8)?,
+                            needs_owner_reconfirmation: r.get(7)?,
+                            rest_enabled: r.get(8)?,
+                            mcp_enabled: r.get(9)?,
                         })
                     },
                 )
@@ -329,7 +332,10 @@ impl CredentialService {
         let Some(r) = row else {
             return Err(CredentialError::InvalidToken);
         };
-        if r.revoked_at_ms.is_some() || r.agent_status != "active" {
+        if r.revoked_at_ms.is_some()
+            || r.agent_status != "active"
+            || r.needs_owner_reconfirmation != 0
+        {
             return Err(CredentialError::TokenRevoked);
         }
         if r.expires_at_ms <= now_ms {

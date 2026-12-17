@@ -1,0 +1,17 @@
+## playwright-version=1.66.0
+## multi-engine-image=OK
+## server-ready=OK
+
+Running 3 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/t153-bilingual-browsers-a11y.spec.ts:41:3 › T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, Keyboard & A11y › verifies default zh-CN, live zh-CN<->en route+draft preservation, Chinese IME guard, mixed-language search/files, keyboard focus, desktop 1440x900 & mobile 390x844 zero-overflow and 0 axe violations (11.4s)
+  ✓  2 [firefox] › e2e/t153-bilingual-browsers-a11y.spec.ts:41:3 › T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, Keyboard & A11y › verifies default zh-CN, live zh-CN<->en route+draft preservation, Chinese IME guard, mixed-language search/files, keyboard focus, desktop 1440x900 & mobile 390x844 zero-overflow and 0 axe violations (17.1s)
+  ✓  3 [webkit] › e2e/t153-bilingual-browsers-a11y.spec.ts:41:3 › T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, Keyboard & A11y › verifies default zh-CN, live zh-CN<->en route+draft preservation, Chinese IME guard, mixed-language search/files, keyboard focus, desktop 1440x900 & mobile 390x844 zero-overflow and 0 axe violations (14.6s)
+
+  3 passed (47.6s)
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+## multi-engine-e2e=OK

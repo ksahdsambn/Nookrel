@@ -248,9 +248,11 @@
 
   $effect(() => {
     const loc = locale;
-    void loadFeatureCatalog("docs", loc).then((cat) => {
-      docsCatalog = cat;
-    });
+    void loadFeatureCatalog("docs", loc)
+      .then((cat) => {
+        docsCatalog = cat;
+      })
+      .catch(() => {});
   });
 
   function draftCtrlFor(docUid: string): DraftController {

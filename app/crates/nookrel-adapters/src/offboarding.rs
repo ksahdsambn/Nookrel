@@ -24,6 +24,8 @@ pub enum OffboardingError {
     NotFound,
     #[error("last active root_admin cannot be disabled")]
     LastAdminProtected,
+    #[error("service identity requires owner reconfirmation before activation")]
+    ServiceIdentityReconfirmRequired,
     #[error("invalid input: {0}")]
     InvalidInput(String),
     #[error("database error: {0}")]
@@ -66,9 +68,41 @@ pub struct AgentSummary {
     pub owner_user_uid: String,
     pub owner_username: String,
     pub status: String,
+    pub needs_owner_reconfirmation: bool,
     pub rest_enabled: bool,
     pub mcp_enabled: bool,
     pub project_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingApprovalDep {
+    pub approval_uid: String,
+    pub project_uid: String,
+    pub project_name: String,
+    pub status: String,
+    pub initiator_uid: String,
+    pub executor_uid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingDeliveryDep {
+    pub delivery_uid: String,
+    pub task_uid: String,
+    pub project_uid: String,
+    pub project_name: String,
+    pub agent_uid: String,
+    pub status: String,
+    pub effective_reviewer_uid: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OwnedAutomationDep {
+    pub rule_uid: String,
+    pub project_uid: String,
+    pub project_name: String,
+    pub name: String,
+    pub enabled: bool,
+    pub executor_uid: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -79,6 +113,9 @@ pub struct OffboardingPreview {
     pub open_tasks: Vec<PendingTaskDep>,
     pub project_memberships: Vec<ProjectAuthDep>,
     pub owned_agents: Vec<AgentSummary>,
+    pub pending_approvals: Vec<PendingApprovalDep>,
+    pub pending_deliveries: Vec<PendingDeliveryDep>,
+    pub owned_automations: Vec<OwnedAutomationDep>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -87,7 +124,19 @@ pub struct HandoverResult {
     pub handover_to_user_uid: String,
     pub tasks_transferred: usize,
     pub agents_transferred: usize,
+    pub agents_paused_for_reconfirm: usize,
+    pub automations_transferred: usize,
+    pub pending_deliveries_reassigned: usize,
     pub member_disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceSettings {
+    pub workspace_name: String,
+    pub default_locale: String,
+    pub default_timezone: String,
+    pub updated_by_uid: String,
+    pub updated_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -194,7 +243,7 @@ impl OffboardingService {
                     {
                         let mut stmt = conn.prepare(
                             "SELECT a.agent_uid, a.display_name, a.responsibility, a.status,
-                                    a.rest_enabled, a.mcp_enabled,
+                                    a.needs_owner_reconfirmation, a.rest_enabled, a.mcp_enabled,
                                     (SELECT COUNT(*) FROM project_memberships pm WHERE pm.subject_uid = a.agent_uid)
                              FROM agents a
                              WHERE a.owner_user_id = ?1
@@ -208,12 +257,100 @@ impl OffboardingService {
                                 owner_user_uid: target_uid.clone(),
                                 owner_username: username.clone(),
                                 status: row.get(3)?,
-                                rest_enabled: row.get::<_, i64>(4)? != 0,
-                                mcp_enabled: row.get::<_, i64>(5)? != 0,
-                                project_count: row.get(6)?,
+                                needs_owner_reconfirmation: row.get::<_, i64>(4)? != 0,
+                                rest_enabled: row.get::<_, i64>(5)? != 0,
+                                mcp_enabled: row.get::<_, i64>(6)? != 0,
+                                project_count: row.get(7)?,
                             })
                         })? {
                             owned_agents.push(r?);
+                        }
+                    }
+
+                    let mut pending_approvals = Vec::new();
+                    {
+                        let mut stmt = conn.prepare(
+                            "SELECT a.approval_uid, a.project_uid, p.name, a.status,
+                                    a.initiator_uid, a.executor_uid
+                             FROM ai_approvals a
+                             JOIN projects p ON p.id = a.project_id
+                             WHERE a.status = 'pending'
+                               AND p.deleted_at_ms IS NULL
+                               AND (
+                                   a.initiator_uid = ?1
+                                   OR a.executor_uid = ?1
+                                   OR EXISTS (
+                                       SELECT 1 FROM project_memberships pm
+                                       WHERE pm.project_id = a.project_id
+                                         AND pm.subject_uid = ?1
+                                         AND pm.role = 'project_admin'
+                                   )
+                               )
+                             ORDER BY a.id ASC",
+                        )?;
+                        for r in stmt.query_map(params![target_uid], |row| {
+                            Ok(PendingApprovalDep {
+                                approval_uid: row.get(0)?,
+                                project_uid: row.get(1)?,
+                                project_name: row.get(2)?,
+                                status: row.get(3)?,
+                                initiator_uid: row.get(4)?,
+                                executor_uid: row.get(5)?,
+                            })
+                        })? {
+                            pending_approvals.push(r?);
+                        }
+                    }
+
+                    let mut pending_deliveries = Vec::new();
+                    {
+                        let mut stmt = conn.prepare(
+                            "SELECT d.delivery_uid, d.task_uid, d.project_uid, p.name, d.agent_uid,
+                                    d.status, COALESCE(d.effective_reviewer_uid, disp.assigner_user_uid, '')
+                             FROM agent_task_deliveries d
+                             JOIN agent_task_dispatches disp ON disp.dispatch_uid = d.dispatch_uid
+                             JOIN projects p ON p.id = d.project_id
+                             WHERE d.status = 'pending_review'
+                               AND p.deleted_at_ms IS NULL
+                               AND (d.effective_reviewer_uid = ?1 OR disp.assigner_user_uid = ?1)
+                             ORDER BY d.created_at_ms ASC",
+                        )?;
+                        for r in stmt.query_map(params![target_uid], |row| {
+                            Ok(PendingDeliveryDep {
+                                delivery_uid: row.get(0)?,
+                                task_uid: row.get(1)?,
+                                project_uid: row.get(2)?,
+                                project_name: row.get(3)?,
+                                agent_uid: row.get(4)?,
+                                status: row.get(5)?,
+                                effective_reviewer_uid: row.get(6)?,
+                            })
+                        })? {
+                            pending_deliveries.push(r?);
+                        }
+                    }
+
+                    let mut owned_automations = Vec::new();
+                    {
+                        let mut stmt = conn.prepare(
+                            "SELECT r.rule_uid, r.project_uid, p.name, r.name, r.enabled, r.executor_uid
+                             FROM automation_rules r
+                             JOIN projects p ON p.id = r.project_id
+                             WHERE p.deleted_at_ms IS NULL
+                               AND (r.executor_uid = ?1 OR r.created_by_uid = ?1)
+                             ORDER BY r.created_at_ms ASC",
+                        )?;
+                        for r in stmt.query_map(params![target_uid], |row| {
+                            Ok(OwnedAutomationDep {
+                                rule_uid: row.get(0)?,
+                                project_uid: row.get(1)?,
+                                project_name: row.get(2)?,
+                                name: row.get(3)?,
+                                enabled: row.get::<_, i64>(4)? != 0,
+                                executor_uid: row.get(5)?,
+                            })
+                        })? {
+                            owned_automations.push(r?);
                         }
                     }
 
@@ -224,6 +361,9 @@ impl OffboardingService {
                         open_tasks,
                         project_memberships,
                         owned_agents,
+                        pending_approvals,
+                        pending_deliveries,
+                        owned_automations,
                     })
                 })())
             })
@@ -297,7 +437,8 @@ impl OffboardingService {
                         }
                     }
 
-                    // Ensure recipient is a member of any project where open tasks are transferred
+                    // Ensure recipient is a member of any project where open tasks, automations,
+                    // or pending deliveries are transferred.
                     let mut proj_ids = HashSet::new();
                     {
                         let mut pstmt = tx.prepare(
@@ -305,6 +446,27 @@ impl OffboardingService {
                              WHERE assignee_uid = ?1 AND status != 'done' AND is_cancelled = 0",
                         )?;
                         for r in pstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
+                            proj_ids.insert(r?);
+                        }
+                    }
+                    {
+                        let mut astmt = tx.prepare(
+                            "SELECT DISTINCT project_id FROM automation_rules
+                             WHERE executor_uid = ?1 OR created_by_uid = ?1",
+                        )?;
+                        for r in astmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
+                            proj_ids.insert(r?);
+                        }
+                    }
+                    {
+                        let mut dstmt = tx.prepare(
+                            "SELECT DISTINCT d.project_id
+                             FROM agent_task_deliveries d
+                             JOIN agent_task_dispatches disp ON disp.dispatch_uid = d.dispatch_uid
+                             WHERE d.status = 'pending_review'
+                               AND (d.effective_reviewer_uid = ?1 OR disp.assigner_user_uid = ?1)",
+                        )?;
+                        for r in dstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
                             proj_ids.insert(r?);
                         }
                     }
@@ -325,11 +487,80 @@ impl OffboardingService {
                         params![to_uid, actor_uid, now_ms, target_uid],
                     )?;
 
-                    // Transfer Agent ownership
+                    // Transfer owned automations and pause them so departed member's rules never auto-run!
+                    let automations_transferred = tx.execute(
+                        "UPDATE automation_rules
+                         SET executor_uid = CASE WHEN executor_uid = ?1 THEN ?2 ELSE executor_uid END,
+                             notify_on_failure_uid = CASE WHEN notify_on_failure_uid = ?1 THEN ?2 ELSE notify_on_failure_uid END,
+                             enabled = 0,
+                             next_run_at_ms = NULL,
+                             updated_at_ms = ?3
+                         WHERE executor_uid = ?1 OR created_by_uid = ?1",
+                        params![target_uid, to_uid, now_ms],
+                    )?;
+
+                    // Reassign pending deliveries under departed reviewer/assigner to handover recipient.
+                    let pending_deliveries_reassigned = tx.execute(
+                        "UPDATE agent_task_deliveries
+                         SET effective_reviewer_uid = ?1,
+                             reviewer_takeover = 1
+                         WHERE status = 'pending_review'
+                           AND (
+                               effective_reviewer_uid = ?2
+                               OR dispatch_uid IN (
+                                   SELECT dispatch_uid FROM agent_task_dispatches
+                                   WHERE assigner_user_uid = ?2
+                               )
+                           )",
+                        params![to_uid, target_uid],
+                    )?;
+
+                    // Transfer owned Agents AND pause them requiring explicit service-identity
+                    // reconfirmation (R11/11.2#3c), revoking agent web sessions & active dispatch leases.
+                    let mut transferred_agents: Vec<(String, Option<i64>)> = Vec::new();
+                    {
+                        let mut stmt = tx.prepare(
+                            "SELECT agent_uid, web_user_id FROM agents WHERE owner_user_id = ?1",
+                        )?;
+                        for r in stmt.query_map(params![target_id], |row| {
+                            Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
+                        })? {
+                            transferred_agents.push(r?);
+                        }
+                    }
                     let agents_transferred = tx.execute(
-                        "UPDATE agents SET owner_user_id = ?1, updated_at_ms = ?2 WHERE owner_user_id = ?3",
+                        "UPDATE agents
+                         SET owner_user_id = ?1,
+                             status = 'paused',
+                             needs_owner_reconfirmation = 1,
+                             updated_at_ms = ?2
+                         WHERE owner_user_id = ?3",
                         params![to_id, now_ms, target_id],
                     )?;
+                    for (ag_uid, web_uid_opt) in &transferred_agents {
+                        if let Some(wuid) = web_uid_opt {
+                            tx.execute(
+                                "UPDATE sessions
+                                 SET revoked_at_ms = COALESCE(revoked_at_ms, ?1)
+                                 WHERE user_id = ?2",
+                                params![now_ms, wuid],
+                            )?;
+                        }
+                        tx.execute(
+                            "UPDATE agent_task_dispatches
+                             SET execution_state = 'waiting_pickup',
+                                 lease_token_hash = NULL,
+                                 lease_channel = NULL,
+                                 lease_holder_id = NULL,
+                                 lease_claimed_at_ms = NULL,
+                                 lease_expires_at_ms = NULL,
+                                 updated_at_ms = ?1
+                             WHERE agent_uid = ?2
+                               AND execution_state IN ('claimed', 'running')",
+                            params![now_ms, ag_uid],
+                        )?;
+                    }
+                    let agents_paused_for_reconfirm = agents_transferred;
 
                     if disable_member {
                         tx.execute(
@@ -349,7 +580,7 @@ impl OffboardingService {
                             rid,
                             actor_uid,
                             format!(
-                                "from={target_uid},to={to_uid},tasks={tasks_transferred},agents={agents_transferred},disabled={disable_member}"
+                                "from={target_uid},to={to_uid},tasks={tasks_transferred},agents={agents_transferred},agents_paused={agents_paused_for_reconfirm},automations={automations_transferred},deliveries={pending_deliveries_reassigned},disabled={disable_member}"
                             ),
                             now_ms.to_string(),
                         ],
@@ -361,6 +592,9 @@ impl OffboardingService {
                         handover_to_user_uid: to_uid,
                         tasks_transferred,
                         agents_transferred,
+                        agents_paused_for_reconfirm,
+                        automations_transferred,
+                        pending_deliveries_reassigned,
                         member_disabled: disable_member,
                     })
                 })())
@@ -376,7 +610,7 @@ impl OffboardingService {
                     let mut stmt = conn.prepare(
                         "SELECT a.agent_uid, a.display_name, a.responsibility,
                                 u.user_uid, u.username_raw, a.status,
-                                a.rest_enabled, a.mcp_enabled,
+                                a.needs_owner_reconfirmation, a.rest_enabled, a.mcp_enabled,
                                 (SELECT COUNT(*) FROM project_memberships pm WHERE pm.subject_uid = a.agent_uid)
                          FROM agents a
                          JOIN users u ON u.id = a.owner_user_id
@@ -391,9 +625,10 @@ impl OffboardingService {
                             owner_user_uid: row.get(3)?,
                             owner_username: row.get(4)?,
                             status: row.get(5)?,
-                            rest_enabled: row.get::<_, i64>(6)? != 0,
-                            mcp_enabled: row.get::<_, i64>(7)? != 0,
-                            project_count: row.get(8)?,
+                            needs_owner_reconfirmation: row.get::<_, i64>(6)? != 0,
+                            rest_enabled: row.get::<_, i64>(7)? != 0,
+                            mcp_enabled: row.get::<_, i64>(8)? != 0,
+                            project_count: row.get(9)?,
                         })
                     })? {
                         out.push(r?);
@@ -480,6 +715,7 @@ impl OffboardingService {
                         owner_user_uid,
                         owner_username,
                         status: "active".to_owned(),
+                        needs_owner_reconfirmation: false,
                         rest_enabled,
                         mcp_enabled,
                         project_count: 0,
@@ -539,7 +775,8 @@ impl OffboardingService {
                         ],
                     )?;
                     let summary = tx.query_row(
-                        "SELECT a.display_name, a.responsibility, a.status, a.rest_enabled, a.mcp_enabled,
+                        "SELECT a.display_name, a.responsibility, a.status,
+                                a.needs_owner_reconfirmation, a.rest_enabled, a.mcp_enabled,
                                 (SELECT COUNT(*) FROM project_memberships pm WHERE pm.subject_uid = a.agent_uid)
                          FROM agents a WHERE a.agent_uid = ?1",
                         params![agent_uid],
@@ -551,9 +788,10 @@ impl OffboardingService {
                                 owner_user_uid: new_owner_uid.clone(),
                                 owner_username: owner_username.clone(),
                                 status: row.get(2)?,
-                                rest_enabled: row.get::<_, i64>(3)? != 0,
-                                mcp_enabled: row.get::<_, i64>(4)? != 0,
-                                project_count: row.get(5)?,
+                                needs_owner_reconfirmation: row.get::<_, i64>(3)? != 0,
+                                rest_enabled: row.get::<_, i64>(4)? != 0,
+                                mcp_enabled: row.get::<_, i64>(5)? != 0,
+                                project_count: row.get(6)?,
                             })
                         },
                     )?;
@@ -587,13 +825,31 @@ impl OffboardingService {
             .write(move |conn| {
                 Ok((|| -> Result<AgentSummary, OffboardingError> {
                     let tx = conn.transaction()?;
-                    let changed = tx.execute(
+                    let needs_reconfirm: Option<i64> = tx
+                        .query_row(
+                            "SELECT needs_owner_reconfirmation FROM agents WHERE agent_uid = ?1",
+                            params![agent_uid],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(needs_reconfirm) = needs_reconfirm else {
+                        return Err(OffboardingError::NotFound);
+                    };
+                    if status == "active" && needs_reconfirm != 0 {
+                        record_denied_audit(
+                            &tx,
+                            &rid,
+                            &actor_uid,
+                            "agent.status_change",
+                            &format!("agent={agent_uid},reason=service_identity_reconfirm_required"),
+                        )?;
+                        tx.commit()?;
+                        return Err(OffboardingError::ServiceIdentityReconfirmRequired);
+                    }
+                    tx.execute(
                         "UPDATE agents SET status = ?1, updated_at_ms = ?2 WHERE agent_uid = ?3",
                         params![status, now_ms, agent_uid],
                     )?;
-                    if changed == 0 {
-                        return Err(OffboardingError::NotFound);
-                    }
                     tx.execute(
                         "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                          VALUES (?1, ?2, 'agent.status_change', 'allowed', ?3, ?4)",
@@ -606,7 +862,7 @@ impl OffboardingService {
                     )?;
                     let summary = tx.query_row(
                         "SELECT a.display_name, a.responsibility, u.user_uid, u.username_raw,
-                                a.status, a.rest_enabled, a.mcp_enabled,
+                                a.status, a.needs_owner_reconfirmation, a.rest_enabled, a.mcp_enabled,
                                 (SELECT COUNT(*) FROM project_memberships pm WHERE pm.subject_uid = a.agent_uid)
                          FROM agents a
                          JOIN users u ON u.id = a.owner_user_id
@@ -620,9 +876,10 @@ impl OffboardingService {
                                 owner_user_uid: row.get(2)?,
                                 owner_username: row.get(3)?,
                                 status: row.get(4)?,
-                                rest_enabled: row.get::<_, i64>(5)? != 0,
-                                mcp_enabled: row.get::<_, i64>(6)? != 0,
-                                project_count: row.get(7)?,
+                                needs_owner_reconfirmation: row.get::<_, i64>(5)? != 0,
+                                rest_enabled: row.get::<_, i64>(6)? != 0,
+                                mcp_enabled: row.get::<_, i64>(7)? != 0,
+                                project_count: row.get(8)?,
                             })
                         },
                     )?;
@@ -806,6 +1063,7 @@ impl OffboardingService {
                         responsibility: String,
                         owner_user_id: i64,
                         status: String,
+                        needs_owner_reconfirmation: i64,
                         rest_enabled: i64,
                         mcp_enabled: i64,
                         web_user_id: Option<i64>,
@@ -813,7 +1071,7 @@ impl OffboardingService {
                     let ag_row: Option<AgentRow> = tx
                         .query_row(
                             "SELECT id, display_name, responsibility, owner_user_id, status,
-                                    rest_enabled, mcp_enabled, web_user_id
+                                    needs_owner_reconfirmation, rest_enabled, mcp_enabled, web_user_id
                              FROM agents
                              WHERE agent_uid = ?1",
                             params![agent_uid],
@@ -824,9 +1082,10 @@ impl OffboardingService {
                                     responsibility: r.get(2)?,
                                     owner_user_id: r.get(3)?,
                                     status: r.get(4)?,
-                                    rest_enabled: r.get(5)?,
-                                    mcp_enabled: r.get(6)?,
-                                    web_user_id: r.get(7)?,
+                                    needs_owner_reconfirmation: r.get(5)?,
+                                    rest_enabled: r.get(6)?,
+                                    mcp_enabled: r.get(7)?,
+                                    web_user_id: r.get(8)?,
                                 })
                             },
                         )
@@ -837,6 +1096,7 @@ impl OffboardingService {
                         responsibility,
                         owner_user_id,
                         status,
+                        needs_owner_reconfirmation,
                         rest_enabled,
                         mcp_enabled,
                         web_user_id: existing_web_uid,
@@ -957,6 +1217,7 @@ impl OffboardingService {
                             owner_user_uid: owner_uid,
                             owner_username: owner_name,
                             status,
+                            needs_owner_reconfirmation: needs_owner_reconfirmation != 0,
                             rest_enabled: rest_enabled != 0,
                             mcp_enabled: mcp_enabled != 0,
                             project_count,
@@ -964,6 +1225,110 @@ impl OffboardingService {
                         web_login_enabled: enabled,
                         web_user_uid: final_web_user_uid,
                         web_username: final_web_username,
+                    })
+                })())
+            })
+            .await
+            .map_err(OffboardingError::from)?
+    }
+
+    pub async fn get_workspace_settings(&self) -> Result<WorkspaceSettings, OffboardingError> {
+        self.pool
+            .read(move |conn| {
+                let row: Option<WorkspaceSettings> = conn
+                    .query_row(
+                        "SELECT workspace_name, default_locale, default_timezone,
+                                updated_by_uid, updated_at_ms
+                         FROM workspace_settings WHERE id = 1",
+                        [],
+                        |r| {
+                            Ok(WorkspaceSettings {
+                                workspace_name: r.get(0)?,
+                                default_locale: r.get(1)?,
+                                default_timezone: r.get(2)?,
+                                updated_by_uid: r.get(3)?,
+                                updated_at_ms: r.get(4)?,
+                            })
+                        },
+                    )
+                    .optional()?;
+                Ok(row.unwrap_or(WorkspaceSettings {
+                    workspace_name: "Nookrel".to_owned(),
+                    default_locale: "zh-CN".to_owned(),
+                    default_timezone: "UTC".to_owned(),
+                    updated_by_uid: "system".to_owned(),
+                    updated_at_ms: 0,
+                }))
+            })
+            .await
+            .map_err(OffboardingError::from)
+    }
+
+    pub async fn update_workspace_settings(
+        &self,
+        actor_uid: &str,
+        workspace_name: &str,
+        default_locale: &str,
+        default_timezone: &str,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<WorkspaceSettings, OffboardingError> {
+        let actor = actor_uid.trim().to_owned();
+        let name = workspace_name.trim().to_owned();
+        let locale = default_locale.trim().to_owned();
+        let tz = default_timezone.trim().to_owned();
+        let rid = rid.to_owned();
+
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err(OffboardingError::InvalidInput(
+                "workspace_name must be 1..=100 characters".to_owned(),
+            ));
+        }
+        if locale != "zh-CN" && locale != "en" {
+            return Err(OffboardingError::InvalidInput(
+                "default_locale must be zh-CN or en".to_owned(),
+            ));
+        }
+        if tz.is_empty() || tz.chars().count() > 64 {
+            return Err(OffboardingError::InvalidInput(
+                "default_timezone must be 1..=64 characters".to_owned(),
+            ));
+        }
+
+        self.pool
+            .write(move |conn| {
+                Ok((|| -> Result<WorkspaceSettings, OffboardingError> {
+                    let tx = conn.transaction()?;
+                    tx.execute(
+                        "INSERT INTO workspace_settings (
+                            id, workspace_name, default_locale, default_timezone,
+                            updated_by_uid, updated_at_ms
+                         ) VALUES (1, ?1, ?2, ?3, ?4, ?5)
+                         ON CONFLICT(id) DO UPDATE SET
+                            workspace_name = excluded.workspace_name,
+                            default_locale = excluded.default_locale,
+                            default_timezone = excluded.default_timezone,
+                            updated_by_uid = excluded.updated_by_uid,
+                            updated_at_ms = excluded.updated_at_ms",
+                        params![name, locale, tz, actor, now_ms],
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'workspace.settings_updated', 'allowed', ?3, ?4)",
+                        params![
+                            rid,
+                            actor,
+                            format!("name={name},locale={locale},tz={tz}"),
+                            now_ms.to_string(),
+                        ],
+                    )?;
+                    tx.commit()?;
+                    Ok(WorkspaceSettings {
+                        workspace_name: name,
+                        default_locale: locale,
+                        default_timezone: tz,
+                        updated_by_uid: actor,
+                        updated_at_ms: now_ms,
                     })
                 })())
             })

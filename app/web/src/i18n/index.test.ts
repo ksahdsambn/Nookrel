@@ -4,12 +4,15 @@ import {
   formatMessage,
   getFallbackLog,
   GUEST_LOCALE_STORAGE_KEY,
+  loadAuthCatalog,
   normalizeLocale,
   resolveGuestLocale,
   saveGuestLocale,
 } from "./index";
 import zhCn from "./locales/zh-CN.json";
 import en from "./locales/en.json";
+import authZhCn from "./modules/auth-zh-CN.json";
+import authEn from "./modules/auth-en.json";
 
 describe("i18n locale resolution & formatting (PRD 2.3)", () => {
   it("defaults to zh-CN when guest storage is empty or unsupported", () => {
@@ -53,5 +56,29 @@ describe("i18n locale resolution & formatting (PRD 2.3)", () => {
     const afterMissing = getFallbackLog().length;
     expect(formatMessage("en", en, "auth.login.submit", {}, zhCn)).toBe("Sign in");
     expect(getFallbackLog().length).toBe(afterMissing);
+  });
+
+  it("keeps split auth locale modules 1:1 identical with canonical zh-CN and en catalogs", async () => {
+    const authZhKeys = Object.keys(authZhCn).sort();
+    const authEnKeys = Object.keys(authEn).sort();
+    expect(authZhKeys).toEqual(authEnKeys);
+    expect(authZhKeys.length).toBeGreaterThanOrEqual(70);
+
+    const fullZh = zhCn as Record<string, string>;
+    const fullEn = en as Record<string, string>;
+    const subZh = authZhCn as Record<string, string>;
+    const subEn = authEn as Record<string, string>;
+
+    for (const k of authZhKeys) {
+      expect(subZh[k], `auth-zh-CN mismatch for ${k}`).toBe(fullZh[k]);
+      expect(subEn[k], `auth-en mismatch for ${k}`).toBe(fullEn[k]);
+    }
+
+    const before = getFallbackLog().length;
+    const loadedZh = await loadAuthCatalog("zh-CN");
+    const loadedEn = await loadAuthCatalog("en");
+    expect(formatMessage("zh-CN", loadedZh, "auth.login.title")).toBe(fullZh["auth.login.title"]);
+    expect(formatMessage("en", loadedEn, "auth.login.title")).toBe(fullEn["auth.login.title"]);
+    expect(getFallbackLog().length).toBe(before);
   });
 });

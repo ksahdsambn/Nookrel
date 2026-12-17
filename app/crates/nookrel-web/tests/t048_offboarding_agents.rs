@@ -278,7 +278,37 @@ async fn t048_offboarding_preserves_attribution_and_agent_governance() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(comments_after["comments"][0]["author_uid"], bob_uid);
 
-    // 7. Pause & resume Agent, and transfer Agent owner back to admin
+    // 7. Transferred Agent is paused pending service-identity reconfirmation (T146 / PRD 11.2#3c);
+    //    naive status="active" MUST be blocked (409) until explicit reconfirmation, after which
+    //    pause & resume work normally.
+    let (st, blocked_resume, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/agents/{agent_uid}/status"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({ "status": "active" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(
+        blocked_resume["code"],
+        "SERVICE_IDENTITY_RECONFIRM_REQUIRED"
+    );
+
+    let (st, reconfirmed, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/agents/{agent_uid}/reconfirm-service-identity"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(reconfirmed["status"], "active");
+    assert_eq!(reconfirmed["needs_owner_reconfirmation"], false);
+
     let (st, paused, _) = send_json(
         &app,
         Method::POST,

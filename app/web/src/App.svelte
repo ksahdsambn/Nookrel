@@ -5,6 +5,7 @@
   import {
     DEFAULT_LOCALE,
     formatMessage,
+    loadAuthCatalog,
     loadCatalog,
     resolveGuestLocale,
     saveGuestLocale,
@@ -35,8 +36,17 @@
     return "zh-CN";
   }
 
-  async function applyLocale(next: Locale, persistGuest: boolean, persistAccount: boolean): Promise<void> {
-    const loaded = await loadCatalog(next);
+  async function applyLocale(
+    next: Locale,
+    persistGuest: boolean,
+    persistAccount: boolean,
+    fullCatalog = false,
+  ): Promise<void> {
+    const needFull =
+      fullCatalog ||
+      Boolean(status?.authenticated && status.user && !status.user.must_change_password) ||
+      isDraftTestRoute;
+    const loaded = needFull ? await loadCatalog(next) : await loadAuthCatalog(next);
     locale = next;
     catalog = loaded;
     ready = true;
@@ -107,7 +117,7 @@
       setCsrfToken(s.csrf_token);
       if (s.authenticated && s.user) {
         const userLoc = normalizeLocaleTag(s.user.locale);
-        await applyLocale(userLoc, false, false);
+        await applyLocale(userLoc, false, false, !s.user.must_change_password);
         if (!s.user.must_change_password) {
           if (routePath === "/oauth/authorize") {
             await ensureOAuthConsent();
@@ -117,7 +127,7 @@
         }
       } else {
         const guestLoc = resolveGuestLocale(window.localStorage);
-        await applyLocale(guestLoc, false, false);
+        await applyLocale(guestLoc, false, false, false);
       }
     } catch {
       status = {
@@ -154,7 +164,7 @@
       user,
     };
     const nextLoc = normalizeLocaleTag(effectiveLocale);
-    await applyLocale(nextLoc, false, false);
+    await applyLocale(nextLoc, false, false, !user.must_change_password);
     if (!user.must_change_password) {
       if (routePath === "/oauth/authorize") {
         await ensureOAuthConsent();
@@ -167,13 +177,43 @@
     }
   }
 
+  function clearAccountScopedStorage(userUid: string | null | undefined): void {
+    try {
+      const encoded = userUid ? encodeURIComponent(userUid) : null;
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const key = window.localStorage.key(i);
+        if (!key) continue;
+        if (
+          key.startsWith("nookrel:draft:") ||
+          key.startsWith("nookrel.projects.viewMode.") ||
+          (encoded && key.includes(encoded))
+        ) {
+          toRemove.push(key);
+        }
+      }
+      for (const key of toRemove) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage cleanup errors on restricted browsers.
+    }
+    try {
+      window.sessionStorage.clear();
+    } catch {
+      // Ignore sessionStorage cleanup errors.
+    }
+  }
+
   async function handleLogout(allDevices: boolean): Promise<void> {
+    const prevUserUid = status?.user?.user_uid;
     try {
       await apiRequest(allDevices ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout", {
         method: "POST",
         csrf: true,
       });
     } finally {
+      clearAccountScopedStorage(prevUserUid);
       setCsrfToken(null);
       if (status) {
         status = { ...status, authenticated: false, csrf_token: null, session_uid: null, user: null };
@@ -199,7 +239,7 @@
     if (isDraftTestRoute) {
       void (async () => {
         const guestLoc = resolveGuestLocale(window.localStorage);
-        await applyLocale(guestLoc, false, false);
+        await applyLocale(guestLoc, false, false, true);
         const mod = await import("./drafts/DraftTestPage.svelte");
         DraftTestComp = mod.default;
       })();

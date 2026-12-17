@@ -208,7 +208,8 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
         .await
         .expect("grant agent to project");
 
-    // Seed a synthetic agent user session to prove Agent sessions CANNOT approve OAuth consent
+    // Link a web-enabled active Agent user session to prove even legitimate Agent sessions CANNOT approve OAuth consent
+    let agent_row_id = agent.id;
     let agent_user_id: i64 = services
         .pool
         .write(move |conn| {
@@ -220,7 +221,14 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
                  ) VALUES ('usr-agent-136', 'agentweb136', 'agentweb136', NULL, NULL, 'hash', 'en', 'agent', 'active', ?1, ?1)",
                 (now_s,),
             )?;
-            Ok(conn.last_insert_rowid())
+            let uid = conn.last_insert_rowid();
+            conn.execute(
+                "UPDATE agents
+                 SET web_user_id = ?1, web_login_enabled = 1, status = 'active', needs_owner_reconfirmation = 0
+                 WHERE id = ?2",
+                (uid, agent_row_id),
+            )?;
+            Ok(uid)
         })
         .await
         .expect("seed agent web user");

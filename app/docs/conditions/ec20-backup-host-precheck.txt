@@ -1,0 +1,13 @@
+EC-20 独立备份介质与离线导出位置预检记录
+验证时间: 2026-12-17T02:46:00Z
+授权来源: 用户于 2026-12-17 明确提供独立主机 debian@159.195.178.133:22 作为 EC-20 独立备份介质主机，密钥认证复用已登记私钥路径（不落盘任何口令）
+
+主机与资源实测:
+- 主机地址: 159.195.178.133:22 (hostname: eos16c16g)
+- 操作系统: Debian GNU/Linux 13 (Linux 6.12.121+deb13-amd64 x86_64)
+- CPU/内存: 16 核 / 15911 MiB RAM (可用 15402 MiB, Swap 0)
+- 存储卷: /dev/sda2 91 GiB 总容量，90 GiB 可用 (使用率 2%)，与构建机 51.161.87.152 及基线机 167.17.74.91 完全物理隔离
+- 批处理入口: ssh -i <ovh_rsa> -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=.nk-work/T148/known_hosts debian@159.195.178.133
+- 专用目录: /home/debian/nookrel-backup-test/ (已核验可写)
+- 离线导出位置: 构建机/本机隔离离线导出目录（独立于数据卷与备份密钥路径）
+- 结论: EC-20 已具备，满足 T148/T158/T181 独立故障域备份复制与离线导出要求。

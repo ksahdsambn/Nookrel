@@ -4,6 +4,8 @@ Nookrel-Execution.lock
 .Nookrel-*
 **/target/
 **/node_modules/
+**/__pycache__/
+*.pyc
 app/web/dist/
 app/web/playwright-report/
 app/web/test-results/

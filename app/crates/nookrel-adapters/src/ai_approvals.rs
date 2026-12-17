@@ -1736,6 +1736,15 @@ impl AiApprovalService {
                      WHERE plan_uid = ?2",
                     params![now, &plan_uid_p2],
                 )?;
+                crate::agent_dispatch::sync_ai_approval_decision_tx(
+                    &tx,
+                    &actor_p2,
+                    &apruid_p2,
+                    true,
+                    &note_p2,
+                    &rid_p2,
+                    now,
+                )?;
                 tx.execute(
                     "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                      VALUES (?1, ?2, 'ai.approval_approved', 'allowed', ?3, ?4)",
@@ -1918,6 +1927,15 @@ impl AiApprovalService {
                      SET status = 'rejected', updated_at_ms = ?1
                      WHERE plan_uid = ?2",
                     params![now, &apr.plan_uid],
+                )?;
+                crate::agent_dispatch::sync_ai_approval_decision_tx(
+                    &tx,
+                    &actor_db,
+                    &apruid_db,
+                    false,
+                    &reason_db,
+                    &rid_db,
+                    now,
                 )?;
                 tx.execute(
                     "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)

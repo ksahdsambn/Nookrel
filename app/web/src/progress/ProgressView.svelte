@@ -99,9 +99,11 @@
   function toggleAiInsights(): void {
     aiInsightsOpen = !aiInsightsOpen;
     if (aiInsightsOpen && !AiInsightsComp) {
-      void import("../ai/AiProgressInsightsPanel.svelte").then((m) => {
-        AiInsightsComp = m.default;
-      });
+      void import("../ai/AiProgressInsightsPanel.svelte")
+        .then((m) => {
+          AiInsightsComp = m.default;
+        })
+        .catch(() => {});
     }
   }
 

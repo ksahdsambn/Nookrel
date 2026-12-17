@@ -2833,6 +2833,592 @@ pub const MIGRATIONS: &[Migration] = &[
                 ON oauth_tokens(delegation_uid, revoked_at_ms);
         ",
     },
+    Migration {
+        version: 58,
+        name: "058_agent_management_and_member_policy",
+        sql: "
+            ALTER TABLE agents ADD COLUMN avatar_color TEXT NOT NULL DEFAULT '#2563eb';
+            ALTER TABLE agents ADD COLUMN avatar_initials TEXT NOT NULL DEFAULT 'AG';
+            ALTER TABLE agents ADD COLUMN default_ttl_days INTEGER NOT NULL DEFAULT 90;
+            ALTER TABLE agents ADD COLUMN approval_policy TEXT NOT NULL DEFAULT 'preview';
+            ALTER TABLE agents ADD COLUMN quota_rpm INTEGER NOT NULL DEFAULT 60;
+            ALTER TABLE agents ADD COLUMN quota_daily_calls INTEGER NOT NULL DEFAULT 10000;
+            ALTER TABLE agents ADD COLUMN last_used_at_ms INTEGER;
+
+            ALTER TABLE agent_tokens ADD COLUMN label TEXT NOT NULL DEFAULT 'default';
+            ALTER TABLE agent_tokens ADD COLUMN token_prefix TEXT NOT NULL DEFAULT '';
+            ALTER TABLE agent_tokens ADD COLUMN rotated_from_token_uid TEXT;
+            ALTER TABLE agent_tokens ADD COLUMN revoke_reason TEXT NOT NULL DEFAULT '';
+
+            CREATE TABLE IF NOT EXISTS agent_member_policies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                policy_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                agent_uid TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                allowed_user_uids_json TEXT NOT NULL DEFAULT '[]',
+                allowed_roles_json TEXT NOT NULL DEFAULT '[\"editor\",\"viewer\"]',
+                max_members_per_run INTEGER NOT NULL DEFAULT 5,
+                max_total_managed INTEGER NOT NULL DEFAULT 20,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                UNIQUE (project_id, agent_uid)
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_member_policies_proj
+                ON agent_member_policies(project_uid, agent_uid);
+
+            CREATE TABLE IF NOT EXISTS agent_member_change_requests (
+                request_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                agent_uid TEXT NOT NULL,
+                channel TEXT NOT NULL CHECK (channel IN ('web', 'rest', 'mcp')),
+                action TEXT NOT NULL CHECK (action IN ('add_member', 'remove_member')),
+                target_user_uid TEXT NOT NULL,
+                target_role TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending_confirmation'
+                    CHECK (status IN ('pending_confirmation', 'approved', 'rejected')),
+                decided_by_uid TEXT,
+                decided_note TEXT NOT NULL DEFAULT '',
+                decided_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_member_chg_proj
+                ON agent_member_change_requests(project_uid, status, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_agent_member_chg_agent
+                ON agent_member_change_requests(agent_uid, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS agent_call_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                call_uid TEXT NOT NULL UNIQUE,
+                agent_uid TEXT NOT NULL,
+                token_uid TEXT,
+                channel TEXT NOT NULL CHECK (channel IN ('rest', 'mcp', 'oauth_mcp', 'web')),
+                operation TEXT NOT NULL,
+                project_uid TEXT,
+                outcome TEXT NOT NULL CHECK (outcome IN ('allowed', 'denied', 'error')),
+                status_code INTEGER NOT NULL,
+                request_id TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_call_logs_agent
+                ON agent_call_logs(agent_uid, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_agent_call_logs_recent
+                ON agent_call_logs(created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 59,
+        name: "059_agent_task_dispatch",
+        sql: "
+            CREATE TABLE IF NOT EXISTS agent_task_dispatches (
+                dispatch_uid TEXT PRIMARY KEY,
+                task_id INTEGER NOT NULL UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
+                task_uid TEXT NOT NULL UNIQUE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                agent_uid TEXT NOT NULL,
+                assigner_user_uid TEXT NOT NULL,
+                goal TEXT NOT NULL,
+                due_at_ms INTEGER,
+                allowed_resources_json TEXT NOT NULL DEFAULT '[]',
+                required_categories_json TEXT NOT NULL DEFAULT '[\"tasks\"]',
+                delivery_requirements TEXT NOT NULL DEFAULT '',
+                dedupe_key TEXT,
+                execution_state TEXT NOT NULL DEFAULT 'waiting_pickup'
+                    CHECK (execution_state IN (
+                        'waiting_pickup', 'claimed', 'running', 'waiting_approval',
+                        'pending_review', 'completed', 'blocked', 'cancelled', 'reassigned'
+                    )),
+                lease_generation INTEGER NOT NULL DEFAULT 0,
+                lease_token_hash TEXT,
+                lease_channel TEXT,
+                lease_holder_id TEXT,
+                lease_claimed_at_ms INTEGER,
+                lease_expires_at_ms INTEGER,
+                remind_count INTEGER NOT NULL DEFAULT 0,
+                last_reminded_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_dispatch_agent_state
+                ON agent_task_dispatches(agent_uid, execution_state, updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_agent_dispatch_proj_dedupe
+                ON agent_task_dispatches(project_uid, dedupe_key);
+            CREATE INDEX IF NOT EXISTS idx_agent_dispatch_exp
+                ON agent_task_dispatches(execution_state, lease_expires_at_ms);
+        ",
+    },
+    Migration {
+        version: 60,
+        name: "060_agent_dispatch_lifecycle",
+        sql: "
+            ALTER TABLE agent_task_dispatches ADD COLUMN progress_percent INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE agent_task_dispatches ADD COLUMN last_progress_summary TEXT NOT NULL DEFAULT '';
+            ALTER TABLE agent_task_dispatches ADD COLUMN last_progress_at_ms INTEGER;
+            ALTER TABLE agent_task_dispatches ADD COLUMN blocked_reason TEXT NOT NULL DEFAULT '';
+            ALTER TABLE agent_task_dispatches ADD COLUMN blocked_next_step TEXT NOT NULL DEFAULT '';
+            ALTER TABLE agent_task_dispatches ADD COLUMN failure_code TEXT NOT NULL DEFAULT '';
+            ALTER TABLE agent_task_dispatches ADD COLUMN pending_approval_uid TEXT;
+            ALTER TABLE agent_task_dispatches ADD COLUMN approval_paused_at_ms INTEGER;
+        ",
+    },
+    Migration {
+        version: 61,
+        name: "061_agent_task_deliveries",
+        sql: "
+            ALTER TABLE agent_task_dispatches ADD COLUMN allow_auto_complete INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE agent_task_dispatches ADD COLUMN latest_delivery_uid TEXT;
+            CREATE TABLE IF NOT EXISTS agent_task_deliveries (
+                delivery_uid TEXT PRIMARY KEY,
+                dispatch_uid TEXT NOT NULL REFERENCES agent_task_dispatches(dispatch_uid) ON DELETE CASCADE,
+                task_uid TEXT NOT NULL,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                agent_uid TEXT NOT NULL,
+                revision_no INTEGER NOT NULL,
+                channel TEXT NOT NULL CHECK (channel IN ('rest', 'mcp', 'web')),
+                deliverable_links_json TEXT NOT NULL DEFAULT '[]',
+                change_summary TEXT NOT NULL,
+                verification_passed INTEGER NOT NULL DEFAULT 0,
+                verification_report_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL DEFAULT 'pending_review'
+                    CHECK (status IN ('pending_review', 'approved', 'returned', 'auto_completed')),
+                effective_reviewer_uid TEXT,
+                reviewer_takeover INTEGER NOT NULL DEFAULT 0,
+                decided_by_uid TEXT,
+                review_feedback TEXT NOT NULL DEFAULT '',
+                reviewed_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (dispatch_uid, revision_no)
+            );
+            CREATE INDEX IF NOT EXISTS idx_agent_deliveries_proj_status
+                ON agent_task_deliveries(project_uid, status, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_agent_deliveries_task
+                ON agent_task_deliveries(task_uid, revision_no DESC);
+        ",
+    },
+    Migration {
+        version: 62,
+        name: "062_webhooks_and_inbound_events",
+        sql: "
+            CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+                webhook_uid TEXT PRIMARY KEY,
+                project_uid TEXT,
+                name TEXT NOT NULL,
+                target_url TEXT NOT NULL,
+                allow_approved_private INTEGER NOT NULL DEFAULT 0,
+                subscribed_events_json TEXT NOT NULL DEFAULT '[]',
+                signing_secret_uid TEXT NOT NULL,
+                secret_fingerprint TEXT NOT NULL,
+                secret_prefix TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                timeout_ms INTEGER NOT NULL DEFAULT 5000,
+                max_retries INTEGER NOT NULL DEFAULT 3,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS webhook_deliveries (
+                delivery_uid TEXT PRIMARY KEY,
+                webhook_uid TEXT NOT NULL REFERENCES webhook_subscriptions(webhook_uid) ON DELETE CASCADE,
+                event_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                project_uid TEXT,
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'delivered', 'failed', 'dead_letter')),
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3,
+                next_retry_at_ms INTEGER,
+                last_http_status INTEGER,
+                last_error TEXT NOT NULL DEFAULT '',
+                last_attempt_at_ms INTEGER,
+                delivered_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                UNIQUE (webhook_uid, event_id)
+            );
+            CREATE TABLE IF NOT EXISTS inbound_webhook_sources (
+                source_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                name TEXT NOT NULL,
+                signing_secret_uid TEXT NOT NULL,
+                secret_fingerprint TEXT NOT NULL,
+                secret_prefix TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                allowed_event_types_json TEXT NOT NULL DEFAULT '[\"*\"]',
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS inbound_webhook_events (
+                inbound_event_uid TEXT PRIMARY KEY,
+                source_uid TEXT NOT NULL REFERENCES inbound_webhook_sources(source_uid) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                external_event_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                event_timestamp_secs INTEGER NOT NULL,
+                payload_sha256 TEXT NOT NULL,
+                payload_summary_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'registered'
+                    CHECK (status IN ('registered', 'consumed', 'ignored')),
+                received_at_ms INTEGER NOT NULL,
+                UNIQUE (source_uid, external_event_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_retry
+                ON webhook_deliveries(status, next_retry_at_ms);
+            CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_sub
+                ON webhook_deliveries(webhook_uid, created_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_inbound_webhook_events_proj
+                ON inbound_webhook_events(project_uid, received_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 63,
+        name: "063_automation_rules_and_runs",
+        sql: "
+            CREATE TABLE IF NOT EXISTS automation_rules (
+                rule_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                template_key TEXT,
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+                paused_by_archive INTEGER NOT NULL DEFAULT 0,
+                trigger_type TEXT NOT NULL CHECK (trigger_type IN (
+                    'schedule', 'task_changed', 'record_created', 'record_updated',
+                    'file_uploaded', 'due_soon', 'overdue', 'webhook_inbound'
+                )),
+                schedule_spec_json TEXT NOT NULL DEFAULT '{}',
+                timezone TEXT NOT NULL DEFAULT 'UTC',
+                filter_json TEXT NOT NULL DEFAULT '{}',
+                action_type TEXT NOT NULL CHECK (action_type IN (
+                    'create_task', 'notify', 'generate_report', 'run_autofill',
+                    'dispatch_webhook', 'update_record'
+                )),
+                action_config_json TEXT NOT NULL DEFAULT '{}',
+                executor_kind TEXT NOT NULL DEFAULT 'human' CHECK (executor_kind IN ('human', 'agent')),
+                executor_uid TEXT NOT NULL,
+                approval_threshold TEXT NOT NULL DEFAULT 'always_preview' CHECK (approval_threshold IN (
+                    'always_preview', 'preauth_low_risk', 'manual_required'
+                )),
+                preauth_uid TEXT,
+                max_runs_per_day INTEGER NOT NULL DEFAULT 100,
+                max_trigger_depth INTEGER NOT NULL DEFAULT 3,
+                notify_on_failure_uid TEXT,
+                next_run_at_ms INTEGER,
+                last_run_at_ms INTEGER,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS automation_runs (
+                run_uid TEXT PRIMARY KEY,
+                rule_uid TEXT NOT NULL REFERENCES automation_rules(rule_uid) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                trigger_mode TEXT NOT NULL CHECK (trigger_mode IN (
+                    'schedule', 'event', 'manual_backfill', 'dry_run'
+                )),
+                trigger_source TEXT NOT NULL DEFAULT '',
+                trigger_depth INTEGER NOT NULL DEFAULT 0,
+                cycle_key TEXT NOT NULL,
+                target_key TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL,
+                is_dry_run INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL CHECK (status IN (
+                    'simulated', 'succeeded', 'skipped_duplicate', 'skipped_loop',
+                    'skipped_disabled', 'pending_approval', 'denied_revoked',
+                    'quota_exceeded', 'failed'
+                )),
+                effect_summary TEXT NOT NULL DEFAULT '',
+                created_resource_uid TEXT,
+                error_message TEXT NOT NULL DEFAULT '',
+                started_at_ms INTEGER NOT NULL,
+                finished_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS automation_dedupe_keys (
+                rule_uid TEXT NOT NULL REFERENCES automation_rules(rule_uid) ON DELETE CASCADE,
+                cycle_key TEXT NOT NULL,
+                target_key TEXT NOT NULL,
+                run_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL,
+                PRIMARY KEY (rule_uid, cycle_key, target_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_automation_rules_proj_enabled
+                ON automation_rules(project_uid, enabled);
+            CREATE INDEX IF NOT EXISTS idx_automation_runs_rule_started
+                ON automation_runs(rule_uid, started_at_ms DESC);
+
+            CREATE TABLE notifications_v063 (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notif_uid TEXT NOT NULL UNIQUE,
+                recipient_uid TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT,
+                kind TEXT NOT NULL CHECK (kind IN (
+                    'assign', 'mention', 'reply', 'takeover', 'cancel', 'due_reminder',
+                    'ai_pending_approval', 'ai_approval_decided',
+                    'automation_failed', 'automation_notify'
+                )),
+                resource_type TEXT NOT NULL,
+                resource_uid TEXT NOT NULL,
+                actor_uid TEXT NOT NULL,
+                group_key TEXT NOT NULL,
+                aggregate_count INTEGER NOT NULL DEFAULT 1,
+                title TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                read_at_ms INTEGER,
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            );
+            INSERT INTO notifications_v063 (
+                id, notif_uid, recipient_uid, project_id, project_uid, kind,
+                resource_type, resource_uid, actor_uid, group_key, aggregate_count,
+                title, detail, read_at_ms, created_at_ms, updated_at_ms
+            )
+            SELECT
+                id, notif_uid, recipient_uid, project_id, project_uid, kind,
+                resource_type, resource_uid, actor_uid, group_key, aggregate_count,
+                title, detail, read_at_ms, created_at_ms, updated_at_ms
+            FROM notifications;
+            DROP TABLE notifications;
+            ALTER TABLE notifications_v063 RENAME TO notifications;
+            CREATE INDEX IF NOT EXISTS idx_notifications_recipient
+                ON notifications(recipient_uid, read_at_ms, updated_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 64,
+        name: "064_service_identity_reconfirm_and_workspace_settings",
+        sql: "
+            ALTER TABLE agents ADD COLUMN needs_owner_reconfirmation INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE agents ADD COLUMN reconfirmed_by_uid TEXT;
+            ALTER TABLE agents ADD COLUMN reconfirmed_at_ms INTEGER;
+
+            CREATE TABLE IF NOT EXISTS workspace_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                workspace_name TEXT NOT NULL DEFAULT 'Nookrel',
+                default_locale TEXT NOT NULL DEFAULT 'zh-CN',
+                default_timezone TEXT NOT NULL DEFAULT 'UTC',
+                updated_by_uid TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO workspace_settings (
+                id, workspace_name, default_locale, default_timezone, updated_by_uid, updated_at_ms
+            ) VALUES (1, 'Nookrel', 'zh-CN', 'UTC', 'system', 0);
+        ",
+    },
+    Migration {
+        version: 65,
+        name: "065_project_exports_and_import_batches",
+        sql: "
+            CREATE TABLE IF NOT EXISTS project_export_packages (
+                export_uid TEXT PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                project_uid TEXT NOT NULL,
+                project_name TEXT NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                format_version TEXT NOT NULL DEFAULT 'nookrel-project-export/1',
+                manifest_sha256 TEXT NOT NULL,
+                package_sha256 TEXT NOT NULL,
+                package_size_bytes INTEGER NOT NULL,
+                object_counts_json TEXT NOT NULL,
+                excluded_categories_json TEXT NOT NULL,
+                missing_items_json TEXT NOT NULL DEFAULT '[]',
+                package_path TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_project_export_packages_proj
+                ON project_export_packages(project_uid, created_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS project_import_batches (
+                import_uid TEXT PRIMARY KEY,
+                source_export_uid TEXT NOT NULL,
+                target_project_uid TEXT NOT NULL,
+                imported_by_uid TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN ('pending_permission_confirm','completed')),
+                proposed_permission_map_json TEXT NOT NULL,
+                confirmed_permission_map_json TEXT,
+                counts_json TEXT NOT NULL,
+                missing_items_json TEXT NOT NULL DEFAULT '[]',
+                created_at_ms INTEGER NOT NULL,
+                confirmed_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_project_import_batches_proj
+                ON project_import_batches(target_project_uid, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 66,
+        name: "066_online_backup_chain_and_pins",
+        sql: "
+            CREATE TABLE IF NOT EXISTS backup_config (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                backup_dir TEXT NOT NULL DEFAULT '',
+                replication_target_dir TEXT NOT NULL DEFAULT '',
+                offline_export_dir TEXT NOT NULL DEFAULT '',
+                retention_days INTEGER NOT NULL DEFAULT 30,
+                full_interval_hours INTEGER NOT NULL DEFAULT 24,
+                incremental_interval_mins INTEGER NOT NULL DEFAULT 30,
+                require_replication INTEGER NOT NULL DEFAULT 0,
+                updated_by_uid TEXT NOT NULL DEFAULT 'system',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO backup_config (
+                id, backup_dir, replication_target_dir, offline_export_dir,
+                retention_days, full_interval_hours, incremental_interval_mins,
+                require_replication, updated_by_uid, updated_at_ms
+            ) VALUES (1, '', '', '', 30, 24, 30, 0, 'system', 0);
+
+            CREATE TABLE IF NOT EXISTS backup_recovery_points (
+                backup_id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL CHECK (kind IN ('full', 'incremental')),
+                status TEXT NOT NULL CHECK (status IN ('running', 'published', 'failed', 'pruned')),
+                baseline_id TEXT NOT NULL,
+                parent_id TEXT,
+                format_version TEXT NOT NULL,
+                key_version INTEGER NOT NULL,
+                commit_seq INTEGER NOT NULL DEFAULT 0,
+                db_data_version INTEGER NOT NULL DEFAULT 0,
+                sqlite_version TEXT NOT NULL DEFAULT '',
+                auth_generation INTEGER NOT NULL DEFAULT 1,
+                object_count INTEGER NOT NULL DEFAULT 0,
+                changed_block_count INTEGER NOT NULL DEFAULT 0,
+                tombstone_count INTEGER NOT NULL DEFAULT 0,
+                compressed_bytes INTEGER NOT NULL DEFAULT 0,
+                manifest_sha256 TEXT NOT NULL DEFAULT '',
+                replication_target TEXT NOT NULL DEFAULT '',
+                replication_verified INTEGER NOT NULL DEFAULT 0,
+                missing_objects_json TEXT NOT NULL DEFAULT '[]',
+                error_message TEXT NOT NULL DEFAULT '',
+                local_path TEXT NOT NULL DEFAULT '',
+                created_by_uid TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                finished_at_ms INTEGER,
+                expires_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_backup_points_status_time
+                ON backup_recovery_points(status, started_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_backup_points_baseline
+                ON backup_recovery_points(baseline_id, status);
+
+            CREATE TABLE IF NOT EXISTS backup_object_pins (
+                pin_uid TEXT PRIMARY KEY,
+                backup_id TEXT NOT NULL,
+                object_kind TEXT NOT NULL,
+                object_key TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_backup_pins_backup ON backup_object_pins(backup_id);
+            CREATE INDEX IF NOT EXISTS idx_backup_pins_key ON backup_object_pins(object_key);
+
+            CREATE TABLE IF NOT EXISTS backup_offline_exports (
+                export_id TEXT PRIMARY KEY,
+                backup_id TEXT NOT NULL,
+                baseline_id TEXT NOT NULL,
+                format_version TEXT NOT NULL,
+                key_version INTEGER NOT NULL,
+                archive_path TEXT NOT NULL,
+                manifest_path TEXT NOT NULL,
+                archive_sha256 TEXT NOT NULL,
+                manifest_sha256 TEXT NOT NULL,
+                archive_size_bytes INTEGER NOT NULL,
+                object_count INTEGER NOT NULL,
+                created_by_uid TEXT NOT NULL,
+                created_at_ms INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_backup_offline_exports_backup
+                ON backup_offline_exports(backup_id, created_at_ms DESC);
+        ",
+    },
+    Migration {
+        version: 67,
+        name: "067_site_restore_and_quarantine",
+        sql: "
+            CREATE TABLE IF NOT EXISTS site_restore_runs (
+                restore_id TEXT PRIMARY KEY,
+                mode TEXT NOT NULL CHECK (mode IN ('drill', 'execute')),
+                status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed')),
+                backup_id TEXT NOT NULL,
+                baseline_id TEXT NOT NULL,
+                pre_restore_backup_id TEXT,
+                previous_auth_generation INTEGER NOT NULL DEFAULT 1,
+                new_auth_generation INTEGER NOT NULL DEFAULT 1,
+                audit_preserved_count INTEGER NOT NULL DEFAULT 0,
+                fts_rebuilt INTEGER NOT NULL DEFAULT 0,
+                summary_json TEXT NOT NULL DEFAULT '{}',
+                created_by_uid TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                finished_at_ms INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_site_restore_runs_time
+                ON site_restore_runs(started_at_ms DESC);
+
+            CREATE TABLE IF NOT EXISTS site_restore_quarantine (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                quarantine_active INTEGER NOT NULL DEFAULT 0,
+                owner_recovered INTEGER NOT NULL DEFAULT 1,
+                latest_restore_id TEXT,
+                backup_id TEXT,
+                pre_restore_backup_id TEXT,
+                owner_user_id INTEGER,
+                owner_recovery_code_hash TEXT,
+                owner_recovery_used INTEGER NOT NULL DEFAULT 0,
+                auth_generation INTEGER NOT NULL DEFAULT 1,
+                fts_rebuilt INTEGER NOT NULL DEFAULT 0,
+                disabled_accounts_json TEXT NOT NULL DEFAULT '[]',
+                paused_models_json TEXT NOT NULL DEFAULT '[]',
+                paused_webhooks_json TEXT NOT NULL DEFAULT '[]',
+                paused_automations_json TEXT NOT NULL DEFAULT '[]',
+                updated_at_ms INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO site_restore_quarantine (
+                id, quarantine_active, owner_recovered, auth_generation, fts_rebuilt, updated_at_ms
+            ) VALUES (1, 0, 1, 1, 0, 0);
+
+            CREATE TABLE IF NOT EXISTS site_restore_account_checks (
+                restore_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                user_uid TEXT NOT NULL,
+                username TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                verified_at_ms INTEGER,
+                verified_by_uid TEXT,
+                PRIMARY KEY (restore_id, user_id)
+            );
+        ",
+    },
+    Migration {
+        version: 68,
+        name: "068_scale_100k_indexes",
+        sql: "
+            CREATE INDEX IF NOT EXISTS idx_tbl_records_updated
+                ON tbl_records(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_records_deleted
+                ON tbl_records(deleted_at_ms)
+                WHERE deleted_at_ms IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS idx_tasks_updated
+                ON tasks(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_docs_updated
+                ON doc_documents(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_comments_updated
+                ON comments(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_files_updated
+                ON files(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_workbooks_updated
+                ON wb_workbooks(updated_at_ms DESC);
+            CREATE INDEX IF NOT EXISTS idx_tbl_typed_rec_field
+                ON tbl_typed_indexes(table_id, record_id, field_id);
+        ",
+    },
 ];
 
 /// Apply PRD 13.4 PRAGMAs to a writer or reader connection.
@@ -3140,6 +3726,33 @@ impl DbPool {
             let mut dst = Connection::open(&dest)?;
             let backup = Backup::new(src, &mut dst)?;
             backup.run_to_completion(64, Duration::from_millis(5), None)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Atomically replace the live SQLite database from a verified replica file using SQLite's
+    /// Online Backup API on the dedicated writer thread, then ensure schema migrations & WAL
+    /// PRAGMAs are applied cleanly (T149).
+    pub async fn restore_from_sqlite_file(&self, src_path: PathBuf) -> Result<(), DbError> {
+        self.write(move |dst| {
+            let src = Connection::open_with_flags(
+                &src_path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?;
+            let backup = Backup::new(&src, dst)?;
+            backup.run_to_completion(256, Duration::ZERO, None)?;
+            drop(backup);
+            drop(src);
+            configure_connection(dst, false)?;
+            run_migrations(dst, MIGRATIONS, None)?;
+            let _ = dst.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            });
             Ok(())
         })
         .await

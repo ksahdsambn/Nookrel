@@ -11,6 +11,10 @@
 //! block-level doc preservation, activity channel attribution (`mcp` vs `rest`), and audit trails
 //! stay 100% consistent across REST and MCP.
 
+use crate::agent_dispatch::{
+    AgentDispatchService, DEFAULT_POLL_AFTER_SECS, DeliverableLinkInput, SubmitDeliveryInput,
+};
+use crate::agent_management::{AgentManagementService, RequestMemberChangeInput};
 use crate::external_ops::{
     CreateProjectRequestInput, ExtActivityQuery, ExtCompleteTaskInput, ExtCreateCommentInput,
     ExtCreateDocInput, ExtCreateTaskInput, ExtDocBlockEditOp, ExtDocBlockInput,
@@ -223,6 +227,108 @@ pub(crate) const COLLAB_MCP_TOOLS: &[McpToolSpec] = &[
         desc_zh: "只读返回指定文档的完整版本历史记录（含版本号、作者与快照类型）。",
         desc_en: "Read-only version history for a specified document including version numbers, authors, and save kinds.",
         required_categories: &["docs"],
+        read_only: true,
+        destructive: false,
+    },
+    // --- Allowlisted Project Member Maintenance (2, T139) ---
+    McpToolSpec {
+        name: "nookrel.projects.members.request_change",
+        title_zh: "提交项目成员变更申请",
+        title_en: "Request Project Member Change",
+        desc_zh: "在项目管理员批准的白名单与普通角色（editor/viewer）范围内提交项目成员增删申请（待人类管理员确认，确认前不直接修改项目成员）。",
+        desc_en: "Submit a project member add/remove request strictly within the project-admin approved allowlist and ordinary roles (editor/viewer); pending human confirmation with zero direct mutation.",
+        required_categories: &["member_manage"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.projects.members.list_changes",
+        title_zh: "列出项目成员变更申请",
+        title_en: "List Project Member Change Requests",
+        desc_zh: "只读列出当前 Agent 在指定项目提交的成员变更申请及审批状态。",
+        desc_en: "Read-only list of project member change requests submitted by this Agent and their confirmation status.",
+        required_categories: &["member_manage"],
+        read_only: true,
+        destructive: false,
+    },
+    // --- Agent Task Dispatch Polling, Claim & Lease Renew (3, T140) ---
+    McpToolSpec {
+        name: "nookrel.agent.tasks.poll",
+        title_zh: "轮询待接单 Agent 任务",
+        title_en: "Poll Pending Agent Tasks",
+        desc_zh: "受限流保护地轮询分配给当前 Agent 且处于 waiting_pickup 状态的活跃任务（自动回收已过期的租约）。",
+        desc_en: "Rate-limited poll of active waiting_pickup tasks assigned to this Agent (automatically reclaims expired leases).",
+        required_categories: &["tasks"],
+        read_only: true,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.claim",
+        title_zh: "原子认领 Agent 任务租约",
+        title_en: "Claim Agent Task Lease",
+        desc_zh: "跨通道原子认领处于 waiting_pickup 状态的任务并获取一次性 lease_token 与 lease_generation；已被认领返回 409 LEASE_ALREADY_HELD，已取消返回 409 TASK_CANCELLED。",
+        desc_en: "Atomically claim a waiting_pickup task across channels and obtain a one-time lease_token and lease_generation; returns 409 LEASE_ALREADY_HELD if already held or 409 TASK_CANCELLED if cancelled.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.renew",
+        title_zh: "续期 Agent 任务租约",
+        title_en: "Renew Agent Task Lease",
+        desc_zh: "凭当前有效的 lease_token 与 lease_generation 延长任务租约；过期或失配返回 409 LEASE_EXPIRED_OR_STALE。",
+        desc_en: "Extend an active task lease using the matching lease_token and lease_generation; returns 409 LEASE_EXPIRED_OR_STALE if expired or mismatched.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.progress",
+        title_zh: "上报 Agent 任务执行进度",
+        title_en: "Report Agent Task Progress",
+        desc_zh: "校验当前有效租约后上报脱敏进度摘要与百分比，写入任务评论、项目活动与 SSE 事件。",
+        desc_en: "Report sanitized execution progress percent and summary under an active lease, writing task comments, activity feed, and SSE events.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.block",
+        title_zh: "上报任务阻塞/缺权限/失败",
+        title_en: "Report Agent Task Blocked or Failed",
+        desc_zh: "校验有效租约后将任务置为 blocked（支持 missing_permission/blocked/failed），释放租约并通知指派人。",
+        desc_en: "Mark task blocked for missing_permission, blocked, or failed conditions under an active lease, releasing the lease and notifying the assigner.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.pause_approval",
+        title_zh: "进入审批等待并释放租约",
+        title_en: "Pause Agent Task for Approval",
+        desc_zh: "进入 waiting_approval 并立即释放租约，等待人类审批结果（审批完成前不会被过期回收重派）。",
+        desc_en: "Transition task into waiting_approval and immediately release lease so it is never re-dispatched before human approval decision.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.deliver",
+        title_zh: "提交 Agent 任务交付物",
+        title_en: "Submit Agent Task Deliverable",
+        desc_zh: "校验当前有效租约并对交付链接做服务端回读核验，释放租约并进入待确认（pending_review）或仅在授权且核验通过时自动完成。",
+        desc_en: "Verify active lease and run server-side readback verification on deliverable links, release lease, and transition to pending_review or authorized auto-complete.",
+        required_categories: &["tasks"],
+        read_only: false,
+        destructive: false,
+    },
+    McpToolSpec {
+        name: "nookrel.agent.tasks.deliveries.list",
+        title_zh: "列出 Agent 任务交付记录",
+        title_en: "List Agent Task Deliveries",
+        desc_zh: "按修订版次列出任务的全部不可变交付记录与人类打回意见。",
+        desc_en: "List all immutable delivery revisions and human review feedback for a task ordered by revision number.",
+        required_categories: &["tasks"],
         read_only: true,
         destructive: false,
     },
@@ -490,6 +596,134 @@ pub(crate) fn collab_tool_input_schema(name: &str) -> Option<Value> {
             },
             "additionalProperties": false
         }),
+        "nookrel.projects.members.request_change" => json!({
+            "type": "object",
+            "required": ["project_uid", "action", "target_user_uid"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "action": { "type": "string", "enum": ["add_member", "remove_member"] },
+                "target_user_uid": { "type": "string", "minLength": 1 },
+                "target_role": { "type": "string", "enum": ["editor", "viewer"] },
+                "reason": { "type": "string", "maxLength": 500 }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.projects.members.list_changes" => json!({
+            "type": "object",
+            "required": ["project_uid"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.poll" => json!({
+            "type": "object",
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.claim" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "holder_id": { "type": "string", "maxLength": 120 },
+                "lease_ttl_secs": { "type": "integer", "minimum": 1, "maximum": 3600 }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.renew" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid", "lease_token", "lease_generation"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "lease_token": { "type": "string", "minLength": 1 },
+                "lease_generation": { "type": "integer", "minimum": 1 },
+                "lease_ttl_secs": { "type": "integer", "minimum": 1, "maximum": 3600 }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.progress" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid", "lease_token", "lease_generation", "percent"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "lease_token": { "type": "string", "minLength": 1 },
+                "lease_generation": { "type": "integer", "minimum": 1 },
+                "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+                "summary": { "type": "string" },
+                "step_name": { "type": "string" }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.block" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid", "lease_token", "lease_generation", "kind"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "lease_token": { "type": "string", "minLength": 1 },
+                "lease_generation": { "type": "integer", "minimum": 1 },
+                "kind": { "type": "string", "enum": ["missing_permission", "blocked", "failed"] },
+                "reason": { "type": "string" },
+                "next_step": { "type": "string" },
+                "missing_permissions": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.pause_approval" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid", "lease_token", "lease_generation", "approval_uid"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "lease_token": { "type": "string", "minLength": 1 },
+                "lease_generation": { "type": "integer", "minimum": 1 },
+                "approval_uid": { "type": "string", "minLength": 1 },
+                "summary": { "type": "string" }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.deliver" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid", "lease_token", "lease_generation", "change_summary"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 },
+                "lease_token": { "type": "string", "minLength": 1 },
+                "lease_generation": { "type": "integer", "minimum": 1 },
+                "deliverable_links": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["resource_type", "resource_uid"],
+                        "properties": {
+                            "resource_type": { "type": "string" },
+                            "resource_uid": { "type": "string" },
+                            "label": { "type": "string" },
+                            "version": { "type": "integer", "minimum": 1 }
+                        }
+                    }
+                },
+                "change_summary": { "type": "string", "minLength": 1 },
+                "self_check_passed": { "type": "boolean" }
+            },
+            "additionalProperties": false
+        }),
+        "nookrel.agent.tasks.deliveries.list" => json!({
+            "type": "object",
+            "required": ["project_uid", "task_uid"],
+            "properties": {
+                "project_uid": { "type": "string", "minLength": 1 },
+                "task_uid": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+        }),
         _ => return None,
     };
     Some(schema)
@@ -722,6 +956,116 @@ struct DocsDiffPreviewArgs {
     ops: Vec<ExtDocBlockEditOp>,
 }
 
+fn default_member_role() -> String {
+    "viewer".to_owned()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemberChangeRequestArgs {
+    project_uid: String,
+    action: String,
+    target_user_uid: String,
+    #[serde(default = "default_member_role")]
+    target_role: String,
+    #[serde(default)]
+    reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTasksPollArgs {
+    #[serde(default)]
+    project_uid: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskClaimArgs {
+    project_uid: String,
+    task_uid: String,
+    #[serde(default)]
+    holder_id: Option<String>,
+    #[serde(default)]
+    lease_ttl_secs: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskRenewArgs {
+    project_uid: String,
+    task_uid: String,
+    lease_token: String,
+    lease_generation: i64,
+    #[serde(default)]
+    lease_ttl_secs: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskProgressArgs {
+    project_uid: String,
+    task_uid: String,
+    lease_token: String,
+    lease_generation: i64,
+    percent: i64,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    step_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskBlockArgs {
+    project_uid: String,
+    task_uid: String,
+    lease_token: String,
+    lease_generation: i64,
+    kind: String,
+    #[serde(default)]
+    reason: String,
+    #[serde(default)]
+    next_step: Option<String>,
+    #[serde(default)]
+    missing_permissions: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskPauseApprovalArgs {
+    project_uid: String,
+    task_uid: String,
+    lease_token: String,
+    lease_generation: i64,
+    approval_uid: String,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskDeliverArgs {
+    project_uid: String,
+    task_uid: String,
+    lease_token: String,
+    lease_generation: i64,
+    #[serde(default)]
+    deliverable_links: Vec<DeliverableLinkInput>,
+    change_summary: String,
+    #[serde(default)]
+    self_check_passed: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentTaskDeliveriesListArgs {
+    project_uid: String,
+    task_uid: String,
+}
+
 fn parse_args<T: for<'de> Deserialize<'de>>(
     tool_name: &str,
     raw: Value,
@@ -768,6 +1112,8 @@ fn serialize_data<T: serde::Serialize>(val: &T) -> Result<Value, ExternalOpsErro
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn dispatch_collab_tool(
     external_ops: &ExternalOpsService,
+    agent_mgmt: &AgentManagementService,
+    agent_dispatch: &AgentDispatchService,
     caller: &ExternalCaller,
     caps: &LiveAgentCapabilities,
     request_id: &str,
@@ -1307,6 +1653,386 @@ pub(crate) async fn dispatch_collab_tool(
                 format!("已返回 {n} 条文档版本记录"),
                 format!("Returned {n} document version(s)"),
                 json!({ "versions": serialize_data(&versions)? }),
+            ))
+        }
+        .await,
+        "nookrel.projects.members.request_change" => async {
+            let args: MemberChangeRequestArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            if caller
+                .scoped_project_uid
+                .as_deref()
+                .is_some_and(|sp| sp != clean_puid)
+            {
+                return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+            }
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let rec = agent_mgmt
+                .request_agent_member_change(
+                    &caller.agent_uid,
+                    "mcp",
+                    clean_puid,
+                    RequestMemberChangeInput {
+                        action: args.action,
+                        target_user_uid: args.target_user_uid,
+                        target_role: args.target_role,
+                        reason: args.reason,
+                    },
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let ruid = rec.request_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已提交项目成员变更申请（待人类管理员确认）：{ruid}"),
+                format!("Submitted project member change request (pending human confirmation): {ruid}"),
+                serialize_data(&rec)?,
+            ))
+        }
+        .await,
+        "nookrel.projects.members.list_changes" => async {
+            let args: ProjectUidArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, false)?;
+            if caller
+                .scoped_project_uid
+                .as_deref()
+                .is_some_and(|sp| sp != clean_puid)
+            {
+                return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+            }
+            let Some(row) = caps.projects.iter().find(|p| p.project_uid == clean_puid) else {
+                return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+            };
+            if row.denies.iter().any(|d| d == "member_manage" || d == "*")
+                || !row.grants.iter().any(|g| g == "member_manage")
+            {
+                return Err(ExternalOpsError::CodedForbidden {
+                    code: "MEMBER_MANAGE_NOT_GRANTED",
+                    detail: "agent lacks explicit member_manage grant on this project".to_owned(),
+                });
+            }
+            let reqs = agent_mgmt
+                .list_member_change_requests(clean_puid, Some(&caller.agent_uid))
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let n = reqs.len();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已返回 {n} 条项目成员变更申请"),
+                format!("Returned {n} project member change request(s)"),
+                json!({ "requests": serialize_data(&reqs)? }),
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.poll" => async {
+            let args: AgentTasksPollArgs = parse_args(tool_name, arguments)?;
+            let _ = external_ops.check_rate_limit(caller, now_override)?;
+            if let Some(ref puid) = args.project_uid
+                && !puid.trim().is_empty()
+            {
+                caps.enforce_delegated_project_access(caller, puid, false)?;
+            }
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let mut items = agent_dispatch
+                .poll_pending_dispatches(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    args.project_uid.as_deref(),
+                    args.limit,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            if caller.oauth_delegation_uid.is_some() {
+                items.retain(|it| {
+                    caps.projects
+                        .iter()
+                        .any(|p| p.project_uid == it.project_uid)
+                });
+            }
+            let n = items.len();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("轮询返回 {n} 条待接单任务"),
+                format!("Polled {n} waiting_pickup agent task(s)"),
+                json!({
+                    "items": serialize_data(&items)?,
+                    "poll_after_secs": DEFAULT_POLL_AFTER_SECS,
+                }),
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.claim" => async {
+            let args: AgentTaskClaimArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let receipt = agent_dispatch
+                .claim_dispatch(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    args.holder_id.as_deref(),
+                    args.lease_ttl_secs,
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let gen_no = receipt.lease_generation;
+            let tuid = receipt.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已原子认领任务 {tuid}（租约代次 {gen_no}）"),
+                format!("Atomically claimed task {tuid} (lease generation {gen_no})"),
+                serialize_data(&receipt)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.renew" => async {
+            let args: AgentTaskRenewArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let receipt = agent_dispatch
+                .renew_lease(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    &args.lease_token,
+                    args.lease_generation,
+                    args.lease_ttl_secs,
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let gen_no = receipt.lease_generation;
+            let tuid = receipt.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已续期任务 {tuid} 租约（代次 {gen_no}）"),
+                format!("Renewed task {tuid} lease (generation {gen_no})"),
+                serialize_data(&receipt)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.progress" => async {
+            let args: AgentTaskProgressArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let detail = agent_dispatch
+                .report_progress(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    &args.lease_token,
+                    args.lease_generation,
+                    args.percent,
+                    &args.summary,
+                    args.step_name.as_deref(),
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let pct = detail.progress_percent;
+            let tuid = detail.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已上报任务 {tuid} 进度（{pct}%）"),
+                format!("Reported task {tuid} progress ({pct}%)"),
+                serialize_data(&detail)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.block" => async {
+            let args: AgentTaskBlockArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let detail = agent_dispatch
+                .report_blocked_or_failed(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    &args.lease_token,
+                    args.lease_generation,
+                    &args.kind,
+                    &args.reason,
+                    args.next_step.as_deref(),
+                    &args.missing_permissions,
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let tuid = detail.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已上报任务 {tuid} 阻塞/失败状态并通知指派人"),
+                format!("Reported task {tuid} blocked/failed and notified assigner"),
+                serialize_data(&detail)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.pause_approval" => async {
+            let args: AgentTaskPauseApprovalArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let detail = agent_dispatch
+                .pause_for_approval(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    &args.lease_token,
+                    args.lease_generation,
+                    &args.approval_uid,
+                    args.summary.as_deref(),
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let tuid = detail.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("任务 {tuid} 已进入审批等待并释放租约"),
+                format!("Task {tuid} paused for approval and lease released"),
+                serialize_data(&detail)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.deliver" => async {
+            let args: AgentTaskDeliverArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+            let now = now_override.unwrap_or_else(|| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0)
+            });
+            let res = agent_dispatch
+                .submit_delivery(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    "mcp",
+                    clean_puid,
+                    args.task_uid.trim(),
+                    SubmitDeliveryInput {
+                        lease_token: args.lease_token,
+                        lease_generation: args.lease_generation,
+                        deliverable_links: args.deliverable_links,
+                        change_summary: args.change_summary,
+                        self_check_passed: args.self_check_passed,
+                    },
+                    request_id,
+                    now,
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let rev = res.delivery.revision_no;
+            let status = res.delivery.status.clone();
+            let tuid = res.delivery.task_uid.clone();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已提交任务 {tuid} 交付物 v{rev}（状态：{status}）"),
+                format!("Submitted deliverable v{rev} for task {tuid} (status: {status})"),
+                serialize_data(&res)?,
+            ))
+        }
+        .await,
+        "nookrel.agent.tasks.deliveries.list" => async {
+            let args: AgentTaskDeliveriesListArgs = parse_args(tool_name, arguments)?;
+            let clean_puid = args.project_uid.trim();
+            caps.enforce_delegated_project_access(caller, clean_puid, false)?;
+            let items = agent_dispatch
+                .list_deliveries_for_agent(
+                    &caller.agent_uid,
+                    caller.scoped_project_uid.as_deref(),
+                    clean_puid,
+                    args.task_uid.trim(),
+                )
+                .await
+                .map_err(ExternalOpsError::from)?;
+            let n = items.len();
+            Ok(wrap_ok(
+                tool_name,
+                caller,
+                request_id,
+                format!("已返回 {n} 条任务交付记录"),
+                format!("Returned {n} task delivery revision(s)"),
+                json!({ "items": serialize_data(&items)? }),
             ))
         }
         .await,

@@ -1,0 +1,265 @@
+## clients-t139-start 2026-12-16T13:25:44Z
+## server-ready=OK
+## server-listen-sockets-hex=0B00007F:B3E5,00000000:1F90
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t139-live-4075165:8080",
+  "project_uid": "prj-a37e454d82952b23efa14f5a",
+  "agent_uid": "agt_e6c38f9add8a36bd",
+  "use_sdk": true,
+  "connection_guide_paths": {
+    "rest_base_url": "http://srv-t139-live-4075165:8080/api/v1/ext",
+    "mcp_url": "http://srv-t139-live-4075165:8080/mcp"
+  },
+  "tokens_redacted": {
+    "rest_initial": "nka_***8f",
+    "rest_short_7d": "nka_***d7",
+    "rest_reissued": "nka_***26",
+    "mcp_initial": "nka_***5a",
+    "mcp_rotated": "nka_***6a"
+  },
+  "member_change_requests": {
+    "add_request_uid": "amreq-53d91d47e92e5e6328d3",
+    "remove_request_uid": "amreq-4a87012e3b4be48ea2eb"
+  },
+  "total_checks": 47,
+  "checks": [
+    {
+      "name": "t139_auth_status_200",
+      "ok": true,
+      "detail": "status=200 initialized=false"
+    },
+    {
+      "name": "t139_bootstrap_setup_201",
+      "ok": true,
+      "detail": "status=201 admin_uid=usr-2e20970ed3b6dae5f7c6720e"
+    },
+    {
+      "name": "t139_root_admin_login_200",
+      "ok": true,
+      "detail": "status=200 user_uid=usr-2e20970ed3b6dae5f7c6720e"
+    },
+    {
+      "name": "t139_create_alice_allow_201",
+      "ok": true,
+      "detail": "status=201 uid=usr-4b867b82c27695407635d0e8"
+    },
+    {
+      "name": "t139_create_bob_denied_201",
+      "ok": true,
+      "detail": "status=201 uid=usr-6905641b62d1870178fa0074"
+    },
+    {
+      "name": "t139_create_padmin_201",
+      "ok": true,
+      "detail": "status=201 uid=usr-de3761fc9edfd457432c332b"
+    },
+    {
+      "name": "t139_create_project_201",
+      "ok": true,
+      "detail": "status=201 project_uid=prj-a37e454d82952b23efa14f5a"
+    },
+    {
+      "name": "t139_assign_padmin_project_admin_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t139_padmin_login_200",
+      "ok": true,
+      "detail": "status=200 user_uid=usr-de3761fc9edfd457432c332b"
+    },
+    {
+      "name": "t139_agent_wizard_create_default_90d_and_onetime_keys",
+      "ok": true,
+      "detail": "status=201 agent=agt_e6c38f9add8a36bd ttl=90 rest=nka_***8f mcp=nka_***5a"
+    },
+    {
+      "name": "t139_shortened_7d_token_issued",
+      "ok": true,
+      "detail": "status=201 ttl_days=7 tok=nka_***d7"
+    },
+    {
+      "name": "t139_shortened_7d_token_revoked_cleanup",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t139_reread_detail_and_overview_zero_raw_secrets",
+      "ok": true,
+      "detail": "detail_status=200 overview_status=200 leaks=false"
+    },
+    {
+      "name": "t139_rest_connect_with_onetime_key_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t139_mcp_connect_with_onetime_key_200",
+      "ok": true,
+      "detail": "transport=official-sdk tools=26 has_member_tool=true"
+    },
+    {
+      "name": "t139_test_connection_overall_ok",
+      "ok": true,
+      "detail": "status=200 overall_ok=true checks=5"
+    },
+    {
+      "name": "t139_single_channel_revoke_rest_200",
+      "ok": true,
+      "detail": "status=200 token_status=revoked"
+    },
+    {
+      "name": "t139_single_channel_revoked_rest_gets_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_REVOKED"
+    },
+    {
+      "name": "t139_single_channel_revoke_mcp_still_succeeds",
+      "ok": true,
+      "detail": "transport=official-sdk tools=26 projects=1"
+    },
+    {
+      "name": "t139_lost_key_reissue_rest_201",
+      "ok": true,
+      "detail": "status=201 new_rest=nka_***26"
+    },
+    {
+      "name": "t139_lost_key_reissue_new_works_old_401",
+      "ok": true,
+      "detail": "new_status=200 old_status=401"
+    },
+    {
+      "name": "t139_planned_rotation_mcp_201",
+      "ok": true,
+      "detail": "status=201 new_mcp=nka_***6a"
+    },
+    {
+      "name": "t139_planned_rotation_new_mcp_works",
+      "ok": true,
+      "detail": "transport=official-sdk tools=26"
+    },
+    {
+      "name": "t139_planned_rotation_old_mcp_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_REVOKED"
+    },
+    {
+      "name": "t139_configure_member_allowlist_policy_200",
+      "ok": true,
+      "detail": "status=200 allowed=usr-4b867b82c27695407635d0e8"
+    },
+    {
+      "name": "t139_rest_offlist_target_rejected_403",
+      "ok": true,
+      "detail": "status=403 code=MEMBER_NOT_IN_ALLOWLIST"
+    },
+    {
+      "name": "t139_rest_role_escalation_rejected_403",
+      "ok": true,
+      "detail": "status=403 code=AGENT_ROLE_CEILING_EXCEEDED"
+    },
+    {
+      "name": "t139_rest_self_modify_rejected_403",
+      "ok": true,
+      "detail": "status=403 code=AGENT_SELF_OR_AGENT_AUTH_FORBIDDEN"
+    },
+    {
+      "name": "t139_rest_allowlisted_add_pending_confirmation",
+      "ok": true,
+      "detail": "status=201 req=amreq-53d91d47e92e5e6328d3 req_status=pending_confirmation"
+    },
+    {
+      "name": "t139_zero_direct_mutation_before_human_confirm",
+      "ok": true,
+      "detail": "alice_present_before_confirm=false"
+    },
+    {
+      "name": "t139_human_admin_approves_add_request",
+      "ok": true,
+      "detail": "status=200 req_status=approved"
+    },
+    {
+      "name": "t139_membership_applied_after_human_confirm",
+      "ok": true,
+      "detail": "role=editor"
+    },
+    {
+      "name": "t139_membership_add_traceable_in_project_activity",
+      "ok": true,
+      "detail": "activities=1 found=true"
+    },
+    {
+      "name": "t139_mcp_offlist_target_rejected",
+      "ok": true,
+      "detail": "isError=true code=MEMBER_NOT_IN_ALLOWLIST"
+    },
+    {
+      "name": "t139_mcp_role_escalation_rejected",
+      "ok": true,
+      "detail": "isError=true code=AGENT_ROLE_CEILING_EXCEEDED"
+    },
+    {
+      "name": "t139_mcp_self_modify_rejected",
+      "ok": true,
+      "detail": "isError=true code=AGENT_SELF_OR_AGENT_AUTH_FORBIDDEN"
+    },
+    {
+      "name": "t139_mcp_allowlisted_remove_pending_confirmation",
+      "ok": true,
+      "detail": "isError=false req=amreq-4a87012e3b4be48ea2eb status=pending_confirmation"
+    },
+    {
+      "name": "t139_mcp_list_member_changes_ok",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t139_rest_mcp_member_changes_list_parity",
+      "ok": true,
+      "detail": "rest_count=2 mcp_count=2"
+    },
+    {
+      "name": "t139_mcp_remove_zero_direct_mutation_before_confirm",
+      "ok": true,
+      "detail": "alice_still_present=true"
+    },
+    {
+      "name": "t139_human_admin_approves_remove_request",
+      "ok": true,
+      "detail": "status=200 req_status=approved"
+    },
+    {
+      "name": "t139_membership_removed_and_traceable_in_activity",
+      "ok": true,
+      "detail": "removed=true activity_found=true"
+    },
+    {
+      "name": "t139_emergency_revoke_200",
+      "ok": true,
+      "detail": "status=200 agent_status=revoked"
+    },
+    {
+      "name": "t139_emergency_revoke_rejects_rest_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_REVOKED"
+    },
+    {
+      "name": "t139_emergency_revoke_rejects_mcp_401",
+      "ok": true,
+      "detail": "status=401 code=TOKEN_REVOKED"
+    },
+    {
+      "name": "t139_emergency_revoke_rejects_official_sdk",
+      "ok": true,
+      "detail": "sdk_rejected=true"
+    },
+    {
+      "name": "t139_output_secrets_redacted_clean",
+      "ok": true,
+      "detail": "verified_zero_raw_secrets=9"
+    }
+  ]
+}
+## clients-t139=OK

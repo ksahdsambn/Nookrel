@@ -3937,10 +3937,12 @@ impl TableService {
                     [&dep_uid],
                     |r| r.get(0),
                 )?;
+                let dep_type = crate::table_fields::derive_dep_type(&kind_clean, &detail_val);
                 Ok(Ok(FieldDependency {
                     dep_uid,
                     field_uid: fuid,
                     consumer_kind: kind_clean,
+                    dep_type,
                     consumer_uid: cuid,
                     consumer_name: clabel,
                     detail: detail_val,

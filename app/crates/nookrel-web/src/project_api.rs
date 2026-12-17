@@ -119,7 +119,15 @@ fn map_project_err(e: &ProjectError, rid: String) -> Response {
 
 #[derive(Debug, Deserialize)]
 struct ListProjectsQuery {
-    include_archived: Option<bool>,
+    #[serde(default)]
+    include_archived: Option<String>,
+}
+
+fn parse_bool_query(raw: Option<&str>) -> bool {
+    matches!(
+        raw.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes")
+    )
 }
 
 async fn list_projects(
@@ -144,7 +152,11 @@ async fn list_projects(
     };
     match svc
         .projects
-        .list_visible_projects(sess.user_id, &sess.user_uid, q.include_archived.unwrap_or(false))
+        .list_visible_projects(
+            sess.user_id,
+            &sess.user_uid,
+            parse_bool_query(q.include_archived.as_deref()),
+        )
         .await
     {
         Ok(list) => {

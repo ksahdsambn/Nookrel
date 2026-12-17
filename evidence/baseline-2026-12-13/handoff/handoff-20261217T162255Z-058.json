@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-17T16:22:55.691Z",
+  "reason": "会话 07（T139–T156）全部 18 项任务严格按序独立实测通过（T001–T156 连续通过 156/156 项），已按边界止于 T156 并完成终版交接与全量校验，不启动 T157 长测，不发布生产",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261217T162255Z-058.md",
+  "session": "会话 07",
+  "task": "T156",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T156",
+  "first_unpassed": "T157",
+  "ledger_last_record_id": "REC-T156-0849",
+  "ledger_sha256": "37DD8B756567947A74EAE5CF3982C34DB296237CB8EC7263593ED5478F641EBC",
+  "traceability_sha256": "FFDEB114A517FA03D25F6A9C78D4A2DC5E90993D53AE8AB321B2D5367E7C48A2",
+  "trace_verify": true,
+  "evidence_digest": "B4D16944380253046769755D150300109000C16F8F6A6A1AEBE7D13BEBF88FDC",
+  "evidence_files": 1008,
+  "workspace_digest": "535828315A86DFC349F1B249A3D9485F60B7D3B5CF11DF3D3FCE6758294BF94C",
+  "workspace_file_count": 973,
+  "git_head": "3885ce0a10382588820be8d297e8b62febbb63ed",
+  "dispatch": "接续下一段"
+}

@@ -669,6 +669,8 @@
   "tables.deps.kind_gallery": "画廊视图",
   "tables.deps.kind_form": "表单视图",
   "tables.deps.kind_automation": "自动化",
+  "tables.deps.kind_automation_rule": "自动化规则",
+  "tables.deps.kind_ai_autofill": "AI 自动填充",
   "tables.deps.kind_other": "其他引用",
   "tables.field.delete_replace_required_hint": "该字段被其他公式、视图或关联引用，请先选择替换字段或取消删除。",
   "tables.field.delete_replace_confirm_btn": "替换并删除字段",

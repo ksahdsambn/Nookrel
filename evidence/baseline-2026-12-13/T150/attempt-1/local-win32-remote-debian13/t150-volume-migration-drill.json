@@ -1,0 +1,597 @@
+{
+  "ok": true,
+  "task": "T150",
+  "run_id": "t150-1797485057783-3f65ca",
+  "build_host": "debian@51.161.87.152",
+  "elapsed_secs": 72.2,
+  "binary_identity": {
+    "native_linux_amd64_sha256": "f966dc0302cfed704857e94684d1099bf12e2e5b0ea533952f542a0767973650",
+    "container_linux_amd64_sha256": "f966dc0302cfed704857e94684d1099bf12e2e5b0ea533952f542a0767973650",
+    "exact_match": true
+  },
+  "phase_a_native_seed": {
+    "ok": true,
+    "phase": "seed",
+    "state": {
+      "tag": "e52293",
+      "project_uid": "prj-adb1767c53a5c7a3357e36a0",
+      "member_username": "t150_viewer",
+      "member_uid": "usr-855c8f12b22fa41078d61157",
+      "doc_uid": "doc-c0ab168eef063a5635cb",
+      "first_block_uid": "blk-a2c903fb051816d8eeb2",
+      "doc_versions": [
+        {
+          "version_no": 1,
+          "expected_text": "T150 Phase A Doc v1 baseline e52293"
+        },
+        {
+          "version_no": 2,
+          "expected_text": "T150 Phase A Doc v2 audited revision e52293"
+        }
+      ],
+      "table_uid": "tbl_dea5d61620ce8d23",
+      "primary_field_uid": "fld_c034f461f308a8c6",
+      "records": [
+        {
+          "record_uid": "rec_1b75411e9cd155e2",
+          "label": "NativeRow-A1-e52293"
+        },
+        {
+          "record_uid": "rec_c811429eef043bc0",
+          "label": "NativeRow-A2-e52293"
+        }
+      ],
+      "workbook_uid": "wb_5e3a65d832f10e618cecfebc",
+      "job": {
+        "job_id": "job-1a4c9e58aaabb234c8095d5325792401",
+        "job_kind": "export_pdf",
+        "status": "succeeded",
+        "artifact_sha256": "07772B9501EE880761936B79103F94B0364A18413EB2DCFD78C75E221272A13D"
+      },
+      "attachments": [
+        {
+          "file_uid": "fil_ea6b0fe0a596154a",
+          "name": "t150-native-a-e52293.txt",
+          "size_bytes": 24617,
+          "sha256": "2af6f0e0ac96b3f39b7c1f1de17c44fec1d7bfa04b74989f092ba6a70875992d"
+        },
+        {
+          "file_uid": "fil_6a88aaee03c0fc7b",
+          "name": "t150-native-b-e52293.bin",
+          "size_bytes": 32768,
+          "sha256": "6dfa7b5e05986b9bfcc4a6e65dc52bb7bb917d41070a1b2a2a2b1e0bd1646294"
+        }
+      ],
+      "backup_id": "bak_full_f0010ab6f7e6f5c6",
+      "auth_generation": 1,
+      "audit_count": 10,
+      "audit_anchor_ids": [
+        "10",
+        "9",
+        "8",
+        "7",
+        "6"
+      ]
+    },
+    "elapsed_ms": 4207,
+    "total_checks": 20,
+    "checks": [
+      {
+        "name": "t150_seed_auth_status_200",
+        "ok": true,
+        "detail": "status=200 initialized=false"
+      },
+      {
+        "name": "t150_seed_bootstrap_201",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t150_seed_admin_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_seed_member_created_201",
+        "ok": true,
+        "detail": "status=201 user_uid=usr-855c8f12b22fa41078d61157"
+      },
+      {
+        "name": "t150_seed_project_201",
+        "ok": true,
+        "detail": "status=201 project=prj-adb1767c53a5c7a3357e36a0"
+      },
+      {
+        "name": "t150_seed_rbac_viewer_granted",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_seed_viewer_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_seed_viewer_rbac_enforced",
+        "ok": true,
+        "detail": "read=200 write=403"
+      },
+      {
+        "name": "t150_seed_doc_v1_created",
+        "ok": true,
+        "detail": "status=201 doc_uid=doc-c0ab168eef063a5635cb"
+      },
+      {
+        "name": "t150_seed_doc_lease_acquired",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_seed_doc_v2_saved",
+        "ok": true,
+        "detail": "status=200 version=2"
+      },
+      {
+        "name": "t150_seed_table_created",
+        "ok": true,
+        "detail": "status=201 table=tbl_dea5d61620ce8d23"
+      },
+      {
+        "name": "t150_seed_record_1",
+        "ok": true,
+        "detail": "status=201 rec=rec_1b75411e9cd155e2"
+      },
+      {
+        "name": "t150_seed_record_2",
+        "ok": true,
+        "detail": "status=201 rec=rec_c811429eef043bc0"
+      },
+      {
+        "name": "t150_seed_workbook_created",
+        "ok": true,
+        "detail": "status=201 wb=wb_5e3a65d832f10e618cecfebc"
+      },
+      {
+        "name": "t150_seed_workbook_job_enqueued",
+        "ok": true,
+        "detail": "status=202 job_id=job-1a4c9e58aaabb234c8095d5325792401"
+      },
+      {
+        "name": "t150_seed_workbook_job_recorded",
+        "ok": true,
+        "detail": "job_id=job-1a4c9e58aaabb234c8095d5325792401 status=succeeded artifact_sha256=07772B9501EE880761936B79103F94B0364A18413EB2DCFD78C75E221272A13D"
+      },
+      {
+        "name": "t150_seed_attachments_sha256_recorded",
+        "ok": true,
+        "detail": "attA=fil_ea6b0fe0a596154a(2af6f0e0ac96) attB=fil_6a88aaee03c0fc7b(6dfa7b5e0598)"
+      },
+      {
+        "name": "t150_seed_published_backup_ok",
+        "ok": true,
+        "detail": "status=201 backup_id=bak_full_f0010ab6f7e6f5c6 auth_generation=1"
+      },
+      {
+        "name": "t150_seed_auth_generation_and_audit_captured",
+        "ok": true,
+        "detail": "auth_generation=1 audit_count=10"
+      }
+    ]
+  },
+  "phase_a_object_gc": {
+    "ok": true,
+    "phase": "gc",
+    "dry_run": {
+      "ok": true,
+      "dry_run": true,
+      "scanned_blobs": 3,
+      "protected_blobs": 2,
+      "protected_by_category": {
+        "business_and_history": 2,
+        "recycle_bin": 0,
+        "staging_uploads": 0,
+        "active_jobs": 0,
+        "backup_manifests": 2
+      },
+      "deleted_blobs": [
+        "afa4a6e3897fde30740726e2b5728e92987f41541fae6abf9961b18fd60bdd12"
+      ],
+      "deleted_expired_staging": 0,
+      "reclaimed_bytes": 4096,
+      "skipped_errors": []
+    },
+    "executed": {
+      "ok": true,
+      "dry_run": false,
+      "scanned_blobs": 3,
+      "protected_blobs": 2,
+      "protected_by_category": {
+        "business_and_history": 2,
+        "recycle_bin": 0,
+        "staging_uploads": 0,
+        "active_jobs": 0,
+        "backup_manifests": 2
+      },
+      "deleted_blobs": [
+        "afa4a6e3897fde30740726e2b5728e92987f41541fae6abf9961b18fd60bdd12"
+      ],
+      "deleted_expired_staging": 0,
+      "reclaimed_bytes": 4096,
+      "skipped_errors": []
+    },
+    "elapsed_ms": 1123,
+    "total_checks": 6,
+    "checks": [
+      {
+        "name": "t150_gc_admin_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_gc_dry_run_detects_orphan_protects_referenced",
+        "ok": true,
+        "detail": "status=200 protected=2 candidates=1"
+      },
+      {
+        "name": "t150_gc_execute_reclaims_orphan_only",
+        "ok": true,
+        "detail": "status=200 deleted=1 reclaimed_bytes=4096 protected=2"
+      },
+      {
+        "name": "t150_gc_post_check_attachment_fil_ea6b0fe0a596154a",
+        "ok": true,
+        "detail": "status=200 sha_match=true"
+      },
+      {
+        "name": "t150_gc_post_check_attachment_fil_6a88aaee03c0fc7b",
+        "ok": true,
+        "detail": "status=200 sha_match=true"
+      },
+      {
+        "name": "t150_gc_post_check_backup_verify_ok",
+        "ok": true,
+        "detail": "status=200 ok=true"
+      }
+    ]
+  },
+  "phase_b_fault_injections": {
+    "double_start_migrate_rc": 1,
+    "double_start_volume_locked_hit": true,
+    "double_start_second_native_rc": 1,
+    "primary_still_serving": true,
+    "insufficient_space_rc": 1,
+    "insufficient_space_code_hit": true,
+    "wrong_volume_id_rc": 1,
+    "wrong_volume_id_code_hit": true,
+    "copy_interrupted_rc": 1,
+    "copy_interrupted_code_hit": true,
+    "cutover_failed_rc": 1,
+    "cutover_failed_code_hit": true,
+    "source_retired_after_faults": false
+  },
+  "phase_b_source_recovery": {
+    "ok": true,
+    "phase": "verify",
+    "parity": {
+      "ok": true,
+      "diffs": [],
+      "verified_doc_versions": 2,
+      "verified_records": 2,
+      "verified_attachments": 2
+    },
+    "snapshot_summary": {
+      "project_uid": "prj-adb1767c53a5c7a3357e36a0",
+      "viewer_role": "viewer",
+      "doc_version_count": 2,
+      "record_count": 2,
+      "job_id": "job-1a4c9e58aaabb234c8095d5325792401",
+      "job_status": "succeeded",
+      "attachment_sha256s": [
+        {
+          "file_uid": "fil_ea6b0fe0a596154a",
+          "name": "t150-native-a-e52293.txt",
+          "size_bytes": 24617,
+          "sha256": "2af6f0e0ac96b3f39b7c1f1de17c44fec1d7bfa04b74989f092ba6a70875992d"
+        },
+        {
+          "file_uid": "fil_6a88aaee03c0fc7b",
+          "name": "t150-native-b-e52293.bin",
+          "size_bytes": 32768,
+          "sha256": "6dfa7b5e05986b9bfcc4a6e65dc52bb7bb917d41070a1b2a2a2b1e0bd1646294"
+        }
+      ],
+      "auth_generation": 1,
+      "audit_count": 19
+    },
+    "elapsed_ms": 1805,
+    "total_checks": 4,
+    "checks": [
+      {
+        "name": "t150_verify_admin_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_verify_viewer_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t150_verify_doc_versions_list_ok",
+        "ok": true,
+        "detail": "status=200 count=2"
+      },
+      {
+        "name": "t150_verify_full_parity_match",
+        "ok": true,
+        "detail": "docs=2 records=2 attachments=2 auth_gen=1 audits=19"
+      }
+    ]
+  },
+  "phase_c_native_to_container": {
+    "migration": {
+      "ok": true,
+      "migration_id": "mig_68fd85764bf9b7f0",
+      "instance_id": "nookrel-default",
+      "source_data_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-native-a",
+      "target_data_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-container-b",
+      "source_state_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-native-a/state",
+      "target_state_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-container-b/state",
+      "pre_migration_backup_id": "bak_full_b7ad67d1f5573356",
+      "files_copied": 7,
+      "bytes_copied": 2385627,
+      "protected_files_copied": 1,
+      "auth_generation": 1,
+      "target_integrity_ok": true,
+      "source_retired": true,
+      "retired_marker_path": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-native-a/volume.retired",
+      "elapsed_ms": 588
+    },
+    "verify": {
+      "ok": true,
+      "phase": "verify",
+      "parity": {
+        "ok": true,
+        "diffs": [],
+        "verified_doc_versions": 2,
+        "verified_records": 2,
+        "verified_attachments": 2
+      },
+      "snapshot_summary": {
+        "project_uid": "prj-adb1767c53a5c7a3357e36a0",
+        "viewer_role": "viewer",
+        "doc_version_count": 2,
+        "record_count": 2,
+        "job_id": "job-1a4c9e58aaabb234c8095d5325792401",
+        "job_status": "succeeded",
+        "attachment_sha256s": [
+          {
+            "file_uid": "fil_ea6b0fe0a596154a",
+            "name": "t150-native-a-e52293.txt",
+            "size_bytes": 24617,
+            "sha256": "2af6f0e0ac96b3f39b7c1f1de17c44fec1d7bfa04b74989f092ba6a70875992d"
+          },
+          {
+            "file_uid": "fil_6a88aaee03c0fc7b",
+            "name": "t150-native-b-e52293.bin",
+            "size_bytes": 32768,
+            "sha256": "6dfa7b5e05986b9bfcc4a6e65dc52bb7bb917d41070a1b2a2a2b1e0bd1646294"
+          }
+        ],
+        "auth_generation": 1,
+        "audit_count": 24
+      },
+      "elapsed_ms": 1785,
+      "total_checks": 4,
+      "checks": [
+        {
+          "name": "t150_verify_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_verify_viewer_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_verify_doc_versions_list_ok",
+          "ok": true,
+          "detail": "status=200 count=2"
+        },
+        {
+          "name": "t150_verify_full_parity_match",
+          "ok": true,
+          "detail": "docs=2 records=2 attachments=2 auth_gen=1 audits=24"
+        }
+      ]
+    },
+    "container_live_writes": {
+      "ok": true,
+      "phase": "write-container",
+      "doc_version_added": 3,
+      "record_added": "rec_0f99d72670d23be2",
+      "attachment_added": {
+        "file_uid": "fil_44d60b14e0e793ee",
+        "name": "t150-container-c-e52293.bin",
+        "size_bytes": 28713,
+        "sha256": "bdca1961e8dbb04f6876e3de8ba4e9ef655617a5f3a08d63964168a4f8c2559c"
+      },
+      "elapsed_ms": 954,
+      "total_checks": 5,
+      "checks": [
+        {
+          "name": "t150_write_container_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_write_container_lease_acquired",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_write_container_doc_v3_saved",
+          "ok": true,
+          "detail": "status=200 version=3"
+        },
+        {
+          "name": "t150_write_container_record_created",
+          "ok": true,
+          "detail": "status=201 rec=rec_0f99d72670d23be2"
+        },
+        {
+          "name": "t150_write_container_attachment_uploaded_and_verified",
+          "ok": true,
+          "detail": "attC=fil_44d60b14e0e793ee(bdca1961e8db)"
+        }
+      ]
+    }
+  },
+  "phase_d_container_to_native": {
+    "migration": {
+      "ok": true,
+      "migration_id": "mig_5a0fb55b44f92944",
+      "instance_id": "nookrel-default",
+      "source_data_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-container-b",
+      "target_data_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-native-c",
+      "source_state_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-container-b/state",
+      "target_state_dir": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-native-c/state",
+      "pre_migration_backup_id": "bak_full_c192ed98ff5dc6b8",
+      "files_copied": 9,
+      "bytes_copied": 2416429,
+      "protected_files_copied": 1,
+      "auth_generation": 1,
+      "target_integrity_ok": true,
+      "source_retired": true,
+      "retired_marker_path": "/home/debian/nookrel-build/run-t150-1797485057783-3f65ca/vol-container-b/volume.retired",
+      "elapsed_ms": 578
+    },
+    "verify": {
+      "ok": true,
+      "phase": "verify",
+      "parity": {
+        "ok": true,
+        "diffs": [],
+        "verified_doc_versions": 3,
+        "verified_records": 3,
+        "verified_attachments": 3
+      },
+      "snapshot_summary": {
+        "project_uid": "prj-adb1767c53a5c7a3357e36a0",
+        "viewer_role": "viewer",
+        "doc_version_count": 3,
+        "record_count": 3,
+        "job_id": "job-1a4c9e58aaabb234c8095d5325792401",
+        "job_status": "succeeded",
+        "attachment_sha256s": [
+          {
+            "file_uid": "fil_ea6b0fe0a596154a",
+            "name": "t150-native-a-e52293.txt",
+            "size_bytes": 24617,
+            "sha256": "2af6f0e0ac96b3f39b7c1f1de17c44fec1d7bfa04b74989f092ba6a70875992d"
+          },
+          {
+            "file_uid": "fil_6a88aaee03c0fc7b",
+            "name": "t150-native-b-e52293.bin",
+            "size_bytes": 32768,
+            "sha256": "6dfa7b5e05986b9bfcc4a6e65dc52bb7bb917d41070a1b2a2a2b1e0bd1646294"
+          },
+          {
+            "file_uid": "fil_44d60b14e0e793ee",
+            "name": "t150-container-c-e52293.bin",
+            "size_bytes": 28713,
+            "sha256": "bdca1961e8dbb04f6876e3de8ba4e9ef655617a5f3a08d63964168a4f8c2559c"
+          }
+        ],
+        "auth_generation": 1,
+        "audit_count": 31
+      },
+      "elapsed_ms": 1806,
+      "total_checks": 4,
+      "checks": [
+        {
+          "name": "t150_verify_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_verify_viewer_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t150_verify_doc_versions_list_ok",
+          "ok": true,
+          "detail": "status=200 count=3"
+        },
+        {
+          "name": "t150_verify_full_parity_match",
+          "ok": true,
+          "detail": "docs=3 records=3 attachments=3 auth_gen=1 audits=31"
+        }
+      ]
+    }
+  },
+  "cleanup": {
+    "remote_cleaned": true
+  },
+  "total_checks": 54,
+  "outer_checks": [
+    {
+      "name": "t150_setup_same_linux_amd64_binary_native_and_container",
+      "ok": true,
+      "detail": "native_sha=f966dc0302cfed70 container_sha=f966dc0302cfed70"
+    },
+    {
+      "name": "t150_phase_a_native_seed_ok",
+      "ok": true,
+      "detail": "checks=20 project=prj-adb1767c53a5c7a3357e36a0 attachments=2"
+    },
+    {
+      "name": "t150_phase_a_gc_reclaimed_orphan_and_preserved_all_referenced",
+      "ok": true,
+      "detail": "orphan_exists_after=false deleted=1 protected=2"
+    },
+    {
+      "name": "t150_phase_b_all_5_faults_rejected_and_source_unretired",
+      "ok": true,
+      "detail": "{\"double_start_migrate_rc\":1,\"double_start_volume_locked_hit\":true,\"double_start_second_native_rc\":1,\"primary_still_serving\":true,\"insufficient_space_rc\":1,\"insufficient_space_code_hit\":true,\"wrong_volume_id_rc\":1,\"wrong_volume_id_code_hit\":true,\"copy_interrupted_rc\":1,\"copy_interrupted_code_hit\":true,\"cutover_failed_rc\":1,\"cutover_failed_code_hit\":true,\"source_retired_after_faults\":false}"
+    },
+    {
+      "name": "t150_phase_b_source_recovered_100pct_intact",
+      "ok": true,
+      "detail": "docs=2 attachments=2"
+    },
+    {
+      "name": "t150_phase_c_native_to_container_migration_and_retired_rejection_ok",
+      "ok": true,
+      "detail": "mig_id=mig_68fd85764bf9b7f0 files=7 prot=1 ret_rc=1 ret_code=true prot_sha_match=true"
+    },
+    {
+      "name": "t150_phase_c_container_hardened_and_concurrent_lock_rejected",
+      "ok": true,
+      "detail": "ctr_uid=1000 ro_rc=1 concurrent_ctr_rc=1"
+    },
+    {
+      "name": "t150_phase_c_container_verify_100pct_and_live_write_v3_ok",
+      "ok": true,
+      "detail": "verified_attachments=2 new_att=fil_44d60b14e0e793ee"
+    },
+    {
+      "name": "t150_phase_d_container_to_native_migration_and_retired_rejection_ok",
+      "ok": true,
+      "detail": "ctr_stop_rc=0 mig_id=mig_5a0fb55b44f92944 ret_ctr_rc=1 ret_code=true"
+    },
+    {
+      "name": "t150_phase_d_native_verify_100pct_old_and_new_data_match",
+      "ok": true,
+      "detail": "docs=3 records=3 attachments=3 auth_gen=1"
+    },
+    {
+      "name": "t150_cleanup_verified_zero_remote_leftovers",
+      "ok": true,
+      "detail": "cleaned=true"
+    }
+  ]
+}

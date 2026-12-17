@@ -34,6 +34,13 @@ fn map_off_err(e: &OffboardingError, rid: String) -> Response {
             "cannot disable last active root_admin",
             rid,
         ),
+        OffboardingError::ServiceIdentityReconfirmRequired => api_err(
+            StatusCode::CONFLICT,
+            "SERVICE_IDENTITY_RECONFIRM_REQUIRED",
+            "settings.agents.reconfirm_required",
+            "service identity must be explicitly reconfirmed after owner departure before activation",
+            rid,
+        ),
         OffboardingError::InvalidInput(msg) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -383,8 +390,80 @@ async fn configure_agent_web_login(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct UpdateWorkspaceSettingsBody {
+    workspace_name: String,
+    default_locale: String,
+    default_timezone: String,
+}
+
+async fn get_workspace_settings(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    if let Err(r) =
+        require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await
+    {
+        return r;
+    }
+    match svc.offboarding.get_workspace_settings().await {
+        Ok(settings) => with_private_headers((StatusCode::OK, Json(settings)).into_response()),
+        Err(e) => map_off_err(&e, rid),
+    }
+}
+
+async fn update_workspace_settings(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<UpdateWorkspaceSettingsBody>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (active, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(a) => a,
+            Err(r) => return r,
+        };
+    if !is_root_admin(&svc, active.user_id).await {
+        return map_off_err(&OffboardingError::Forbidden, rid);
+    }
+    match svc
+        .offboarding
+        .update_workspace_settings(
+            &active.user_uid,
+            &body.workspace_name,
+            &body.default_locale,
+            &body.default_timezone,
+            &rid,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(settings) => with_private_headers((StatusCode::OK, Json(settings)).into_response()),
+        Err(e) => map_off_err(&e, rid),
+    }
+}
+
 pub fn offboarding_routes() -> Router<WebState> {
     Router::new()
+        .route(
+            "/api/v1/admin/workspace-settings",
+            get(get_workspace_settings).post(update_workspace_settings),
+        )
         .route(
             "/api/v1/admin/members/{user_uid}/offboarding-preview",
             get(preview_offboarding),

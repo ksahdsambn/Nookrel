@@ -255,6 +255,53 @@ impl SessionService {
         })
     }
 
+    /// Issue a fresh server-side session directly for a verified recovered owner (T149)
+    /// at the bumped `auth_generation`.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_session_for_user(
+        &self,
+        user_id: i64,
+        device_label: &str,
+        source_ip: &str,
+        now_ms: i64,
+        ttl_ms: i64,
+    ) -> Result<(String, String, String, i64), SessionError> {
+        let raw_token = format!("nks_{}", random_hex(32)?);
+        let token_hash = sha256_b64url(raw_token.as_bytes());
+        let csrf_token = random_hex(16)?;
+        let session_uid = format!("ses-{}", random_hex(12)?);
+        let expires_at_ms = now_ms + ttl_ms.max(1_000);
+
+        let suid = session_uid.clone();
+        let csrf_db = csrf_token.clone();
+        let dev = device_label.to_owned();
+        let ip = source_ip.to_owned();
+        let auth_gen: i64 = self
+            .pool
+            .write(move |conn| {
+                let auth_gen: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1)",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(1);
+                conn.execute(
+                    "INSERT INTO sessions (
+                        session_uid, user_id, token_hash, csrf_token, device_label, source_ip,
+                        auth_generation, last_reauth_at_ms, created_at_ms, expires_at_ms, revoked_at_ms
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, NULL)",
+                    params![suid, user_id, token_hash, csrf_db, dev, ip, auth_gen, now_ms, expires_at_ms],
+                )?;
+                Ok(auth_gen)
+            })
+            .await?;
+
+        let set_cookie_header =
+            build_session_cookie(&raw_token, self.secure_cookies, (ttl_ms / 1_000).max(1));
+        Ok((session_uid, csrf_token, set_cookie_header, auth_gen))
+    }
+
     /// Validate a raw session token against SQLite (rejects unknown, revoked, or expired).
     pub async fn validate_session(
         &self,
@@ -280,6 +327,9 @@ impl SessionService {
             must_change_password: bool,
             account_kind: String,
             agent_uid: Option<String>,
+            agent_status: Option<String>,
+            agent_web_login_enabled: bool,
+            agent_needs_reconfirm: bool,
         }
         let row: Option<Row> = self
             .pool
@@ -289,7 +339,9 @@ impl SessionService {
                             s.csrf_token, s.device_label, s.source_ip, s.last_reauth_at_ms,
                             s.expires_at_ms, s.revoked_at_ms, u.status, s.auth_generation,
                             COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1),
-                            u.must_change_password, u.account_kind, a.agent_uid
+                            u.must_change_password, u.account_kind, a.agent_uid,
+                            a.status, COALESCE(a.web_login_enabled, 0),
+                            COALESCE(a.needs_owner_reconfirmation, 0)
                      FROM sessions s
                      JOIN users u ON u.id = s.user_id
                      LEFT JOIN agents a ON a.web_user_id = u.id
@@ -314,6 +366,9 @@ impl SessionService {
                             must_change_password: r.get::<_, i64>(14)? != 0,
                             account_kind: r.get(15)?,
                             agent_uid: r.get(16)?,
+                            agent_status: r.get(17)?,
+                            agent_web_login_enabled: r.get::<_, i64>(18)? != 0,
+                            agent_needs_reconfirm: r.get::<_, i64>(19)? != 0,
                         })
                     },
                 )
@@ -325,9 +380,14 @@ impl SessionService {
         let Some(r) = row else {
             return Err(SessionError::InvalidSession);
         };
+        let agent_session_blocked = r.account_kind == "agent"
+            && (r.agent_status.as_deref() != Some("active")
+                || !r.agent_web_login_enabled
+                || r.agent_needs_reconfirm);
         if r.revoked_at_ms.is_some()
             || r.user_status != "active"
             || r.session_auth_gen != r.current_auth_gen
+            || agent_session_blocked
         {
             return Err(SessionError::InvalidSession);
         }
@@ -626,6 +686,9 @@ impl SessionService {
             must_change_password: bool,
             account_kind: String,
             agent_uid: Option<String>,
+            agent_status: Option<String>,
+            agent_web_login_enabled: bool,
+            agent_needs_reconfirm: bool,
         }
         let row: Option<Row> = self
             .pool
@@ -635,7 +698,9 @@ impl SessionService {
                             s.csrf_token, s.device_label, s.source_ip, s.last_reauth_at_ms,
                             s.expires_at_ms, s.revoked_at_ms, u.status, s.auth_generation,
                             COALESCE((SELECT auth_generation FROM auth_state WHERE id = 1), 1),
-                            u.must_change_password, u.account_kind, a.agent_uid
+                            u.must_change_password, u.account_kind, a.agent_uid,
+                            a.status, COALESCE(a.web_login_enabled, 0),
+                            COALESCE(a.needs_owner_reconfirmation, 0)
                      FROM sessions s
                      JOIN users u ON u.id = s.user_id
                      LEFT JOIN agents a ON a.web_user_id = u.id
@@ -660,6 +725,9 @@ impl SessionService {
                             must_change_password: r.get::<_, i64>(14)? != 0,
                             account_kind: r.get(15)?,
                             agent_uid: r.get(16)?,
+                            agent_status: r.get(17)?,
+                            agent_web_login_enabled: r.get::<_, i64>(18)? != 0,
+                            agent_needs_reconfirm: r.get::<_, i64>(19)? != 0,
                         })
                     },
                 )
@@ -671,9 +739,14 @@ impl SessionService {
         let Some(r) = row else {
             return Err(SessionError::InvalidSession);
         };
+        let agent_session_blocked = r.account_kind == "agent"
+            && (r.agent_status.as_deref() != Some("active")
+                || !r.agent_web_login_enabled
+                || r.agent_needs_reconfirm);
         if r.revoked_at_ms.is_some()
             || r.user_status != "active"
             || r.session_auth_gen != r.current_auth_gen
+            || agent_session_blocked
         {
             return Err(SessionError::InvalidSession);
         }

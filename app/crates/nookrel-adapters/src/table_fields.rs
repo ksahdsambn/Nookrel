@@ -2488,10 +2488,27 @@ pub struct FieldDependency {
     pub dep_uid: String,
     pub field_uid: String,
     pub consumer_kind: String,
+    pub dep_type: String,
     pub consumer_uid: String,
     pub consumer_name: String,
     pub detail: Value,
     pub created_at_ms: i64,
+}
+
+pub fn derive_dep_type(consumer_kind: &str, detail: &Value) -> String {
+    if let Some(explicit) = detail
+        .get("dep_type")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return explicit.to_owned();
+    }
+    match detail.get("kind").and_then(Value::as_str) {
+        Some("ai_fill") => "ai_autofill".to_owned(),
+        Some("automation_rule") => "automation_rule".to_owned(),
+        _ => consumer_kind.to_owned(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2579,14 +2596,18 @@ pub fn list_field_dependencies(
     )?;
     let rows = stmt
         .query_map(params![table_id, field_uid], |r| {
+            let raw_consumer_kind: String = r.get(2)?;
             let detail_str: String = r.get(5)?;
+            let detail: Value = serde_json::from_str(&detail_str).unwrap_or_else(|_| json!({}));
+            let dep_type = derive_dep_type(&raw_consumer_kind, &detail);
             Ok(FieldDependency {
                 dep_uid: r.get(0)?,
                 field_uid: r.get(1)?,
-                consumer_kind: r.get(2)?,
+                consumer_kind: dep_type.clone(),
+                dep_type,
                 consumer_uid: r.get(3)?,
                 consumer_name: r.get(4)?,
-                detail: serde_json::from_str(&detail_str).unwrap_or_else(|_| json!({})),
+                detail,
                 created_at_ms: r.get(6)?,
             })
         })?
@@ -2708,10 +2729,14 @@ pub fn delete_field_in_tx(
 
         for dep in &deps {
             // If consumer already depends on rep_uid, remove duplicate; otherwise rebind in place.
+            let db_consumer_kind = match dep.consumer_kind.as_str() {
+                "automation_rule" | "ai_autofill" => "automation",
+                other => other,
+            };
             let already: i64 = conn.query_row(
                 "SELECT COUNT(1) FROM tbl_field_dependencies
                  WHERE table_id = ?1 AND field_uid = ?2 AND consumer_kind = ?3 AND consumer_uid = ?4",
-                params![table_id, rep_uid, dep.consumer_kind, dep.consumer_uid],
+                params![table_id, rep_uid, db_consumer_kind, dep.consumer_uid],
                 |r| r.get(0),
             )?;
             if already > 0 {

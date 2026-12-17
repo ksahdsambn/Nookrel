@@ -1,0 +1,453 @@
+{
+  "ok": true,
+  "browser": {
+    "name": "ego (lite)",
+    "version": "0.6.5.32",
+    "engine": "158.0.8127.89"
+  },
+  "budgets": {
+    "login_js_brotli_max_bytes": 30720,
+    "project_home_js_brotli_max_bytes": 102400,
+    "css_brotli_max_bytes": 30720,
+    "icons_brotli_max_bytes": 15360,
+    "external_fonts_max": 0,
+    "heavy_editors_max": 0,
+    "full_charts_max": 0,
+    "polling_during_idle_max": 0,
+    "unauthorized_model_calls_max": 0
+  },
+  "idle_observe_secs": 15,
+  "pages": [
+    {
+      "page_type": "login",
+      "locale": "zh-CN",
+      "path": "/",
+      "html_lang": "zh-CN",
+      "js_brotli_bytes": 27027,
+      "css_brotli_bytes": 1255,
+      "icons_brotli_bytes": 0,
+      "external_fonts_count": 0,
+      "heavy_editors_count": 0,
+      "heavy_editor_assets": [],
+      "full_charts_count": 0,
+      "full_chart_assets": [],
+      "polling_requests_during_15s_idle": 0,
+      "idle_polling_urls": [],
+      "unauthorized_model_calls": 0,
+      "idle_observe_secs": 15,
+      "assets_breakdown": [
+        {
+          "kind": "css",
+          "path": "/assets/index-C5CfILJ8.css",
+          "encoding": "br",
+          "brotli_bytes": 1255
+        },
+        {
+          "kind": "js",
+          "path": "/assets/index-QjXCSJoN.js",
+          "encoding": "br",
+          "brotli_bytes": 25297
+        },
+        {
+          "kind": "js",
+          "path": "/assets/auth-zh-CN-DHpF--Zp.js",
+          "encoding": "br",
+          "brotli_bytes": 1730
+        }
+      ],
+      "ok": true,
+      "checks": [
+        {
+          "name": "t155_fs_login_zh-CN_lang_ok",
+          "ok": true,
+          "detail": "lang=zh-CN expected=zh-CN"
+        },
+        {
+          "name": "t155_fs_login_zh-CN_js_budget",
+          "ok": true,
+          "detail": "js_br=27027B limit=30720B"
+        },
+        {
+          "name": "t155_fs_login_zh-CN_css_budget",
+          "ok": true,
+          "detail": "css_br=1255B limit=30720B"
+        },
+        {
+          "name": "t155_fs_login_zh-CN_icons_budget",
+          "ok": true,
+          "detail": "icons_br=0B limit=15360B"
+        },
+        {
+          "name": "t155_fs_login_zh-CN_zero_external_fonts",
+          "ok": true,
+          "detail": "external_fonts=0"
+        },
+        {
+          "name": "t155_fs_login_zh-CN_zero_heavy_editors",
+          "ok": true,
+          "detail": "heavy_editors=0 hits="
+        },
+        {
+          "name": "t155_fs_login_zh-CN_zero_full_charts",
+          "ok": true,
+          "detail": "full_charts=0 hits="
+        },
+        {
+          "name": "t155_fs_login_zh-CN_zero_idle_polling",
+          "ok": true,
+          "detail": "idle_polling=0 urls="
+        },
+        {
+          "name": "t155_fs_login_zh-CN_zero_unauthorized_model_calls",
+          "ok": true,
+          "detail": "unauth_model=0"
+        }
+      ]
+    },
+    {
+      "page_type": "project_home",
+      "locale": "zh-CN",
+      "path": "/projects/prj-4e41209bc4b5c1f5b0d3d5b5",
+      "html_lang": "zh-CN",
+      "js_brotli_bytes": 86780,
+      "css_brotli_bytes": 1660,
+      "icons_brotli_bytes": 0,
+      "external_fonts_count": 0,
+      "heavy_editors_count": 0,
+      "heavy_editor_assets": [],
+      "full_charts_count": 0,
+      "full_chart_assets": [],
+      "polling_requests_during_15s_idle": 0,
+      "idle_polling_urls": [],
+      "unauthorized_model_calls": 0,
+      "idle_observe_secs": 15,
+      "assets_breakdown": [
+        {
+          "kind": "js",
+          "path": "/assets/index-QjXCSJoN.js",
+          "encoding": "br",
+          "brotli_bytes": 25297
+        },
+        {
+          "kind": "css",
+          "path": "/assets/index-C5CfILJ8.css",
+          "encoding": "br",
+          "brotli_bytes": 1255
+        },
+        {
+          "kind": "js",
+          "path": "/assets/locale-zh-CN-BhgMwThV.js",
+          "encoding": "br",
+          "brotli_bytes": 33261
+        },
+        {
+          "kind": "js",
+          "path": "/assets/AppShell-D2SUi0ve.js",
+          "encoding": "br",
+          "brotli_bytes": 10653
+        },
+        {
+          "kind": "js",
+          "path": "/assets/rolldown-runtime-P3Pd_6ND.js",
+          "encoding": "br",
+          "brotli_bytes": 164
+        },
+        {
+          "kind": "js",
+          "path": "/assets/ProjectsView-DDEt62Im.js",
+          "encoding": "br",
+          "brotli_bytes": 5398
+        },
+        {
+          "kind": "js",
+          "path": "/assets/ProjectHome-CIrdGtvu.js",
+          "encoding": "br",
+          "brotli_bytes": 9056
+        },
+        {
+          "kind": "css",
+          "path": "/assets/AiHomeSummaryCard-DEIdrJkU.css",
+          "encoding": "br",
+          "brotli_bytes": 405
+        },
+        {
+          "kind": "js",
+          "path": "/assets/AiHomeSummaryCard-D1WdseGa.js",
+          "encoding": "br",
+          "brotli_bytes": 2106
+        },
+        {
+          "kind": "js",
+          "path": "/assets/insightsHelpers-VDZ0oJyS.js",
+          "encoding": "br",
+          "brotli_bytes": 845
+        }
+      ],
+      "ok": true,
+      "checks": [
+        {
+          "name": "t155_fs_project_home_zh-CN_lang_ok",
+          "ok": true,
+          "detail": "lang=zh-CN expected=zh-CN"
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_js_budget",
+          "ok": true,
+          "detail": "js_br=86780B limit=102400B"
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_css_budget",
+          "ok": true,
+          "detail": "css_br=1660B limit=30720B"
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_icons_budget",
+          "ok": true,
+          "detail": "icons_br=0B limit=15360B"
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_zero_external_fonts",
+          "ok": true,
+          "detail": "external_fonts=0"
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_zero_heavy_editors",
+          "ok": true,
+          "detail": "heavy_editors=0 hits="
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_zero_full_charts",
+          "ok": true,
+          "detail": "full_charts=0 hits="
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_zero_idle_polling",
+          "ok": true,
+          "detail": "idle_polling=0 urls="
+        },
+        {
+          "name": "t155_fs_project_home_zh-CN_zero_unauthorized_model_calls",
+          "ok": true,
+          "detail": "unauth_model=0"
+        }
+      ]
+    },
+    {
+      "page_type": "login",
+      "locale": "en",
+      "path": "/",
+      "html_lang": "en",
+      "js_brotli_bytes": 27080,
+      "css_brotli_bytes": 1255,
+      "icons_brotli_bytes": 0,
+      "external_fonts_count": 0,
+      "heavy_editors_count": 0,
+      "heavy_editor_assets": [],
+      "full_charts_count": 0,
+      "full_chart_assets": [],
+      "polling_requests_during_15s_idle": 0,
+      "idle_polling_urls": [],
+      "unauthorized_model_calls": 0,
+      "idle_observe_secs": 15,
+      "assets_breakdown": [
+        {
+          "kind": "css",
+          "path": "/assets/index-C5CfILJ8.css",
+          "encoding": "br",
+          "brotli_bytes": 1255
+        },
+        {
+          "kind": "js",
+          "path": "/assets/index-QjXCSJoN.js",
+          "encoding": "br",
+          "brotli_bytes": 25297
+        },
+        {
+          "kind": "js",
+          "path": "/assets/auth-en-DUW4pXzm.js",
+          "encoding": "br",
+          "brotli_bytes": 1783
+        }
+      ],
+      "ok": true,
+      "checks": [
+        {
+          "name": "t155_fs_login_en_lang_ok",
+          "ok": true,
+          "detail": "lang=en expected=en"
+        },
+        {
+          "name": "t155_fs_login_en_js_budget",
+          "ok": true,
+          "detail": "js_br=27080B limit=30720B"
+        },
+        {
+          "name": "t155_fs_login_en_css_budget",
+          "ok": true,
+          "detail": "css_br=1255B limit=30720B"
+        },
+        {
+          "name": "t155_fs_login_en_icons_budget",
+          "ok": true,
+          "detail": "icons_br=0B limit=15360B"
+        },
+        {
+          "name": "t155_fs_login_en_zero_external_fonts",
+          "ok": true,
+          "detail": "external_fonts=0"
+        },
+        {
+          "name": "t155_fs_login_en_zero_heavy_editors",
+          "ok": true,
+          "detail": "heavy_editors=0 hits="
+        },
+        {
+          "name": "t155_fs_login_en_zero_full_charts",
+          "ok": true,
+          "detail": "full_charts=0 hits="
+        },
+        {
+          "name": "t155_fs_login_en_zero_idle_polling",
+          "ok": true,
+          "detail": "idle_polling=0 urls="
+        },
+        {
+          "name": "t155_fs_login_en_zero_unauthorized_model_calls",
+          "ok": true,
+          "detail": "unauth_model=0"
+        }
+      ]
+    },
+    {
+      "page_type": "project_home",
+      "locale": "en",
+      "path": "/projects/prj-4e41209bc4b5c1f5b0d3d5b5",
+      "html_lang": "en",
+      "js_brotli_bytes": 85814,
+      "css_brotli_bytes": 1660,
+      "icons_brotli_bytes": 0,
+      "external_fonts_count": 0,
+      "heavy_editors_count": 0,
+      "heavy_editor_assets": [],
+      "full_charts_count": 0,
+      "full_chart_assets": [],
+      "polling_requests_during_15s_idle": 0,
+      "idle_polling_urls": [],
+      "unauthorized_model_calls": 0,
+      "idle_observe_secs": 15,
+      "assets_breakdown": [
+        {
+          "kind": "js",
+          "path": "/assets/index-QjXCSJoN.js",
+          "encoding": "br",
+          "brotli_bytes": 25297
+        },
+        {
+          "kind": "css",
+          "path": "/assets/index-C5CfILJ8.css",
+          "encoding": "br",
+          "brotli_bytes": 1255
+        },
+        {
+          "kind": "js",
+          "path": "/assets/locale-en-BH-stdvV.js",
+          "encoding": "br",
+          "brotli_bytes": 32295
+        },
+        {
+          "kind": "js",
+          "path": "/assets/AppShell-D2SUi0ve.js",
+          "encoding": "br",
+          "brotli_bytes": 10653
+        },
+        {
+          "kind": "js",
+          "path": "/assets/rolldown-runtime-P3Pd_6ND.js",
+          "encoding": "br",
+          "brotli_bytes": 164
+        },
+        {
+          "kind": "js",
+          "path": "/assets/ProjectsView-DDEt62Im.js",
+          "encoding": "br",
+          "brotli_bytes": 5398
+        },
+        {
+          "kind": "js",
+          "path": "/assets/ProjectHome-CIrdGtvu.js",
+          "encoding": "br",
+          "brotli_bytes": 9056
+        },
+        {
+          "kind": "css",
+          "path": "/assets/AiHomeSummaryCard-DEIdrJkU.css",
+          "encoding": "br",
+          "brotli_bytes": 405
+        },
+        {
+          "kind": "js",
+          "path": "/assets/AiHomeSummaryCard-D1WdseGa.js",
+          "encoding": "br",
+          "brotli_bytes": 2106
+        },
+        {
+          "kind": "js",
+          "path": "/assets/insightsHelpers-VDZ0oJyS.js",
+          "encoding": "br",
+          "brotli_bytes": 845
+        }
+      ],
+      "ok": true,
+      "checks": [
+        {
+          "name": "t155_fs_project_home_en_lang_ok",
+          "ok": true,
+          "detail": "lang=en expected=en"
+        },
+        {
+          "name": "t155_fs_project_home_en_js_budget",
+          "ok": true,
+          "detail": "js_br=85814B limit=102400B"
+        },
+        {
+          "name": "t155_fs_project_home_en_css_budget",
+          "ok": true,
+          "detail": "css_br=1660B limit=30720B"
+        },
+        {
+          "name": "t155_fs_project_home_en_icons_budget",
+          "ok": true,
+          "detail": "icons_br=0B limit=15360B"
+        },
+        {
+          "name": "t155_fs_project_home_en_zero_external_fonts",
+          "ok": true,
+          "detail": "external_fonts=0"
+        },
+        {
+          "name": "t155_fs_project_home_en_zero_heavy_editors",
+          "ok": true,
+          "detail": "heavy_editors=0 hits="
+        },
+        {
+          "name": "t155_fs_project_home_en_zero_full_charts",
+          "ok": true,
+          "detail": "full_charts=0 hits="
+        },
+        {
+          "name": "t155_fs_project_home_en_zero_idle_polling",
+          "ok": true,
+          "detail": "idle_polling=0 urls="
+        },
+        {
+          "name": "t155_fs_project_home_en_zero_unauthorized_model_calls",
+          "ok": true,
+          "detail": "unauth_model=0"
+        }
+      ]
+    }
+  ],
+  "failed_checks": [],
+  "total_checks": 36,
+  "elapsed_ms": 87583
+}

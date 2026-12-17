@@ -68,6 +68,8 @@
   let copyIncludeRecords = $state(false);
   let copyIncludeFiles = $state(false);
   let copyIncludeMembers = $state(false);
+  let copyIncludeAiContext = $state(false);
+  let copyIncludeAutomations = $state(false);
 
   async function saveAsHomeTemplate(): Promise<void> {
     if (!project) return;
@@ -105,9 +107,11 @@
   function toggleAiConfigPanel(): void {
     aiConfigOpen = !aiConfigOpen;
     if (aiConfigOpen && !ProjectAiConfigComp) {
-      void import("../ai/ProjectAiConfigPanel.svelte").then((m) => {
-        ProjectAiConfigComp = m.default;
-      });
+      void import("../ai/ProjectAiConfigPanel.svelte")
+        .then((m) => {
+          ProjectAiConfigComp = m.default;
+        })
+        .catch(() => {});
     }
   }
 
@@ -131,6 +135,8 @@
           csrf: true,
           body: {
             new_name: n,
+            include_ai_context: copyIncludeAiContext,
+            include_automations: copyIncludeAutomations,
             selection: {
               include_home: copyIncludeHome,
               include_fields_and_views: copyIncludeStructure,
@@ -139,6 +145,8 @@
               include_records: copyIncludeRecords,
               include_files: copyIncludeFiles,
               include_members: copyIncludeMembers,
+              include_ai_context: copyIncludeAiContext,
+              include_automations: copyIncludeAutomations,
             },
           },
         },
@@ -224,29 +232,41 @@
 
   $effect(() => {
     if (activeSubTab === "tasks" && !TasksWorkspaceComp) {
-      void import("../tasks/TasksWorkspace.svelte").then((m) => {
-        TasksWorkspaceComp = m.default;
-      });
+      void import("../tasks/TasksWorkspace.svelte")
+        .then((m) => {
+          TasksWorkspaceComp = m.default;
+        })
+        .catch(() => {});
     } else if (activeSubTab === "progress" && !ProgressViewComp) {
-      void import("../progress/ProgressView.svelte").then((m) => {
-        ProgressViewComp = m.default;
-      });
+      void import("../progress/ProgressView.svelte")
+        .then((m) => {
+          ProgressViewComp = m.default;
+        })
+        .catch(() => {});
     } else if (activeSubTab === "activity" && !ActivityViewComp) {
-      void import("../activity/ActivityView.svelte").then((m) => {
-        ActivityViewComp = m.default;
-      });
+      void import("../activity/ActivityView.svelte")
+        .then((m) => {
+          ActivityViewComp = m.default;
+        })
+        .catch(() => {});
     } else if (activeSubTab === "files" && !FileCenterComp) {
-      void import("../files/FileCenterView.svelte").then((m) => {
-        FileCenterComp = m.default;
-      });
+      void import("../files/FileCenterView.svelte")
+        .then((m) => {
+          FileCenterComp = m.default;
+        })
+        .catch(() => {});
     } else if (activeSubTab === "docs" && !DocsWorkspaceComp) {
-      void import("../docs/DocsWorkspace.svelte").then((m) => {
-        DocsWorkspaceComp = m.default;
-      });
+      void import("../docs/DocsWorkspace.svelte")
+        .then((m) => {
+          DocsWorkspaceComp = m.default;
+        })
+        .catch(() => {});
     } else if (activeSubTab === "tables" && !TablesWorkspaceComp) {
-      void import("../tables/TablesWorkspace.svelte").then((m) => {
-        TablesWorkspaceComp = m.default;
-      });
+      void import("../tables/TablesWorkspace.svelte")
+        .then((m) => {
+          TablesWorkspaceComp = m.default;
+        })
+        .catch(() => {});
     }
   });
 
@@ -466,10 +486,14 @@
 {:else if notFound || !project}
   {#if tableRecordRoute}
     <section class="nk-card" data-testid="record-deep-link-denied">
+      <h1 style="margin-top: 0;">{t("app.page.projects_title")}</h1>
       <ViewStateBanner {t} state="not_found" />
     </section>
   {:else}
-    <ViewStateBanner {t} state="not_found" />
+    <section class="nk-card">
+      <h1 style="margin-top: 0;">{t("app.page.projects_title")}</h1>
+      <ViewStateBanner {t} state="not_found" />
+    </section>
   {/if}
 {:else}
   <section class="nk-card" data-testid="project-workspace">
@@ -605,6 +629,8 @@
         <label><input type="checkbox" bind:checked={copyIncludeRecords} /> {t("project.copy.opt_records")}</label>
         <label><input type="checkbox" bind:checked={copyIncludeFiles} /> {t("project.copy.opt_files")}</label>
         <label><input type="checkbox" bind:checked={copyIncludeMembers} /> {t("project.copy.opt_members")}</label>
+        <label><input type="checkbox" data-testid="copy-include-ai-context" bind:checked={copyIncludeAiContext} /> {t("project.copy.opt_ai_context")}</label>
+        <label><input type="checkbox" data-testid="copy-include-automations" bind:checked={copyIncludeAutomations} /> {t("project.copy.opt_automations")}</label>
         <div class="nk-row" style="gap: 0.4rem;">
           <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="copy-project-submit">
             {t("project.copy.submit")}

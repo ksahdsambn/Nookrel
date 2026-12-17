@@ -1494,6 +1494,69 @@ impl TableViewsService {
                     Err(e) => return Ok(Err(e)),
                 };
 
+                let search_needle = input
+                    .search
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_lowercase);
+
+                let offset = match parse_offset_cursor(input.cursor.as_deref()) {
+                    Ok(o) => o,
+                    Err(e) => return Ok(Err(e)),
+                };
+                let limit = input
+                    .limit
+                    .unwrap_or(DEFAULT_QUERY_LIMIT)
+                    .clamp(1, MAX_QUERY_LIMIT);
+
+                let proj_set: Option<HashSet<String>> = input
+                    .projected_fields
+                    .as_ref()
+                    .filter(|v| !v.is_empty())
+                    .map(|v| v.iter().cloned().collect());
+
+                // 100k-scale SQLite indexed fast path (T156): push indexed filter/sort/LIMIT
+                // straight to `tbl_typed_indexes` + `idx_tbl_records_table_cursor` so large tables
+                // (> 500 rows) never load all rows into Rust memory.
+                if effective_groups.is_empty() && search_needle.is_none() {
+                    let is_large_table = conn
+                        .query_row(
+                            "SELECT 1 FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL LIMIT 1 OFFSET 500",
+                            [table_id],
+                            |r| r.get::<_, i64>(0),
+                        )
+                        .optional()?
+                        .is_some();
+                    if is_large_table {
+                        let ctx = IndexedQueryCtx {
+                            table_id,
+                            table_uid: &tuid,
+                            schema_version,
+                            view_uid: input.view_uid.clone(),
+                            offset,
+                            limit,
+                            proj_set: &proj_set,
+                            all_fields: &all_fields,
+                            visible_fields: &visible_fields,
+                            visible_map: &visible_map,
+                            hidden_sensitive_count,
+                            access: &access,
+                            actor: &actor,
+                        };
+                        match try_query_records_indexed_sql(
+                            conn,
+                            &ctx,
+                            effective_filter.as_ref(),
+                            &effective_sorts,
+                        ) {
+                            Ok(Some(fast_res)) => return Ok(Ok(fast_res)),
+                            Ok(None) => {}
+                            Err(e) => return Ok(Err(e)),
+                        }
+                    }
+                }
+
                 let mut raw_records = match load_all_table_records(conn, table_id, &tuid) {
                     Ok(r) => r,
                     Err(e) => return Ok(Err(e)),
@@ -1533,13 +1596,6 @@ impl TableViewsService {
                     raw_records = ids.into_iter().zip(recs).collect();
                 }
 
-                let search_needle = input
-                    .search
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_lowercase);
-
                 // Filter & strip unauthorized sensitive fields BEFORE evaluating filters/aggregates
                 // (PRD §3.2: filters, counts, and summaries must never leak sensitive columns!)
                 let mut matched: Vec<(i64, RecordItem)> = Vec::new();
@@ -1570,21 +1626,6 @@ impl TableViewsService {
                     build_nested_groups(&matched, &effective_groups, &visible_fields, &visible_map)
                 };
                 drop(visible_map);
-
-                let offset = match parse_offset_cursor(input.cursor.as_deref()) {
-                    Ok(o) => o,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let limit = input
-                    .limit
-                    .unwrap_or(DEFAULT_QUERY_LIMIT)
-                    .clamp(1, MAX_QUERY_LIMIT);
-
-                let proj_set: Option<HashSet<String>> = input
-                    .projected_fields
-                    .as_ref()
-                    .filter(|v| !v.is_empty())
-                    .map(|v| v.iter().cloned().collect());
 
                 let page_slice: Vec<RecordItem> = matched
                     .into_iter()
@@ -6727,6 +6768,485 @@ pub(crate) fn replace_field_in_view_config(
         }
     }
     changed
+}
+
+// ============================================================================
+// T156: SQLite Indexed Filter/Sort/Pagination Fast Path (`tbl_typed_indexes`)
+// ============================================================================
+
+#[derive(Clone, Copy)]
+enum TypedIdxCol {
+    Text,
+    Num,
+    Int,
+}
+
+impl TypedIdxCol {
+    fn col_name(self) -> &'static str {
+        match self {
+            Self::Text => "text_val",
+            Self::Num => "num_val",
+            Self::Int => "int_val",
+        }
+    }
+}
+
+struct IndexedQueryCtx<'a> {
+    table_id: i64,
+    table_uid: &'a str,
+    schema_version: i64,
+    view_uid: Option<String>,
+    offset: usize,
+    limit: usize,
+    proj_set: &'a Option<HashSet<String>>,
+    all_fields: &'a [FieldDef],
+    visible_fields: &'a [FieldDef],
+    visible_map: &'a HashMap<String, &'a FieldDef>,
+    hidden_sensitive_count: usize,
+    access: &'a ResolvedAccess,
+    actor: &'a ActorContext,
+}
+
+struct CompiledIdxCond {
+    field_id: i64,
+    col: TypedIdxCol,
+    operator: FilterOperator,
+    values: Vec<rusqlite::types::Value>,
+}
+
+fn is_index_pushdown_field(field: &FieldDef) -> bool {
+    (field.is_indexed || field.is_unique)
+        && matches!(
+            field.field_type.as_str(),
+            "text"
+                | "long_text"
+                | "single_select"
+                | "integer"
+                | "decimal"
+                | "percent"
+                | "currency"
+                | "duration"
+                | "date"
+                | "datetime"
+                | "checkbox"
+                | "email"
+                | "url"
+                | "phone"
+                | "auto_number"
+        )
+}
+
+fn typed_index_column(field_type: &str) -> TypedIdxCol {
+    match field_type {
+        "integer" | "duration" | "datetime" | "checkbox" => TypedIdxCol::Int,
+        "decimal" | "percent" | "currency" => TypedIdxCol::Num,
+        _ => TypedIdxCol::Text,
+    }
+}
+
+fn json_to_sql_index_val(col: TypedIdxCol, v: &Value) -> Option<rusqlite::types::Value> {
+    match col {
+        TypedIdxCol::Int => {
+            if let Some(i) = v.as_i64() {
+                Some(rusqlite::types::Value::Integer(i))
+            } else if let Some(b) = v.as_bool() {
+                Some(rusqlite::types::Value::Integer(i64::from(b)))
+            } else if let Some(s) = v.as_str() {
+                s.trim().parse::<i64>().ok().map(rusqlite::types::Value::Integer)
+            } else {
+                v.as_f64().map(|f| rusqlite::types::Value::Integer(f as i64))
+            }
+        }
+        TypedIdxCol::Num => {
+            if let Some(f) = v.as_f64() {
+                Some(rusqlite::types::Value::Real(f))
+            } else if let Some(s) = v.as_str() {
+                s.trim().parse::<f64>().ok().map(rusqlite::types::Value::Real)
+            } else {
+                v.get("amount")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .map(rusqlite::types::Value::Real)
+            }
+        }
+        TypedIdxCol::Text => match v {
+            Value::String(s) => Some(rusqlite::types::Value::Text(s.clone())),
+            Value::Number(n) => Some(rusqlite::types::Value::Text(n.to_string())),
+            Value::Bool(b) => Some(rusqlite::types::Value::Text(
+                if *b { "true" } else { "false" }.to_owned(),
+            )),
+            _ => None,
+        },
+    }
+}
+
+fn append_idx_predicate(
+    alias: &str,
+    cond: &CompiledIdxCond,
+    sql: &mut String,
+    params: &mut Vec<rusqlite::types::Value>,
+) {
+    let col = cond.col.col_name();
+    match cond.operator {
+        FilterOperator::IsNotEmpty => {
+            sql.push_str(&format!(" AND {alias}.{col} IS NOT NULL"));
+        }
+        FilterOperator::Eq
+        | FilterOperator::Gt
+        | FilterOperator::Gte
+        | FilterOperator::Lt
+        | FilterOperator::Lte => {
+            let op_sql = match cond.operator {
+                FilterOperator::Eq => "=",
+                FilterOperator::Gt => ">",
+                FilterOperator::Gte => ">=",
+                FilterOperator::Lt => "<",
+                FilterOperator::Lte => "<=",
+                _ => "=",
+            };
+            if let Some(val) = cond.values.first() {
+                params.push(val.clone());
+                sql.push_str(&format!(" AND {alias}.{col} {op_sql} ?{}", params.len()));
+            }
+        }
+        FilterOperator::In => {
+            let mut ph = Vec::with_capacity(cond.values.len());
+            for val in &cond.values {
+                params.push(val.clone());
+                ph.push(format!("?{}", params.len()));
+            }
+            sql.push_str(&format!(" AND {alias}.{col} IN ({})", ph.join(", ")));
+        }
+        _ => {}
+    }
+}
+
+fn try_query_records_indexed_sql(
+    conn: &Connection,
+    ctx: &IndexedQueryCtx<'_>,
+    effective_filter: Option<&FilterGroup>,
+    effective_sorts: &[SortSpec],
+) -> Result<Option<RecordQueryResult>, TableViewError> {
+    if effective_sorts.len() > 1 {
+        return Ok(None);
+    }
+
+    // Load field_uid -> field_id map once for this table
+    let mut fstmt = conn.prepare(
+        "SELECT id, field_uid FROM tbl_fields WHERE table_id = ?1 AND deleted_at_ms IS NULL",
+    )?;
+    let field_ids: HashMap<String, i64> = fstmt
+        .query_map([ctx.table_id], |r| {
+            Ok((r.get::<_, String>(1)?, r.get::<_, i64>(0)?))
+        })?
+        .collect::<Result<HashMap<_, _>, _>>()?;
+    drop(fstmt);
+
+    // Compile filter conditions (flat AND of indexed conditions)
+    let mut compiled_conds: Vec<CompiledIdxCond> = Vec::new();
+    if let Some(grp) = effective_filter {
+        if grp.logic != FilterLogic::And && grp.nodes.len() > 1 {
+            return Ok(None);
+        }
+        for node in &grp.nodes {
+            let FilterNode::Condition(cond) = node else {
+                return Ok(None);
+            };
+            let Some(&field) = ctx.visible_map.get(&cond.field_uid) else {
+                return Ok(None);
+            };
+            if !is_index_pushdown_field(field) {
+                return Ok(None);
+            }
+            let Some(&field_id) = field_ids.get(&cond.field_uid) else {
+                return Ok(None);
+            };
+            let col = typed_index_column(&field.field_type);
+            match cond.operator {
+                FilterOperator::IsNotEmpty => {
+                    compiled_conds.push(CompiledIdxCond {
+                        field_id,
+                        col,
+                        operator: cond.operator,
+                        values: Vec::new(),
+                    });
+                }
+                FilterOperator::Eq
+                | FilterOperator::Gt
+                | FilterOperator::Gte
+                | FilterOperator::Lt
+                | FilterOperator::Lte => {
+                    let Some(ref raw_v) = cond.value else {
+                        return Ok(None);
+                    };
+                    if raw_v.as_str() == Some("$me") {
+                        return Ok(None);
+                    }
+                    let Some(sql_v) = json_to_sql_index_val(col, raw_v) else {
+                        return Ok(None);
+                    };
+                    compiled_conds.push(CompiledIdxCond {
+                        field_id,
+                        col,
+                        operator: cond.operator,
+                        values: vec![sql_v],
+                    });
+                }
+                FilterOperator::In => {
+                    if cond.values.is_empty() {
+                        return Ok(None);
+                    }
+                    let mut sql_vals = Vec::with_capacity(cond.values.len());
+                    for raw_v in &cond.values {
+                        if raw_v.as_str() == Some("$me") {
+                            return Ok(None);
+                        }
+                        let Some(sv) = json_to_sql_index_val(col, raw_v) else {
+                            return Ok(None);
+                        };
+                        sql_vals.push(sv);
+                    }
+                    compiled_conds.push(CompiledIdxCond {
+                        field_id,
+                        col,
+                        operator: cond.operator,
+                        values: sql_vals,
+                    });
+                }
+                _ => return Ok(None),
+            }
+        }
+    }
+
+    // Compile optional single indexed sort.
+    // Guard against NULL/missing values in the sorted column: `tbl_typed_indexes` only indexes
+    // non-null values, so only push down the sort when every active row has a non-null index
+    // entry (otherwise fall back to exact in-memory `sort_records` honoring `spec.nulls_last`).
+    let mut cached_total_active: Option<usize> = None;
+    let sort_info: Option<(i64, TypedIdxCol, SortDirection)> = if let Some(spec) =
+        effective_sorts.first()
+    {
+        let Some(&field) = ctx.visible_map.get(&spec.field_uid) else {
+            return Ok(None);
+        };
+        if !is_index_pushdown_field(field) {
+            return Ok(None);
+        }
+        let Some(&field_id) = field_ids.get(&spec.field_uid) else {
+            return Ok(None);
+        };
+        let sort_col = typed_index_column(&field.field_type);
+        let total_active: i64 = conn.query_row(
+            "SELECT COUNT(1) FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL",
+            [ctx.table_id],
+            |r| r.get(0),
+        )?;
+        let indexed_sort_rows: i64 = conn.query_row(
+            &format!(
+                "SELECT COUNT(1) FROM tbl_typed_indexes WHERE table_id = ?1 AND field_id = ?2 AND {} IS NOT NULL",
+                sort_col.col_name()
+            ),
+            params![ctx.table_id, field_id],
+            |r| r.get(0),
+        )?;
+        if indexed_sort_rows != total_active {
+            return Ok(None);
+        }
+        cached_total_active = Some(total_active as usize);
+        Some((field_id, sort_col, spec.direction))
+    } else {
+        None
+    };
+
+    // Build COUNT query driven from the most selective indexed predicate (or tbl_records if unfiltered)
+    let total_matched: usize = if let Some(first_c) = compiled_conds.first() {
+        let mut count_sql = String::from(
+            "SELECT COUNT(1)
+             FROM tbl_typed_indexes f0
+             JOIN tbl_records r ON r.id = f0.record_id
+             WHERE f0.table_id = ?1 AND f0.field_id = ?2 AND r.deleted_at_ms IS NULL",
+        );
+        let mut count_params: Vec<rusqlite::types::Value> = vec![
+            rusqlite::types::Value::Integer(ctx.table_id),
+            rusqlite::types::Value::Integer(first_c.field_id),
+        ];
+        append_idx_predicate("f0", first_c, &mut count_sql, &mut count_params);
+        for extra in &compiled_conds[1..] {
+            count_params.push(rusqlite::types::Value::Integer(extra.field_id));
+            let fid_p = count_params.len();
+            count_sql.push_str(&format!(
+                " AND EXISTS (SELECT 1 FROM tbl_typed_indexes fx WHERE fx.table_id = ?1 AND fx.record_id = r.id AND fx.field_id = ?{fid_p}"
+            ));
+            append_idx_predicate("fx", extra, &mut count_sql, &mut count_params);
+            count_sql.push(')');
+        }
+        conn.query_row(
+            &count_sql,
+            rusqlite::params_from_iter(count_params),
+            |r| r.get::<_, i64>(0),
+        )? as usize
+    } else if let Some(total) = cached_total_active {
+        total
+    } else {
+        conn.query_row(
+            "SELECT COUNT(1) FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL",
+            [ctx.table_id],
+            |r| r.get::<_, i64>(0),
+        )? as usize
+    };
+
+    // Build page SELECT query with LIMIT & OFFSET
+    let mut page_sql = String::from(
+        "SELECT r.id, r.record_uid, r.version, r.position, r.values_json,
+                r.created_by_uid, r.updated_by_uid, r.created_at_ms, r.updated_at_ms ",
+    );
+    let mut page_params: Vec<rusqlite::types::Value> = vec![rusqlite::types::Value::Integer(ctx.table_id)];
+
+    if let Some((sort_fid, sort_col, sort_dir)) = sort_info {
+        page_params.push(rusqlite::types::Value::Integer(sort_fid));
+        page_sql.push_str(
+            "FROM tbl_typed_indexes s
+             JOIN tbl_records r ON r.id = s.record_id
+             WHERE s.table_id = ?1 AND s.field_id = ?2 AND r.deleted_at_ms IS NULL",
+        );
+        for cond in &compiled_conds {
+            if cond.field_id == sort_fid {
+                append_idx_predicate("s", cond, &mut page_sql, &mut page_params);
+            } else {
+                page_params.push(rusqlite::types::Value::Integer(cond.field_id));
+                let fid_p = page_params.len();
+                page_sql.push_str(&format!(
+                    " AND EXISTS (SELECT 1 FROM tbl_typed_indexes fx WHERE fx.table_id = ?1 AND fx.record_id = r.id AND fx.field_id = ?{fid_p}"
+                ));
+                append_idx_predicate("fx", cond, &mut page_sql, &mut page_params);
+                page_sql.push(')');
+            }
+        }
+        let dir_sql = match sort_dir {
+            SortDirection::Asc => "ASC",
+            SortDirection::Desc => "DESC",
+        };
+        page_sql.push_str(&format!(
+            " ORDER BY s.{} {dir_sql}, s.record_id ASC",
+            sort_col.col_name()
+        ));
+    } else if let Some(first_c) = compiled_conds.first() {
+        page_params.push(rusqlite::types::Value::Integer(first_c.field_id));
+        page_sql.push_str(
+            "FROM tbl_typed_indexes f0
+             JOIN tbl_records r ON r.id = f0.record_id
+             WHERE f0.table_id = ?1 AND f0.field_id = ?2 AND r.deleted_at_ms IS NULL",
+        );
+        append_idx_predicate("f0", first_c, &mut page_sql, &mut page_params);
+        for extra in &compiled_conds[1..] {
+            page_params.push(rusqlite::types::Value::Integer(extra.field_id));
+            let fid_p = page_params.len();
+            page_sql.push_str(&format!(
+                " AND EXISTS (SELECT 1 FROM tbl_typed_indexes fx WHERE fx.table_id = ?1 AND fx.record_id = r.id AND fx.field_id = ?{fid_p}"
+            ));
+            append_idx_predicate("fx", extra, &mut page_sql, &mut page_params);
+            page_sql.push(')');
+        }
+        page_sql.push_str(" ORDER BY r.id ASC");
+    } else {
+        page_sql.push_str(
+            "FROM tbl_records r
+             WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL
+             ORDER BY r.id ASC",
+        );
+    }
+
+    page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+    let lim_p = page_params.len();
+    page_params.push(rusqlite::types::Value::Integer(ctx.offset as i64));
+    let off_p = page_params.len();
+    page_sql.push_str(&format!(" LIMIT ?{lim_p} OFFSET ?{off_p}"));
+
+    let mut stmt = conn.prepare(&page_sql)?;
+    let mut page_slice: Vec<RecordItem> = stmt
+        .query_map(rusqlite::params_from_iter(page_params), |r| {
+            let raw_json: String = r.get(4)?;
+            Ok(RecordItem {
+                record_uid: r.get(1)?,
+                table_uid: ctx.table_uid.to_owned(),
+                version: r.get(2)?,
+                position: r.get(3)?,
+                values: parse_values_map(&raw_json),
+                computed_meta: HashMap::new(),
+                created_by_uid: r.get(5)?,
+                updated_by_uid: r.get(6)?,
+                created_at_ms: r.get(7)?,
+                updated_at_ms: r.get(8)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(stmt);
+
+    if !page_slice.is_empty()
+        && ctx
+            .visible_fields
+            .iter()
+            .any(|f| matches!(f.field_type.as_str(), "lookup" | "rollup" | "formula"))
+    {
+        let field_access_ctx =
+            build_field_access_ctx(ctx.access, ctx.actor, FieldAccessChannel::View);
+        let viewer_ctx = ViewerFieldContext::from_field_access_context(&field_access_ctx);
+        let omit_redacted = ctx.actor.actor_kind == "agent";
+        if let Err(e) = populate_derived_relation_fields_in_tx(
+            conn,
+            ctx.table_id,
+            ctx.all_fields,
+            &mut page_slice,
+            &viewer_ctx,
+            omit_redacted,
+        ) {
+            return Err(map_table_error_to_view_error(e));
+        }
+        if let Err(e) = populate_formula_fields_in_tx(
+            conn,
+            ctx.table_id,
+            ctx.all_fields,
+            &mut page_slice,
+            &viewer_ctx,
+            omit_redacted,
+        ) {
+            return Err(map_table_error_to_view_error(e));
+        }
+    }
+
+    for rec in &mut page_slice {
+        rec.values.retain(|k, _| ctx.visible_map.contains_key(k));
+        rec.computed_meta
+            .retain(|k, _| ctx.visible_map.contains_key(k));
+        if let Some(keep) = ctx.proj_set {
+            rec.values.retain(|k, _| keep.contains(k));
+            rec.computed_meta.retain(|k, _| keep.contains(k));
+        }
+    }
+
+    let next_offset = ctx.offset + page_slice.len();
+    let has_more = next_offset < total_matched;
+    let next_cursor = if has_more {
+        Some(format!("o_{next_offset}"))
+    } else {
+        None
+    };
+
+    Ok(Some(RecordQueryResult {
+        table_uid: ctx.table_uid.to_owned(),
+        view_uid: ctx.view_uid.clone(),
+        schema_version: ctx.schema_version,
+        total_matched,
+        offset: ctx.offset,
+        limit: ctx.limit,
+        next_cursor,
+        has_more,
+        records: page_slice,
+        groups: Vec::new(),
+        totals: Vec::new(),
+        visible_fields: ctx.visible_fields.to_vec(),
+        hidden_sensitive_count: ctx.hidden_sensitive_count,
+    }))
 }
 
 // ============================================================================

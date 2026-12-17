@@ -833,6 +833,7 @@ impl AiAutofillService {
                 }
                 let dep_detail = json!({
                     "kind": "ai_fill",
+                    "dep_type": "ai_autofill",
                     "config_uid": config_uid,
                     "target_field_uid": fuid,
                     "trigger_mode": trigger_mode,

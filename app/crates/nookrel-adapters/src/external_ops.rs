@@ -197,12 +197,16 @@ pub enum ExternalOpsError {
     ApprovalRequired(String),
     #[error("agent task requires delivery flow: {0}")]
     AgentTaskRequiresDeliveryFlow(String),
+    #[error("forbidden ({code}): {detail}")]
+    CodedForbidden { code: &'static str, detail: String },
     #[error("forbidden: {0}")]
     Forbidden(String),
     #[error("not found: {0}")]
     NotFound(String),
     #[error("validation error: {0}")]
     Validation(String),
+    #[error("conflict ({code}): {detail}")]
+    CodedConflict { code: &'static str, detail: String },
     #[error("conflict: {0}")]
     Conflict(String),
     #[error("idempotency key conflict")]
@@ -366,6 +370,25 @@ impl ExternalOpsError {
                     None,
                     None,
                 ),
+                Self::CodedForbidden { code, detail } => (
+                    403,
+                    *code,
+                    "ext.auth.forbidden",
+                    if is_en {
+                        if detail.is_empty() {
+                            format!("Permission denied ({code})")
+                        } else {
+                            detail.clone()
+                        }
+                    } else if detail.is_empty() {
+                        format!("操作被拒绝（{code}）")
+                    } else {
+                        format!("操作被拒绝（{code}）：{detail}")
+                    },
+                    false,
+                    None,
+                    None,
+                ),
                 Self::Forbidden(detail) => (
                     403,
                     "FORBIDDEN",
@@ -406,6 +429,25 @@ impl ExternalOpsError {
                         format!("Invalid request parameter: {detail}")
                     } else {
                         format!("请求参数校验失败：{detail}")
+                    },
+                    false,
+                    None,
+                    None,
+                ),
+                Self::CodedConflict { code, detail } => (
+                    409,
+                    *code,
+                    "ext.request.conflict",
+                    if is_en {
+                        if detail.is_empty() {
+                            format!("Conflict ({code})")
+                        } else {
+                            detail.clone()
+                        }
+                    } else if detail.is_empty() {
+                        format!("请求冲突（{code}）")
+                    } else {
+                        format!("请求冲突（{code}）：{detail}")
                     },
                     false,
                     None,
@@ -510,6 +552,62 @@ impl ExternalOpsError {
                 retry_after_secs,
             },
         )
+    }
+}
+
+impl From<crate::agent_management::AgentMgmtError> for ExternalOpsError {
+    fn from(err: crate::agent_management::AgentMgmtError) -> Self {
+        match err {
+            crate::agent_management::AgentMgmtError::CodedForbidden { code, message } => {
+                Self::CodedForbidden {
+                    code,
+                    detail: message,
+                }
+            }
+            crate::agent_management::AgentMgmtError::Forbidden(m) => Self::Forbidden(m),
+            crate::agent_management::AgentMgmtError::NotFound(m) => Self::NotFound(m),
+            crate::agent_management::AgentMgmtError::InvalidInput(m) => Self::Validation(m),
+            crate::agent_management::AgentMgmtError::Conflict(m) => Self::Conflict(m),
+            crate::agent_management::AgentMgmtError::Db(m) => Self::Internal(m),
+        }
+    }
+}
+
+impl From<crate::agent_dispatch::AgentDispatchError> for ExternalOpsError {
+    fn from(err: crate::agent_dispatch::AgentDispatchError) -> Self {
+        match err {
+            crate::agent_dispatch::AgentDispatchError::CodedForbidden { code, message } => {
+                Self::CodedForbidden {
+                    code,
+                    detail: message,
+                }
+            }
+            crate::agent_dispatch::AgentDispatchError::CodedConflict { code, message } => {
+                Self::CodedConflict {
+                    code,
+                    detail: message,
+                }
+            }
+            crate::agent_dispatch::AgentDispatchError::MissingPermissions {
+                missing_categories,
+            } => Self::CodedForbidden {
+                code: "AGENT_MISSING_PERMISSIONS",
+                detail: format!(
+                    "missing required categories: {}",
+                    missing_categories.join(", ")
+                ),
+            },
+            crate::agent_dispatch::AgentDispatchError::DuplicateTask { .. } => {
+                Self::CodedConflict {
+                    code: "DUPLICATE_AGENT_TASK",
+                    detail: "duplicate active agent task exists".to_owned(),
+                }
+            }
+            crate::agent_dispatch::AgentDispatchError::Forbidden(m) => Self::Forbidden(m),
+            crate::agent_dispatch::AgentDispatchError::NotFound(m) => Self::NotFound(m),
+            crate::agent_dispatch::AgentDispatchError::InvalidInput(m) => Self::Validation(m),
+            crate::agent_dispatch::AgentDispatchError::Db(m) => Self::Internal(m),
+        }
     }
 }
 
@@ -1388,19 +1486,24 @@ impl ExternalOpsService {
                     "UPDATE agent_tokens SET last_used_at_ms = ?1 WHERE token_uid = ?2",
                     params![now, &tuid],
                 )?;
+                conn.execute(
+                    "UPDATE agents SET last_used_at_ms = ?1 WHERE id = ?2",
+                    params![now, agent_id],
+                )?;
 
                 struct AgentRow {
                     agent_uid: String,
                     display_name: String,
                     owner_user_id: i64,
                     status: String,
+                    needs_owner_reconfirmation: i64,
                     can_create_project: i64,
                     locale: String,
                 }
                 let row: Option<AgentRow> = conn
                     .query_row(
                         "SELECT agent_uid, display_name, owner_user_id, status,
-                                can_create_project, locale
+                                needs_owner_reconfirmation, can_create_project, locale
                          FROM agents
                          WHERE id = ?1",
                         params![agent_id],
@@ -1410,8 +1513,9 @@ impl ExternalOpsService {
                                 display_name: r.get(1)?,
                                 owner_user_id: r.get(2)?,
                                 status: r.get(3)?,
-                                can_create_project: r.get(4)?,
-                                locale: r.get(5)?,
+                                needs_owner_reconfirmation: r.get(4)?,
+                                can_create_project: r.get(5)?,
+                                locale: r.get(6)?,
                             })
                         },
                     )
@@ -1421,9 +1525,9 @@ impl ExternalOpsService {
                         "agent principal not found".to_owned(),
                     )));
                 };
-                if ar.status != "active" {
+                if ar.status != "active" || ar.needs_owner_reconfirmation != 0 {
                     return Ok(Err(ExternalOpsError::TokenRevoked(
-                        "agent is not active".to_owned(),
+                        "agent is not active or requires owner reconfirmation".to_owned(),
                     )));
                 }
                 let grants = load_agent_grants(conn, &ar.agent_uid, scoped_puid.as_deref())?;

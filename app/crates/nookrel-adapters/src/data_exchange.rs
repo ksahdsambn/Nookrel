@@ -1760,12 +1760,15 @@ impl DataExchangeService {
             .read_session_source_bytes(actor_uid, project_uid, &sess, file_store)
             .await?;
 
-        // Load read-only snapshots of any existing target tables
+        // Load read-only snapshots of any existing target tables.
+        // In `append` or `create_new` mode we never match against existing rows, so skip
+        // scanning `tbl_records` (keeps 10k-cell append preview O(import) on 100k-row tables).
         let target_uids: Vec<String> = mapping
             .regions
             .iter()
             .filter_map(|r| r.target_table_uid.clone())
             .collect();
+        let need_existing_records = !matches!(req.import_mode.as_str(), "append" | "create_new");
         let proj_r = project_uid.to_owned();
         let existing_tables: std::collections::HashMap<String, ExistingTableSnapshot> = self
             .pool
@@ -1790,49 +1793,51 @@ impl DataExchangeService {
                     let Some((table_id, schema_version)) = tbl_row else {
                         continue;
                     };
-                    let mut fstmt = conn.prepare(
-                        "SELECT field_uid, name FROM tbl_fields
-                         WHERE table_id = ?1 AND deleted_at_ms IS NULL",
-                    )?;
-                    let mut uid_to_name = std::collections::HashMap::new();
-                    for f in fstmt
-                        .query_map(params![table_id], |r| {
-                            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                        })?
-                        .flatten()
-                    {
-                        uid_to_name.insert(f.0, f.1);
-                    }
-                    let mut rstmt = conn.prepare(
-                        "SELECT record_uid, version, values_json FROM tbl_records
-                         WHERE table_id = ?1 AND deleted_at_ms IS NULL
-                         ORDER BY id ASC",
-                    )?;
                     let mut records = Vec::new();
-                    for rec in rstmt
-                        .query_map(params![table_id], |r| {
-                            Ok((
-                                r.get::<_, String>(0)?,
-                                r.get::<_, i64>(1)?,
-                                r.get::<_, String>(2)?,
-                            ))
-                        })?
-                        .flatten()
-                    {
-                        let mut by_name = std::collections::BTreeMap::new();
-                        if let Ok(serde_json::Value::Object(obj)) =
-                            serde_json::from_str::<serde_json::Value>(&rec.2)
+                    if need_existing_records {
+                        let mut fstmt = conn.prepare(
+                            "SELECT field_uid, name FROM tbl_fields
+                             WHERE table_id = ?1 AND deleted_at_ms IS NULL",
+                        )?;
+                        let mut uid_to_name = std::collections::HashMap::new();
+                        for f in fstmt
+                            .query_map(params![table_id], |r| {
+                                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                            })?
+                            .flatten()
                         {
-                            for (fuid, val) in obj {
-                                let name = uid_to_name.get(&fuid).cloned().unwrap_or(fuid);
-                                by_name.insert(name, val);
-                            }
+                            uid_to_name.insert(f.0, f.1);
                         }
-                        records.push(ExistingTargetRecord {
-                            record_uid: rec.0,
-                            version: rec.1,
-                            values_by_name: by_name,
-                        });
+                        let mut rstmt = conn.prepare(
+                            "SELECT record_uid, version, values_json FROM tbl_records
+                             WHERE table_id = ?1 AND deleted_at_ms IS NULL
+                             ORDER BY id ASC",
+                        )?;
+                        for rec in rstmt
+                            .query_map(params![table_id], |r| {
+                                Ok((
+                                    r.get::<_, String>(0)?,
+                                    r.get::<_, i64>(1)?,
+                                    r.get::<_, String>(2)?,
+                                ))
+                            })?
+                            .flatten()
+                        {
+                            let mut by_name = std::collections::BTreeMap::new();
+                            if let Ok(serde_json::Value::Object(obj)) =
+                                serde_json::from_str::<serde_json::Value>(&rec.2)
+                            {
+                                for (fuid, val) in obj {
+                                    let name = uid_to_name.get(&fuid).cloned().unwrap_or(fuid);
+                                    by_name.insert(name, val);
+                                }
+                            }
+                            records.push(ExistingTargetRecord {
+                                record_uid: rec.0,
+                                version: rec.1,
+                                values_by_name: by_name,
+                            });
+                        }
                     }
                     map.insert(
                         tuid.clone(),

@@ -63,6 +63,32 @@
     created_at_ms: number;
   }
 
+  interface DeliverableLinkItem {
+    resource_type: string;
+    resource_uid: string;
+    label: string;
+    version?: number | null;
+  }
+
+  interface MinePendingAgentDelivery {
+    delivery_uid: string;
+    dispatch_uid: string;
+    task_uid: string;
+    task_title: string;
+    project_uid: string;
+    project_name: string;
+    agent_uid: string;
+    agent_name: string;
+    revision_no: number;
+    channel: string;
+    change_summary: string;
+    deliverable_links: DeliverableLinkItem[];
+    verification_passed: boolean;
+    reviewer_takeover: boolean;
+    assigner_user_uid: string;
+    created_at_ms: number;
+  }
+
   interface MineCounts {
     today: number;
     overdue: number;
@@ -93,6 +119,7 @@
     recent_visits: MineRecentItem[];
     mentions: MineMentionItem[];
     pending_approvals?: MinePendingApprovalItem[];
+    pending_agent_deliveries?: MinePendingAgentDelivery[];
   }
 
   interface MineAiSessionItem {
@@ -127,6 +154,10 @@
   let approvalBusyUid = $state<string | null>(null);
   let approvalErrMsg = $state<string | null>(null);
   let approvalNotice = $state<string | null>(null);
+  let deliveryBusyUid = $state<string | null>(null);
+  let deliveryErrMsg = $state<string | null>(null);
+  let deliveryNotice = $state<string | null>(null);
+  let deliveryFeedbackDrafts = $state<Record<string, string>>({});
   let activeTab = $state<
     "today" | "overdue" | "due_soon" | "assigned" | "subtasks" | "created" | "done"
   >("assigned");
@@ -262,6 +293,54 @@
   const pendingApprovalsCount = $derived(
     data?.counts?.pending_approvals ?? pendingApprovals.length,
   );
+  const pendingDeliveries = $derived(data?.pending_agent_deliveries ?? []);
+
+  function buildDeliverablePath(projectUid: string, link: DeliverableLinkItem): string {
+    const puid = encodeURIComponent(projectUid);
+    const ruid = encodeURIComponent(link.resource_uid);
+    if (link.resource_type === "doc") return `/projects/${puid}/docs/${ruid}`;
+    if (link.resource_type === "table") return `/projects/${puid}/tables/${ruid}`;
+    if (link.resource_type === "workbook") return `/projects/${puid}/tables?workbook=${ruid}`;
+    if (link.resource_type === "file") return `/projects/${puid}/files`;
+    if (link.resource_type === "task") return `/projects/${puid}/tasks/${ruid}`;
+    return `/projects/${puid}`;
+  }
+
+  async function decideAgentDelivery(
+    item: MinePendingAgentDelivery,
+    approve: boolean,
+  ): Promise<void> {
+    if (deliveryBusyUid) return;
+    const feedback = (deliveryFeedbackDrafts[item.delivery_uid] ?? "").trim();
+    if (!approve && !feedback) {
+      deliveryErrMsg = t("mine.deliveries.feedback_required");
+      return;
+    }
+    deliveryBusyUid = item.delivery_uid;
+    deliveryErrMsg = null;
+    deliveryNotice = null;
+    try {
+      const action = approve ? "approve" : "return";
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(item.project_uid)}/agent-dispatches/${encodeURIComponent(item.task_uid)}/deliveries/${encodeURIComponent(item.delivery_uid)}/${action}`,
+        {
+          method: "POST",
+          csrf: true,
+          body: { feedback },
+        },
+      );
+      deliveryFeedbackDrafts = { ...deliveryFeedbackDrafts, [item.delivery_uid]: "" };
+      deliveryNotice = approve
+        ? t("mine.deliveries.approved_notice")
+        : t("mine.deliveries.returned_notice");
+      await loadMine();
+    } catch (e) {
+      deliveryErrMsg = formatApprovalError(t, e);
+      await loadMine();
+    } finally {
+      deliveryBusyUid = null;
+    }
+  }
 
   const currentList = $derived.by((): MineTaskItem[] => {
     if (!data) return [];
@@ -463,6 +542,116 @@
                   onclick={() => void rejectPendingItem(item)}
                 >
                   {t("mine.pending_approvals.reject_btn")}
+                </button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+
+    <section class="nk-card" style="margin-bottom: 1rem;" data-testid="mine-agent-deliveries">
+      <h2>
+        {t("mine.deliveries.title")}
+        (<span data-testid="mine-agent-deliveries-count">{pendingDeliveries.length}</span>)
+      </h2>
+      {#if deliveryErrMsg}
+        <p class="nk-alert-error" role="alert" data-testid="mine-delivery-error">{deliveryErrMsg}</p>
+      {/if}
+      {#if deliveryNotice}
+        <p class="nk-alert-success" role="status" data-testid="mine-delivery-notice">{deliveryNotice}</p>
+      {/if}
+      {#if pendingDeliveries.length === 0}
+        <p class="nk-muted" data-testid="mine-agent-deliveries-empty">
+          {t("mine.deliveries.empty")}
+        </p>
+      {:else}
+        <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem;">
+          {#each pendingDeliveries as d (d.delivery_uid)}
+            <li
+              style="padding: 0.7rem; border: 1px solid var(--nk-border, #cbd5e1); border-radius: 6px; display: flex; flex-direction: column; gap: 0.5rem;"
+              data-testid={`mine-delivery-${d.delivery_uid}`}
+            >
+              <div class="nk-row" style="justify-content: space-between; align-items: center;">
+                <div class="nk-row" style="gap: 0.4rem;">
+                  <strong>{d.task_title}</strong>
+                  <span class="nk-muted">
+                    · {d.project_name} · {d.agent_name} ({d.channel}) · {`v${d.revision_no}`}
+                  </span>
+                </div>
+                <div class="nk-row" style="gap: 0.35rem;">
+                  <span
+                    style={d.verification_passed
+                      ? "display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"
+                      : "display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-danger-bg); color: var(--nk-danger); border: 1px solid #fecaca;"}
+                    data-testid={`mine-delivery-verified-${d.delivery_uid}`}
+                    data-verified={d.verification_passed ? "true" : "false"}
+                  >
+                    {d.verification_passed
+                      ? t("mine.deliveries.verified_badge")
+                      : t("mine.deliveries.unverified_badge")}
+                  </span>
+                  {#if d.reviewer_takeover}
+                    <span
+                      style="display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
+                      data-testid={`mine-delivery-takeover-${d.delivery_uid}`}
+                    >
+                      {t("mine.deliveries.takeover_badge")}
+                    </span>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="nk-muted" style="font-size: 0.9rem;">{d.change_summary}</div>
+
+              {#if d.deliverable_links.length > 0}
+                <div class="nk-row" style="gap: 0.5rem;">
+                  <span class="nk-muted" style="font-size: 0.85rem;">
+                    {t("mine.deliveries.links_label")}:
+                  </span>
+                  {#each d.deliverable_links as lnk (lnk.resource_uid)}
+                    <button
+                      type="button"
+                      class="nk-button-link"
+                      data-testid={`mine-delivery-link-${d.delivery_uid}-${lnk.resource_uid}`}
+                      onclick={() => onNavigate(buildDeliverablePath(d.project_uid, lnk))}
+                    >
+                      {lnk.label || lnk.resource_uid} ({lnk.resource_type})
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+
+              <div class="nk-row" style="gap: 0.5rem; align-items: center;">
+                <label class="nk-sr-only" for={`mine-del-fb-${d.delivery_uid}`}>
+                  {t("mine.deliveries.feedback_label")}
+                </label>
+                <input
+                  id={`mine-del-fb-${d.delivery_uid}`}
+                  class="nk-input"
+                  style="flex: 1; min-width: 12rem;"
+                  type="text"
+                  placeholder={t("mine.deliveries.feedback_placeholder")}
+                  data-testid={`mine-delivery-feedback-${d.delivery_uid}`}
+                  bind:value={deliveryFeedbackDrafts[d.delivery_uid]}
+                />
+                <button
+                  type="button"
+                  class="nk-button nk-button-primary"
+                  disabled={deliveryBusyUid === d.delivery_uid}
+                  data-testid={`mine-delivery-approve-${d.delivery_uid}`}
+                  onclick={() => void decideAgentDelivery(d, true)}
+                >
+                  {t("mine.deliveries.approve_btn")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button nk-button-danger"
+                  disabled={deliveryBusyUid === d.delivery_uid}
+                  data-testid={`mine-delivery-return-${d.delivery_uid}`}
+                  onclick={() => void decideAgentDelivery(d, false)}
+                >
+                  {t("mine.deliveries.return_btn")}
                 </button>
               </div>
             </li>

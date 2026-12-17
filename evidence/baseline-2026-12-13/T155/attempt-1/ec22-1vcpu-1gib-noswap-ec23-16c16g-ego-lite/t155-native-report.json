@@ -1,0 +1,823 @@
+{
+  "ok": true,
+  "task": "T155",
+  "deployment": "native",
+  "smoke": false,
+  "run_id": "t155-native-1797503672920-3dca6e",
+  "generated_at_utc": "2026-12-17T12:21:45.110Z",
+  "elapsed_secs": 6432.19,
+  "thresholds": {
+    "max_compressed_image_bytes": 83886080,
+    "cold_start_max_ms": 2000,
+    "idle_rss_max_mib": 35,
+    "idle_cpu_avg_max_pct": 0.5,
+    "daily_1u_rss_max_mib": 80,
+    "daily_5u_rss_max_mib": 128,
+    "mixed_read_p95_max_ms": 800,
+    "mixed_write_p95_max_ms": 1500,
+    "min_percentile_samples": 100
+  },
+  "phase_1_topology": {
+    "deployment": "native",
+    "app_process_count": 1,
+    "listening_ports_count": 1,
+    "external_service_processes": 0,
+    "docker_amd64_bytes": 57437392,
+    "docker_amd64_mb": 54.78,
+    "docker_arm64_bytes": 56930188,
+    "docker_arm64_mb": 54.29
+  },
+  "phase_2_cold_starts": {
+    "runs_ms": [
+      257.35,
+      154.81,
+      145.61,
+      148.03,
+      175.47,
+      134.92,
+      132.07,
+      133.56,
+      161.09,
+      146.33
+    ],
+    "count": 10,
+    "min_ms": 132.07,
+    "avg_ms": 158.92,
+    "max_ms": 257.35
+  },
+  "phase_3_idle_10m": {
+    "sampler_summary": {
+      "sample_count": 601,
+      "duration_secs": 600,
+      "baseline_rss_mib": 21.078,
+      "rss_mib_min": 21.078,
+      "rss_mib_avg": 21.151,
+      "rss_mib_p95": 21.152,
+      "rss_mib_max": 21.152,
+      "hwm_mib_peak": 31.84,
+      "cgroup_current_mib_max": 25.836,
+      "cgroup_peak_mib": 30.598,
+      "cpu_pct_avg": 0,
+      "cpu_pct_p95": 0,
+      "cpu_pct_max": 0,
+      "host_cpu_pct_avg": 2.28,
+      "host_cpu_pct_max": 8.08,
+      "wal_bytes_max": 3650352,
+      "db_bytes_max": 4096,
+      "open_fds_max": 16,
+      "mem_available_mib_min": 628.914,
+      "swap_used_mib_max": 0,
+      "disk_read_bytes_total": 0,
+      "disk_write_bytes_total": 0
+    },
+    "samples_count": 601
+  },
+  "phase_4_firstscreen": {
+    "ok": true,
+    "total_checks": 36,
+    "out_file": ".nk-work/T155/evidence/t155-firstscreen-native.json",
+    "pages_summary": [
+      {
+        "page_type": "login",
+        "locale": "zh-CN",
+        "html_lang": "zh-CN",
+        "js_brotli_bytes": 27027,
+        "css_brotli_bytes": 1255,
+        "icons_brotli_bytes": 0,
+        "external_fonts_count": 0,
+        "heavy_editors_count": 0,
+        "full_charts_count": 0,
+        "polling_requests_during_15s_idle": 0,
+        "unauthorized_model_calls": 0
+      },
+      {
+        "page_type": "project_home",
+        "locale": "zh-CN",
+        "html_lang": "zh-CN",
+        "js_brotli_bytes": 86780,
+        "css_brotli_bytes": 1660,
+        "icons_brotli_bytes": 0,
+        "external_fonts_count": 0,
+        "heavy_editors_count": 0,
+        "full_charts_count": 0,
+        "polling_requests_during_15s_idle": 0,
+        "unauthorized_model_calls": 0
+      },
+      {
+        "page_type": "login",
+        "locale": "en",
+        "html_lang": "en",
+        "js_brotli_bytes": 27080,
+        "css_brotli_bytes": 1255,
+        "icons_brotli_bytes": 0,
+        "external_fonts_count": 0,
+        "heavy_editors_count": 0,
+        "full_charts_count": 0,
+        "polling_requests_during_15s_idle": 0,
+        "unauthorized_model_calls": 0
+      },
+      {
+        "page_type": "project_home",
+        "locale": "en",
+        "html_lang": "en",
+        "js_brotli_bytes": 85814,
+        "css_brotli_bytes": 1660,
+        "icons_brotli_bytes": 0,
+        "external_fonts_count": 0,
+        "heavy_editors_count": 0,
+        "full_charts_count": 0,
+        "polling_requests_during_15s_idle": 0,
+        "unauthorized_model_calls": 0
+      }
+    ]
+  },
+  "phase_5_daily_1u": {
+    "sampler_summary": {
+      "sample_count": 1809,
+      "duration_secs": 1807.327,
+      "baseline_rss_mib": 49.793,
+      "rss_mib_min": 49.793,
+      "rss_mib_avg": 51.464,
+      "rss_mib_p95": 51.797,
+      "rss_mib_max": 51.805,
+      "hwm_mib_peak": 51.805,
+      "cgroup_current_mib_max": 36.605,
+      "cgroup_peak_mib": 38.188,
+      "cpu_pct_avg": 0.09,
+      "cpu_pct_p95": 1,
+      "cpu_pct_max": 2,
+      "host_cpu_pct_avg": 2.6,
+      "host_cpu_pct_max": 9.71,
+      "wal_bytes_max": 4144752,
+      "db_bytes_max": 2621440,
+      "open_fds_max": 17,
+      "mem_available_mib_min": 594.855,
+      "swap_used_mib_max": 0,
+      "disk_read_bytes_total": 704512,
+      "disk_write_bytes_total": 0
+    },
+    "workload": {
+      "schema_version": 1,
+      "mode": "daily-1u",
+      "base_url": "http://167.17.74.91:18080",
+      "started_at_ms": 1797504411000,
+      "ended_at_ms": 1797506211150,
+      "configured_duration_secs": 1800,
+      "duration_secs": 1800.151,
+      "think_ms": 1500,
+      "min_samples": 100,
+      "members_count": 10,
+      "projects_count": 10,
+      "active_users": 1,
+      "keep_alive_reconnects": 0,
+      "ok": true,
+      "checks": {
+        "samples_ok": true,
+        "zero_failures": true,
+        "zero_auth_bypass": true,
+        "zero_idempotency_errors": true,
+        "zero_data_loss": true
+      },
+      "reads": {
+        "total_requests": 1042,
+        "ok_count": 1042,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 0.58,
+        "latency_ms": {
+          "count": 1042,
+          "min": 147.56,
+          "avg": 147.896,
+          "p50": 147.831,
+          "p95": 148.238,
+          "p99": 149.357,
+          "max": 151.879
+        },
+        "by_op": {
+          "projects_list": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "writes": {
+        "total_requests": 521,
+        "ok_count": 521,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 0.29,
+        "latency_ms": {
+          "count": 521,
+          "min": 148.255,
+          "avg": 148.815,
+          "p50": 148.722,
+          "p95": 149.341,
+          "p99": 150.358,
+          "max": 152.865
+        },
+        "by_op": {
+          "task_update": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "combined": {
+        "total_requests": 1563,
+        "ok_count": 1563,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 0.87,
+        "latency_ms": {
+          "count": 1563,
+          "min": 147.56,
+          "avg": 148.202,
+          "p50": 147.94,
+          "p95": 149.042,
+          "p99": 149.851,
+          "max": 152.865
+        },
+        "by_op": {
+          "projects_list": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          },
+          "task_update": {
+            "total": 261,
+            "ok": 261,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 260,
+            "ok": 260,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "auth_probes": {
+        "total": 0,
+        "denied_ok": 0,
+        "auth_bypass_count": 0,
+        "error_count": 0
+      },
+      "idempotency_probes": {
+        "total": 0,
+        "conflict_rejected_ok": 0,
+        "duplicate_commit_count": 0,
+        "error_count": 0
+      },
+      "readback_audit": {
+        "created_tasks_total": 0,
+        "created_records_total": 0,
+        "checked_count": 0,
+        "missing_count": 0,
+        "mismatch_count": 0,
+        "data_loss_count": 0,
+        "duplicate_uid_count": 0,
+        "duplicate_commit_count": 0
+      }
+    }
+  },
+  "phase_6_daily_5u": {
+    "sampler_summary": {
+      "sample_count": 1809,
+      "duration_secs": 1807.988,
+      "baseline_rss_mib": 51.805,
+      "rss_mib_min": 51.805,
+      "rss_mib_avg": 51.912,
+      "rss_mib_p95": 51.957,
+      "rss_mib_max": 51.957,
+      "hwm_mib_peak": 51.957,
+      "cgroup_current_mib_max": 37.48,
+      "cgroup_peak_mib": 38.188,
+      "cpu_pct_avg": 0.28,
+      "cpu_pct_p95": 1,
+      "cpu_pct_max": 2,
+      "host_cpu_pct_avg": 2.52,
+      "host_cpu_pct_max": 8.08,
+      "wal_bytes_max": 4152992,
+      "db_bytes_max": 3334144,
+      "open_fds_max": 21,
+      "mem_available_mib_min": 595.699,
+      "swap_used_mib_max": 0,
+      "disk_read_bytes_total": 0,
+      "disk_write_bytes_total": 0
+    },
+    "workload": {
+      "schema_version": 1,
+      "mode": "daily-5u",
+      "base_url": "http://167.17.74.91:18080",
+      "started_at_ms": 1797506267142,
+      "ended_at_ms": 1797508082208,
+      "configured_duration_secs": 1800,
+      "duration_secs": 1800.149,
+      "think_ms": 2500,
+      "min_samples": 100,
+      "members_count": 10,
+      "projects_count": 10,
+      "active_users": 5,
+      "keep_alive_reconnects": 0,
+      "ok": true,
+      "checks": {
+        "samples_ok": true,
+        "zero_failures": true,
+        "zero_auth_bypass": true,
+        "zero_idempotency_errors": true,
+        "zero_data_loss": true
+      },
+      "reads": {
+        "total_requests": 3312,
+        "ok_count": 3312,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 1.84,
+        "latency_ms": {
+          "count": 3312,
+          "min": 132.245,
+          "avg": 140.247,
+          "p50": 139.777,
+          "p95": 147.947,
+          "p99": 148.228,
+          "max": 151.463
+        },
+        "by_op": {
+          "projects_list": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "writes": {
+        "total_requests": 1656,
+        "ok_count": 1656,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 0.92,
+        "latency_ms": {
+          "count": 1656,
+          "min": 133.072,
+          "avg": 141.062,
+          "p50": 140.577,
+          "p95": 148.778,
+          "p99": 149.13,
+          "max": 150.5
+        },
+        "by_op": {
+          "task_update": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "combined": {
+        "total_requests": 4968,
+        "ok_count": 4968,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 2.76,
+        "latency_ms": {
+          "count": 4968,
+          "min": 132.245,
+          "avg": 140.518,
+          "p50": 140.364,
+          "p95": 148.571,
+          "p99": 148.977,
+          "max": 151.463
+        },
+        "by_op": {
+          "projects_list": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          },
+          "task_update": {
+            "total": 830,
+            "ok": 830,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 826,
+            "ok": 826,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "auth_probes": {
+        "total": 0,
+        "denied_ok": 0,
+        "auth_bypass_count": 0,
+        "error_count": 0
+      },
+      "idempotency_probes": {
+        "total": 0,
+        "conflict_rejected_ok": 0,
+        "duplicate_commit_count": 0,
+        "error_count": 0
+      },
+      "readback_audit": {
+        "created_tasks_total": 0,
+        "created_records_total": 0,
+        "checked_count": 0,
+        "missing_count": 0,
+        "mismatch_count": 0,
+        "data_loss_count": 0,
+        "duplicate_uid_count": 0,
+        "duplicate_commit_count": 0
+      }
+    }
+  },
+  "phase_7_mixed_30a": {
+    "seed_summary": {
+      "ok": true,
+      "mode": "seed",
+      "seed_duration_secs": 72.066,
+      "members_count": 100,
+      "projects_count": 100,
+      "active_count": 30,
+      "records_per_table": 25,
+      "state_out": "/tmp/t155-native-1797503672920-3dca6e/mixed-state.json"
+    },
+    "sampler_summary": {
+      "sample_count": 1836,
+      "duration_secs": 1834.158,
+      "baseline_rss_mib": 50.297,
+      "rss_mib_min": 50.297,
+      "rss_mib_avg": 52.597,
+      "rss_mib_p95": 52.727,
+      "rss_mib_max": 53.016,
+      "hwm_mib_peak": 53.016,
+      "cgroup_current_mib_max": 34.875,
+      "cgroup_peak_mib": 35.125,
+      "cpu_pct_avg": 0.3,
+      "cpu_pct_p95": 1,
+      "cpu_pct_max": 2,
+      "host_cpu_pct_avg": 2.62,
+      "host_cpu_pct_max": 9,
+      "wal_bytes_max": 4157112,
+      "db_bytes_max": 3403776,
+      "open_fds_max": 46,
+      "mem_available_mib_min": 589.703,
+      "swap_used_mib_max": 0,
+      "disk_read_bytes_total": 131072,
+      "disk_write_bytes_total": 0
+    },
+    "workload": {
+      "schema_version": 1,
+      "mode": "mixed-30a",
+      "base_url": "http://167.17.74.91:18080",
+      "started_at_ms": 1797508200757,
+      "ended_at_ms": 1797510000909,
+      "configured_duration_secs": 1800,
+      "duration_secs": 1800.152,
+      "think_ms": 15000,
+      "min_samples": 100,
+      "members_count": 100,
+      "projects_count": 100,
+      "active_users": 30,
+      "keep_alive_reconnects": 0,
+      "ok": true,
+      "checks": {
+        "samples_ok": true,
+        "zero_failures": true,
+        "zero_auth_bypass": true,
+        "zero_idempotency_errors": true,
+        "zero_data_loss": true
+      },
+      "reads": {
+        "total_requests": 3574,
+        "ok_count": 3574,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 1.99,
+        "latency_ms": {
+          "count": 3574,
+          "min": 131.717,
+          "avg": 139.594,
+          "p50": 139.968,
+          "p95": 148.2,
+          "p99": 148.63,
+          "max": 152.166
+        },
+        "by_op": {
+          "tasks_workspace": {
+            "total": 452,
+            "ok": 452,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 898,
+            "ok": 898,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 898,
+            "ok": 898,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 877,
+            "ok": 877,
+            "failed": 0
+          },
+          "doc_get": {
+            "total": 449,
+            "ok": 449,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "writes": {
+        "total_requests": 891,
+        "ok_count": 891,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 0.49,
+        "latency_ms": {
+          "count": 891,
+          "min": 132.572,
+          "avg": 140.154,
+          "p50": 140.629,
+          "p95": 148.797,
+          "p99": 149.044,
+          "max": 149.482
+        },
+        "by_op": {
+          "task_create": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "task_update": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "record_create": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "record_update": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 171,
+            "ok": 171,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "combined": {
+        "total_requests": 4465,
+        "ok_count": 4465,
+        "timeout_count": 0,
+        "http_error_count": 0,
+        "conn_error_count": 0,
+        "error_count": 0,
+        "failed_count": 0,
+        "failure_rate_pct": 0,
+        "throughput_rps": 2.48,
+        "latency_ms": {
+          "count": 4465,
+          "min": 131.717,
+          "avg": 139.705,
+          "p50": 140.118,
+          "p95": 148.411,
+          "p99": 148.863,
+          "max": 152.166
+        },
+        "by_op": {
+          "tasks_workspace": {
+            "total": 452,
+            "ok": 452,
+            "failed": 0
+          },
+          "records_page_1": {
+            "total": 898,
+            "ok": 898,
+            "failed": 0
+          },
+          "records_page_2": {
+            "total": 898,
+            "ok": 898,
+            "failed": 0
+          },
+          "project_home": {
+            "total": 877,
+            "ok": 877,
+            "failed": 0
+          },
+          "doc_get": {
+            "total": 449,
+            "ok": 449,
+            "failed": 0
+          },
+          "task_create": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "task_update": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "record_create": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "record_update": {
+            "total": 180,
+            "ok": 180,
+            "failed": 0
+          },
+          "doc_save": {
+            "total": 171,
+            "ok": 171,
+            "failed": 0
+          }
+        },
+        "sample_errors": []
+      },
+      "auth_probes": {
+        "total": 434,
+        "denied_ok": 434,
+        "auth_bypass_count": 0,
+        "error_count": 0
+      },
+      "idempotency_probes": {
+        "total": 157,
+        "conflict_rejected_ok": 157,
+        "duplicate_commit_count": 0,
+        "error_count": 0
+      },
+      "readback_audit": {
+        "created_tasks_total": 180,
+        "created_records_total": 180,
+        "checked_count": 160,
+        "missing_count": 0,
+        "mismatch_count": 0,
+        "data_loss_count": 0,
+        "duplicate_uid_count": 0,
+        "duplicate_commit_count": 0
+      }
+    }
+  },
+  "failed_checks": [],
+  "total_checks": 7,
+  "checks": [
+    {
+      "name": "t155_native_topology_single_process_single_port_zero_ext_services",
+      "ok": true,
+      "detail": "procs=1 ports=1 ext=0 amd64_mb=54.78 arm64_mb=54.29"
+    },
+    {
+      "name": "t155_native_cold_starts_all_le_2000ms",
+      "ok": true,
+      "detail": "runs=10/10 max=257.35ms"
+    },
+    {
+      "name": "t155_native_idle_rss_cpu_and_swap_within_budget",
+      "ok": true,
+      "detail": "samples=601 rss_max=21.152MiB cpu_avg=0% swap=0"
+    },
+    {
+      "name": "t155_native_cold_firstscreen_zh_cn_and_en_all_budgets_ok",
+      "ok": true,
+      "detail": "pages=4 checks=36"
+    },
+    {
+      "name": "t155_native_daily_1u_rss_le_80mib_zero_errors",
+      "ok": true,
+      "detail": "rss_max=51.805MiB hwm=51.805MiB ops=1563 reads=1042 errs=0"
+    },
+    {
+      "name": "t155_native_daily_5u_rss_le_128mib_zero_errors",
+      "ok": true,
+      "detail": "rss_max=51.957MiB hwm=51.957MiB ops=4968 reads=3312 errs=0"
+    },
+    {
+      "name": "t155_native_mixed_30a_p95_latency_integrity_and_zero_auth_bypass",
+      "ok": true,
+      "detail": "reads=3574(p95=148.2ms) writes=891(p95=148.797ms) errs=0 auth_bypass=0 loss=0 dup=0 rss_max=53.016MiB swap=0"
+    }
+  ]
+}

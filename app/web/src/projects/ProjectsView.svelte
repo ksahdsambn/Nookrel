@@ -76,9 +76,11 @@
   function toggleAiPlanner(): void {
     aiPlannerOpen = !aiPlannerOpen;
     if (aiPlannerOpen && !AiPlannerComp) {
-      void import("../ai/AiProjectPlannerModal.svelte").then((m) => {
-        AiPlannerComp = m.default;
-      });
+      void import("../ai/AiProjectPlannerModal.svelte")
+        .then((m) => {
+          AiPlannerComp = m.default;
+        })
+        .catch(() => {});
     }
   }
 

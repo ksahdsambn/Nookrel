@@ -9,6 +9,8 @@
 //! - Direct `rustls` (TLS 1.2/1.3, ring provider) PEM config loading
 
 pub mod activity_api;
+pub mod agent_dispatch_api;
+pub mod agent_mgmt_api;
 pub mod ai_approvals_api;
 pub mod ai_autofill_api;
 pub mod ai_change_plans_api;
@@ -27,6 +29,8 @@ pub mod ai_table_ops_api;
 pub mod ai_tools_api;
 pub mod ai_workbooks_api;
 pub mod auth_api;
+pub mod automation_api;
+pub mod backup_api;
 pub mod comment_api;
 pub mod doc_api;
 pub mod events_api;
@@ -37,8 +41,10 @@ pub mod mcp_api;
 pub mod mine_api;
 pub mod oauth_api;
 pub mod offboarding_api;
+pub mod ops_status_api;
 pub mod progress_api;
 pub mod project_api;
+pub mod project_export_api;
 pub mod project_template_api;
 pub mod rest_ext_api;
 pub mod rest_ext_files_exec_api;
@@ -48,6 +54,7 @@ pub mod search_api;
 pub mod table_api;
 pub mod task_api;
 pub mod tower_migration_api;
+pub mod webhook_api;
 pub mod workbook_api;
 
 use axum::body::Body;
@@ -332,6 +339,11 @@ fn is_browser_agent_write_allowlisted(path: &str) -> bool {
     ) {
         return true;
     }
+    if path.starts_with("/api/v1/projects/agent-member-changes/") && path.ends_with("/decide") {
+        // Handled explicitly by `agent_mgmt_api::decide_member_change`, which always rejects
+        // Agent web sessions with `403 AGENT_SELF_APPROVAL_FORBIDDEN` + denied audit.
+        return true;
+    }
     if let Some(rest) = path.strip_prefix("/api/v1/projects/")
         && let Some((_proj, tail)) = rest.split_once('/')
     {
@@ -343,7 +355,11 @@ fn is_browser_agent_write_allowlisted(path: &str) -> bool {
             || tail == "ai/tools/invoke"
             || tail.starts_with("ai/approvals/")
             || tail == "ai/pre-authorizations"
-            || tail.starts_with("ai/pre-authorizations/");
+            || tail.starts_with("ai/pre-authorizations/")
+            || (tail.starts_with("agent-dispatches/")
+                && (tail.ends_with("/approval-outcome")
+                    || tail.ends_with("/approve")
+                    || tail.ends_with("/return")));
     }
     false
 }
@@ -362,11 +378,29 @@ async fn browser_agent_write_gate(
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
     );
     let path = req.uri().path().to_owned();
-    if !is_mutation
-        || !path.starts_with("/api/v1/")
-        || path.starts_with("/api/v1/ext/")
-        || is_browser_agent_write_allowlisted(&path)
+    if !is_mutation || !path.starts_with("/api/v1/") {
+        return next.run(req).await;
+    }
+    if let Some(ref svc) = state.services
+        && (svc.restore.is_write_frozen() || svc.volume_migration.is_writes_frozen())
+        && !path.starts_with("/api/v1/admin/backups/restore/")
+        && !path.starts_with("/api/v1/admin/storage/migration-prepare")
     {
+        let rid = auth_api::request_id(req.headers());
+        let code = if svc.volume_migration.is_writes_frozen() {
+            "VOLUME_MIGRATION_IN_PROGRESS"
+        } else {
+            "SITE_RESTORE_IN_PROGRESS"
+        };
+        return auth_api::api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            code,
+            "settings.backup.error.restore_in_progress",
+            "writes are temporarily frozen for storage maintenance",
+            rid,
+        );
+    }
+    if path.starts_with("/api/v1/ext/") || is_browser_agent_write_allowlisted(&path) {
         return next.run(req).await;
     }
     let Some(ref svc) = state.services else {
@@ -417,6 +451,99 @@ async fn browser_agent_write_gate(
     }
 }
 
+fn is_heavy_non_critical_compute_path(method: &Method, path: &str) -> bool {
+    if path.starts_with("/api/v1/admin/backups/")
+        || path.starts_with("/api/v1/admin/status")
+        || path.starts_with("/api/v1/admin/alerts")
+        || path.starts_with("/api/v1/admin/logs")
+        || path.starts_with("/api/v1/admin/audit")
+        || path.starts_with("/api/v1/auth/")
+    {
+        return false;
+    }
+    path.ends_with("/export/pdf")
+        || path.ends_with("/export/docx")
+        || path.ends_with("/preview-pages")
+        || path.contains("/recalc")
+        || path.contains("/print")
+        || path.starts_with("/api/v1/ai/embeddings/rebuild")
+        || path.starts_with("/api/v1/ai/embeddings/index")
+        || path.contains("/ai/autofill")
+        || path.contains("/ai/insights")
+        || path.contains("/ai/file-analysis")
+        || path.ends_with("/search/rebuild")
+        || (*method == Method::POST
+            && path.starts_with("/api/v1/projects/")
+            && path.ends_with("/exports"))
+}
+
+/// Telemetry recording + non-critical heavy compute degradation protection (T151).
+async fn ops_telemetry_and_degraded_gate(
+    State(state): State<WebState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let path = req.uri().path().to_owned();
+    if !path.starts_with("/api/v1/") {
+        return next.run(req).await;
+    }
+    let method = req.method().clone();
+    let rid = auth_api::request_id(req.headers());
+    let started = std::time::Instant::now();
+
+    if let Some(ref svc) = state.services
+        && svc.ops_status.is_compute_degraded()
+        && is_heavy_non_critical_compute_path(&method, &path)
+    {
+        let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+        svc.ops_status.record_http_request(
+            &rid,
+            method.as_str(),
+            &path,
+            StatusCode::SERVICE_UNAVAILABLE.as_u16(),
+            dur_ms,
+            None,
+            "degraded_compute_guard",
+            &format!("heavy compute paused: {} {}", method.as_str(), path),
+            auth_api::now_ms(),
+        );
+        let mut resp = auth_api::api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "COMPUTE_DEGRADED_STORAGE_PROTECTED",
+            "settings.status.error.compute_degraded",
+            "non-critical heavy compute is temporarily paused to protect storage headroom; normal CRUD and backup/restore remain available",
+            rid.clone(),
+        );
+        if let Ok(hv) = HeaderValue::from_str(&rid) {
+            resp.headers_mut().insert("x-request-id", hv);
+        }
+        return resp;
+    }
+
+    let mut resp = next.run(req).await;
+    let status = resp.status().as_u16();
+    let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
+    if let Some(ref svc) = state.services {
+        svc.ops_status.record_http_request(
+            &rid,
+            method.as_str(),
+            &path,
+            status,
+            dur_ms,
+            None,
+            "http",
+            &format!("{} {} -> {}", method.as_str(), path, status),
+            auth_api::now_ms(),
+        );
+    }
+    if !resp.headers().contains_key("x-request-id")
+        && let Ok(hv) = HeaderValue::from_str(&rid)
+    {
+        resp.headers_mut().insert("x-request-id", hv);
+    }
+    resp
+}
+
 /// Build the single-port application router with explicit `WebState`.
 pub fn build_router_with_state(state: WebState) -> Router {
     let _ = (
@@ -427,6 +554,7 @@ pub fn build_router_with_state(state: WebState) -> Router {
         nookrel_domain::blake3_hex(b""),
     );
     let gate_state = state.clone();
+    let telemetry_state = state.clone();
     Router::new()
         .route("/health/live", get(health_live))
         .route("/health/ready", get(health_ready))
@@ -440,6 +568,10 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(activity_api::activity_routes())
         .merge(mine_api::mine_routes())
         .merge(offboarding_api::offboarding_routes())
+        .merge(agent_mgmt_api::agent_mgmt_routes())
+        .merge(agent_dispatch_api::agent_dispatch_routes())
+        .merge(webhook_api::webhook_routes())
+        .merge(automation_api::automation_routes())
         .merge(file_api::file_routes())
         .merge(doc_api::doc_routes())
         .merge(table_api::table_routes())
@@ -447,6 +579,9 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(exchange_api::exchange_routes())
         .merge(search_api::search_routes())
         .merge(project_template_api::project_template_routes())
+        .merge(project_export_api::project_export_routes())
+        .merge(backup_api::backup_routes())
+        .merge(ops_status_api::ops_status_routes())
         .merge(tower_migration_api::tower_migration_routes())
         .merge(ai_model_api::ai_model_routes())
         .merge(ai_context_api::ai_context_routes())
@@ -475,6 +610,10 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .layer(middleware::from_fn_with_state(
             gate_state,
             browser_agent_write_gate,
+        ))
+        .layer(middleware::from_fn_with_state(
+            telemetry_state,
+            ops_telemetry_and_degraded_gate,
         ))
         .layer(RequestBodyLimitLayer::new(5 * 1024 * 1024))
 }

@@ -141,22 +141,34 @@
 
   async function ensureSearchPanelLoaded(): Promise<void> {
     if (!SearchPanelComp) {
-      const m = await import("../search/GlobalSearchPanel.svelte");
-      SearchPanelComp = m.default;
+      try {
+        const m = await import("../search/GlobalSearchPanel.svelte");
+        SearchPanelComp = m.default;
+      } catch {
+        // Ignore aborted chunk preloads during route navigation.
+      }
     }
   }
 
   async function ensureQuickCreateLoaded(): Promise<void> {
     if (!QuickCreateComp) {
-      const m = await import("./QuickCreatePanel.svelte");
-      QuickCreateComp = m.default;
+      try {
+        const m = await import("./QuickCreatePanel.svelte");
+        QuickCreateComp = m.default;
+      } catch {
+        // Ignore aborted chunk preloads during route navigation.
+      }
     }
   }
 
   async function ensureAiSidebarLoaded(): Promise<void> {
     if (!AiSidebarComp) {
-      const m = await import("../ai/AiSidebar.svelte");
-      AiSidebarComp = m.default;
+      try {
+        const m = await import("../ai/AiSidebar.svelte");
+        AiSidebarComp = m.default;
+      } catch {
+        // Ignore aborted chunk preloads during route navigation.
+      }
     }
   }
 
@@ -303,34 +315,46 @@
 
   $effect(() => {
     if (activeSection === "settings" && !SettingsComp) {
-      void import("../settings/SettingsPage.svelte").then((m) => {
-        SettingsComp = m.default;
-      });
+      void import("../settings/SettingsPage.svelte")
+        .then((m) => {
+          SettingsComp = m.default;
+        })
+        .catch(() => {});
     }
     if (activeSection === "projects" && !ProjectsComp) {
-      void import("../projects/ProjectsView.svelte").then((m) => {
-        ProjectsComp = m.default;
-      });
+      void import("../projects/ProjectsView.svelte")
+        .then((m) => {
+          ProjectsComp = m.default;
+        })
+        .catch(() => {});
     }
     if (activeSection === "progress" && !ProgressComp) {
-      void import("../progress/ProgressView.svelte").then((m) => {
-        ProgressComp = m.default;
-      });
+      void import("../progress/ProgressView.svelte")
+        .then((m) => {
+          ProgressComp = m.default;
+        })
+        .catch(() => {});
     }
     if (activeSection === "activity" && !ActivityComp) {
-      void import("../activity/ActivityView.svelte").then((m) => {
-        ActivityComp = m.default;
-      });
+      void import("../activity/ActivityView.svelte")
+        .then((m) => {
+          ActivityComp = m.default;
+        })
+        .catch(() => {});
     }
     if (activeSection === "mine" && !MineComp) {
-      void import("../mine/MineView.svelte").then((m) => {
-        MineComp = m.default;
-      });
+      void import("../mine/MineView.svelte")
+        .then((m) => {
+          MineComp = m.default;
+        })
+        .catch(() => {});
     }
     if (activeProjectUid && !ProjectHomeComp) {
-      void import("../projects/ProjectHome.svelte").then((m) => {
-        ProjectHomeComp = m.default;
-      });
+      void import("../projects/ProjectHome.svelte")
+        .then((m) => {
+          ProjectHomeComp = m.default;
+        })
+        .catch(() => {});
     }
     if (aiOpen && !AiSidebarComp) {
       void ensureAiSidebarLoaded();
@@ -490,11 +514,27 @@
       sseStream.start();
     });
 
+    let imeComposing = false;
+    const onCompositionStart = () => {
+      imeComposing = true;
+    };
+    const onCompositionEnd = () => {
+      imeComposing = false;
+    };
     const onKeyDown = (ev: KeyboardEvent) => {
+      const composing = imeComposing || ev.isComposing || ev.keyCode === 229;
+      if (composing && ev.key === "Enter") {
+        const target = ev.target as HTMLElement | null;
+        if (target && target.tagName === "INPUT" && target.closest("form")) {
+          ev.preventDefault();
+        }
+        return;
+      }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
         ev.preventDefault();
         toggleUtility("search");
       } else if (ev.key === "Escape") {
+        if (composing) return;
         if (aiOpen) void toggleAi();
         else if (activeUtility !== "none") activeUtility = "none";
       }
@@ -518,14 +558,18 @@
     const onOffline = () => {
       isOffline = true;
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("compositionstart", onCompositionStart, true);
+    window.addEventListener("compositionend", onCompositionEnd, true);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("popstate", onPopState);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
       sseStream?.close();
       sseStream = null;
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("compositionstart", onCompositionStart, true);
+      window.removeEventListener("compositionend", onCompositionEnd, true);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
@@ -781,6 +825,74 @@
         >
           {t("settings.nav.title")}
         </button>
+        {#if user.team_role === "root_admin"}
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-agents-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/agents");
+            }}
+          >
+            {t("settings.nav.agents")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-api-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/api");
+            }}
+          >
+            {t("settings.nav.api")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-automations-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/automations");
+            }}
+          >
+            {t("settings.nav.automations")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-migration-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/migration");
+            }}
+          >
+            {t("settings.nav.migration")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-backups-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/backups");
+            }}
+          >
+            {t("settings.nav.backups")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="open-settings-status-btn"
+            onclick={() => {
+              activeUtility = "none";
+              onNavigate("/settings/status");
+            }}
+          >
+            {t("settings.nav.status")}
+          </button>
+        {/if}
         <button
           type="button"
           class="nk-button"

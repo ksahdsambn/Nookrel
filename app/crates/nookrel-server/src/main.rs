@@ -4,7 +4,9 @@ use nookrel_adapters::account_recovery::SmtpConfig;
 use nookrel_adapters::ai_models::master_keyring_from_material;
 use nookrel_adapters::config::{RuntimeConfig, load_restricted_master_key, verify_and_lock_volume};
 use nookrel_adapters::db::DbPool;
+use nookrel_adapters::object_gc::run_gc_objects_cli_json;
 use nookrel_adapters::sqlite_version;
+use nookrel_adapters::volume_migration::run_migrate_volume_cli_json;
 use nookrel_contracts::Locale;
 use nookrel_domain::blake3_hex;
 use nookrel_web::auth_api::AppServices;
@@ -79,6 +81,44 @@ fn main() -> ExitCode {
             .map(String::as_str)
             .unwrap_or("http://127.0.0.1:8080/health/ready");
         return run_healthcheck(url);
+    }
+    if args.get(1).is_some_and(|a| a == "gc-objects") {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            eprintln!("{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}");
+            return ExitCode::FAILURE;
+        };
+        return match rt.block_on(run_gc_objects_cli_json(&args[2..])) {
+            Ok(json) => {
+                println!("{json}");
+                ExitCode::SUCCESS
+            }
+            Err(err_json) => {
+                eprintln!("{err_json}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.get(1).is_some_and(|a| a == "migrate-volume") {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            eprintln!("{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}");
+            return ExitCode::FAILURE;
+        };
+        return match rt.block_on(run_migrate_volume_cli_json(&args[2..])) {
+            Ok(json) => {
+                println!("{json}");
+                ExitCode::SUCCESS
+            }
+            Err(err_json) => {
+                eprintln!("{err_json}");
+                ExitCode::FAILURE
+            }
+        };
     }
 
     let _ = (

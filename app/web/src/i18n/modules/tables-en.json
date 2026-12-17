@@ -669,6 +669,8 @@
   "tables.deps.kind_gallery": "Gallery View",
   "tables.deps.kind_form": "Form View",
   "tables.deps.kind_automation": "Automation",
+  "tables.deps.kind_automation_rule": "Automation Rule",
+  "tables.deps.kind_ai_autofill": "AI Autofill",
   "tables.deps.kind_other": "Other Reference",
   "tables.field.delete_replace_required_hint": "This field is referenced by formulas, views, or relations. Select a replacement field or cancel.",
   "tables.field.delete_replace_confirm_btn": "Replace & Delete Field",

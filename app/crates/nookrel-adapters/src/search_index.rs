@@ -188,19 +188,57 @@ impl SearchIndexService {
     }
 
     /// Incrementally synchronize all 7 resource types into `search_index_items` (and FTS5 via triggers).
-    /// Removes stale/deleted items and updates changed versions without bumping `index_version`.
+    /// On large indexes (> 2,000 items with an established sync watermark), uses O(log N) read-only
+    /// change probes backed by `idx_*_updated` indexes and applies a true delta sync so 100k-object
+    /// searches never scan all source rows or acquire unnecessary write locks.
     pub async fn sync_incremental(&self) -> Result<i64, SearchError> {
+        let probe = self
+            .pool
+            .read(|conn| -> Result<(i64, i64, bool, bool), DbError> {
+                let (index_version, last_sync_at_ms): (i64, i64) = conn.query_row(
+                    "SELECT index_version, last_sync_at_ms FROM search_index_meta WHERE id = 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                let is_large = conn
+                    .query_row(
+                        "SELECT 1 FROM search_index_items LIMIT 1 OFFSET 2000",
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?
+                    .is_some();
+                if is_large && last_sync_at_ms > 0 {
+                    let cutoff = last_sync_at_ms.saturating_sub(2_000);
+                    let dirty = has_changes_since(conn, cutoff)?;
+                    return Ok((index_version, last_sync_at_ms, true, dirty));
+                }
+                Ok((index_version, last_sync_at_ms, false, true))
+            })
+            .await
+            .map_err(SearchError::Db)?;
+
+        let (_index_version, last_sync_at_ms, use_delta, dirty) = probe;
+        if use_delta && !dirty {
+            return Ok(0);
+        }
+
         let file_root = self.file_root_dir.clone();
         self.pool
             .write(move |conn| {
                 let now = now_ms();
-                let index_version: i64 = conn.query_row(
-                    "SELECT index_version FROM search_index_meta WHERE id = 1",
+                let (index_version, cur_last_sync): (i64, i64) = conn.query_row(
+                    "SELECT index_version, last_sync_at_ms FROM search_index_meta WHERE id = 1",
                     [],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
-                let items = collect_all_index_items(conn, &file_root)?;
-                let count = apply_incremental_sync(conn, &items, index_version, now)?;
+                let count = if use_delta && cur_last_sync > 0 {
+                    let cutoff = cur_last_sync.min(last_sync_at_ms).saturating_sub(2_000);
+                    sync_delta_since(conn, &file_root, cutoff, index_version, now)?
+                } else {
+                    let items = collect_all_index_items(conn, &file_root)?;
+                    apply_incremental_sync(conn, &items, index_version, now)?
+                };
                 conn.execute(
                     "UPDATE search_index_meta SET last_sync_at_ms = ?1 WHERE id = 1",
                     params![now],
@@ -1756,4 +1794,652 @@ fn upsert_item(
         ],
     )?;
     Ok(())
+}
+
+fn has_changes_since(conn: &Connection, cutoff_ms: i64) -> Result<bool, rusqlite::Error> {
+    const PROBES: &[&str] = &[
+        "SELECT 1 FROM tbl_records WHERE updated_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM tbl_records WHERE deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM tasks WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM doc_documents WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM comments WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM files WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM wb_workbooks WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM tbl_tables WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1 LIMIT 1",
+        "SELECT 1 FROM projects WHERE updated_at_ms >= ?1 LIMIT 1",
+    ];
+    for sql in PROBES {
+        if conn
+            .query_row(sql, params![cutoff_ms], |r| r.get::<_, i64>(0))
+            .optional()?
+            .is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn sync_delta_since(
+    conn: &mut Connection,
+    file_root_dir: &Path,
+    cutoff_ms: i64,
+    index_version: i64,
+    now: i64,
+) -> Result<i64, rusqlite::Error> {
+    let mut project_uids: HashMap<i64, String> = HashMap::new();
+    let mut delta_items: Vec<IndexItemInput> = Vec::new();
+    let mut delete_keys: Vec<String> = Vec::new();
+    let mut delete_prefixes: Vec<String> = Vec::new();
+    let mut delete_project_ids: Vec<i64> = Vec::new();
+
+    {
+        let mut stmt = conn.prepare(
+            "SELECT p.id, p.project_uid, p.name, p.status, p.created_at_ms, p.updated_at_ms,
+                    COALESCE(u.user_uid, '')
+             FROM projects p
+             LEFT JOIN users u ON u.id = p.created_by_user_id",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, String>(6)?,
+            ))
+        })?;
+        for row in rows {
+            let (pid, puid, name, status, created_at_ms, updated_at_ms, author_uid) = row?;
+            if status == "deleted" {
+                if updated_at_ms >= cutoff_ms {
+                    delete_keys.push(format!("project:{puid}"));
+                    delete_project_ids.push(pid);
+                }
+                continue;
+            }
+            project_uids.insert(pid, puid.clone());
+            if updated_at_ms >= cutoff_ms {
+                delta_items.push(IndexItemInput {
+                    item_key: format!("project:{puid}"),
+                    resource_type: "project".to_string(),
+                    resource_uid: puid.clone(),
+                    parent_uid: String::new(),
+                    project_id: pid,
+                    project_uid: puid.clone(),
+                    content_version: 1,
+                    location_anchor: format!("project:{puid}"),
+                    title_raw: name,
+                    body_raw: puid,
+                    author_uid,
+                    updated_at_ms: created_at_ms.max(updated_at_ms),
+                });
+            }
+        }
+    }
+
+    // Delta tasks
+    {
+        struct TaskDelta {
+            task_uid: String,
+            project_id: i64,
+            title: String,
+            desc: String,
+            br: String,
+            bn: String,
+            ver: i64,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut stmt = conn.prepare(
+            "SELECT task_uid, project_id, title, description, blocked_reason, blocked_next_step,
+                    version, COALESCE(assignee_uid, updated_by_uid), updated_at_ms, deleted_at_ms
+             FROM tasks
+             WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1",
+        )?;
+        let rows: Vec<TaskDelta> = stmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(TaskDelta {
+                    task_uid: r.get(0)?,
+                    project_id: r.get(1)?,
+                    title: r.get(2)?,
+                    desc: r.get(3)?,
+                    br: r.get(4)?,
+                    bn: r.get(5)?,
+                    ver: r.get(6)?,
+                    author: r.get(7)?,
+                    updated: r.get(8)?,
+                    deleted: r.get(9)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for t in rows {
+            if t.deleted.is_some() {
+                delete_keys.push(format!("task:{}", t.task_uid));
+                continue;
+            }
+            let Some(puid) = project_uids.get(&t.project_id) else {
+                continue;
+            };
+            let body = [t.desc, t.br, t.bn]
+                .into_iter()
+                .filter(|s| !s.trim().is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            delta_items.push(IndexItemInput {
+                item_key: format!("task:{}", t.task_uid),
+                resource_type: "task".to_string(),
+                resource_uid: t.task_uid.clone(),
+                parent_uid: String::new(),
+                project_id: t.project_id,
+                project_uid: puid.clone(),
+                content_version: t.ver,
+                location_anchor: format!("task:{}", t.task_uid),
+                title_raw: t.title,
+                body_raw: body,
+                author_uid: t.author,
+                updated_at_ms: t.updated,
+            });
+        }
+    }
+
+    // Delta comments
+    {
+        struct CommentDelta {
+            cuid: String,
+            pid: i64,
+            rtype: String,
+            ruid: String,
+            anchor_ref: Option<String>,
+            quote: String,
+            body: String,
+            author: String,
+            edited: Option<i64>,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut stmt = conn.prepare(
+            "SELECT comment_uid, project_id, resource_type, resource_uid, anchor_ref, anchor_quote,
+                    body, author_uid, edited_at_ms, updated_at_ms, deleted_at_ms
+             FROM comments
+             WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1",
+        )?;
+        let rows: Vec<CommentDelta> = stmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(CommentDelta {
+                    cuid: r.get(0)?,
+                    pid: r.get(1)?,
+                    rtype: r.get(2)?,
+                    ruid: r.get(3)?,
+                    anchor_ref: r.get(4)?,
+                    quote: r.get(5)?,
+                    body: r.get(6)?,
+                    author: r.get(7)?,
+                    edited: r.get(8)?,
+                    updated: r.get(9)?,
+                    deleted: r.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for c in rows {
+            if c.deleted.is_some() {
+                delete_keys.push(format!("comment:{}", c.cuid));
+                continue;
+            }
+            let Some(puid) = project_uids.get(&c.pid) else {
+                continue;
+            };
+            let anchor = match c.anchor_ref {
+                Some(ar) if !ar.is_empty() => format!("comment:{}#{}", c.cuid, ar),
+                _ => format!("comment:{}", c.cuid),
+            };
+            let title = if !c.quote.trim().is_empty() {
+                c.quote
+            } else {
+                format!("{}:{}", c.rtype, c.ruid)
+            };
+            delta_items.push(IndexItemInput {
+                item_key: format!("comment:{}", c.cuid),
+                resource_type: "comment".to_string(),
+                resource_uid: c.cuid,
+                parent_uid: c.ruid,
+                project_id: c.pid,
+                project_uid: puid.clone(),
+                content_version: if c.edited.is_some() { 2 } else { 1 },
+                location_anchor: anchor,
+                title_raw: title,
+                body_raw: c.body,
+                author_uid: c.author,
+                updated_at_ms: c.updated,
+            });
+        }
+    }
+
+    // Delta documents & active blocks
+    {
+        struct DocDelta {
+            doc_id: i64,
+            doc_uid: String,
+            pid: i64,
+            title: String,
+            ver: i64,
+            plain_text: String,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut stmt = conn.prepare(
+            "SELECT id, doc_uid, project_id, title, current_version, plain_text,
+                    updated_by_uid, updated_at_ms, deleted_at_ms
+             FROM doc_documents
+             WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1",
+        )?;
+        let docs: Vec<DocDelta> = stmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(DocDelta {
+                    doc_id: r.get(0)?,
+                    doc_uid: r.get(1)?,
+                    pid: r.get(2)?,
+                    title: r.get(3)?,
+                    ver: r.get(4)?,
+                    plain_text: r.get(5)?,
+                    author: r.get(6)?,
+                    updated: r.get(7)?,
+                    deleted: r.get(8)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut block_stmt = conn.prepare(
+            "SELECT block_uid, plain_text
+             FROM doc_blocks
+             WHERE doc_id = ?1 AND deleted_at_version IS NULL
+             ORDER BY position ASC, id ASC",
+        )?;
+        for d in docs {
+            delete_prefixes.push(format!("doc:{}:%", d.doc_uid));
+            if d.deleted.is_some() {
+                continue;
+            }
+            let Some(puid) = project_uids.get(&d.pid) else {
+                continue;
+            };
+            let blocks: Vec<(String, String)> = block_stmt
+                .query_map(params![d.doc_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            if blocks.is_empty() {
+                delta_items.push(IndexItemInput {
+                    item_key: format!("doc:{}:root", d.doc_uid),
+                    resource_type: "doc".to_string(),
+                    resource_uid: d.doc_uid.clone(),
+                    parent_uid: d.doc_uid.clone(),
+                    project_id: d.pid,
+                    project_uid: puid.clone(),
+                    content_version: d.ver,
+                    location_anchor: format!("doc:{}", d.doc_uid),
+                    title_raw: d.title,
+                    body_raw: d.plain_text,
+                    author_uid: d.author,
+                    updated_at_ms: d.updated,
+                });
+            } else {
+                for (block_uid, btext) in blocks {
+                    delta_items.push(IndexItemInput {
+                        item_key: format!("doc:{}:{}", d.doc_uid, block_uid),
+                        resource_type: "doc".to_string(),
+                        resource_uid: d.doc_uid.clone(),
+                        parent_uid: d.doc_uid.clone(),
+                        project_id: d.pid,
+                        project_uid: puid.clone(),
+                        content_version: d.ver,
+                        location_anchor: format!("block:{block_uid}"),
+                        title_raw: d.title.clone(),
+                        body_raw: btext,
+                        author_uid: d.author.clone(),
+                        updated_at_ms: d.updated,
+                    });
+                }
+            }
+        }
+    }
+
+    // Delta tables & records (O(changed_records) via idx_tbl_records_updated / idx_tbl_records_deleted)
+    {
+        struct TableMetaRow {
+            table_id: i64,
+            table_uid: String,
+            pid: i64,
+            name: String,
+            desc: String,
+            schema_ver: i64,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut table_map: HashMap<i64, (String, i64)> = HashMap::new();
+        let mut tstmt = conn.prepare(
+            "SELECT id, table_uid, project_id, name, description, schema_version,
+                    updated_by_uid, updated_at_ms, deleted_at_ms
+             FROM tbl_tables",
+        )?;
+        let tables: Vec<TableMetaRow> = tstmt
+            .query_map([], |r| {
+                Ok(TableMetaRow {
+                    table_id: r.get(0)?,
+                    table_uid: r.get(1)?,
+                    pid: r.get(2)?,
+                    name: r.get(3)?,
+                    desc: r.get(4)?,
+                    schema_ver: r.get(5)?,
+                    author: r.get(6)?,
+                    updated: r.get(7)?,
+                    deleted: r.get(8)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for t in tables {
+            if let Some(del_ms) = t.deleted {
+                if t.updated >= cutoff_ms || del_ms >= cutoff_ms {
+                    delete_keys.push(format!("table:{}", t.table_uid));
+                    delete_prefixes.push(format!("record:{}:%", t.table_uid));
+                }
+                continue;
+            }
+            table_map.insert(t.table_id, (t.table_uid.clone(), t.pid));
+            if t.updated >= cutoff_ms
+                && let Some(puid) = project_uids.get(&t.pid)
+            {
+                delta_items.push(IndexItemInput {
+                    item_key: format!("table:{}", t.table_uid),
+                    resource_type: "table".to_string(),
+                    resource_uid: t.table_uid.clone(),
+                    parent_uid: String::new(),
+                    project_id: t.pid,
+                    project_uid: puid.clone(),
+                    content_version: t.schema_ver,
+                    location_anchor: format!("table:{}", t.table_uid),
+                    title_raw: t.name,
+                    body_raw: t.desc,
+                    author_uid: t.author,
+                    updated_at_ms: t.updated,
+                });
+            }
+        }
+
+        struct RecDelta {
+            table_id: i64,
+            record_uid: String,
+            ver: i64,
+            values_json: String,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut rstmt = conn.prepare(
+            "SELECT table_id, record_uid, version, values_json, updated_by_uid, updated_at_ms, deleted_at_ms
+             FROM tbl_records
+             WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1",
+        )?;
+        let recs: Vec<RecDelta> = rstmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(RecDelta {
+                    table_id: r.get(0)?,
+                    record_uid: r.get(1)?,
+                    ver: r.get(2)?,
+                    values_json: r.get(3)?,
+                    author: r.get(4)?,
+                    updated: r.get(5)?,
+                    deleted: r.get(6)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for rec in recs {
+            let Some((tuid, pid)) = table_map.get(&rec.table_id) else {
+                continue;
+            };
+            if rec.deleted.is_some() {
+                delete_keys.push(format!("record:{tuid}:{}", rec.record_uid));
+                continue;
+            }
+            let Some(puid) = project_uids.get(pid) else {
+                continue;
+            };
+            let (title, body) = extract_authorized_record_text(conn, rec.table_id, &rec.values_json)?;
+            delta_items.push(IndexItemInput {
+                item_key: format!("record:{tuid}:{}", rec.record_uid),
+                resource_type: "record".to_string(),
+                resource_uid: rec.record_uid.clone(),
+                parent_uid: tuid.clone(),
+                project_id: *pid,
+                project_uid: puid.clone(),
+                content_version: rec.ver,
+                location_anchor: format!("record:{}", rec.record_uid),
+                title_raw: title,
+                body_raw: body,
+                author_uid: rec.author,
+                updated_at_ms: rec.updated,
+            });
+        }
+    }
+
+    // Delta workbooks (visible sheets & visible cell content only, parity with collect_all_index_items)
+    {
+        struct WbDelta {
+            wb_id: i64,
+            wb_uid: String,
+            pid: i64,
+            name: String,
+            ver: i64,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+        }
+        let mut wstmt = conn.prepare(
+            "SELECT id, workbook_uid, project_id, name, current_version,
+                    updated_by_uid, updated_at_ms, deleted_at_ms
+             FROM wb_workbooks
+             WHERE updated_at_ms >= ?1 OR deleted_at_ms >= ?1",
+        )?;
+        let wbs: Vec<WbDelta> = wstmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(WbDelta {
+                    wb_id: r.get(0)?,
+                    wb_uid: r.get(1)?,
+                    pid: r.get(2)?,
+                    name: r.get(3)?,
+                    ver: r.get(4)?,
+                    author: r.get(5)?,
+                    updated: r.get(6)?,
+                    deleted: r.get(7)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut sheet_stmt = conn.prepare(
+            "SELECT sheet_uid, name
+             FROM wb_sheets
+             WHERE workbook_id = ?1 AND hidden = 0
+             ORDER BY position ASC, id ASC",
+        )?;
+        let mut chunk_stmt = conn.prepare(
+            "SELECT c.cells_json
+             FROM wb_chunk_pointers p
+             JOIN wb_chunks c ON c.id = p.chunk_id
+             WHERE p.workbook_id = ?1 AND p.sheet_uid = ?2",
+        )?;
+        for wb in wbs {
+            delete_prefixes.push(format!("workbook:{}:%", wb.wb_uid));
+            if wb.deleted.is_some() {
+                continue;
+            }
+            let Some(puid) = project_uids.get(&wb.pid) else {
+                continue;
+            };
+            let sheets: Vec<(String, String)> = sheet_stmt
+                .query_map(params![wb.wb_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            for (sheet_uid, sheet_name) in sheets {
+                let chunks: Vec<String> = chunk_stmt
+                    .query_map(params![wb.wb_id, &sheet_uid], |r| r.get(0))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut cell_texts: Vec<String> = Vec::new();
+                let mut first_cell_ref: Option<String> = None;
+                for cj in chunks {
+                    if let Ok(serde_json::Value::Object(map)) =
+                        serde_json::from_str::<serde_json::Value>(&cj)
+                    {
+                        for (coord, cell_val) in map {
+                            if first_cell_ref.is_none() {
+                                first_cell_ref = Some(format_chunk_coord(&coord));
+                            }
+                            if let Some(obj) = cell_val.as_object() {
+                                if let Some(s) = obj
+                                    .get("display")
+                                    .or_else(|| obj.get("raw"))
+                                    .or_else(|| obj.get("input"))
+                                    .and_then(|v| v.as_str())
+                                {
+                                    if !s.trim().is_empty() {
+                                        cell_texts.push(s.to_string());
+                                    }
+                                } else if let Some(v) = obj.get("value") {
+                                    let t = value_to_index_text(v);
+                                    if !t.trim().is_empty() {
+                                        cell_texts.push(t);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let anchor_cell = first_cell_ref.unwrap_or_else(|| "A1".to_string());
+                delta_items.push(IndexItemInput {
+                    item_key: format!("workbook:{}:{}", wb.wb_uid, sheet_uid),
+                    resource_type: "workbook".to_string(),
+                    resource_uid: wb.wb_uid.clone(),
+                    parent_uid: sheet_uid,
+                    project_id: wb.pid,
+                    project_uid: puid.clone(),
+                    content_version: wb.ver,
+                    location_anchor: format!("sheet:{}!{}", sheet_name, anchor_cell),
+                    title_raw: format!("{} / {}", wb.name, sheet_name),
+                    body_raw: cell_texts.join(" "),
+                    author_uid: wb.author.clone(),
+                    updated_at_ms: wb.updated,
+                });
+            }
+        }
+    }
+
+    // Delta files
+    {
+        struct FileDelta {
+            file_uid: String,
+            pid: i64,
+            name: String,
+            ver: i64,
+            author: String,
+            updated: i64,
+            deleted: Option<i64>,
+            orig_name: String,
+            mime: String,
+            storage_status: String,
+            parse_status: String,
+            blake3_hex: String,
+        }
+        let mut fstmt = conn.prepare(
+            "SELECT f.file_uid, f.project_id, f.name, f.current_version, f.updated_by_uid,
+                    f.updated_at_ms, f.deleted_at_ms,
+                    COALESCE(fv.original_name, f.name), COALESCE(fv.detected_mime, ''),
+                    COALESCE(fv.storage_status, ''), COALESCE(fv.parse_status, ''),
+                    COALESCE(fv.blake3_hex, '')
+             FROM files f
+             LEFT JOIN file_versions fv ON fv.version_uid = f.current_version_uid
+             WHERE f.updated_at_ms >= ?1 OR f.deleted_at_ms >= ?1",
+        )?;
+        let files: Vec<FileDelta> = fstmt
+            .query_map(params![cutoff_ms], |r| {
+                Ok(FileDelta {
+                    file_uid: r.get(0)?,
+                    pid: r.get(1)?,
+                    name: r.get(2)?,
+                    ver: r.get(3)?,
+                    author: r.get(4)?,
+                    updated: r.get(5)?,
+                    deleted: r.get(6)?,
+                    orig_name: r.get(7)?,
+                    mime: r.get(8)?,
+                    storage_status: r.get(9)?,
+                    parse_status: r.get(10)?,
+                    blake3_hex: r.get(11)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for f in files {
+            if f.deleted.is_some() {
+                delete_keys.push(format!("file:{}", f.file_uid));
+                continue;
+            }
+            let Some(puid) = project_uids.get(&f.pid) else {
+                continue;
+            };
+            let extracted = if f.storage_status == "stored" && f.parse_status != "encrypted" {
+                extract_file_text(file_root_dir, &f.blake3_hex, &f.name, &f.mime)
+            } else {
+                String::new()
+            };
+            let body = if f.orig_name != f.name {
+                format!("{} {}", f.orig_name, extracted).trim().to_string()
+            } else {
+                extracted
+            };
+            delta_items.push(IndexItemInput {
+                item_key: format!("file:{}", f.file_uid),
+                resource_type: "file".to_string(),
+                resource_uid: f.file_uid.clone(),
+                parent_uid: String::new(),
+                project_id: f.pid,
+                project_uid: puid.clone(),
+                content_version: f.ver,
+                location_anchor: format!("file:{}#v{}", f.file_uid, f.ver),
+                title_raw: f.name,
+                body_raw: body,
+                author_uid: f.author,
+                updated_at_ms: f.updated,
+            });
+        }
+    }
+
+    let touched =
+        (delta_items.len() + delete_keys.len() + delete_prefixes.len() + delete_project_ids.len())
+            as i64;
+    if touched == 0 {
+        return Ok(0);
+    }
+
+    let tx = conn.unchecked_transaction()?;
+    for pid in &delete_project_ids {
+        tx.execute(
+            "DELETE FROM search_index_items WHERE project_id = ?1",
+            params![pid],
+        )?;
+    }
+    for pat in &delete_prefixes {
+        tx.execute(
+            "DELETE FROM search_index_items WHERE item_key LIKE ?1",
+            params![pat],
+        )?;
+    }
+    for key in &delete_keys {
+        tx.execute(
+            "DELETE FROM search_index_items WHERE item_key = ?1",
+            params![key],
+        )?;
+    }
+    for item in &delta_items {
+        upsert_item(&tx, item, index_version, now)?;
+    }
+    tx.commit()?;
+    Ok(touched)
 }

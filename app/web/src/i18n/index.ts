@@ -14,6 +14,7 @@ export interface FallbackRecord {
 
 const fallbackLog: FallbackRecord[] = [];
 const loadedCatalogs = new Map<Locale, MessageCatalog>();
+const loadedAuthCatalogs = new Map<Locale, MessageCatalog>();
 
 export function normalizeLocale(raw: string | null | undefined): Locale | null {
   if (!raw) return null;
@@ -38,6 +39,22 @@ export function saveGuestLocale(storage: Pick<Storage, "setItem"> | null | undef
   } catch {
     // Ignore storage quota or privacy-mode errors.
   }
+}
+
+export async function loadAuthCatalog(locale: Locale): Promise<MessageCatalog> {
+  const full = loadedCatalogs.get(locale);
+  if (full) return full;
+  const existing = loadedAuthCatalogs.get(locale);
+  if (existing) return existing;
+
+  let mod: { default: MessageCatalog };
+  if (locale === "en") {
+    mod = await import("./modules/auth-en.json");
+  } else {
+    mod = await import("./modules/auth-zh-CN.json");
+  }
+  loadedAuthCatalogs.set(locale, mod.default);
+  return mod.default;
 }
 
 export async function loadCatalog(locale: Locale): Promise<MessageCatalog> {

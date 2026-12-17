@@ -74,6 +74,8 @@ body {
   border-radius: var(--nk-radius);
   padding: var(--nk-space-lg);
   margin-bottom: var(--nk-space-md);
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .nk-auth-card {
@@ -101,6 +103,7 @@ body {
   background: var(--nk-surface);
   color: var(--nk-text);
   width: 100%;
+  max-width: 100%;
 }
 
 .nk-button {
@@ -111,6 +114,8 @@ body {
   background: var(--nk-surface);
   color: var(--nk-text);
   cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .nk-button-primary,
@@ -266,12 +271,22 @@ body {
   grid-column: 1 / -1;
 }
 
+.nk-workspace-layout > * {
+  min-width: 0;
+}
+
 @media (max-width: 768px) {
   .nk-home-grid {
     grid-template-columns: 1fr;
   }
   .nk-shell {
     padding: var(--nk-space-sm);
+  }
+  .nk-header {
+    padding: 0.75rem;
+  }
+  .nk-card {
+    padding: var(--nk-space-md);
   }
   .nk-workspace-layout.has-ai {
     grid-template-columns: 1fr;

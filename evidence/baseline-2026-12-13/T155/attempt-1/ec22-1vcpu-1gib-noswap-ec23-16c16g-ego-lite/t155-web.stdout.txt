@@ -1,0 +1,257 @@
+## web-start 2026-12-17T09:21:58Z
+
+> nookrel-web@0.1.0 check
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /work
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings
+## svelte-check=OK
+
+> nookrel-web@0.1.0 test
+> vitest run src
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/work[39m
+
+ [32m✓[39m src/workbooks/workbookWasm.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 45[2mms[22m[39m
+ [32m✓[39m src/tables/derivedFormat.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m src/oauth/oauthConsentHelpers.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/ai/tableOpsHelpers.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m src/ai/approvalHelpers.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m src/ai/executionHelpers.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m src/ai/policyHelpers.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m src/drafts/draftStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m src/ai/autofillHelpers.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32m✓[39m src/ai/insightsHelpers.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m src/i18n/index.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m src/ui/requestGuard.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+ [32m✓[39m src/ai/tableBlueprintHelpers.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/ai/workbookOpsHelpers.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m src/ai/docAiHelpers.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m src/tables/pageCache.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m src/ai/planningHelpers.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m17 passed[39m[22m[90m (17)[39m
+[2m      Tests [22m [1m[32m62 passed[39m[22m[90m (62)[39m
+[2m   Start at [22m 09:22:15
+[2m   Duration [22m 865ms[2m (transform 57%, import 25%, tests 14%, worker 5%)[22m
+
+## vitest=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 242 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                      0.39 kB │ gzip:  0.27 kB
+dist/assets/workbookCalc.worker-BTEg_xj7.js          1.07 kB
+dist/assets/csvPreview.worker-gCFWQ_lt.js            1.10 kB
+dist/assets/TableSampleRecordsDrawer-CULG79T2.css    0.40 kB │ gzip:  0.25 kB
+dist/assets/WorkbookEditor-B9GBCMCt.css              0.98 kB │ gzip:  0.44 kB
+dist/assets/AiDocToolsPanel-De9ZyMAy.css             1.22 kB │ gzip:  0.44 kB
+dist/assets/AiHomeSummaryCard-DEIdrJkU.css           1.26 kB │ gzip:  0.47 kB
+dist/assets/AiTableBlueprintModal-CMVf4l3W.css       1.40 kB │ gzip:  0.46 kB
+dist/assets/ProseMirrorEditor-EoabOCzU.css           1.83 kB │ gzip:  0.63 kB
+dist/assets/AiProjectPlannerModal-BMjcve_G.css       1.91 kB │ gzip:  0.61 kB
+dist/assets/AiSidebar-pxyCeqyF.css                   2.11 kB │ gzip:  0.69 kB
+dist/assets/AiProgressInsightsPanel-Cz1X9Axp.css     2.15 kB │ gzip:  0.67 kB
+dist/assets/AiWorkbookOpsPanel-C52hXkEx.css          2.40 kB │ gzip:  0.74 kB
+dist/assets/AiAutofillPanel-D4KSfJE1.css             2.43 kB │ gzip:  0.74 kB
+dist/assets/AiPreAuthPolicyPanel-CXUCa-db.css        2.73 kB │ gzip:  0.82 kB
+dist/assets/OAuthConsentView-CzFwQ7oU.css            2.88 kB │ gzip:  0.83 kB
+dist/assets/AiTableOpsPanel-CzXXvz53.css             3.19 kB │ gzip:  0.89 kB
+dist/assets/AiRunStatusDrawer-OY5lrO7q.css           4.06 kB │ gzip:  1.03 kB
+dist/assets/DocsWorkspace-ZYiBVi4R.css               4.36 kB │ gzip:  1.12 kB
+dist/assets/index-C5CfILJ8.css                       4.87 kB │ gzip:  1.39 kB
+dist/assets/AiChangePlanDrawer-CmfA1Y6o.css          6.91 kB │ gzip:  1.46 kB
+dist/assets/TablesWorkspace-jM6xfTHr.css            35.77 kB │ gzip:  5.80 kB
+dist/assets/rolldown-runtime-P3Pd_6ND.js             0.22 kB │ gzip:  0.19 kB
+dist/assets/feature-nLta5fBq.js                      0.61 kB │ gzip:  0.33 kB
+dist/assets/draftStore-DAWfVoOt.js                   1.58 kB │ gzip:  0.63 kB
+dist/assets/tableBlueprintHelpers-45SXFGa5.js        1.85 kB │ gzip:  0.85 kB
+dist/assets/approvalHelpers-CiOh77kQ.js              2.12 kB │ gzip:  0.83 kB
+dist/assets/insightsHelpers-VDZ0oJyS.js              2.28 kB │ gzip:  0.91 kB
+dist/assets/OwnerRecoveryPanel-DCy1Dl5-.js           2.69 kB │ gzip:  1.23 kB
+dist/assets/executionHelpers-BrIbiQFc.js             2.72 kB │ gzip:  0.94 kB
+dist/assets/dist-D8kIH5up.js                         2.73 kB │ gzip:  1.34 kB
+dist/assets/DraftTestPage-DGJhYzJP.js                2.98 kB │ gzip:  1.37 kB
+dist/assets/dist-DUUsLrcv.js                         3.16 kB │ gzip:  1.53 kB
+dist/assets/TableSampleRecordsDrawer-CGzO2HC1.js     4.63 kB │ gzip:  1.65 kB
+dist/assets/policyHelpers-DIEqDAus.js                4.68 kB │ gzip:  1.47 kB
+dist/assets/auth-zh-CN-DHpF--Zp.js                   5.05 kB │ gzip:  2.10 kB
+dist/assets/QuickCreatePanel-gBoiVLZ2.js             5.27 kB │ gzip:  2.03 kB
+dist/assets/MigrationSettingsPanel-C2_27bdv.js       5.38 kB │ gzip:  2.05 kB
+dist/assets/auth-en-DUW4pXzm.js                      5.51 kB │ gzip:  1.92 kB
+dist/assets/docs-en-BOymt-jy.js                      6.18 kB │ gzip:  2.12 kB
+dist/assets/docs-zh-CN-BlUtK6k9.js                   6.24 kB │ gzip:  2.49 kB
+dist/assets/RecycleBinPanel-BJdCh8n1.js              6.26 kB │ gzip:  2.44 kB
+dist/assets/ActivityView-BAB0GBFH.js                 6.46 kB │ gzip:  2.42 kB
+dist/assets/workbooks-en-Dg6dk6IC.js                 6.87 kB │ gzip:  2.19 kB
+dist/assets/CommentThread-B4pUOY_9.js                7.13 kB │ gzip:  2.28 kB
+dist/assets/workbooks-zh-CN-Bhk7_PSI.js              7.14 kB │ gzip:  2.74 kB
+dist/assets/AiTableBlueprintModal-DlQI7Ik3.js        7.72 kB │ gzip:  2.89 kB
+dist/assets/AiHomeSummaryCard-D1WdseGa.js            8.14 kB │ gzip:  2.32 kB
+dist/assets/GlobalSearchPanel-BcQVHF-6.js            8.61 kB │ gzip:  3.15 kB
+dist/assets/AiDocToolsPanel-B3NK2vWx.js              8.93 kB │ gzip:  3.20 kB
+dist/assets/AiProgressInsightsPanel-cp4tMeNy.js      9.82 kB │ gzip:  2.96 kB
+dist/assets/dist-D8IC1Fqf.js                         9.99 kB │ gzip:  3.34 kB
+dist/assets/ProgressView-D1EvgBYm.js                11.06 kB │ gzip:  3.73 kB
+dist/assets/OAuthConsentView-TNAXcq7R.js            11.99 kB │ gzip:  3.72 kB
+dist/assets/ProjectExportImportPanel-B1GYTyTR.js    12.23 kB │ gzip:  4.10 kB
+dist/assets/dist-Xh4J3TUr.js                        12.57 kB │ gzip:  4.38 kB
+dist/assets/AiRunStatusDrawer-BGjD7oAd.js           15.53 kB │ gzip:  4.45 kB
+dist/assets/ProjectAiConfigPanel-DHwJ7MWn.js        16.41 kB │ gzip:  4.82 kB
+dist/assets/ProjectsView-DDEt62Im.js                17.93 kB │ gzip:  5.87 kB
+dist/assets/ApiManagementPanel-cgOUXbmB.js          18.22 kB │ gzip:  4.77 kB
+dist/assets/ProseMirrorEditor-obvOP4ZJ.js           18.22 kB │ gzip:  6.16 kB
+dist/assets/AiSidebar-CHuWfDVn.js                   18.25 kB │ gzip:  5.39 kB
+dist/assets/AiProjectPlannerModal-BvUymPPs.js       18.86 kB │ gzip:  4.99 kB
+dist/assets/AiAutofillPanel-BX93P1fK.js             19.72 kB │ gzip:  5.96 kB
+dist/assets/AiWorkbookOpsPanel-CnaGvtNz.js          19.80 kB │ gzip:  5.60 kB
+dist/assets/AiModelsPanel-DH1pex9l.js               20.36 kB │ gzip:  5.96 kB
+dist/assets/AiPreAuthPolicyPanel-mX9R9b37.js        20.47 kB │ gzip:  5.70 kB
+dist/assets/WebhookManagementPanel-B2sQjLq1.js      20.62 kB │ gzip:  5.72 kB
+dist/assets/SettingsPage-BhhfgRmx.js                20.68 kB │ gzip:  5.05 kB
+dist/assets/MineView-CJ-Uvb8F.js                    21.51 kB │ gzip:  5.82 kB
+dist/assets/AiTableOpsPanel-BLDjO1Pu.js             23.98 kB │ gzip:  6.79 kB
+dist/assets/AutomationRulesPanel-BafHvS4C.js        24.91 kB │ gzip:  6.99 kB
+dist/assets/AgentDispatchPanel-Cn6oXK7J.js          28.41 kB │ gzip:  7.57 kB
+dist/assets/RuntimeStatusPanel-Bl6nwZK5.js          30.18 kB │ gzip:  7.23 kB
+dist/assets/FileCenterView-DL3JzhtM.js              31.81 kB │ gzip:  8.44 kB
+dist/assets/BackupManagementPanel-Cszk_lG-.js       33.04 kB │ gzip:  7.95 kB
+dist/assets/tables-en-Bra-Z6Vi.js                   36.35 kB │ gzip:  9.46 kB
+dist/assets/tables-zh-CN-FYmpyGod.js                36.73 kB │ gzip: 10.65 kB
+dist/assets/AiChangePlanDrawer-BHZ3W3di.js          37.04 kB │ gzip: 10.02 kB
+dist/assets/ProjectHome-CIrdGtvu.js                 37.46 kB │ gzip:  9.85 kB
+dist/assets/AppShell-D2SUi0ve.js                    41.93 kB │ gzip: 11.64 kB
+dist/assets/dist-BVTJwWXo.js                        45.57 kB │ gzip: 13.70 kB
+dist/assets/dist-7A2QFgUL.js                        46.32 kB │ gzip: 14.75 kB
+dist/assets/TasksWorkspace-DU_8DHWs.js              48.00 kB │ gzip: 11.64 kB
+dist/assets/AgentManagementPanel-9OLUliVW.js        48.76 kB │ gzip: 12.01 kB
+dist/assets/DocsWorkspace-DAUpJZ6x.js               48.95 kB │ gzip: 12.77 kB
+dist/assets/WorkbookEditor-Cb0-Wplw.js              65.55 kB │ gzip: 17.55 kB
+dist/assets/index-QjXCSJoN.js                       74.04 kB │ gzip: 26.58 kB
+dist/assets/dist-DQkrx3H5.js                        99.24 kB │ gzip: 32.33 kB
+dist/assets/locale-en-BH-stdvV.js                  129.34 kB │ gzip: 34.61 kB
+dist/assets/locale-zh-CN-BhgMwThV.js               129.62 kB │ gzip: 37.71 kB
+dist/assets/TablesWorkspace-B9RDXawa.js            331.75 kB │ gzip: 80.61 kB
+
+✓ built in 4.99s
+## prod-build=OK
+
+> nookrel-web@0.1.0 build
+> vite build
+
+vite v8.4.2 building client environment for production...
+transforming...
+✓ 242 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                      0.39 kB │ gzip:  0.27 kB
+dist/assets/workbookCalc.worker-BTEg_xj7.js          1.07 kB
+dist/assets/csvPreview.worker-gCFWQ_lt.js            1.10 kB
+dist/assets/TableSampleRecordsDrawer-CULG79T2.css    0.40 kB │ gzip:  0.25 kB
+dist/assets/WorkbookEditor-B9GBCMCt.css              0.98 kB │ gzip:  0.44 kB
+dist/assets/AiDocToolsPanel-De9ZyMAy.css             1.22 kB │ gzip:  0.44 kB
+dist/assets/AiHomeSummaryCard-DEIdrJkU.css           1.26 kB │ gzip:  0.47 kB
+dist/assets/AiTableBlueprintModal-CMVf4l3W.css       1.40 kB │ gzip:  0.46 kB
+dist/assets/ProseMirrorEditor-EoabOCzU.css           1.83 kB │ gzip:  0.63 kB
+dist/assets/AiProjectPlannerModal-BMjcve_G.css       1.91 kB │ gzip:  0.61 kB
+dist/assets/AiSidebar-pxyCeqyF.css                   2.11 kB │ gzip:  0.69 kB
+dist/assets/AiProgressInsightsPanel-Cz1X9Axp.css     2.15 kB │ gzip:  0.67 kB
+dist/assets/AiWorkbookOpsPanel-C52hXkEx.css          2.40 kB │ gzip:  0.74 kB
+dist/assets/AiAutofillPanel-D4KSfJE1.css             2.43 kB │ gzip:  0.74 kB
+dist/assets/AiPreAuthPolicyPanel-CXUCa-db.css        2.73 kB │ gzip:  0.82 kB
+dist/assets/OAuthConsentView-CzFwQ7oU.css            2.88 kB │ gzip:  0.83 kB
+dist/assets/AiTableOpsPanel-CzXXvz53.css             3.19 kB │ gzip:  0.89 kB
+dist/assets/AiRunStatusDrawer-OY5lrO7q.css           4.06 kB │ gzip:  1.03 kB
+dist/assets/DocsWorkspace-ZYiBVi4R.css               4.36 kB │ gzip:  1.12 kB
+dist/assets/index-C5CfILJ8.css                       4.87 kB │ gzip:  1.39 kB
+dist/assets/AiChangePlanDrawer-CmfA1Y6o.css          6.91 kB │ gzip:  1.46 kB
+dist/assets/TablesWorkspace-jM6xfTHr.css            35.77 kB │ gzip:  5.80 kB
+dist/assets/rolldown-runtime-P3Pd_6ND.js             0.22 kB │ gzip:  0.19 kB
+dist/assets/feature-FbsdpSFo.js                      0.61 kB │ gzip:  0.33 kB
+dist/assets/draftStore-DAWfVoOt.js                   1.58 kB │ gzip:  0.63 kB
+dist/assets/tableBlueprintHelpers-45SXFGa5.js        1.85 kB │ gzip:  0.85 kB
+dist/assets/approvalHelpers-CiOh77kQ.js              2.12 kB │ gzip:  0.83 kB
+dist/assets/insightsHelpers-VDZ0oJyS.js              2.28 kB │ gzip:  0.91 kB
+dist/assets/OwnerRecoveryPanel-D2Aawc_1.js           2.69 kB │ gzip:  1.23 kB
+dist/assets/executionHelpers-BrIbiQFc.js             2.72 kB │ gzip:  0.94 kB
+dist/assets/dist-D8kIH5up.js                         2.73 kB │ gzip:  1.34 kB
+dist/assets/DraftTestPage-BHzKIwqH.js                2.98 kB │ gzip:  1.37 kB
+dist/assets/dist-DUUsLrcv.js                         3.16 kB │ gzip:  1.53 kB
+dist/assets/TableSampleRecordsDrawer-CzkULLt-.js     4.63 kB │ gzip:  1.65 kB
+dist/assets/policyHelpers-DIEqDAus.js                4.68 kB │ gzip:  1.47 kB
+dist/assets/auth-zh-CN-DHpF--Zp.js                   5.05 kB │ gzip:  2.10 kB
+dist/assets/QuickCreatePanel-BG9YLpTc.js             5.27 kB │ gzip:  2.03 kB
+dist/assets/MigrationSettingsPanel-DiU6xFHA.js       5.38 kB │ gzip:  2.05 kB
+dist/assets/auth-en-DUW4pXzm.js                      5.51 kB │ gzip:  1.92 kB
+dist/assets/docs-en-BOymt-jy.js                      6.18 kB │ gzip:  2.12 kB
+dist/assets/docs-zh-CN-BlUtK6k9.js                   6.24 kB │ gzip:  2.49 kB
+dist/assets/RecycleBinPanel-Bbvs8_R9.js              6.26 kB │ gzip:  2.44 kB
+dist/assets/ActivityView-Bm_Te7ZW.js                 6.46 kB │ gzip:  2.42 kB
+dist/assets/workbooks-en-Dg6dk6IC.js                 6.87 kB │ gzip:  2.19 kB
+dist/assets/CommentThread-CFt8uTj0.js                7.13 kB │ gzip:  2.28 kB
+dist/assets/workbooks-zh-CN-Bhk7_PSI.js              7.14 kB │ gzip:  2.74 kB
+dist/assets/AiTableBlueprintModal-DXl_rar3.js        7.72 kB │ gzip:  2.89 kB
+dist/assets/AiHomeSummaryCard-7nFhQu-k.js            8.14 kB │ gzip:  2.32 kB
+dist/assets/GlobalSearchPanel-9XT9tmou.js            8.61 kB │ gzip:  3.15 kB
+dist/assets/AiDocToolsPanel-br21Xpf8.js              8.93 kB │ gzip:  3.20 kB
+dist/assets/AiProgressInsightsPanel-LvI1zvCm.js      9.82 kB │ gzip:  2.96 kB
+dist/assets/dist-D8IC1Fqf.js                         9.99 kB │ gzip:  3.34 kB
+dist/assets/ProgressView-B_-VCdLW.js                11.06 kB │ gzip:  3.73 kB
+dist/assets/OAuthConsentView-f2QXHi3c.js            11.99 kB │ gzip:  3.72 kB
+dist/assets/ProjectExportImportPanel-Bz7dic2X.js    12.23 kB │ gzip:  4.10 kB
+dist/assets/dist-Xh4J3TUr.js                        12.57 kB │ gzip:  4.38 kB
+dist/assets/AiRunStatusDrawer-Cc8Cv_UH.js           15.53 kB │ gzip:  4.45 kB
+dist/assets/ProjectAiConfigPanel-PcPvwpAT.js        16.41 kB │ gzip:  4.82 kB
+dist/assets/ProjectsView-C9wqaQ3E.js                17.93 kB │ gzip:  5.87 kB
+dist/assets/ApiManagementPanel-C00AMorc.js          18.22 kB │ gzip:  4.77 kB
+dist/assets/ProseMirrorEditor-Af9dSFsZ.js           18.22 kB │ gzip:  6.16 kB
+dist/assets/AiSidebar-CH3JY7Ox.js                   18.25 kB │ gzip:  5.39 kB
+dist/assets/AiProjectPlannerModal-CKcMuy-G.js       18.86 kB │ gzip:  4.99 kB
+dist/assets/AiAutofillPanel-CxSoVIAd.js             19.72 kB │ gzip:  5.96 kB
+dist/assets/AiWorkbookOpsPanel-C4yhCLGc.js          19.80 kB │ gzip:  5.60 kB
+dist/assets/AiModelsPanel-Dby8NuuB.js               20.36 kB │ gzip:  5.96 kB
+dist/assets/AiPreAuthPolicyPanel-DoOd9-43.js        20.47 kB │ gzip:  5.70 kB
+dist/assets/WebhookManagementPanel-CqEYrZzT.js      20.62 kB │ gzip:  5.72 kB
+dist/assets/SettingsPage-BLrpwLDK.js                20.68 kB │ gzip:  5.05 kB
+dist/assets/MineView-CEOsRDPZ.js                    21.51 kB │ gzip:  5.82 kB
+dist/assets/AiTableOpsPanel-pzqk3Q1N.js             23.98 kB │ gzip:  6.79 kB
+dist/assets/AutomationRulesPanel-BWcAT0Ou.js        24.91 kB │ gzip:  6.99 kB
+dist/assets/AgentDispatchPanel-CUo3X_JK.js          28.41 kB │ gzip:  7.57 kB
+dist/assets/RuntimeStatusPanel-BNGyp-ek.js          30.18 kB │ gzip:  7.23 kB
+dist/assets/FileCenterView-5XE4N-XW.js              31.81 kB │ gzip:  8.44 kB
+dist/assets/BackupManagementPanel-CHZce9T3.js       33.04 kB │ gzip:  7.95 kB
+dist/assets/tables-en-Bra-Z6Vi.js                   36.35 kB │ gzip:  9.46 kB
+dist/assets/tables-zh-CN-FYmpyGod.js                36.73 kB │ gzip: 10.65 kB
+dist/assets/AiChangePlanDrawer-C56G6PG4.js          37.04 kB │ gzip: 10.02 kB
+dist/assets/ProjectHome-D6qyBwe5.js                 37.46 kB │ gzip:  9.85 kB
+dist/assets/AppShell-BddkwcLF.js                    41.93 kB │ gzip: 11.64 kB
+dist/assets/dist-BVTJwWXo.js                        45.57 kB │ gzip: 13.70 kB
+dist/assets/dist-7A2QFgUL.js                        46.32 kB │ gzip: 14.75 kB
+dist/assets/TasksWorkspace-BbtyA0sg.js              48.00 kB │ gzip: 11.63 kB
+dist/assets/AgentManagementPanel-rnJ6Ki7c.js        48.76 kB │ gzip: 12.01 kB
+dist/assets/DocsWorkspace-CHJoo0jh.js               48.95 kB │ gzip: 12.77 kB
+dist/assets/WorkbookEditor-CSdqf_nQ.js              65.55 kB │ gzip: 17.55 kB
+dist/assets/index-BtqJg4xU.js                       74.06 kB │ gzip: 26.59 kB
+dist/assets/dist-DQkrx3H5.js                        99.24 kB │ gzip: 32.33 kB
+dist/assets/locale-en-BH-stdvV.js                  129.34 kB │ gzip: 34.61 kB
+dist/assets/locale-zh-CN-BhgMwThV.js               129.62 kB │ gzip: 37.71 kB
+dist/assets/TablesWorkspace-CVafmOYx.js            331.75 kB │ gzip: 80.61 kB
+
+✓ built in 4.91s
+
+Running 2 tests using 2 workers
+
+  ✓  1 e2e/a11y.spec.ts:7:1 › renders zh-CN by default and switches to en with zero axe-core violations (681ms)
+  ✓  2 e2e/t029-drafts.spec.ts:7:1 › T029: offline draft blocks auto-submit, isolates accounts, recovers on reconnect, and respects sensitive policy (796ms)
+
+  2 passed (3.7s)
+## standalone-e2e=OK
+## web-end 2026-12-17T09:22:33Z

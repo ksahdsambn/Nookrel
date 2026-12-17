@@ -1,0 +1,2469 @@
+//! Online Backup Chain, Zstd Compression, Separate-Key AES-256-GCM Envelope Encryption,
+//! Independent Media Replication, Retention Pruning, and Encrypted Offline Export
+//! (T148, PRD 12.2, 13.5, 14.2, 16#4a).
+
+use crate::config::load_restricted_master_key;
+use crate::credentials::MasterKeyRing;
+use crate::db::{DbError, DbPool};
+use crate::file_store::{FileStore, validate_safe_rel_path};
+use crate::governance::GovernanceService;
+use crate::observability::record_denied_audit;
+use crate::project_export::{decode_base64, encode_base64};
+use nookrel_contracts::backup::{
+    BACKUP_FORMAT_VERSION, BackupAuthPreservationMeta, BackupBlobEntry, BackupBlockEntry,
+    BackupChainStatusDto, BackupCompensationState, BackupConfigDto, BackupKind, BackupListResponse,
+    BackupPointManifest, BackupRecoveryInstructions, BackupRecoveryPointDto,
+    BackupSqliteRuntimeInfo, BackupTombstoneEntry, BackupVerifyReportDto,
+    DEFAULT_BACKUP_BLOCK_SIZE_BYTES, OFFLINE_EXPORT_FORMAT_VERSION, OfflineExportManifestDto,
+    OfflineExportSummaryDto, OfflineVerifyReportDto, PruneBackupsResponse,
+    UpdateBackupConfigRequest,
+};
+use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use rusqlite::backup::Backup;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+use thiserror::Error;
+
+const MAX_OFFLINE_DECOMPRESSED_BYTES: usize = 128 * 1024 * 1024;
+const MS_PER_DAY: i64 = 24 * 60 * 60 * 1_000;
+
+#[derive(Debug, Error)]
+pub enum BackupError {
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+    #[error("backup key error: {0}")]
+    KeyError(String),
+    #[error("crypto error: {0}")]
+    Crypto(String),
+    #[error("verification failed: {0}")]
+    VerificationFailed(String),
+    #[error("replication failed: {0}")]
+    ReplicationFailed(String),
+    #[error("io error: {0}")]
+    Io(String),
+    #[error("database error: {0}")]
+    Db(String),
+}
+
+impl From<DbError> for BackupError {
+    fn from(e: DbError) -> Self {
+        Self::Db(e.to_string())
+    }
+}
+
+impl From<rusqlite::Error> for BackupError {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Db(e.to_string())
+    }
+}
+
+impl From<std::io::Error> for BackupError {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e.to_string())
+    }
+}
+
+/// Optional deterministic fault-injection hook for T148 reliability tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupFaultInjection {
+    None,
+    DropFirstBlob,
+    CorruptFirstBlock,
+    FailReplication,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineBundleBlob {
+    blake3_hex: String,
+    sha256_hex: String,
+    size_bytes: i64,
+    rel_path: String,
+    content_b64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineBundlePayload {
+    export_id: String,
+    backup_id: String,
+    baseline_id: String,
+    chain_ids: Vec<String>,
+    format_version: String,
+    db_replica_sha256: String,
+    db_replica_b64: String,
+    blobs: Vec<OfflineBundleBlob>,
+    auth_preservation: BackupAuthPreservationMeta,
+    sqlite_runtime: BackupSqliteRuntimeInfo,
+    compensation_state: BackupCompensationState,
+    created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineArchiveEnvelope {
+    format_version: String,
+    export_id: String,
+    backup_id: String,
+    key_version: u32,
+    cipher: String,
+    compression: String,
+    encrypted_dek_hex: String,
+    ciphertext_b64: String,
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+
+fn decode_hex(s: &str) -> Result<Vec<u8>, BackupError> {
+    let clean = s.trim();
+    if !clean.len().is_multiple_of(2) {
+        return Err(BackupError::Crypto("odd hex string length".to_owned()));
+    }
+    let mut out = Vec::with_capacity(clean.len() / 2);
+    for i in (0..clean.len()).step_by(2) {
+        let b = u8::from_str_radix(&clean[i..i + 2], 16)
+            .map_err(|e| BackupError::Crypto(format!("invalid hex: {e}")))?;
+        out.push(b);
+    }
+    Ok(out)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex_lower(&Sha256::digest(bytes))
+}
+
+fn rand_hex(len: usize) -> Result<String, BackupError> {
+    let mut buf = vec![0u8; len];
+    getrandom::fill(&mut buf).map_err(|e| BackupError::Crypto(format!("CSPRNG failed: {e}")))?;
+    Ok(hex_lower(&buf))
+}
+
+fn aead_seal_bytes(key_bytes: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, BackupError> {
+    let unbound = UnboundKey::new(&AES_256_GCM, key_bytes)
+        .map_err(|_| BackupError::Crypto("invalid AES-256-GCM key".to_owned()))?;
+    let key = LessSafeKey::new(unbound);
+    let mut nonce_bytes = [0u8; 12];
+    getrandom::fill(&mut nonce_bytes)
+        .map_err(|e| BackupError::Crypto(format!("nonce CSPRNG failed: {e}")))?;
+    let mut in_out = plaintext.to_vec();
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(nonce_bytes),
+        Aad::from(aad),
+        &mut in_out,
+    )
+    .map_err(|_| BackupError::Crypto("AES-256-GCM seal failed".to_owned()))?;
+    let mut combined = Vec::with_capacity(12 + in_out.len());
+    combined.extend_from_slice(&nonce_bytes);
+    combined.extend_from_slice(&in_out);
+    Ok(combined)
+}
+
+fn aead_open_bytes(key_bytes: &[u8; 32], aad: &[u8], combined: &[u8]) -> Result<Vec<u8>, BackupError> {
+    if combined.len() < 12 + 16 {
+        return Err(BackupError::Crypto("ciphertext truncated".to_owned()));
+    }
+    let nonce_bytes: [u8; 12] = combined[..12]
+        .try_into()
+        .map_err(|_| BackupError::Crypto("bad nonce".to_owned()))?;
+    let mut ct = combined[12..].to_vec();
+    let unbound = UnboundKey::new(&AES_256_GCM, key_bytes)
+        .map_err(|_| BackupError::Crypto("invalid AES-256-GCM key".to_owned()))?;
+    let key = LessSafeKey::new(unbound);
+    let plain = key
+        .open_in_place(Nonce::assume_unique_for_key(nonce_bytes), Aad::from(aad), &mut ct)
+        .map_err(|_| BackupError::Crypto("AES-256-GCM decrypt/authentication failed".to_owned()))?;
+    Ok(plain.to_vec())
+}
+
+fn zstd_compress(plain: &[u8]) -> Result<Vec<u8>, BackupError> {
+    zstd::encode_all(Cursor::new(plain), 3)
+        .map_err(|e| BackupError::Io(format!("zstd compress failed: {e}")))
+}
+
+fn zstd_decompress_bounded(compressed: &[u8], max_bytes: usize) -> Result<Vec<u8>, BackupError> {
+    let decoder = zstd::stream::read::Decoder::new(Cursor::new(compressed))
+        .map_err(|e| BackupError::Crypto(format!("zstd decode header failed: {e}")))?;
+    let mut limited = decoder.take((max_bytes + 1) as u64);
+    let mut out = Vec::new();
+    limited
+        .read_to_end(&mut out)
+        .map_err(|e| BackupError::Crypto(format!("zstd decode failed: {e}")))?;
+    if out.len() > max_bytes {
+        return Err(BackupError::VerificationFailed(
+            "decompressed backup payload exceeds safety limit".to_owned(),
+        ));
+    }
+    Ok(out)
+}
+
+fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), BackupError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp_name = format!(
+        ".{}.tmp-{}",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file"),
+        rand_hex(6)?
+    );
+    let tmp_path = path.with_file_name(tmp_name);
+    {
+        let mut f = File::create(&tmp_path)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp_path, path)?;
+    Ok(())
+}
+
+fn default_recovery_instructions() -> BackupRecoveryInstructions {
+    BackupRecoveryInstructions {
+        zh_cn: "恢复步骤：1) 使用独立的备份主密钥（绝不存放在备份目录或数据库中）验证备份链与 SHA-256 校验和；2) 从基线全量备份起按 parent_id 顺序重放所有增量块与文件对象；3) 恢复业务表时保留独立的 auth_generation、吊销记录与审计日志不可回滚。".to_owned(),
+        en: "Recovery steps: 1) Verify backup chain and SHA-256 checksums using the separate backup master key (never stored in backup dir or DB); 2) Replay full baseline followed by each incremental parent_id chain and immutable blobs; 3) Preserve independent auth_generation, revocation_log, and append-only audit_logs outside business rollback.".to_owned(),
+    }
+}
+
+fn is_active_human_root_admin(conn: &Connection, actor_uid: &str) -> Result<bool, rusqlite::Error> {
+    let ok: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM users u
+             JOIN team_memberships tm ON tm.user_id = u.id
+             WHERE u.user_uid = ?1
+               AND u.status = 'active'
+               AND u.account_kind = 'human'
+               AND tm.role = 'root_admin'",
+            params![actor_uid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(ok.is_some())
+}
+
+/// Load a separate backup master key ring from a host key file strictly outside
+/// `data_dir` and `backup_dir` (enforcing Unix 0600/0400 permissions).
+pub fn load_backup_keyring_from_file(
+    key_path: &Path,
+    data_dir: &Path,
+    backup_dir: &Path,
+) -> Result<MasterKeyRing, BackupError> {
+    let material = load_restricted_master_key(key_path, data_dir, backup_dir)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+    let derived = blake3::derive_key("nookrel.backup.master.v1", material.as_bytes());
+    Ok(MasterKeyRing::new(1, derived))
+}
+
+/// Construct an ephemeral in-memory separate backup master key ring (for dev/tests when
+/// `NOOKREL_BACKUP_KEY_FILE` is not configured). NEVER writes key material to disk or DB.
+pub fn ephemeral_backup_keyring() -> Result<MasterKeyRing, BackupError> {
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key)
+        .map_err(|e| BackupError::KeyError(format!("backup key CSPRNG failed: {e}")))?;
+    Ok(MasterKeyRing::new(1, key))
+}
+
+#[derive(Clone)]
+pub struct BackupService {
+    pool: Arc<DbPool>,
+    file_store: FileStore,
+    governance: GovernanceService,
+    keyring: Arc<RwLock<MasterKeyRing>>,
+    default_backup_dir: PathBuf,
+    default_replication_dir: Option<PathBuf>,
+    default_offline_dir: PathBuf,
+}
+
+impl BackupService {
+    pub fn new(
+        pool: Arc<DbPool>,
+        file_store: FileStore,
+        governance: GovernanceService,
+        backup_keyring: MasterKeyRing,
+        state_dir: impl AsRef<Path>,
+    ) -> Self {
+        let base = state_dir.as_ref();
+        let default_backup_dir = base.join("backups");
+        let default_offline_dir = base.join("offline_exports");
+        Self {
+            pool,
+            file_store,
+            governance,
+            keyring: Arc::new(RwLock::new(backup_keyring)),
+            default_backup_dir,
+            default_replication_dir: None,
+            default_offline_dir,
+        }
+    }
+
+    pub fn with_default_dirs(
+        mut self,
+        backup_dir: Option<PathBuf>,
+        replication_dir: Option<PathBuf>,
+        offline_dir: Option<PathBuf>,
+    ) -> Self {
+        if let Some(d) = backup_dir {
+            self.default_backup_dir = d;
+        }
+        if replication_dir.is_some() {
+            self.default_replication_dir = replication_dir;
+        }
+        if let Some(d) = offline_dir {
+            self.default_offline_dir = d;
+        }
+        self
+    }
+
+    /// Rotate the active separate backup master key version in memory (old versions kept for decrypting existing chain points).
+    pub fn rotate_backup_key(&self, new_version: u32, key_bytes: [u8; 32]) -> Result<(), BackupError> {
+        let mut guard = self
+            .keyring
+            .write()
+            .map_err(|_| BackupError::KeyError("backup keyring lock poisoned".to_owned()))?;
+        guard.add_key(new_version, key_bytes, true);
+        Ok(())
+    }
+
+    pub fn active_key_version(&self) -> Result<u32, BackupError> {
+        let guard = self
+            .keyring
+            .read()
+            .map_err(|_| BackupError::KeyError("backup keyring lock poisoned".to_owned()))?;
+        Ok(guard.active_version())
+    }
+
+    fn keyring_snapshot(&self) -> Result<MasterKeyRing, BackupError> {
+        let guard = self
+            .keyring
+            .read()
+            .map_err(|_| BackupError::KeyError("backup keyring lock poisoned".to_owned()))?;
+        Ok(guard.clone())
+    }
+
+    async fn ensure_root_admin(
+        &self,
+        actor_uid: &str,
+        action: &str,
+        rid: &str,
+    ) -> Result<(), BackupError> {
+        let actor = actor_uid.trim().to_owned();
+        let act = action.to_owned();
+        let req = rid.to_owned();
+        self.pool
+            .write(move |conn| {
+                if is_active_human_root_admin(conn, &actor)? {
+                    return Ok(Ok(()));
+                }
+                let _ = record_denied_audit(
+                    conn,
+                    &req,
+                    &actor,
+                    &act,
+                    "root_admin privilege required for backup operations",
+                );
+                Ok(Err(BackupError::Forbidden(
+                    "root_admin privilege required".to_owned(),
+                )))
+            })
+            .await?
+    }
+
+    pub async fn get_config(&self, actor_uid: &str, rid: &str) -> Result<BackupConfigDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.config_read", rid)
+            .await?;
+        self.load_effective_config().await
+    }
+
+    async fn load_effective_config(&self) -> Result<BackupConfigDto, BackupError> {
+        let def_bak = self.default_backup_dir.to_string_lossy().to_string();
+        let def_rep = self
+            .default_replication_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let def_off = self.default_offline_dir.to_string_lossy().to_string();
+        let active_key_version = self.active_key_version()?;
+
+        self.pool
+            .read(move |conn| {
+                struct BackupConfigRow {
+                    backup_dir: String,
+                    replication_target_dir: String,
+                    offline_export_dir: String,
+                    retention_days: i64,
+                    full_interval_hours: i64,
+                    incremental_interval_mins: i64,
+                    require_replication: i64,
+                    updated_by_uid: String,
+                    updated_at_ms: i64,
+                }
+                let row: Option<BackupConfigRow> = conn
+                    .query_row(
+                        "SELECT backup_dir, replication_target_dir, offline_export_dir,
+                                retention_days, full_interval_hours, incremental_interval_mins,
+                                require_replication, updated_by_uid, updated_at_ms
+                         FROM backup_config WHERE id = 1",
+                        [],
+                        |r| {
+                            Ok(BackupConfigRow {
+                                backup_dir: r.get(0)?,
+                                replication_target_dir: r.get(1)?,
+                                offline_export_dir: r.get(2)?,
+                                retention_days: r.get(3)?,
+                                full_interval_hours: r.get(4)?,
+                                incremental_interval_mins: r.get(5)?,
+                                require_replication: r.get(6)?,
+                                updated_by_uid: r.get(7)?,
+                                updated_at_ms: r.get(8)?,
+                            })
+                        },
+                    )
+                    .optional()?;
+                let r = row.unwrap_or(BackupConfigRow {
+                    backup_dir: String::new(),
+                    replication_target_dir: String::new(),
+                    offline_export_dir: String::new(),
+                    retention_days: 30,
+                    full_interval_hours: 24,
+                    incremental_interval_mins: 30,
+                    require_replication: 0,
+                    updated_by_uid: "system".to_owned(),
+                    updated_at_ms: 0,
+                });
+                Ok(BackupConfigDto {
+                    backup_dir: if r.backup_dir.trim().is_empty() {
+                        def_bak
+                    } else {
+                        r.backup_dir
+                    },
+                    replication_target_dir: if r.replication_target_dir.trim().is_empty() {
+                        def_rep
+                    } else {
+                        r.replication_target_dir
+                    },
+                    offline_export_dir: if r.offline_export_dir.trim().is_empty() {
+                        def_off
+                    } else {
+                        r.offline_export_dir
+                    },
+                    retention_days: r.retention_days.max(1),
+                    full_interval_hours: r.full_interval_hours.max(1),
+                    incremental_interval_mins: r.incremental_interval_mins.max(5),
+                    require_replication: r.require_replication != 0,
+                    active_key_version,
+                    updated_by_uid: r.updated_by_uid,
+                    updated_at_ms: r.updated_at_ms,
+                })
+            })
+            .await
+            .map_err(BackupError::from)
+    }
+
+    pub async fn update_config(
+        &self,
+        actor_uid: &str,
+        req: UpdateBackupConfigRequest,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<BackupConfigDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.config_update", rid)
+            .await?;
+        let mut cur = self.load_effective_config().await?;
+        if let Some(v) = req.backup_dir {
+            let trimmed = v.trim();
+            if trimmed.is_empty() {
+                return Err(BackupError::InvalidInput(
+                    "backup_dir cannot be empty".to_owned(),
+                ));
+            }
+            cur.backup_dir = trimmed.to_owned();
+        }
+        if let Some(v) = req.replication_target_dir {
+            cur.replication_target_dir = v.trim().to_owned();
+        }
+        if let Some(v) = req.offline_export_dir {
+            let trimmed = v.trim();
+            if trimmed.is_empty() {
+                return Err(BackupError::InvalidInput(
+                    "offline_export_dir cannot be empty".to_owned(),
+                ));
+            }
+            cur.offline_export_dir = trimmed.to_owned();
+        }
+        if let Some(days) = req.retention_days {
+            if !(1..=3650).contains(&days) {
+                return Err(BackupError::InvalidInput(
+                    "retention_days must be between 1 and 3650".to_owned(),
+                ));
+            }
+            cur.retention_days = days;
+        }
+        if let Some(fh) = req.full_interval_hours {
+            if !(1..=720).contains(&fh) {
+                return Err(BackupError::InvalidInput(
+                    "full_interval_hours must be between 1 and 720".to_owned(),
+                ));
+            }
+            cur.full_interval_hours = fh;
+        }
+        if let Some(im) = req.incremental_interval_mins {
+            if !(5..=1440).contains(&im) {
+                return Err(BackupError::InvalidInput(
+                    "incremental_interval_mins must be between 5 and 1440".to_owned(),
+                ));
+            }
+            cur.incremental_interval_mins = im;
+        }
+        if let Some(rr) = req.require_replication {
+            cur.require_replication = rr;
+        }
+        cur.updated_by_uid = actor_uid.trim().to_owned();
+        cur.updated_at_ms = now_ms;
+
+        let to_save = cur.clone();
+        let rid_s = rid.to_owned();
+        self.pool
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                tx.execute(
+                    "INSERT INTO backup_config (
+                        id, backup_dir, replication_target_dir, offline_export_dir,
+                        retention_days, full_interval_hours, incremental_interval_mins,
+                        require_replication, updated_by_uid, updated_at_ms
+                     ) VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                     ON CONFLICT(id) DO UPDATE SET
+                        backup_dir = excluded.backup_dir,
+                        replication_target_dir = excluded.replication_target_dir,
+                        offline_export_dir = excluded.offline_export_dir,
+                        retention_days = excluded.retention_days,
+                        full_interval_hours = excluded.full_interval_hours,
+                        incremental_interval_mins = excluded.incremental_interval_mins,
+                        require_replication = excluded.require_replication,
+                        updated_by_uid = excluded.updated_by_uid,
+                        updated_at_ms = excluded.updated_at_ms",
+                    params![
+                        to_save.backup_dir,
+                        to_save.replication_target_dir,
+                        to_save.offline_export_dir,
+                        to_save.retention_days,
+                        to_save.full_interval_hours,
+                        to_save.incremental_interval_mins,
+                        i64::from(to_save.require_replication),
+                        to_save.updated_by_uid,
+                        to_save.updated_at_ms
+                    ],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'backup.config_updated', 'allowed', ?3, ?4)",
+                    params![
+                        rid_s,
+                        to_save.updated_by_uid,
+                        format!(
+                            "retention_days={},require_replication={}",
+                            to_save.retention_days, to_save.require_replication
+                        ),
+                        now_ms.to_string(),
+                    ],
+                )?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await?;
+        Ok(cur)
+    }
+
+    pub async fn list_backups(
+        &self,
+        actor_uid: &str,
+        rid: &str,
+    ) -> Result<BackupListResponse, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.list", rid).await?;
+        let config = self.load_effective_config().await?;
+        let points: Vec<BackupRecoveryPointDto> = self
+            .pool
+            .read(|conn| {
+                let mut stmt = conn.prepare(
+                    "SELECT backup_id, kind, status, baseline_id, parent_id, format_version,
+                            key_version, commit_seq, db_data_version, sqlite_version,
+                            auth_generation, object_count, changed_block_count, tombstone_count,
+                            compressed_bytes, manifest_sha256, replication_target,
+                            replication_verified, missing_objects_json, error_message, local_path,
+                            created_by_uid, started_at_ms, finished_at_ms, expires_at_ms
+                     FROM backup_recovery_points
+                     ORDER BY started_at_ms DESC, rowid DESC",
+                )?;
+                let rows = stmt
+                    .query_map([], map_point_row)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .await?;
+
+        let published: Vec<&BackupRecoveryPointDto> =
+            points.iter().filter(|p| p.status == "published").collect();
+        let failed_count = points.iter().filter(|p| p.status == "failed").count();
+        let latest_pub = published.first().copied();
+        let latest_full = published.iter().find(|p| p.kind == "full").copied();
+        let chain_status = BackupChainStatusDto {
+            healthy: !published.is_empty(),
+            published_count: published.len(),
+            failed_count,
+            latest_published_id: latest_pub.map(|p| p.backup_id.clone()),
+            latest_full_id: latest_full.map(|p| p.backup_id.clone()),
+            latest_published_at_ms: latest_pub.and_then(|p| p.finished_at_ms),
+            active_key_version: config.active_key_version,
+            retention_days: config.retention_days,
+            replication_target_dir: config.replication_target_dir.clone(),
+        };
+
+        Ok(BackupListResponse {
+            points,
+            chain_status,
+            config,
+        })
+    }
+
+    /// Run a full or incremental online backup point with Zstd compression, separate-key
+    /// AES-256-GCM envelope encryption, in-use object pinning, full-chain pre-publish verification,
+    /// and independent media replication.
+    pub async fn run_backup(
+        &self,
+        actor_uid: &str,
+        kind_opt: Option<BackupKind>,
+        replication_override: Option<&str>,
+        require_replication_override: Option<bool>,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<BackupRecoveryPointDto, BackupError> {
+        self.run_backup_with_fault(
+            actor_uid,
+            kind_opt,
+            replication_override,
+            require_replication_override,
+            rid,
+            now_ms,
+            BackupFaultInjection::None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_backup_with_fault(
+        &self,
+        actor_uid: &str,
+        kind_opt: Option<BackupKind>,
+        replication_override: Option<&str>,
+        require_replication_override: Option<bool>,
+        rid: &str,
+        now_ms: i64,
+        fault: BackupFaultInjection,
+    ) -> Result<BackupRecoveryPointDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.run", rid).await?;
+        let wall_start = std::time::Instant::now();
+        let config = self.load_effective_config().await?;
+        let keyring = self.keyring_snapshot()?;
+        let key_version = keyring.active_version();
+        let master_key = *keyring
+            .get(key_version)
+            .map_err(|e| BackupError::KeyError(e.to_string()))?;
+
+        // Determine parent/baseline for incremental vs full
+        let latest_published: Option<(String, String)> = self
+            .pool
+            .read(|conn| {
+                conn.query_row(
+                    "SELECT backup_id, baseline_id FROM backup_recovery_points
+                     WHERE status = 'published'
+                     ORDER BY started_at_ms DESC, rowid DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(DbError::from)
+            })
+            .await?;
+
+        let kind = match kind_opt {
+            Some(k) => k,
+            None => {
+                if latest_published.is_some() {
+                    BackupKind::Incremental
+                } else {
+                    BackupKind::Full
+                }
+            }
+        };
+
+        let (parent_id, baseline_id, parent_manifest) = match kind {
+            BackupKind::Full => (None, String::new(), None),
+            BackupKind::Incremental => {
+                let Some((pid, bid)) = latest_published else {
+                    return Err(BackupError::InvalidInput(
+                        "incremental backup requires an existing published full baseline"
+                            .to_owned(),
+                    ));
+                };
+                let bdir = PathBuf::from(&config.backup_dir);
+                let p_man = load_point_manifest(&bdir, &pid)?;
+                (Some(pid), bid, Some(p_man))
+            }
+        };
+
+        let backup_id = format!("bak_{}_{}", kind.as_str(), rand_hex(8)?);
+        let effective_baseline_id = if kind == BackupKind::Full {
+            backup_id.clone()
+        } else {
+            baseline_id
+        };
+        let backup_root = PathBuf::from(&config.backup_dir);
+        let point_dir = backup_root.join("points").join(&backup_id);
+        let stage_dir = backup_root.join("staging").join(&backup_id);
+        fs::create_dir_all(&stage_dir)?;
+
+        let replication_target = replication_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| config.replication_target_dir.clone());
+        let require_replication =
+            require_replication_override.unwrap_or(config.require_replication);
+        let expires_at_ms = now_ms + config.retention_days * MS_PER_DAY;
+        let actor = actor_uid.trim().to_owned();
+        let rid_s = rid.to_owned();
+
+        // Insert running record (NOT published!)
+        self.pool
+            .write({
+                let bid = backup_id.clone();
+                let b_base = effective_baseline_id.clone();
+                let p_id = parent_id.clone();
+                let rep_tgt = replication_target.clone();
+                let lpath = point_dir.to_string_lossy().to_string();
+                let actor = actor.clone();
+                move |conn| {
+                    conn.execute(
+                        "INSERT INTO backup_recovery_points (
+                            backup_id, kind, status, baseline_id, parent_id, format_version,
+                            key_version, replication_target, local_path, created_by_uid,
+                            started_at_ms, expires_at_ms
+                         ) VALUES (?1, ?2, 'running', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                        params![
+                            bid,
+                            kind.as_str(),
+                            b_base,
+                            p_id,
+                            BACKUP_FORMAT_VERSION,
+                            key_version,
+                            rep_tgt,
+                            lpath,
+                            actor,
+                            now_ms,
+                            expires_at_ms
+                        ],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await?;
+
+        // Execute backup pipeline; on ANY error, mark `failed`, release pins, clean staging, NEVER publish!
+        let run_res = self
+            .execute_backup_pipeline(
+                &backup_id,
+                kind,
+                &effective_baseline_id,
+                parent_id.as_deref(),
+                parent_manifest.as_ref(),
+                &backup_root,
+                &point_dir,
+                &stage_dir,
+                &replication_target,
+                require_replication,
+                key_version,
+                &master_key,
+                &keyring,
+                &actor,
+                now_ms,
+                fault,
+            )
+            .await;
+
+        // Always release object pins and remove staging directory!
+        let _ = self
+            .pool
+            .write({
+                let bid = backup_id.clone();
+                move |conn| {
+                    conn.execute(
+                        "DELETE FROM backup_object_pins WHERE backup_id = ?1",
+                        params![bid],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await;
+        let _ = fs::remove_dir_all(&stage_dir);
+
+        let elapsed_ms = wall_start.elapsed().as_millis() as i64;
+        let finish_ts = now_ms + elapsed_ms;
+
+        match run_res {
+            Ok(pub_info) => {
+                let miss_json = serde_json::to_string(&pub_info.missing_objects)
+                    .unwrap_or_else(|_| "[]".to_owned());
+                self.pool
+                    .write({
+                        let bid = backup_id.clone();
+                        let rid_c = rid_s.clone();
+                        let actor_c = actor.clone();
+                        let msha = pub_info.manifest_sha256.clone();
+                        let sqlv = pub_info.sqlite_version.clone();
+                        move |conn| {
+                            let tx = conn.transaction()?;
+                            tx.execute(
+                                "UPDATE backup_recovery_points
+                                 SET status = 'published',
+                                     commit_seq = ?1,
+                                     db_data_version = ?2,
+                                     sqlite_version = ?3,
+                                     auth_generation = ?4,
+                                     object_count = ?5,
+                                     changed_block_count = ?6,
+                                     tombstone_count = ?7,
+                                     compressed_bytes = ?8,
+                                     manifest_sha256 = ?9,
+                                     replication_verified = ?10,
+                                     missing_objects_json = ?11,
+                                     finished_at_ms = ?12
+                                 WHERE backup_id = ?13",
+                                params![
+                                    pub_info.commit_seq,
+                                    pub_info.db_data_version,
+                                    sqlv,
+                                    pub_info.auth_generation,
+                                    pub_info.object_count as i64,
+                                    pub_info.changed_block_count as i64,
+                                    pub_info.tombstone_count as i64,
+                                    pub_info.compressed_bytes,
+                                    msha,
+                                    i64::from(pub_info.replication_verified),
+                                    miss_json,
+                                    finish_ts,
+                                    bid
+                                ],
+                            )?;
+                            tx.execute(
+                                "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                                 VALUES (?1, ?2, 'backup.published', 'allowed', ?3, ?4)",
+                                params![
+                                    rid_c,
+                                    actor_c,
+                                    format!(
+                                        "backup={bid},kind={},key_v={key_version},objects={},replicated={}",
+                                        kind.as_str(),
+                                        pub_info.object_count,
+                                        pub_info.replication_verified
+                                    ),
+                                    finish_ts.to_string(),
+                                ],
+                            )?;
+                            tx.commit()?;
+                            Ok(())
+                        }
+                    })
+                    .await?;
+
+                self.load_point_dto(&backup_id).await
+            }
+            Err((err, missing)) => {
+                let err_msg = err.to_string();
+                let miss_json =
+                    serde_json::to_string(&missing).unwrap_or_else(|_| "[]".to_owned());
+                // Remove partial unpublished local point directory so backup chain stays spotless!
+                let _ = fs::remove_dir_all(&point_dir);
+                let _ = self
+                    .pool
+                    .write({
+                        let bid = backup_id.clone();
+                        let rid_c = rid_s.clone();
+                        let actor_c = actor.clone();
+                        let err_c = err_msg.clone();
+                        move |conn| {
+                            let tx = conn.transaction()?;
+                            tx.execute(
+                                "UPDATE backup_recovery_points
+                                 SET status = 'failed',
+                                     replication_verified = 0,
+                                     missing_objects_json = ?1,
+                                     error_message = ?2,
+                                     finished_at_ms = ?3
+                                 WHERE backup_id = ?4",
+                                params![miss_json, err_c, finish_ts, bid],
+                            )?;
+                            tx.execute(
+                                "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                                 VALUES (?1, ?2, 'backup.run_failed', 'denied', ?3, ?4)",
+                                params![
+                                    rid_c,
+                                    actor_c,
+                                    format!("backup={bid},error={err_c}"),
+                                    finish_ts.to_string(),
+                                ],
+                            )?;
+                            tx.commit()?;
+                            Ok(())
+                        }
+                    })
+                    .await;
+                Err(err)
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_backup_pipeline(
+        &self,
+        backup_id: &str,
+        kind: BackupKind,
+        baseline_id: &str,
+        parent_id: Option<&str>,
+        parent_manifest: Option<&BackupPointManifest>,
+        backup_root: &Path,
+        point_dir: &Path,
+        stage_dir: &Path,
+        replication_target: &str,
+        require_replication: bool,
+        key_version: u32,
+        master_key: &[u8; 32],
+        keyring: &MasterKeyRing,
+        actor_uid: &str,
+        now_ms: i64,
+        fault: BackupFaultInjection,
+    ) -> Result<PublishedPointInfo, (BackupError, Vec<String>)> {
+        // 1. Online step-by-step SQLite backup into staging replica (NEVER copy live main DB file!)
+        let replica_path = stage_dir.join("replica.sqlite");
+        let rep_clone = replica_path.clone();
+        self.pool
+            .read(move |src| {
+                let mut dst = Connection::open(&rep_clone)?;
+                let bk = Backup::new(src, &mut dst)?;
+                bk.run_to_completion(128, Duration::from_millis(2), None)?;
+                Ok(())
+            })
+            .await
+            .map_err(|e| (BackupError::from(e), Vec::new()))?;
+
+        // 2. Inspect logical commit boundary & referenced blobs EXCLUSIVELY from consistent replica DB!
+        let sidecar_auth_gen = self
+            .governance
+            .current_auth_generation()
+            .await
+            .unwrap_or(1);
+        let replica_meta =
+            inspect_consistent_replica(&replica_path, sidecar_auth_gen).map_err(|e| (e, Vec::new()))?;
+
+        // 3. Register active object pins in SQLite AND snapshot every referenced blob into staging
+        //    so concurrent deletions cannot affect in-use backup objects!
+        let blobs_base = self.file_store.blobs_dir();
+        let pin_rows: Vec<(String, String, String, String)> = replica_meta
+            .referenced_blobs
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                (
+                    format!("pin_{backup_id}_{i}"),
+                    "file_blob".to_owned(),
+                    b.blake3_hex.clone(),
+                    b.rel_path.clone(),
+                )
+            })
+            .collect();
+        self.pool
+            .write({
+                let bid = backup_id.to_owned();
+                move |conn| {
+                    let tx = conn.transaction()?;
+                    for (puid, okind, okey, rpath) in pin_rows {
+                        tx.execute(
+                            "INSERT OR REPLACE INTO backup_object_pins
+                             (pin_uid, backup_id, object_kind, object_key, rel_path, created_at_ms)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                            params![puid, bid, okind, okey, rpath, now_ms],
+                        )?;
+                    }
+                    tx.commit()?;
+                    Ok(())
+                }
+            })
+            .await
+            .map_err(|e| (BackupError::from(e), Vec::new()))?;
+
+        let mut staged_blobs: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut missing_objects: Vec<String> = Vec::new();
+        for (idx, b) in replica_meta.referenced_blobs.iter().enumerate() {
+            if fault == BackupFaultInjection::DropFirstBlob && idx == 0 {
+                missing_objects.push(format!("file_blob:{} (fault_injected_missing)", b.blake3_hex));
+                continue;
+            }
+            match validate_safe_rel_path(&b.rel_path) {
+                Ok(safe_rel) => {
+                    let p = blobs_base.join(safe_rel);
+                    match fs::read(&p) {
+                        Ok(bytes) => {
+                            if sha256_hex(&bytes) != b.sha256_hex {
+                                missing_objects.push(format!(
+                                    "file_blob:{} (checksum_mismatch_on_disk)",
+                                    b.blake3_hex
+                                ));
+                            } else {
+                                staged_blobs.insert(b.blake3_hex.clone(), bytes);
+                            }
+                        }
+                        Err(e) => {
+                            missing_objects.push(format!("file_blob:{} ({e})", b.blake3_hex));
+                        }
+                    }
+                }
+                Err(e) => {
+                    missing_objects.push(format!("file_blob:{} ({e})", b.blake3_hex));
+                }
+            }
+        }
+        if !missing_objects.is_empty() {
+            return Err((
+                BackupError::VerificationFailed(format!(
+                    "missing or corrupt referenced objects: {}",
+                    missing_objects.join(", ")
+                )),
+                missing_objects,
+            ));
+        }
+
+        // 4. Generate per-point random 256-bit DEK and envelope-wrap using separate backup master key!
+        let mut dek = [0u8; 32];
+        getrandom::fill(&mut dek)
+            .map_err(|e| (BackupError::Crypto(format!("DEK CSPRNG failed: {e}")), Vec::new()))?;
+        let dek_aad = format!("nookrel:backup:dek:{backup_id}:v{key_version}");
+        let encrypted_dek_hex = hex_lower(
+            &aead_seal_bytes(master_key, dek_aad.as_bytes(), &dek)
+                .map_err(|e| (e, Vec::new()))?,
+        );
+
+        // 5. Chunk DB replica into fixed 64 KiB blocks; compress (Zstd) + encrypt (AES-256-GCM) changed blocks
+        let db_bytes = fs::read(&replica_path).map_err(|e| (BackupError::from(e), Vec::new()))?;
+        let db_total_bytes = db_bytes.len() as u64;
+        let db_replica_sha256 = sha256_hex(&db_bytes);
+
+        let parent_blocks_by_idx: HashMap<usize, &BackupBlockEntry> = parent_manifest
+            .map(|pm| pm.db_blocks.iter().map(|b| (b.block_index, b)).collect())
+            .unwrap_or_default();
+        let parent_blobs_by_b3: HashMap<&str, &BackupBlobEntry> = parent_manifest
+            .map(|pm| {
+                pm.file_blobs
+                    .iter()
+                    .map(|b| (b.blake3_hex.as_str(), b))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        fs::create_dir_all(point_dir.join("blocks")).map_err(|e| (BackupError::from(e), Vec::new()))?;
+        fs::create_dir_all(point_dir.join("blobs")).map_err(|e| (BackupError::from(e), Vec::new()))?;
+
+        let mut db_blocks = Vec::new();
+        let mut changed_blocks = Vec::new();
+        let mut compressed_bytes_total = 0i64;
+
+        for (block_index, chunk) in db_bytes.chunks(DEFAULT_BACKUP_BLOCK_SIZE_BYTES).enumerate() {
+            let plain_sha = sha256_hex(chunk);
+            if kind == BackupKind::Incremental
+                && let Some(prev) = parent_blocks_by_idx.get(&block_index)
+                && prev.plain_sha256 == plain_sha
+                && prev.plain_size_bytes == chunk.len()
+            {
+                db_blocks.push((*prev).clone());
+                continue;
+            }
+            let zstd_bytes = zstd_compress(chunk).map_err(|e| (e, Vec::new()))?;
+            let obj_aad = format!("nookrel:backup:obj:{backup_id}:blk:{block_index}");
+            let mut enc =
+                aead_seal_bytes(&dek, obj_aad.as_bytes(), &zstd_bytes).map_err(|e| (e, Vec::new()))?;
+            let enc_rel = format!("points/{backup_id}/blocks/{block_index:06}.blk.zst.enc");
+            let enc_sha = sha256_hex(&enc);
+            let enc_len = enc.len();
+            if fault == BackupFaultInjection::CorruptFirstBlock && block_index == 0
+                && let Some(b) = enc.last_mut()
+            {
+                *b ^= 0xff;
+            }
+            write_atomic_file(&backup_root.join(&enc_rel), &enc)
+                .map_err(|e| (e, Vec::new()))?;
+            compressed_bytes_total += enc_len as i64;
+            changed_blocks.push(block_index);
+            db_blocks.push(BackupBlockEntry {
+                block_index,
+                plain_sha256: plain_sha,
+                plain_size_bytes: chunk.len(),
+                stored_in_backup_id: backup_id.to_owned(),
+                enc_rel_path: enc_rel,
+                enc_sha256: enc_sha,
+                enc_size_bytes: enc_len,
+                key_version,
+            });
+        }
+
+        // 6. Store new immutable file blobs; compute explicit tombstones for deleted blocks/blobs!
+        let mut file_blobs = Vec::new();
+        let mut newly_stored_blobs = Vec::new();
+        let mut cur_blob_keys: HashSet<String> = HashSet::new();
+
+        for b in &replica_meta.referenced_blobs {
+            cur_blob_keys.insert(b.blake3_hex.clone());
+            if kind == BackupKind::Incremental
+                && let Some(prev) = parent_blobs_by_b3.get(b.blake3_hex.as_str())
+            {
+                file_blobs.push((*prev).clone());
+                continue;
+            }
+            let raw = staged_blobs.get(&b.blake3_hex).ok_or_else(|| {
+                (
+                    BackupError::VerificationFailed(format!("staged blob missing: {}", b.blake3_hex)),
+                    vec![b.blake3_hex.clone()],
+                )
+            })?;
+            let zstd_bytes = zstd_compress(raw).map_err(|e| (e, Vec::new()))?;
+            let obj_aad = format!("nookrel:backup:obj:{backup_id}:blob:{}", b.blake3_hex);
+            let enc =
+                aead_seal_bytes(&dek, obj_aad.as_bytes(), &zstd_bytes).map_err(|e| (e, Vec::new()))?;
+            let enc_rel = format!("points/{backup_id}/blobs/{}.blob.zst.enc", b.blake3_hex);
+            let enc_sha = sha256_hex(&enc);
+            let enc_len = enc.len();
+            write_atomic_file(&backup_root.join(&enc_rel), &enc)
+                .map_err(|e| (e, Vec::new()))?;
+            compressed_bytes_total += enc_len as i64;
+            newly_stored_blobs.push(b.blake3_hex.clone());
+            file_blobs.push(BackupBlobEntry {
+                blake3_hex: b.blake3_hex.clone(),
+                sha256_hex: b.sha256_hex.clone(),
+                size_bytes: b.size_bytes,
+                rel_path: b.rel_path.clone(),
+                stored_in_backup_id: backup_id.to_owned(),
+                enc_rel_path: enc_rel,
+                enc_sha256: enc_sha,
+                enc_size_bytes: enc_len,
+                key_version,
+            });
+        }
+
+        let mut tombstones = Vec::new();
+        if let Some(pm) = parent_manifest {
+            if db_blocks.len() < pm.db_blocks.len() {
+                for idx in db_blocks.len()..pm.db_blocks.len() {
+                    tombstones.push(BackupTombstoneEntry {
+                        object_kind: "db_block".to_owned(),
+                        object_key: idx.to_string(),
+                        previous_backup_id: pm.backup_id.clone(),
+                    });
+                }
+            }
+            for pb in &pm.file_blobs {
+                if !cur_blob_keys.contains(&pb.blake3_hex) {
+                    tombstones.push(BackupTombstoneEntry {
+                        object_kind: "file_blob".to_owned(),
+                        object_key: pb.blake3_hex.clone(),
+                        previous_backup_id: pm.backup_id.clone(),
+                    });
+                }
+            }
+        }
+
+        let object_count = db_blocks.len() + file_blobs.len();
+        let manifest = BackupPointManifest {
+            backup_id: backup_id.to_owned(),
+            kind: kind.as_str().to_owned(),
+            baseline_id: baseline_id.to_owned(),
+            parent_id: parent_id.map(str::to_owned),
+            format_version: BACKUP_FORMAT_VERSION.to_owned(),
+            compression: "zstd".to_owned(),
+            cipher: "AES-256-GCM".to_owned(),
+            key_version,
+            encrypted_dek_hex,
+            block_size_bytes: DEFAULT_BACKUP_BLOCK_SIZE_BYTES,
+            db_total_bytes,
+            db_total_blocks: db_blocks.len(),
+            db_replica_sha256: db_replica_sha256.clone(),
+            commit_seq: replica_meta.commit_seq,
+            db_data_version: replica_meta.db_data_version,
+            logical_timestamp_ms: now_ms,
+            sqlite_runtime: replica_meta.sqlite_runtime.clone(),
+            auth_preservation: replica_meta.auth_preservation.clone(),
+            compensation_state: replica_meta.compensation_state.clone(),
+            table_row_counts: replica_meta.table_row_counts.clone(),
+            db_blocks,
+            changed_blocks: changed_blocks.clone(),
+            file_blobs,
+            newly_stored_blobs,
+            tombstones: tombstones.clone(),
+            missing_objects: Vec::new(),
+            object_count,
+            recovery_instructions: default_recovery_instructions(),
+            created_by_uid: actor_uid.to_owned(),
+            created_at_ms: now_ms,
+        };
+
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest)
+            .map_err(|e| (BackupError::Io(format!("serialize manifest: {e}")), Vec::new()))?;
+        let manifest_sha256 = sha256_hex(&manifest_bytes);
+        write_atomic_file(&point_dir.join("manifest.json"), &manifest_bytes)
+            .map_err(|e| (e, Vec::new()))?;
+        write_atomic_file(&point_dir.join("manifest.sha256"), manifest_sha256.as_bytes())
+            .map_err(|e| (e, Vec::new()))?;
+
+        // 7. PRE-PUBLISH GATE 1: Full-chain decrypt + decompress + checksum verification!
+        let verify_report =
+            verify_backup_chain_on_disk(backup_root, backup_id, keyring, None)
+                .map_err(|e| (e, Vec::new()))?;
+        if !verify_report.ok {
+            return Err((
+                BackupError::VerificationFailed(verify_report.errors.join("; ")),
+                verify_report.errors,
+            ));
+        }
+
+        // 8. PRE-PUBLISH GATE 2: Independent media replication (if configured or required)!
+        let mut replication_verified = false;
+        if fault == BackupFaultInjection::FailReplication {
+            return Err((
+                BackupError::ReplicationFailed(
+                    "injected independent media replication failure".to_owned(),
+                ),
+                Vec::new(),
+            ));
+        }
+        if !replication_target.is_empty() {
+            let target_root = PathBuf::from(replication_target);
+            replicate_chain_to_independent_media(
+                backup_root,
+                &target_root,
+                &verify_report.chain_ids,
+            )
+            .map_err(|e| (e, Vec::new()))?;
+            let rep_verify =
+                verify_backup_chain_on_disk(&target_root, backup_id, keyring, None)
+                    .map_err(|e| (e, Vec::new()))?;
+            if !rep_verify.ok {
+                return Err((
+                    BackupError::ReplicationFailed(format!(
+                        "independent media verification failed: {}",
+                        rep_verify.errors.join("; ")
+                    )),
+                    rep_verify.errors,
+                ));
+            }
+            replication_verified = true;
+        } else if require_replication {
+            return Err((
+                BackupError::ReplicationFailed(
+                    "replication_target_dir is required by policy but not configured".to_owned(),
+                ),
+                Vec::new(),
+            ));
+        }
+
+        Ok(PublishedPointInfo {
+            commit_seq: replica_meta.commit_seq,
+            db_data_version: replica_meta.db_data_version,
+            sqlite_version: replica_meta.sqlite_runtime.sqlite_version,
+            auth_generation: replica_meta.auth_preservation.auth_generation,
+            object_count,
+            changed_block_count: changed_blocks.len(),
+            tombstone_count: tombstones.len(),
+            compressed_bytes: compressed_bytes_total,
+            manifest_sha256,
+            replication_verified,
+            missing_objects: Vec::new(),
+        })
+    }
+
+    /// Verify a recovery point and its ENTIRE ancestry chain back to baseline_id.
+    pub async fn verify_backup(
+        &self,
+        actor_uid: &str,
+        backup_id: &str,
+        rid: &str,
+    ) -> Result<BackupVerifyReportDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.verify", rid)
+            .await?;
+        let point = self.load_point_dto(backup_id).await?;
+        let config = self.load_effective_config().await?;
+        let keyring = self.keyring_snapshot()?;
+        let backup_root = PathBuf::from(&config.backup_dir);
+        let rep_root = if !point.replication_target.trim().is_empty() {
+            Some(PathBuf::from(&point.replication_target))
+        } else {
+            None
+        };
+        verify_backup_chain_on_disk(&backup_root, backup_id, &keyring, rep_root.as_deref())
+    }
+
+    /// Prune expired recovery points while strictly refusing to delete any baseline or parent
+    /// still depended upon by an unexpired published recovery point!
+    pub async fn prune_expired_backups(
+        &self,
+        actor_uid: &str,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<PruneBackupsResponse, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.prune", rid).await?;
+        let config = self.load_effective_config().await?;
+        let backup_root = PathBuf::from(&config.backup_dir);
+        let actor = actor_uid.trim().to_owned();
+        let rid_s = rid.to_owned();
+
+        let (pruned_ids, protected_baseline_ids, remaining_published) = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                type PtRow = (String, String, Option<String>, i64);
+                let published: Vec<PtRow> = {
+                    let mut stmt = tx.prepare(
+                        "SELECT backup_id, baseline_id, parent_id, expires_at_ms
+                         FROM backup_recovery_points
+                         WHERE status = 'published'",
+                    )?;
+                    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                        .collect::<Result<Vec<_>, _>>()?
+                };
+
+                let parent_map: HashMap<String, Option<String>> = published
+                    .iter()
+                    .map(|(id, _, parent, _)| (id.clone(), parent.clone()))
+                    .collect();
+                let baseline_map: HashMap<String, String> = published
+                    .iter()
+                    .map(|(id, base, _, _)| (id.clone(), base.clone()))
+                    .collect();
+
+                // Collect EVERY ancestor & baseline depended on by ANY unexpired published point!
+                let mut protected: BTreeSet<String> = BTreeSet::new();
+                for (id, base, _, exp) in &published {
+                    if *exp > now_ms {
+                        protected.insert(id.clone());
+                        protected.insert(base.clone());
+                        let mut cursor = parent_map.get(id).cloned().flatten();
+                        let mut hops = 0usize;
+                        while let Some(pid) = cursor {
+                            protected.insert(pid.clone());
+                            if let Some(b) = baseline_map.get(&pid) {
+                                protected.insert(b.clone());
+                            }
+                            cursor = parent_map.get(&pid).cloned().flatten();
+                            hops += 1;
+                            if hops > 1024 {
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                let mut pruned_ids = Vec::new();
+                let mut protected_expired = Vec::new();
+                for (id, _, _, exp) in &published {
+                    if *exp <= now_ms {
+                        if protected.contains(id) {
+                            protected_expired.push(id.clone());
+                        } else {
+                            tx.execute(
+                                "UPDATE backup_recovery_points SET status = 'pruned' WHERE backup_id = ?1",
+                                params![id],
+                            )?;
+                            pruned_ids.push(id.clone());
+                        }
+                    }
+                }
+
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'backup.pruned', 'allowed', ?3, ?4)",
+                    params![
+                        rid_s,
+                        actor,
+                        format!(
+                            "pruned={},protected={}",
+                            pruned_ids.len(),
+                            protected_expired.len()
+                        ),
+                        now_ms.to_string(),
+                    ],
+                )?;
+                let remaining = published.len().saturating_sub(pruned_ids.len());
+                tx.commit()?;
+                Ok((pruned_ids, protected_expired, remaining))
+            })
+            .await?;
+
+        for id in &pruned_ids {
+            let _ = fs::remove_dir_all(backup_root.join("points").join(id));
+        }
+
+        Ok(PruneBackupsResponse {
+            pruned_ids,
+            protected_baseline_ids,
+            remaining_published,
+        })
+    }
+
+    /// Export a self-contained encrypted verifiable offline archive (`.nkbak.zst.enc`) plus
+    /// detached plaintext summary manifest (ZERO keys/secrets) to the configured offline dir.
+    pub async fn export_offline_archive(
+        &self,
+        actor_uid: &str,
+        backup_id: &str,
+        offline_dir_override: Option<&str>,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<OfflineExportSummaryDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.offline_export", rid)
+            .await?;
+        let point = self.load_point_dto(backup_id).await?;
+        if point.status != "published" {
+            return Err(BackupError::InvalidInput(format!(
+                "backup '{backup_id}' is not published (status={})",
+                point.status
+            )));
+        }
+        let config = self.load_effective_config().await?;
+        let keyring = self.keyring_snapshot()?;
+        let backup_root = PathBuf::from(&config.backup_dir);
+        let offline_root = offline_dir_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(&config.offline_export_dir));
+        fs::create_dir_all(&offline_root)?;
+
+        // Reconstruct and verify full point from backup chain first!
+        let ReconstructedPoint {
+            manifest,
+            chain_ids,
+            db_bytes,
+            blobs,
+        } = reconstruct_point_from_disk(&backup_root, backup_id, &keyring)?;
+
+        let export_id = format!("offbak_{}", rand_hex(8)?);
+        let key_version = keyring.active_version();
+        let master_key = *keyring
+            .get(key_version)
+            .map_err(|e| BackupError::KeyError(e.to_string()))?;
+
+        let payload = OfflineBundlePayload {
+            export_id: export_id.clone(),
+            backup_id: manifest.backup_id.clone(),
+            baseline_id: manifest.baseline_id.clone(),
+            chain_ids: chain_ids.clone(),
+            format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+            db_replica_sha256: manifest.db_replica_sha256.clone(),
+            db_replica_b64: encode_base64(&db_bytes),
+            blobs: blobs
+                .iter()
+                .map(|(b, bytes)| OfflineBundleBlob {
+                    blake3_hex: b.blake3_hex.clone(),
+                    sha256_hex: b.sha256_hex.clone(),
+                    size_bytes: b.size_bytes,
+                    rel_path: b.rel_path.clone(),
+                    content_b64: encode_base64(bytes),
+                })
+                .collect(),
+            auth_preservation: manifest.auth_preservation.clone(),
+            sqlite_runtime: manifest.sqlite_runtime.clone(),
+            compensation_state: manifest.compensation_state.clone(),
+            created_at_ms: now_ms,
+        };
+
+        let plain_json = serde_json::to_vec(&payload)
+            .map_err(|e| BackupError::Io(format!("serialize offline payload: {e}")))?;
+        let compressed = zstd_compress(&plain_json)?;
+
+        let mut dek = [0u8; 32];
+        getrandom::fill(&mut dek)
+            .map_err(|e| BackupError::Crypto(format!("offline DEK CSPRNG failed: {e}")))?;
+        let dek_aad = format!("nookrel:offline:dek:{export_id}:v{key_version}");
+        let encrypted_dek_hex = hex_lower(&aead_seal_bytes(&master_key, dek_aad.as_bytes(), &dek)?);
+        let payload_aad = format!("nookrel:offline:payload:{export_id}:{backup_id}");
+        let ciphertext = aead_seal_bytes(&dek, payload_aad.as_bytes(), &compressed)?;
+
+        let envelope = OfflineArchiveEnvelope {
+            format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+            export_id: export_id.clone(),
+            backup_id: backup_id.to_owned(),
+            key_version,
+            cipher: "AES-256-GCM".to_owned(),
+            compression: "zstd".to_owned(),
+            encrypted_dek_hex,
+            ciphertext_b64: encode_base64(&ciphertext),
+        };
+        let archive_bytes = serde_json::to_vec(&envelope)
+            .map_err(|e| BackupError::Io(format!("serialize offline archive: {e}")))?;
+        let archive_sha256 = sha256_hex(&archive_bytes);
+        let archive_filename = format!("{export_id}.nkbak.zst.enc");
+        let archive_path = offline_root.join(&archive_filename);
+        write_atomic_file(&archive_path, &archive_bytes)?;
+
+        let detached_manifest = OfflineExportManifestDto {
+            export_id: export_id.clone(),
+            backup_id: manifest.backup_id.clone(),
+            baseline_id: manifest.baseline_id.clone(),
+            chain_ids,
+            format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+            compression: "zstd".to_owned(),
+            cipher: "AES-256-GCM".to_owned(),
+            key_version,
+            archive_filename,
+            archive_sha256: archive_sha256.clone(),
+            archive_size_bytes: archive_bytes.len() as i64,
+            db_replica_sha256: manifest.db_replica_sha256.clone(),
+            object_count: manifest.object_count,
+            blob_count: blobs.len(),
+            auth_preservation: manifest.auth_preservation,
+            recovery_instructions: default_recovery_instructions(),
+            key_material_embedded: false,
+            created_at_ms: now_ms,
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&detached_manifest)
+            .map_err(|e| BackupError::Io(format!("serialize offline manifest: {e}")))?;
+        let manifest_sha256 = sha256_hex(&manifest_bytes);
+        let manifest_path = offline_root.join(format!("{export_id}.manifest.json"));
+        write_atomic_file(&manifest_path, &manifest_bytes)?;
+
+        let summary = OfflineExportSummaryDto {
+            export_id: export_id.clone(),
+            backup_id: backup_id.to_owned(),
+            baseline_id: manifest.baseline_id.clone(),
+            format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+            key_version,
+            archive_path: archive_path.to_string_lossy().to_string(),
+            manifest_path: manifest_path.to_string_lossy().to_string(),
+            archive_sha256: archive_sha256.clone(),
+            manifest_sha256: manifest_sha256.clone(),
+            archive_size_bytes: archive_bytes.len() as i64,
+            object_count: manifest.object_count,
+            manifest: detached_manifest,
+            created_by_uid: actor_uid.trim().to_owned(),
+            created_at_ms: now_ms,
+        };
+
+        let actor = actor_uid.trim().to_owned();
+        let rid_s = rid.to_owned();
+        self.pool
+            .write({
+                let s = summary.clone();
+                move |conn| {
+                    let tx = conn.transaction()?;
+                    tx.execute(
+                        "INSERT INTO backup_offline_exports (
+                            export_id, backup_id, baseline_id, format_version, key_version,
+                            archive_path, manifest_path, archive_sha256, manifest_sha256,
+                            archive_size_bytes, object_count, created_by_uid, created_at_ms
+                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                        params![
+                            s.export_id,
+                            s.backup_id,
+                            s.baseline_id,
+                            s.format_version,
+                            s.key_version,
+                            s.archive_path,
+                            s.manifest_path,
+                            s.archive_sha256,
+                            s.manifest_sha256,
+                            s.archive_size_bytes,
+                            s.object_count as i64,
+                            actor,
+                            now_ms
+                        ],
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'backup.offline_export', 'allowed', ?3, ?4)",
+                        params![
+                            rid_s,
+                            actor,
+                            format!(
+                                "export={},backup={},sha256={}",
+                                s.export_id, s.backup_id, s.archive_sha256
+                            ),
+                            now_ms.to_string(),
+                        ],
+                    )?;
+                    tx.commit()?;
+                    Ok(())
+                }
+            })
+            .await?;
+
+        Ok(summary)
+    }
+
+    /// Resolve offline export paths by `export_id` or explicit paths and verify the encrypted
+    /// offline archive using the separate backup key WITHOUT mutating the live DB.
+    pub async fn verify_offline_export(
+        &self,
+        actor_uid: &str,
+        export_id_opt: Option<&str>,
+        archive_path_opt: Option<&str>,
+        manifest_path_opt: Option<&str>,
+        rid: &str,
+    ) -> Result<OfflineVerifyReportDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.offline_verify", rid)
+            .await?;
+        let keyring = self.keyring_snapshot()?;
+        let (archive_path, manifest_path) = if let Some(eid) =
+            export_id_opt.map(str::trim).filter(|s| !s.is_empty())
+        {
+            let eid_s = eid.to_owned();
+            let row: Option<(String, String)> = self
+                .pool
+                .read(move |conn| {
+                    conn.query_row(
+                        "SELECT archive_path, manifest_path FROM backup_offline_exports WHERE export_id = ?1",
+                        params![eid_s],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)
+                })
+                .await?;
+            let Some((ap, mp)) = row else {
+                return Err(BackupError::NotFound(format!(
+                    "offline export '{eid}' not found"
+                )));
+            };
+            (PathBuf::from(ap), Some(PathBuf::from(mp)))
+        } else if let Some(ap) = archive_path_opt.map(str::trim).filter(|s| !s.is_empty()) {
+            let mp = manifest_path_opt
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from);
+            (PathBuf::from(ap), mp)
+        } else {
+            return Err(BackupError::InvalidInput(
+                "either export_id or archive_path is required".to_owned(),
+            ));
+        };
+
+        verify_offline_archive_standalone(&archive_path, manifest_path.as_deref(), &keyring)
+    }
+
+    async fn load_point_dto(&self, backup_id: &str) -> Result<BackupRecoveryPointDto, BackupError> {
+        let bid = backup_id.trim().to_owned();
+        self.pool
+            .read(move |conn| {
+                let row = conn
+                    .query_row(
+                        "SELECT backup_id, kind, status, baseline_id, parent_id, format_version,
+                                key_version, commit_seq, db_data_version, sqlite_version,
+                                auth_generation, object_count, changed_block_count, tombstone_count,
+                                compressed_bytes, manifest_sha256, replication_target,
+                                replication_verified, missing_objects_json, error_message, local_path,
+                                created_by_uid, started_at_ms, finished_at_ms, expires_at_ms
+                         FROM backup_recovery_points
+                         WHERE backup_id = ?1",
+                        params![bid],
+                        map_point_row,
+                    )
+                    .optional()?;
+                match row {
+                    Some(p) => Ok(Ok(p)),
+                    None => Ok(Err(BackupError::NotFound(format!(
+                        "backup recovery point '{bid}' not found"
+                    )))),
+                }
+            })
+            .await?
+    }
+
+    pub(crate) async fn reconstruct_published_backup(
+        &self,
+        backup_id: &str,
+    ) -> Result<ReconstructedBackupBundle, BackupError> {
+        let point = self.load_point_dto(backup_id).await?;
+        if point.status != "published" {
+            return Err(BackupError::InvalidInput(format!(
+                "backup '{backup_id}' is not published (status={})",
+                point.status
+            )));
+        }
+        let config = self.load_effective_config().await?;
+        let keyring = self.keyring_snapshot()?;
+        let backup_root = PathBuf::from(&config.backup_dir);
+        let ReconstructedPoint {
+            manifest,
+            chain_ids: _,
+            db_bytes,
+            blobs,
+        } = reconstruct_point_from_disk(&backup_root, backup_id, &keyring)?;
+        Ok(ReconstructedBackupBundle {
+            manifest,
+            db_bytes,
+            blobs,
+        })
+    }
+}
+
+pub(crate) struct ReconstructedBackupBundle {
+    pub(crate) manifest: BackupPointManifest,
+    pub(crate) db_bytes: Vec<u8>,
+    pub(crate) blobs: Vec<(BackupBlobEntry, Vec<u8>)>,
+}
+
+/// Standalone offline archive verifier using ONLY the separate backup master keyring
+/// (zero live DB dependency!).
+pub fn verify_offline_archive_standalone(
+    archive_path: &Path,
+    manifest_path: Option<&Path>,
+    keyring: &MasterKeyRing,
+) -> Result<OfflineVerifyReportDto, BackupError> {
+    let archive_bytes = fs::read(archive_path)
+        .map_err(|e| BackupError::NotFound(format!("offline archive unreadable: {e}")))?;
+    let archive_sha256 = sha256_hex(&archive_bytes);
+    let mut errors = Vec::new();
+    let mut manifest_obj_count = 0usize;
+
+    if let Some(mp) = manifest_path {
+        let m_bytes = fs::read(mp)
+            .map_err(|e| BackupError::NotFound(format!("offline manifest unreadable: {e}")))?;
+        let m_text = String::from_utf8_lossy(&m_bytes);
+        if m_text.contains("master_key") || m_text.contains("plaintext_dek") {
+            errors.push("forbidden key material detected in detached manifest".to_owned());
+        }
+        let m: OfflineExportManifestDto = serde_json::from_slice(&m_bytes)
+            .map_err(|e| BackupError::VerificationFailed(format!("invalid manifest JSON: {e}")))?;
+        if m.archive_sha256 != archive_sha256 {
+            errors.push(format!(
+                "archive_sha256 mismatch (manifest {}, actual {})",
+                m.archive_sha256, archive_sha256
+            ));
+        }
+        if m.key_material_embedded {
+            errors.push("manifest reports embedded key material".to_owned());
+        }
+        manifest_obj_count = m.object_count;
+    }
+
+    let envelope: OfflineArchiveEnvelope = serde_json::from_slice(&archive_bytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt offline archive envelope: {e}"))
+    })?;
+    if envelope.format_version != OFFLINE_EXPORT_FORMAT_VERSION {
+        errors.push(format!(
+            "unsupported offline format_version '{}'",
+            envelope.format_version
+        ));
+    }
+
+    let master_key = keyring
+        .get(envelope.key_version)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+    let dek_aad = format!(
+        "nookrel:offline:dek:{}:v{}",
+        envelope.export_id, envelope.key_version
+    );
+    let dek_ct = decode_hex(&envelope.encrypted_dek_hex)?;
+    let dek_vec = aead_open_bytes(master_key, dek_aad.as_bytes(), &dek_ct)?;
+    let dek: [u8; 32] = dek_vec
+        .try_into()
+        .map_err(|_| BackupError::Crypto("invalid unwrapped offline DEK length".to_owned()))?;
+
+    let payload_aad = format!(
+        "nookrel:offline:payload:{}:{}",
+        envelope.export_id, envelope.backup_id
+    );
+    let ct = decode_base64(&envelope.ciphertext_b64)
+        .map_err(|e| BackupError::VerificationFailed(format!("invalid archive base64: {e}")))?;
+    let compressed = aead_open_bytes(&dek, payload_aad.as_bytes(), &ct)?;
+    let plain = zstd_decompress_bounded(&compressed, MAX_OFFLINE_DECOMPRESSED_BYTES)?;
+    let payload: OfflineBundlePayload = serde_json::from_slice(&plain).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt decrypted offline payload: {e}"))
+    })?;
+
+    let db_bytes = decode_base64(&payload.db_replica_b64)
+        .map_err(|e| BackupError::VerificationFailed(format!("invalid db base64: {e}")))?;
+    let actual_db_sha = sha256_hex(&db_bytes);
+    if actual_db_sha != payload.db_replica_sha256 {
+        errors.push(format!(
+            "db_replica_sha256 mismatch (declared {}, computed {})",
+            payload.db_replica_sha256, actual_db_sha
+        ));
+    }
+
+    let mut verified_blobs = 0usize;
+    for b in &payload.blobs {
+        match decode_base64(&b.content_b64) {
+            Ok(bytes) => {
+                let actual = sha256_hex(&bytes);
+                if actual != b.sha256_hex {
+                    errors.push(format!("blob {} sha256 mismatch", b.blake3_hex));
+                } else {
+                    verified_blobs += 1;
+                }
+            }
+            Err(e) => errors.push(format!("blob {} decode failed: {e}", b.blake3_hex)),
+        }
+    }
+
+    Ok(OfflineVerifyReportDto {
+        ok: errors.is_empty(),
+        export_id: payload.export_id,
+        backup_id: payload.backup_id,
+        format_version: payload.format_version,
+        key_version: envelope.key_version,
+        archive_sha256,
+        db_replica_sha256: actual_db_sha,
+        verified_blobs,
+        object_count: if manifest_obj_count > 0 {
+            manifest_obj_count
+        } else {
+            verified_blobs + 1
+        },
+        key_material_embedded: false,
+        errors,
+    })
+}
+
+struct PublishedPointInfo {
+    commit_seq: i64,
+    db_data_version: i64,
+    sqlite_version: String,
+    auth_generation: i64,
+    object_count: usize,
+    changed_block_count: usize,
+    tombstone_count: usize,
+    compressed_bytes: i64,
+    manifest_sha256: String,
+    replication_verified: bool,
+    missing_objects: Vec<String>,
+}
+
+struct ReferencedBlobRow {
+    blake3_hex: String,
+    sha256_hex: String,
+    size_bytes: i64,
+    rel_path: String,
+}
+
+struct ReplicaInspection {
+    commit_seq: i64,
+    db_data_version: i64,
+    sqlite_runtime: BackupSqliteRuntimeInfo,
+    auth_preservation: BackupAuthPreservationMeta,
+    compensation_state: BackupCompensationState,
+    table_row_counts: Vec<(String, i64)>,
+    referenced_blobs: Vec<ReferencedBlobRow>,
+}
+
+fn inspect_consistent_replica(
+    replica_path: &Path,
+    sidecar_auth_gen: i64,
+) -> Result<ReplicaInspection, BackupError> {
+    let conn = Connection::open_with_flags(
+        replica_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+
+    let journal_mode: String = conn
+        .pragma_query_value(None, "journal_mode", |r| r.get(0))
+        .unwrap_or_else(|_| "unknown".to_owned());
+    let db_data_version: i64 = conn
+        .pragma_query_value(None, "data_version", |r| r.get(0))
+        .unwrap_or(1);
+
+    let mut opt_stmt = conn.prepare("PRAGMA compile_options")?;
+    let opts: Vec<String> = opt_stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let has_fts5 = opts.iter().any(|o| o.eq_ignore_ascii_case("ENABLE_FTS5"));
+
+    let sqlite_runtime = BackupSqliteRuntimeInfo {
+        sqlite_version: rusqlite::version().to_owned(),
+        journal_mode: journal_mode.to_ascii_lowercase(),
+        has_fts5,
+        online_backup_api_used: true,
+        compile_options_count: opts.len(),
+    };
+
+    let biz_seq: i64 = conn
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM business_events", [], |r| {
+            r.get(0)
+        })
+        .unwrap_or(0);
+    let audit_max: i64 = conn
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM audit_logs", [], |r| r.get(0))
+        .unwrap_or(0);
+    let audit_cnt: i64 = conn
+        .query_row("SELECT COUNT(*) FROM audit_logs", [], |r| r.get(0))
+        .unwrap_or(0);
+    let rev_cnt: i64 = conn
+        .query_row("SELECT COUNT(*) FROM revocation_log", [], |r| r.get(0))
+        .unwrap_or(0);
+    let rev_max: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM revocation_log",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let db_auth_gen: i64 = conn
+        .query_row(
+            "SELECT auth_generation FROM auth_state WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(1);
+
+    let auth_preservation = BackupAuthPreservationMeta {
+        auth_generation: db_auth_gen.max(sidecar_auth_gen),
+        revocation_log_count: rev_cnt,
+        revocation_log_max_id: rev_max,
+        audit_logs_count: audit_cnt,
+        audit_logs_max_id: audit_max,
+        preserved_outside_business_rollback: true,
+    };
+
+    let pending_jobs: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM job_queue WHERE status IN ('pending', 'waiting')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let running_jobs: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM job_queue WHERE status = 'running'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let failed_jobs: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM job_queue WHERE status = 'failed'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let pending_webhooks: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM webhook_deliveries WHERE status IN ('pending', 'retrying')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let pending_uploads: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM file_upload_sessions WHERE status = 'open'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+
+    let compensation_state = BackupCompensationState {
+        pending_jobs,
+        running_jobs,
+        failed_jobs,
+        pending_webhook_deliveries: pending_webhooks,
+        pending_upload_sessions: pending_uploads,
+    };
+
+    let mut table_row_counts = Vec::new();
+    for tbl in [
+        "users",
+        "projects",
+        "tasks",
+        "doc_documents",
+        "tbl_tables",
+        "tbl_records",
+        "files",
+        "file_versions",
+        "file_blobs",
+    ] {
+        let cnt: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {tbl}"), [], |r| r.get(0))
+            .unwrap_or(0);
+        table_row_counts.push((tbl.to_owned(), cnt));
+    }
+
+    // Collect every blob actively referenced by non-deleted files at this replica commit boundary!
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT fb.blake3_hex, fb.sha256_hex, fb.size_bytes, fb.rel_path
+         FROM file_blobs fb
+         JOIN file_versions fv ON fv.blob_id = fb.id
+         JOIN files f ON f.id = fv.file_id
+         WHERE f.deleted_at_ms IS NULL
+         ORDER BY fb.blake3_hex ASC",
+    )?;
+    let referenced_blobs = stmt
+        .query_map([], |r| {
+            Ok(ReferencedBlobRow {
+                blake3_hex: r.get(0)?,
+                sha256_hex: r.get(1)?,
+                size_bytes: r.get(2)?,
+                rel_path: r.get(3)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok(ReplicaInspection {
+        commit_seq: biz_seq.max(audit_max),
+        db_data_version,
+        sqlite_runtime,
+        auth_preservation,
+        compensation_state,
+        table_row_counts,
+        referenced_blobs,
+    })
+}
+
+fn load_point_manifest(backup_root: &Path, backup_id: &str) -> Result<BackupPointManifest, BackupError> {
+    let p = backup_root.join("points").join(backup_id).join("manifest.json");
+    let bytes = fs::read(&p).map_err(|e| {
+        BackupError::VerificationFailed(format!("missing manifest for '{backup_id}': {e}"))
+    })?;
+    serde_json::from_slice(&bytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt manifest for '{backup_id}': {e}"))
+    })
+}
+
+fn unwrap_point_dek(
+    manifest: &BackupPointManifest,
+    keyring: &MasterKeyRing,
+) -> Result<[u8; 32], BackupError> {
+    let master_key = keyring
+        .get(manifest.key_version)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+    let aad = format!(
+        "nookrel:backup:dek:{}:v{}",
+        manifest.backup_id, manifest.key_version
+    );
+    let ct = decode_hex(&manifest.encrypted_dek_hex)?;
+    let dek_vec = aead_open_bytes(master_key, aad.as_bytes(), &ct)?;
+    dek_vec
+        .try_into()
+        .map_err(|_| BackupError::Crypto("invalid unwrapped DEK length".to_owned()))
+}
+
+fn verify_backup_chain_on_disk(
+    backup_root: &Path,
+    target_backup_id: &str,
+    keyring: &MasterKeyRing,
+    replication_root: Option<&Path>,
+) -> Result<BackupVerifyReportDto, BackupError> {
+    let mut errors = Vec::new();
+    let mut chain_manifests: Vec<BackupPointManifest> = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut cursor = Some(target_backup_id.to_owned());
+    let mut target_manifest_sha = String::new();
+
+    // 1. Walk ancestry chain back to full baseline, verifying each manifest.sha256!
+    while let Some(bid) = cursor {
+        if !visited.insert(bid.clone()) {
+            errors.push(format!("cycle detected in backup chain at '{bid}'"));
+            break;
+        }
+        let m_path = backup_root.join("points").join(&bid).join("manifest.json");
+        let sha_path = backup_root.join("points").join(&bid).join("manifest.sha256");
+        let m_bytes = match fs::read(&m_path) {
+            Ok(b) => b,
+            Err(e) => {
+                errors.push(format!("missing ancestor manifest '{bid}': {e}"));
+                break;
+            }
+        };
+        let actual_m_sha = sha256_hex(&m_bytes);
+        if bid == target_backup_id {
+            target_manifest_sha = actual_m_sha.clone();
+        }
+        match fs::read_to_string(&sha_path) {
+            Ok(decl) if decl.trim() == actual_m_sha => {}
+            Ok(decl) => errors.push(format!(
+                "manifest.sha256 mismatch for '{bid}' (declared {}, actual {actual_m_sha})",
+                decl.trim()
+            )),
+            Err(e) => errors.push(format!("missing manifest.sha256 for '{bid}': {e}")),
+        }
+        let manifest: BackupPointManifest = match serde_json::from_slice(&m_bytes) {
+            Ok(m) => m,
+            Err(e) => {
+                errors.push(format!("corrupt manifest JSON for '{bid}': {e}"));
+                break;
+            }
+        };
+        let next = manifest.parent_id.clone();
+        chain_manifests.push(manifest);
+        cursor = next;
+    }
+
+    let Some(target) = chain_manifests.first().cloned() else {
+        return Ok(BackupVerifyReportDto {
+            ok: false,
+            backup_id: target_backup_id.to_owned(),
+            baseline_id: String::new(),
+            chain_ids: Vec::new(),
+            verified_blocks: 0,
+            verified_blobs: 0,
+            replication_verified: false,
+            manifest_sha256: target_manifest_sha,
+            reconstructed_db_sha256: String::new(),
+            errors,
+        });
+    };
+
+    // Ensure chain terminates cleanly at target.baseline_id with kind == "full"!
+    if let Some(root) = chain_manifests.last()
+        && (root.backup_id != target.baseline_id || root.kind != "full")
+    {
+        errors.push(format!(
+            "broken baseline: chain terminates at '{}' (kind={}), expected full baseline '{}'",
+            root.backup_id, root.kind, target.baseline_id
+        ));
+    }
+
+    let chain_ids: Vec<String> = chain_manifests
+        .iter()
+        .rev()
+        .map(|m| m.backup_id.clone())
+        .collect();
+
+    // Unwrap DEKs for all points in the chain
+    let mut deks: BTreeMap<String, [u8; 32]> = BTreeMap::new();
+    for m in &chain_manifests {
+        match unwrap_point_dek(m, keyring) {
+            Ok(dek) => {
+                deks.insert(m.backup_id.clone(), dek);
+            }
+            Err(e) => errors.push(format!("unwrap DEK failed for '{}': {e}", m.backup_id)),
+        }
+    }
+
+    // 2. Decrypt, decompress, and verify EVERY DB block & full DB replica SHA-256!
+    let mut db_hasher = Sha256::new();
+    let mut verified_blocks = 0usize;
+    for blk in &target.db_blocks {
+        let p = backup_root.join(&blk.enc_rel_path);
+        match fs::read(&p) {
+            Ok(ct) => {
+                let actual_enc_sha = sha256_hex(&ct);
+                if actual_enc_sha != blk.enc_sha256 {
+                    errors.push(format!(
+                        "block {} ciphertext sha256 mismatch (expected {}, got {actual_enc_sha})",
+                        blk.block_index, blk.enc_sha256
+                    ));
+                    continue;
+                }
+                let Some(dek) = deks.get(&blk.stored_in_backup_id) else {
+                    errors.push(format!(
+                        "missing DEK for block {} owner '{}'",
+                        blk.block_index, blk.stored_in_backup_id
+                    ));
+                    continue;
+                };
+                let aad = format!(
+                    "nookrel:backup:obj:{}:blk:{}",
+                    blk.stored_in_backup_id, blk.block_index
+                );
+                match aead_open_bytes(dek, aad.as_bytes(), &ct)
+                    .and_then(|z| zstd_decompress_bounded(&z, blk.plain_size_bytes + 4096))
+                {
+                    Ok(plain) => {
+                        let psha = sha256_hex(&plain);
+                        if psha != blk.plain_sha256 {
+                            errors.push(format!(
+                                "block {} plaintext sha256 mismatch",
+                                blk.block_index
+                            ));
+                        } else {
+                            db_hasher.update(&plain);
+                            verified_blocks += 1;
+                        }
+                    }
+                    Err(e) => errors.push(format!("block {} decrypt/zstd failed: {e}", blk.block_index)),
+                }
+            }
+            Err(e) => errors.push(format!("missing block {} ({}): {e}", blk.block_index, blk.enc_rel_path)),
+        }
+    }
+    let reconstructed_db_sha256 = hex_lower(&db_hasher.finalize());
+    if verified_blocks == target.db_blocks.len() && reconstructed_db_sha256 != target.db_replica_sha256 {
+        errors.push(format!(
+            "reconstructed DB sha256 mismatch (declared {}, computed {reconstructed_db_sha256})",
+            target.db_replica_sha256
+        ));
+    }
+
+    // 3. Decrypt, decompress, and verify EVERY referenced immutable file blob!
+    let mut verified_blobs = 0usize;
+    for blob in &target.file_blobs {
+        let p = backup_root.join(&blob.enc_rel_path);
+        match fs::read(&p) {
+            Ok(ct) => {
+                let actual_enc_sha = sha256_hex(&ct);
+                if actual_enc_sha != blob.enc_sha256 {
+                    errors.push(format!(
+                        "blob {} ciphertext sha256 mismatch",
+                        blob.blake3_hex
+                    ));
+                    continue;
+                }
+                let Some(dek) = deks.get(&blob.stored_in_backup_id) else {
+                    errors.push(format!(
+                        "missing DEK for blob {} owner '{}'",
+                        blob.blake3_hex, blob.stored_in_backup_id
+                    ));
+                    continue;
+                };
+                let aad = format!(
+                    "nookrel:backup:obj:{}:blob:{}",
+                    blob.stored_in_backup_id, blob.blake3_hex
+                );
+                match aead_open_bytes(dek, aad.as_bytes(), &ct)
+                    .and_then(|z| zstd_decompress_bounded(&z, MAX_OFFLINE_DECOMPRESSED_BYTES))
+                {
+                    Ok(plain) => {
+                        let psha = sha256_hex(&plain);
+                        if psha != blob.sha256_hex {
+                            errors.push(format!("blob {} plaintext sha256 mismatch", blob.blake3_hex));
+                        } else {
+                            verified_blobs += 1;
+                        }
+                    }
+                    Err(e) => errors.push(format!("blob {} decrypt/zstd failed: {e}", blob.blake3_hex)),
+                }
+            }
+            Err(e) => errors.push(format!("missing blob {} ({}): {e}", blob.blake3_hex, blob.enc_rel_path)),
+        }
+    }
+
+    // 4. If replication target configured, verify replicated copy checksums match!
+    let mut replication_verified = false;
+    if let Some(rep_root) = replication_root {
+        let mut rep_ok = true;
+        for cid in &chain_ids {
+            let local_m = backup_root.join("points").join(cid).join("manifest.json");
+            let rep_m = rep_root.join("points").join(cid).join("manifest.json");
+            match (fs::read(&local_m), fs::read(&rep_m)) {
+                (Ok(a), Ok(b)) if sha256_hex(&a) == sha256_hex(&b) => {}
+                _ => {
+                    rep_ok = false;
+                    errors.push(format!("replicated manifest missing or mismatched for '{cid}'"));
+                }
+            }
+        }
+        for blk in &target.db_blocks {
+            let rep_p = rep_root.join(&blk.enc_rel_path);
+            match fs::read(&rep_p) {
+                Ok(b) if sha256_hex(&b) == blk.enc_sha256 => {}
+                _ => {
+                    rep_ok = false;
+                    errors.push(format!(
+                        "replicated block {} missing or sha256 mismatch",
+                        blk.block_index
+                    ));
+                }
+            }
+        }
+        for blob in &target.file_blobs {
+            let rep_p = rep_root.join(&blob.enc_rel_path);
+            match fs::read(&rep_p) {
+                Ok(b) if sha256_hex(&b) == blob.enc_sha256 => {}
+                _ => {
+                    rep_ok = false;
+                    errors.push(format!(
+                        "replicated blob {} missing or sha256 mismatch",
+                        blob.blake3_hex
+                    ));
+                }
+            }
+        }
+        replication_verified = rep_ok;
+    }
+
+    Ok(BackupVerifyReportDto {
+        ok: errors.is_empty(),
+        backup_id: target.backup_id,
+        baseline_id: target.baseline_id,
+        chain_ids,
+        verified_blocks,
+        verified_blobs,
+        replication_verified,
+        manifest_sha256: target_manifest_sha,
+        reconstructed_db_sha256,
+        errors,
+    })
+}
+
+struct ReconstructedPoint {
+    manifest: BackupPointManifest,
+    chain_ids: Vec<String>,
+    db_bytes: Vec<u8>,
+    blobs: Vec<(BackupBlobEntry, Vec<u8>)>,
+}
+
+fn reconstruct_point_from_disk(
+    backup_root: &Path,
+    target_backup_id: &str,
+    keyring: &MasterKeyRing,
+) -> Result<ReconstructedPoint, BackupError> {
+    let report = verify_backup_chain_on_disk(backup_root, target_backup_id, keyring, None)?;
+    if !report.ok {
+        return Err(BackupError::VerificationFailed(report.errors.join("; ")));
+    }
+    let target = load_point_manifest(backup_root, target_backup_id)?;
+    let mut deks: HashMap<String, [u8; 32]> = HashMap::new();
+    for cid in &report.chain_ids {
+        let m = load_point_manifest(backup_root, cid)?;
+        deks.insert(cid.clone(), unwrap_point_dek(&m, keyring)?);
+    }
+
+    let mut db_bytes = Vec::with_capacity(target.db_total_bytes as usize);
+    for blk in &target.db_blocks {
+        let ct = fs::read(backup_root.join(&blk.enc_rel_path))?;
+        let dek = deks
+            .get(&blk.stored_in_backup_id)
+            .ok_or_else(|| BackupError::KeyError("missing DEK during reconstruct".to_owned()))?;
+        let aad = format!(
+            "nookrel:backup:obj:{}:blk:{}",
+            blk.stored_in_backup_id, blk.block_index
+        );
+        let z = aead_open_bytes(dek, aad.as_bytes(), &ct)?;
+        let plain = zstd_decompress_bounded(&z, blk.plain_size_bytes + 4096)?;
+        db_bytes.extend_from_slice(&plain);
+    }
+
+    let mut blobs_out = Vec::with_capacity(target.file_blobs.len());
+    for blob in &target.file_blobs {
+        let ct = fs::read(backup_root.join(&blob.enc_rel_path))?;
+        let dek = deks
+            .get(&blob.stored_in_backup_id)
+            .ok_or_else(|| BackupError::KeyError("missing DEK during reconstruct".to_owned()))?;
+        let aad = format!(
+            "nookrel:backup:obj:{}:blob:{}",
+            blob.stored_in_backup_id, blob.blake3_hex
+        );
+        let z = aead_open_bytes(dek, aad.as_bytes(), &ct)?;
+        let plain = zstd_decompress_bounded(&z, MAX_OFFLINE_DECOMPRESSED_BYTES)?;
+        blobs_out.push((blob.clone(), plain));
+    }
+
+    Ok(ReconstructedPoint {
+        manifest: target,
+        chain_ids: report.chain_ids,
+        db_bytes,
+        blobs: blobs_out,
+    })
+}
+
+fn replicate_chain_to_independent_media(
+    backup_root: &Path,
+    target_root: &Path,
+    chain_ids: &[String],
+) -> Result<(), BackupError> {
+    fs::create_dir_all(target_root).map_err(|e| {
+        BackupError::ReplicationFailed(format!("cannot create replication target dir: {e}"))
+    })?;
+    if let (Ok(c_src), Ok(c_dst)) = (fs::canonicalize(backup_root), fs::canonicalize(target_root))
+        && (c_dst == c_src || c_dst.starts_with(&c_src))
+    {
+        return Err(BackupError::ReplicationFailed(
+            "replication target must be independent from local backup_dir".to_owned(),
+        ));
+    }
+    for cid in chain_ids {
+        let src_pt = backup_root.join("points").join(cid);
+        let dst_pt = target_root.join("points").join(cid);
+        copy_dir_atomic_verified(&src_pt, &dst_pt)?;
+    }
+    Ok(())
+}
+
+fn copy_dir_atomic_verified(src: &Path, dst: &Path) -> Result<(), BackupError> {
+    fs::create_dir_all(dst).map_err(|e| {
+        BackupError::ReplicationFailed(format!("replication mkdir failed ({}): {e}", dst.display()))
+    })?;
+    for entry in fs::read_dir(src).map_err(|e| {
+        BackupError::ReplicationFailed(format!("replication read_dir failed: {e}"))
+    })? {
+        let entry = entry.map_err(|e| BackupError::ReplicationFailed(e.to_string()))?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        let meta = entry
+            .metadata()
+            .map_err(|e| BackupError::ReplicationFailed(e.to_string()))?;
+        if meta.is_dir() {
+            copy_dir_atomic_verified(&src_path, &dst_path)?;
+        } else if meta.is_file() {
+            let bytes = fs::read(&src_path)
+                .map_err(|e| BackupError::ReplicationFailed(format!("read source failed: {e}")))?;
+            let src_sha = sha256_hex(&bytes);
+            if let Ok(existing) = fs::read(&dst_path)
+                && sha256_hex(&existing) == src_sha
+            {
+                continue;
+            }
+            write_atomic_file(&dst_path, &bytes)
+                .map_err(|e| BackupError::ReplicationFailed(format!("write target failed: {e}")))?;
+            let verify_bytes = fs::read(&dst_path)
+                .map_err(|e| BackupError::ReplicationFailed(format!("readback failed: {e}")))?;
+            if sha256_hex(&verify_bytes) != src_sha {
+                return Err(BackupError::ReplicationFailed(format!(
+                    "replicated file checksum mismatch at {}",
+                    dst_path.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn map_point_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BackupRecoveryPointDto> {
+    let miss_raw: String = r.get(18)?;
+    let started: i64 = r.get(22)?;
+    let finished: Option<i64> = r.get(23)?;
+    Ok(BackupRecoveryPointDto {
+        backup_id: r.get(0)?,
+        kind: r.get(1)?,
+        status: r.get(2)?,
+        baseline_id: r.get(3)?,
+        parent_id: r.get(4)?,
+        format_version: r.get(5)?,
+        key_version: r.get(6)?,
+        commit_seq: r.get(7)?,
+        db_data_version: r.get(8)?,
+        sqlite_version: r.get(9)?,
+        auth_generation: r.get(10)?,
+        object_count: r.get::<_, i64>(11)?.max(0) as usize,
+        changed_block_count: r.get::<_, i64>(12)?.max(0) as usize,
+        tombstone_count: r.get::<_, i64>(13)?.max(0) as usize,
+        compressed_bytes: r.get(14)?,
+        manifest_sha256: r.get(15)?,
+        replication_target: r.get(16)?,
+        replication_verified: r.get::<_, i64>(17)? != 0,
+        missing_objects: serde_json::from_str(&miss_raw).unwrap_or_default(),
+        error_message: r.get(19)?,
+        local_path: r.get(20)?,
+        created_by_uid: r.get(21)?,
+        started_at_ms: started,
+        finished_at_ms: finished,
+        expires_at_ms: r.get(24)?,
+        elapsed_ms: finished.map(|f| (f - started).max(0)).unwrap_or(0),
+    })
+}

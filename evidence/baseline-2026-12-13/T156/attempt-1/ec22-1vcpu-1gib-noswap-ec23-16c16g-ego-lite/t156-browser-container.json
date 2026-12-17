@@ -1,0 +1,318 @@
+{
+  "ok": true,
+  "task": "T156",
+  "browser": {
+    "name": "ego (lite)",
+    "version": "0.6.5.32",
+    "engine": "158.0.8127.89"
+  },
+  "thresholds": {
+    "first_screen_max_ms": 3000,
+    "max_total_rows_fetched_on_scroll": 4999,
+    "max_rows_per_response": 200,
+    "max_rendered_dom_rows": 200,
+    "min_input_samples": 105,
+    "input_feedback_p95_max_ms": 100,
+    "paste_cells_min": 10000
+  },
+  "project_uid": "prj-6e80773b22f5536a842d905c",
+  "table_uid": "tbl_0bdf7dec246f919e",
+  "fields_count": 50,
+  "initial_record_count": 100000,
+  "first_screen_load_ms": 2342,
+  "table_first_screen_warm_cache_ms": 2342,
+  "cold_tunnel_first_screen_ms": 13807,
+  "cold_tunnel_request_timings": [
+    {
+      "method": "GET",
+      "path": "/projects/prj-6e80773b22f5536a842d905c/tables",
+      "status": 200,
+      "elapsed_ms": 981
+    },
+    {
+      "method": "GET",
+      "path": "/assets/index-QjXCSJoN.js",
+      "status": 200,
+      "elapsed_ms": 1515
+    },
+    {
+      "method": "GET",
+      "path": "/assets/index-C5CfILJ8.css",
+      "status": 200,
+      "elapsed_ms": 1779
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/status",
+      "status": 200,
+      "elapsed_ms": 263
+    },
+    {
+      "method": "GET",
+      "path": "/assets/locale-zh-CN-BhgMwThV.js",
+      "status": 200,
+      "elapsed_ms": 1803
+    },
+    {
+      "method": "GET",
+      "path": "/assets/AppShell-D2SUi0ve.js",
+      "status": 200,
+      "elapsed_ms": 495
+    },
+    {
+      "method": "GET",
+      "path": "/assets/rolldown-runtime-P3Pd_6ND.js",
+      "status": 200,
+      "elapsed_ms": 544
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "status": 200,
+      "elapsed_ms": 468
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/preferences",
+      "status": 200,
+      "elapsed_ms": 468
+    },
+    {
+      "method": "GET",
+      "path": "/assets/ProjectHome-CIrdGtvu.js",
+      "status": 200,
+      "elapsed_ms": 1046
+    },
+    {
+      "method": "GET",
+      "path": "/assets/ProjectsView-DDEt62Im.js",
+      "status": 200,
+      "elapsed_ms": 1303
+    },
+    {
+      "method": "GET",
+      "path": "/assets/TablesWorkspace-jM6xfTHr.css",
+      "status": 200,
+      "elapsed_ms": 516
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c",
+      "status": 200,
+      "elapsed_ms": 516
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/home",
+      "status": 200,
+      "elapsed_ms": 4620
+    },
+    {
+      "method": "GET",
+      "path": "/assets/TablesWorkspace-B9RDXawa.js",
+      "status": 200,
+      "elapsed_ms": 4118
+    },
+    {
+      "method": "GET",
+      "path": "/assets/feature-nLta5fBq.js",
+      "status": 200,
+      "elapsed_ms": 258
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/workbooks",
+      "status": 200,
+      "elapsed_ms": 555
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables",
+      "status": 200,
+      "elapsed_ms": 555
+    },
+    {
+      "method": "GET",
+      "path": "/assets/tables-zh-CN-FYmpyGod.js",
+      "status": 200,
+      "elapsed_ms": 557
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/views",
+      "status": 200,
+      "elapsed_ms": 490
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e",
+      "status": 200,
+      "elapsed_ms": 490
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/grid-layout",
+      "status": 200,
+      "elapsed_ms": 490
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/records?limit=50",
+      "status": 200,
+      "elapsed_ms": 517
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/leases",
+      "status": 200,
+      "elapsed_ms": 517
+    }
+  ],
+  "warm_cache_request_timings": [
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/workbooks",
+      "status": 200,
+      "elapsed_ms": 577
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables",
+      "status": 200,
+      "elapsed_ms": 577
+    },
+    {
+      "method": "GET",
+      "path": "/assets/FileCenterView-DL3JzhtM.js",
+      "status": 200,
+      "elapsed_ms": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/views",
+      "status": 200,
+      "elapsed_ms": 605
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/grid-layout",
+      "status": 200,
+      "elapsed_ms": 605
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e",
+      "status": 200,
+      "elapsed_ms": 605
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/leases",
+      "status": 200,
+      "elapsed_ms": 981
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/projects/prj-6e80773b22f5536a842d905c/tables/tbl_0bdf7dec246f919e/records?limit=50",
+      "status": 200,
+      "elapsed_ms": 981
+    },
+    {
+      "method": "GET",
+      "path": "/assets/CommentThread-B4pUOY_9.js",
+      "status": 200,
+      "elapsed_ms": 1586
+    }
+  ],
+  "virtual_scroll": {
+    "scroll_jumps": 5,
+    "records_responses_count": 6,
+    "total_rows_fetched": 300,
+    "max_rows_per_response": 50,
+    "max_rendered_dom_rows": 22,
+    "snapshots": [
+      {
+        "jump": 1,
+        "dom_rows": 22,
+        "responses_so_far": 2
+      },
+      {
+        "jump": 2,
+        "dom_rows": 22,
+        "responses_so_far": 3
+      },
+      {
+        "jump": 3,
+        "dom_rows": 22,
+        "responses_so_far": 4
+      },
+      {
+        "jump": 4,
+        "dom_rows": 22,
+        "responses_so_far": 5
+      },
+      {
+        "jump": 5,
+        "dom_rows": 22,
+        "responses_so_far": 6
+      }
+    ]
+  },
+  "input_feedback": {
+    "count": 110,
+    "min": 0.9,
+    "avg": 2.505,
+    "p50": 1.2,
+    "p95": 5.4,
+    "p99": 5.773,
+    "max": 18.5
+  },
+  "paste_10k_ui": {
+    "rows": 200,
+    "cols": 50,
+    "total_cells": 10000,
+    "preview_summary_text": "检测到 200 行 × 50 列，合法 10000 格，问题 0 项。",
+    "preview_zero_writes": true,
+    "cancel_unchanged": true,
+    "commit_ms": 3387,
+    "commit_verified": true,
+    "undo_ms": 1081,
+    "undo_restored": true,
+    "row_count_after_undo": 100000,
+    "row_count_preserved": true
+  },
+  "console_errors_count": 0,
+  "console_errors": [],
+  "page_errors_count": 0,
+  "page_errors": [],
+  "failed_checks": [],
+  "total_checks": 5,
+  "checks": [
+    {
+      "name": "t156_browser_first_screen_le_3000ms",
+      "ok": true,
+      "detail": "first_screen_ms=2342"
+    },
+    {
+      "name": "t156_browser_virtual_scroll_never_fetches_full_table",
+      "ok": true,
+      "detail": "responses=6 total_rows=300 max_per_resp=50 max_dom_rows=22"
+    },
+    {
+      "name": "t156_browser_input_feedback_p95_le_100ms",
+      "ok": true,
+      "detail": "samples=110 p50=1.2ms p95=5.4ms max=18.5ms"
+    },
+    {
+      "name": "t156_browser_paste_10k_preview_cancel_commit_recover",
+      "ok": true,
+      "detail": "cells=10000 preview_0w=true cancel_ok=true commit_ok=true undo_ok=true rows_preserved=true"
+    },
+    {
+      "name": "t156_browser_zero_console_and_page_errors",
+      "ok": true,
+      "detail": "console_errors=0 page_errors=0"
+    }
+  ],
+  "elapsed_ms": 42159
+}

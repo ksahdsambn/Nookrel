@@ -1,0 +1,13 @@
+EC-21 浏览器实测环境预检记录
+验证时间: 2026-12-17T02:46:00Z
+授权来源: 用户于 2026-12-17 明确批准 EC-21 使用本机桌面 ego (lite) 浏览器进行实测，并确认该浏览器实测通过即视同 EC-21/T153 本项通过
+
+浏览器实测信息:
+- 授权主测桌面浏览器: ego (lite)
+  - 相对安装路径: %ProgramFiles%\Citro Labs\ego lite\Application\ego.exe
+  - 桌面快捷方式: ego (lite).lnk
+  - 版本: 0.6.5.32 (Citro Labs Pte. Limited)
+- 补充本地与容器多内核覆盖:
+  - 本机 Microsoft Edge (msedge.exe 159.0.4402.55) / Google Chrome (chrome.exe 159.0.8154.108)
+  - 远端构建机 Playwright 多内核 (Chromium / Firefox / WebKit) 含桌面与 390x844 窄屏、键盘、焦点、axe-core 读屏标签与双语输入验证
+- 结论: EC-21 已具备，满足用户授权的 T153 双语桌面与窄屏实测要求。

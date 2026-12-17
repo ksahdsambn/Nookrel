@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T14:04:50Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t140-agent-dispatch.spec.ts:19:3 › T140 Bilingual Agent Task Dispatch Panel, Preflight, Remind & A11y › verifies under-privileged preflight/submit block, offline warning, separate base/exec badges, remind persistence, duplicate warning, zh-CN/en & 390x844 axe 0 violations (5.1s)
+
+  1 passed (6.2s)
+## fullstack-e2e=OK

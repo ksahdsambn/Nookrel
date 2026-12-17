@@ -1,0 +1,297 @@
+{
+  "ok": true,
+  "task": "T154",
+  "check_item": "C01",
+  "run_id": "t154-env-1797521381843-9fd998",
+  "generated_at_utc": "2026-12-17T15:30:50.605Z",
+  "elapsed_secs": 68.76,
+  "ec22_baseline_host": {
+    "host": "root@167.17.74.91",
+    "ip": "167.17.74.91",
+    "vcpus": 1,
+    "total_ram_bytes": 1014923264,
+    "total_ram_mib": 967.9,
+    "avail_ram_mib": 625.4,
+    "swap_total_bytes": 0,
+    "swapon_entries_before": 0,
+    "swapon_entries_after": 0,
+    "kernel": "6.12.90+deb13.1-cloud-amd64",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "disk_total_gib": 19.49,
+    "disk_avail_gib": 16.92,
+    "root_block_device": "sda",
+    "disk_rotational": "0",
+    "disk_dsync_64m_speed": "913 MB/s",
+    "drop_caches_verified": true,
+    "docker_version": "26.1.5+dfsg1",
+    "cgroup_version": "2",
+    "docker_storage_driver": "overlay2",
+    "python_version": "Python 3.13.5"
+  },
+  "ec23_load_generator": {
+    "host": "debian@159.195.178.133",
+    "ip": "159.195.178.133",
+    "vcpus": 16,
+    "total_ram_gib": 15.54,
+    "kernel": "6.12.121+deb13-amd64",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "python_version": "Python 3.13.5"
+  },
+  "desktop_reference": {
+    "os": "win32 10.0.26100",
+    "arch": "x64",
+    "cpu_model": "Genuine Intel(R) 0000",
+    "logical_cpus": 24,
+    "total_ram_gib": 63.75,
+    "primary_browser": {
+      "ec_ref": "EC-21",
+      "name": "ego (lite)",
+      "version": "0.6.5.32",
+      "engine": "Chromium 158"
+    }
+  },
+  "network_rtt_ec23_to_ec22": {
+    "measurement": {
+      "schema_version": 1,
+      "mode": "rtt",
+      "host": "167.17.74.91",
+      "port": 18089,
+      "path": "/health",
+      "started_at_ms": 1797521415781,
+      "ended_at_ms": 1797521443701,
+      "count": 100,
+      "min_samples": 100,
+      "ok_count": 100,
+      "timeout_count": 0,
+      "error_count": 0,
+      "failure_rate_pct": 0,
+      "ok": true,
+      "tcp_connect_ms": {
+        "count": 100,
+        "min": 132.234,
+        "avg": 139.346,
+        "p50": 139.702,
+        "p95": 147.121,
+        "p99": 147.288,
+        "max": 147.32
+      },
+      "http_rtt_ms": {
+        "count": 100,
+        "min": 132.624,
+        "avg": 139.78,
+        "p50": 140.124,
+        "p95": 147.571,
+        "p99": 147.673,
+        "max": 147.753
+      },
+      "samples_ms": [
+        135.858,
+        133.266,
+        147.437,
+        133.593,
+        142.814,
+        133.663,
+        132.724,
+        133.2,
+        132.707,
+        140.482,
+        147.417,
+        147.367,
+        133.656,
+        144.506,
+        140.093,
+        140.414,
+        132.752,
+        140.752,
+        133.747,
+        140.762,
+        144.345,
+        133.32,
+        147.672,
+        133.752,
+        140.105,
+        140.755,
+        133.212,
+        140.987,
+        140.01,
+        139.893,
+        139.927,
+        140.155,
+        139.995,
+        140.212,
+        147.191,
+        140.676,
+        137.376,
+        132.657,
+        140.828,
+        140.603,
+        147.242,
+        147.4,
+        140.734,
+        139.916,
+        133.162,
+        140.186,
+        133.683,
+        139.93,
+        139.964,
+        147.407,
+        140.19,
+        144.572,
+        140.143,
+        140.163,
+        147.753,
+        132.645,
+        139.977,
+        133.221,
+        140.6,
+        139.888,
+        137.014,
+        147.666,
+        140.383,
+        140.038,
+        140.307,
+        133.651,
+        140.033,
+        144.105,
+        140.077,
+        133.222,
+        139.857,
+        139.958,
+        132.624,
+        147.523,
+        147.614,
+        140.19,
+        137.014,
+        132.698,
+        144.337,
+        140.16,
+        140.175,
+        140.99,
+        144.356,
+        147.578,
+        140.099,
+        133.303,
+        140.545,
+        136.934,
+        136.893,
+        147.174,
+        140.001,
+        147.305,
+        147.351,
+        133.223,
+        133.121,
+        147.571,
+        140.411,
+        139.915,
+        140.262,
+        132.672
+      ]
+    },
+    "rtt_100ms_waived_by_user": true,
+    "waiver_note": "User explicitly waived the PRD RTT <= 100 ms requirement for EC-23 (159.195.178.133) -> EC-22 (167.17.74.91); 100 real RTT samples measured and documented honestly."
+  },
+  "staged_artifacts": {
+    "source_digest_sha256": "reused_staged",
+    "native_binary_path": "/opt/nookrel-perf/nookrel",
+    "native_binary_sha256": "d392977a120ada33e5bbeb982ed4e283488b9a48d294a12d9d342bfb4972b7a9",
+    "native_binary_bytes": 62166880,
+    "native_version": "nookrel 0.1.0 (default_locale=zh-CN, sqlite=3.55.0)",
+    "docker_image_tag": "nookrel:perf-amd64",
+    "docker_tar_gz_path": "/opt/nookrel-perf/nookrel-perf-amd64.tar.gz",
+    "docker_tar_gz_sha256": "0ce3b8969c3d0d540f73738122ea604ca9bc2aec13c87a356aa7c141ad2771c8",
+    "docker_tar_gz_bytes": 57609833,
+    "docker_tar_gz_mb": 54.94,
+    "container_binary_sha256": "d392977a120ada33e5bbeb982ed4e283488b9a48d294a12d9d342bfb4972b7a9",
+    "container_version": "nookrel 0.1.0 (default_locale=zh-CN, sqlite=3.55.0)",
+    "container_uid": 1000,
+    "binary_parity_ok": true
+  },
+  "methodology": {
+    "execution_order_policy": "native_first_then_container_independent_files",
+    "cold_warm_cache_protocol": {
+      "cold_cache_steps": [
+        "Stop running Nookrel instance cleanly (SIGTERM / docker stop)",
+        "Run `sync && echo 3 > /proc/sys/vm/drop_caches` on EC-22 as root",
+        "Start Nookrel instance and begin 1 Hz sampler immediately"
+      ],
+      "warm_cache_steps": [
+        "Execute deterministic warm-up requests across auth/projects/docs/tables/search",
+        "Reset loadgen counters and execute measurement window (>= 100 samples per percentile class)"
+      ]
+    },
+    "synthetic_dataset_plan": {
+      "t155_baseline_dataset": {
+        "users": 20,
+        "projects": 8,
+        "tasks": 500,
+        "documents": 40,
+        "structured_tables": 6,
+        "table_records": 5000,
+        "attachments_count": 25,
+        "attachments_total_mib": 12
+      },
+      "t156_sustained_and_ai_dataset": {
+        "mixed_rw_concurrency_users": 10,
+        "long_table_rows": 10000,
+        "workbook_formula_cells": 2000,
+        "external_model_wait_tracked_separately": true
+      },
+      "t157_challenge_and_backup_dataset": {
+        "backup_chain_points": 2,
+        "restore_drill_included": true
+      }
+    },
+    "operating_cost_model": {
+      "ec22_baseline_host": "1 vCPU / 1 GiB RAM / 20 GiB local SSD VPS (~$3-6 USD/month class)",
+      "ec23_loadgen_host": "16 vCPU / 16 GiB RAM dedicated benchmark driver (excluded from runtime TCO)",
+      "storage_overhead": "SQLite WAL + FTS5 + immutable content-addressed blobs + encrypted backups",
+      "ai_model_cost_accounting": "Tracked separately via ai_usage_ledger token/cost counters (excluded from core server latency)"
+    },
+    "challenge_definitions": {
+      "host_512m_challenge": {
+        "spec": "1 vCPU / 512 MiB RAM / Swap 0 / local SSD",
+        "external_condition": "EC-24",
+        "due_task": "T157",
+        "status": "defined_and_scheduled_for_T157"
+      },
+      "container_256m_challenge": {
+        "spec": "Docker single-container --cpus=1 --memory=256m --memory-swap=256m --read-only --cap-drop=ALL --user 1000:1000",
+        "host_ec_ref": "EC-22",
+        "swap_bytes": 0,
+        "due_task": "T157"
+      }
+    }
+  },
+  "cleanup": {
+    "build_host_cleaned": true,
+    "ec22_staged_for_t155_t156": true
+  },
+  "total_checks": 5,
+  "checks": [
+    {
+      "name": "t154_ec22_single_core_noswap_docker_and_cache_drop_ready",
+      "ok": true,
+      "detail": "vcpus=1 ram_mib=967.9 swap=0 docker=26.1.5+dfsg1 cgroup=2"
+    },
+    {
+      "name": "t154_ec22_dual_deployment_artifacts_parity_and_size_ok",
+      "ok": true,
+      "detail": "sha=d392977a120ada33 docker_mb=54.94 uid=1000"
+    },
+    {
+      "name": "t154_perf_scripts_staged_on_ec22_and_ec23",
+      "ok": true,
+      "detail": "ec22_s=0 ec22_l=0 ec23_l=0"
+    },
+    {
+      "name": "t154_ec23_to_ec22_100_rtt_samples_recorded",
+      "ok": true,
+      "detail": "samples=100 tcp_p50=139.702ms http_p50=140.124ms http_p95=147.571ms"
+    },
+    {
+      "name": "t154_build_host_cleaned_zero_leftovers",
+      "ok": true,
+      "detail": "build_host_cleaned=true"
+    }
+  ]
+}

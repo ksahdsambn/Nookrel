@@ -1,0 +1,206 @@
+{
+  "ok": true,
+  "task": "T148",
+  "run_id": "t148-1797479078455-067026",
+  "build_host": "debian@51.161.87.152",
+  "ec20_host": "debian@159.195.178.133",
+  "ec20_target_dir_cleaned": "/home/debian/nookrel-backup-test/t148-1797479078455-067026",
+  "elapsed_secs": 44.4,
+  "sla_max_secs": 3600,
+  "key_separation": {
+    "local_key_material_leaks": 0,
+    "local_plaintext_canary_hits": 0
+  },
+  "ec20_sha256_parity": {
+    "ok": true,
+    "local_file_count": 51,
+    "remote_file_count": 51,
+    "missing_on_remote": [],
+    "extra_on_remote": [],
+    "mismatched": []
+  },
+  "ec20_plaintext_hits": 0,
+  "cleanup": {
+    "ec20_cleaned": true,
+    "build_host_cleaned": true
+  },
+  "inner_drill": {
+    "ok": true,
+    "base_url": "http://127.0.0.1:8080",
+    "project_uid": "prj-3badead0c7930a55053ffd86",
+    "full_backup": {
+      "backup_id": "bak_full_75328bd43e8ef1bd",
+      "kind": "full",
+      "status": "published",
+      "sqlite_version": "3.55.0",
+      "auth_generation": 1,
+      "object_count": 37,
+      "manifest_sha256": "5f5af837ab1719e739d65f7a72b4c3f62fe17303cd2c9d4cfc58ada40f18b80c",
+      "elapsed_ms": 542
+    },
+    "incremental_backup": {
+      "backup_id": "bak_incremental_7709308385f04b12",
+      "kind": "incremental",
+      "status": "published",
+      "baseline_id": "bak_full_75328bd43e8ef1bd",
+      "parent_id": "bak_full_75328bd43e8ef1bd",
+      "object_count": 36,
+      "changed_block_count": 9,
+      "tombstone_count": 2,
+      "manifest_sha256": "628a818b1cc5874f5c1409556c6740ac27ef1e8ffec71c00bce1fcd0a830f7b1",
+      "elapsed_ms": 514
+    },
+    "offline_export": {
+      "export_id": "offbak_f15b8690c425ebff",
+      "format_version": "nookrel-offline-backup/1",
+      "key_version": 1,
+      "archive_sha256": "773ac9d2a4d58624e3dd4760b300d0eb4ad347d1d4d988a0fbef089e3e0698ae",
+      "archive_size_bytes": 96961,
+      "object_count": 36,
+      "verified_blobs": 1,
+      "key_material_embedded": false
+    },
+    "inner_elapsed_ms": 4647,
+    "total_checks": 18,
+    "checks": [
+      {
+        "name": "t148_auth_status_200",
+        "ok": true,
+        "detail": "status=200 initialized=false"
+      },
+      {
+        "name": "t148_bootstrap_setup_201",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t148_root_admin_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t148_backup_config_updated_200",
+        "ok": true,
+        "detail": "status=200 replica=/replica offline=/offline"
+      },
+      {
+        "name": "t148_seed_project_201",
+        "ok": true,
+        "detail": "status=201 project=prj-3badead0c7930a55053ffd86"
+      },
+      {
+        "name": "t148_seed_initial_task_ok",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t148_seed_structured_table_ok",
+        "ok": true,
+        "detail": "status=201 table=tbl_f5c646236b0cb00e"
+      },
+      {
+        "name": "t148_seed_table_record_ok",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t148_seed_uploaded_file_blobs_ok",
+        "ok": true,
+        "detail": "fileA=fil_ba9b6f58f32c924b fileB=fil_1b5da6ec1fb980f7"
+      },
+      {
+        "name": "t148_full_online_backup_published_under_concurrent_rw_and_delete",
+        "ok": true,
+        "detail": "status=201 id=bak_full_75328bd43e8ef1bd pt_status=published objs=37 sqlite=3.55.0 elapsed_ms=542"
+      },
+      {
+        "name": "t148_full_backup_verify_ok",
+        "ok": true,
+        "detail": "status=200 ok=true blocks=35 blobs=2"
+      },
+      {
+        "name": "t148_post_full_mutations_upload_c_delete_a_ok",
+        "ok": true,
+        "detail": "fileC=fil_f6910ef022fc5b66 delA_status=200"
+      },
+      {
+        "name": "t148_incremental_backup_published_with_chain_links",
+        "ok": true,
+        "detail": "status=201 id=bak_incremental_7709308385f04b12 baseline=bak_full_75328bd43e8ef1bd changed_blocks=9 tombstones=2"
+      },
+      {
+        "name": "t148_incremental_backup_full_chain_verify_ok",
+        "ok": true,
+        "detail": "status=200 chain=bak_full_75328bd43e8ef1bd->bak_incremental_7709308385f04b12 blocks=35 blobs=1"
+      },
+      {
+        "name": "t148_replication_failure_rejected_never_published",
+        "ok": true,
+        "detail": "status=502 pt_status=undefined code=BACKUP_REPLICATION_FAILED err="
+      },
+      {
+        "name": "t148_failed_replication_not_published_prior_chain_intact",
+        "ok": true,
+        "detail": "total_points=3 bad_published=false prior_intact=true"
+      },
+      {
+        "name": "t148_offline_export_created_zero_embedded_key",
+        "ok": true,
+        "detail": "status=201 export_id=offbak_f15b8690c425ebff size=96961 objs=36"
+      },
+      {
+        "name": "t148_offline_verify_independent_key_ok",
+        "ok": true,
+        "detail": "status=200 ok=true blobs=1 objs=36"
+      }
+    ]
+  },
+  "total_checks": 27,
+  "outer_checks": [
+    {
+      "name": "t148_ec20_prepare_isolated_dirs_and_separate_backup_key",
+      "ok": true,
+      "detail": "status=0 stderr="
+    },
+    {
+      "name": "t148_ec20_inner_http_drill_passed",
+      "ok": true,
+      "detail": "checks=18 full=bak_full_75328bd43e8ef1bd incr=bak_incremental_7709308385f04b12"
+    },
+    {
+      "name": "t148_ec20_zero_key_or_plaintext_leak_in_backup_replica_offline",
+      "ok": true,
+      "detail": "key_leaks=0 canary_hits=0"
+    },
+    {
+      "name": "t148_ec20_source_replica_nonempty",
+      "ok": true,
+      "detail": "source_files=51"
+    },
+    {
+      "name": "t148_ec20_remote_independent_media_replication_ok",
+      "ok": true,
+      "detail": "ec20_host=debian@159.195.178.133 target=/home/debian/nookrel-backup-test/t148-1797479078455-067026 stream_bytes=174080"
+    },
+    {
+      "name": "t148_ec20_remote_sha256_1to1_match",
+      "ok": true,
+      "detail": "local=51 remote=51 missing=0 extra=0 mismatched=0"
+    },
+    {
+      "name": "t148_ec20_remote_zero_plaintext_secrets_or_canaries",
+      "ok": true,
+      "detail": "plaintext_hits=0"
+    },
+    {
+      "name": "t148_ec20_elapsed_within_1h_sla",
+      "ok": true,
+      "detail": "elapsed_secs=44.4 limit=3600"
+    },
+    {
+      "name": "t148_ec20_cleanup_verified_zero_leftovers",
+      "ok": true,
+      "detail": "ec20_cleaned=true build_cleaned=true"
+    }
+  ]
+}

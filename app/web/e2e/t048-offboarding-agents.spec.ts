@@ -138,10 +138,15 @@ test.describe("T048 Offboarding handover & Agent management UI", () => {
     expect(taskAfter.created_by_uid).toBe(bobUid);
     expect(taskAfter.assignee_uid).toBe(carolUid);
 
-    // Switch to Agents tab -> pause, resume, verify owner is Carol, run axe-core zh-CN
+    // Switch to Agents tab -> verify T146 handover paused Agent for service-identity reconfirmation, reconfirm it, then pause & resume
     await page.getByTestId("settings-tab-agents").click();
     const row = page.getByTestId(`agent-row-${agentUid}`);
     await expect(row).toContainText(carolUser);
+    await expect(page.getByTestId(`agent-reconfirm-badge-${agentUid}`)).toBeVisible();
+    await expect(row).toContainText("paused");
+    await page.getByTestId(`agent-reconfirm-btn-${agentUid}`).click();
+    await expect(page.getByTestId(`agent-reconfirm-badge-${agentUid}`)).toHaveCount(0);
+    await expect(row).toContainText("active");
     await page.getByTestId(`agent-pause-${agentUid}`).click();
     await expect(row).toContainText("paused");
     await page.getByTestId(`agent-resume-${agentUid}`).click();

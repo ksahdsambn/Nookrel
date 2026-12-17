@@ -1,0 +1,219 @@
+## clients-t141-start 2026-12-16T14:53:16Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:99DF
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t141-live-69379:8080",
+  "projects": {
+    "main": "prj-48a077c9c916e148aa09b383",
+    "archive": "prj-51bdb665abd752273e4ed5fb"
+  },
+  "agents": {
+    "agent_a": "agt_3fb4bc5ff1d924cc",
+    "agent_b": "agt_e51c61d55d1d249b"
+  },
+  "use_sdk": true,
+  "mcp_transport": "official-sdk",
+  "tasks": {
+    "t1_progress_and_approval": "tsk_cb5d50c6b0a2c0cd633a",
+    "t2_rejected_approval": "tsk_4c36f029eedaea12913e",
+    "t3_blocked_missing_perm": "tsk_d43a7dc76de89b413406",
+    "t4_reassigned": "tsk_79caaaf0cb018ef8b589",
+    "t5_cancelled": "tsk_c73f70057453f3f526cf",
+    "t6_archived_project": "tsk_f5c8219d0336cf0d13a0",
+    "t7_revoked_agent": "tsk_6f54a5dc1cadce68c7f9"
+  },
+  "secrets_redacted": {
+    "agent_a_rest": "nka_***60",
+    "agent_a_mcp": "nka_***0c",
+    "agent_b_rest": "nka_***d2",
+    "agent_b_mcp": "nka_***f5",
+    "t1_lease_initial": "nkl_***26",
+    "t1_lease_resumed": "nkl_***97"
+  },
+  "total_checks": 36,
+  "checks": [
+    {
+      "name": "t141_auth_status_200",
+      "ok": true,
+      "detail": "status=200 initialized=false"
+    },
+    {
+      "name": "t141_bootstrap_setup_201",
+      "ok": true,
+      "detail": "status=201 admin_uid=usr-119ca7006999abe0a3245c9d"
+    },
+    {
+      "name": "t141_root_admin_login_200",
+      "ok": true,
+      "detail": "status=200 user_uid=usr-119ca7006999abe0a3245c9d"
+    },
+    {
+      "name": "t141_create_proj_main_201",
+      "ok": true,
+      "detail": "status=201 project=prj-48a077c9c916e148aa09b383"
+    },
+    {
+      "name": "t141_create_proj_arch_201",
+      "ok": true,
+      "detail": "status=201 project=prj-51bdb665abd752273e4ed5fb"
+    },
+    {
+      "name": "t141_create_agent_a_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_3fb4bc5ff1d924cc rest=nka_***60 mcp=nka_***0c"
+    },
+    {
+      "name": "t141_create_agent_b_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_e51c61d55d1d249b rest=nka_***d2 mcp=nka_***f5"
+    },
+    {
+      "name": "t141_s1_dispatch_t1_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_cb5d50c6b0a2c0cd633a"
+    },
+    {
+      "name": "t141_s1_claim_t1_rest_ok",
+      "ok": true,
+      "detail": "status=200 gen=1 lease=nkl_***26"
+    },
+    {
+      "name": "t141_s1_rest_progress_running_and_sanitized",
+      "ok": true,
+      "detail": "status=200 state=running pct=40 leaked=false"
+    },
+    {
+      "name": "t141_s1_task_comments_sanitized_no_raw_secret",
+      "ok": true,
+      "detail": "status=200 has_redacted=true leaked=false"
+    },
+    {
+      "name": "t141_s1_project_activity_sanitized_no_raw_secret",
+      "ok": true,
+      "detail": "status=200 has_redacted=true leaked=false"
+    },
+    {
+      "name": "t141_s2_pause_approval_releases_lease_keeps_in_progress",
+      "ok": true,
+      "detail": "status=200 exec=waiting_approval task_status=in_progress"
+    },
+    {
+      "name": "t141_s2_rest_poll_does_not_redispatch_waiting_approval",
+      "ok": true,
+      "detail": "status=200 shows_t1=false"
+    },
+    {
+      "name": "t141_s2_mcp_poll_does_not_redispatch_waiting_approval",
+      "ok": true,
+      "detail": "transport=official-sdk shows_t1=false"
+    },
+    {
+      "name": "t141_s2_old_lease_rejected_while_waiting_approval",
+      "ok": true,
+      "detail": "status=409 code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t141_s2_human_approve_transitions_to_waiting_pickup",
+      "ok": true,
+      "detail": "status=200 exec=waiting_pickup"
+    },
+    {
+      "name": "t141_s2_old_lease_still_rejected_after_approval",
+      "ok": true,
+      "detail": "status=409 code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t141_s2_mcp_reclaims_t1_after_approval_new_generation",
+      "ok": true,
+      "detail": "isError=false gen=4 lease=nkl_***97"
+    },
+    {
+      "name": "t141_s2_mcp_progress_80_succeeds",
+      "ok": true,
+      "detail": "isError=false state=running pct=80"
+    },
+    {
+      "name": "t141_s3_dispatch_t2_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_4c36f029eedaea12913e"
+    },
+    {
+      "name": "t141_s3_mcp_claim_t2_ok",
+      "ok": true,
+      "detail": "isError=false gen=1"
+    },
+    {
+      "name": "t141_s3_mcp_pause_approval_t2_ok",
+      "ok": true,
+      "detail": "isError=false exec=waiting_approval"
+    },
+    {
+      "name": "t141_s3_reject_approval_sets_blocked",
+      "ok": true,
+      "detail": "status=200 exec=blocked task_status=blocked"
+    },
+    {
+      "name": "t141_s3_reject_approval_notifies_assigner",
+      "ok": true,
+      "detail": "before=1 after=3"
+    },
+    {
+      "name": "t141_s4_dispatch_t3_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_d43a7dc76de89b413406"
+    },
+    {
+      "name": "t141_s4_mcp_claim_t3_ok",
+      "ok": true,
+      "detail": "isError=false gen=1"
+    },
+    {
+      "name": "t141_s4_mcp_block_sets_blocked_and_releases_lease",
+      "ok": true,
+      "detail": "isError=false exec=blocked task_status=blocked"
+    },
+    {
+      "name": "t141_s4_old_lease_rejected_after_block",
+      "ok": true,
+      "detail": "isError=true code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t141_s5_reassign_t4_cuts_off_old_agent_a",
+      "ok": true,
+      "detail": "reassign_status=200 old_prog_status=403 code=FORBIDDEN"
+    },
+    {
+      "name": "t141_s5_cancel_t5_cuts_off_executor",
+      "ok": true,
+      "detail": "cancel_status=200 old_prog_status=409 code=TASK_CANCELLED"
+    },
+    {
+      "name": "t141_s5_archive_proj_cuts_off_executor",
+      "ok": true,
+      "detail": "archive_status=200 old_prog_status=409 code=PROJECT_ARCHIVED"
+    },
+    {
+      "name": "t141_s5_agent_b_claims_t7_mcp_ok",
+      "ok": true,
+      "detail": "isError=false gen=1"
+    },
+    {
+      "name": "t141_s5_emergency_revoke_agent_b_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t141_s5_revoked_agent_b_progress_rejected",
+      "ok": true,
+      "detail": "sdk_rejected_401"
+    },
+    {
+      "name": "t141_output_secrets_and_lease_tokens_redacted_clean",
+      "ok": true,
+      "detail": "verified_zero_raw_secrets=16"
+    }
+  ]
+}
+## clients-t141=OK

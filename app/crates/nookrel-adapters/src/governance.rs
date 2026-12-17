@@ -113,7 +113,7 @@ impl GovernanceService {
         Ok(db_gen.max(sidecar_gen))
     }
 
-    fn persist_sidecar_generation(&self, gen_val: i64) -> Result<(), GovernanceError> {
+    pub(crate) fn persist_sidecar_generation(&self, gen_val: i64) -> Result<(), GovernanceError> {
         fs::create_dir_all(&self.state_dir).map_err(|e| GovernanceError::Io(e.to_string()))?;
         fs::write(self.auth_generation_sidecar_path(), format!("{gen_val}\n"))
             .map_err(|e| GovernanceError::Io(e.to_string()))?;

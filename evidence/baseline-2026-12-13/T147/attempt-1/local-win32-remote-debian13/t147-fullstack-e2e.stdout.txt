@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T20:34:23Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t147-recycle-export-import.spec.ts:25:3 › T147 Full-Resource Recycle Bin & Verifiable Project Export/Import Package › verifies archived project export (zero secrets/private AI), manifest verify, re-import with explicit permission confirmation, recycle bin restore, bilingual & 390x844 axe 0 violations (6.1s)
+
+  1 passed (7.2s)
+## fullstack-e2e=OK

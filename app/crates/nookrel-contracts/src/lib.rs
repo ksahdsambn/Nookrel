@@ -4,6 +4,8 @@
 //! database driver, or OS I/O runtime.
 
 pub mod api;
+pub mod backup;
+pub mod ops;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

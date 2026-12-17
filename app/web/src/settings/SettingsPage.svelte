@@ -47,46 +47,126 @@
     open_tasks: Array<{ task_uid: string; project_name: string; title: string; status: string }>;
     project_memberships: Array<{ project_uid: string; project_name: string; role: string }>;
     owned_agents: Array<{ agent_uid: string; display_name: string; status: string }>;
+    pending_approvals?: Array<{ approval_uid: string; project_uid: string; status: string }>;
+    pending_deliveries?: Array<{ delivery_uid: string; task_uid: string; project_uid: string }>;
+    owned_automations?: Array<{ rule_uid: string; name: string; project_uid: string; enabled: boolean }>;
   }
 
-  interface AgentSummary {
-    agent_uid: string;
-    display_name: string;
-    responsibility: string;
-    owner_user_uid: string;
-    owner_username: string;
-    status: string;
-    rest_enabled: boolean;
-    mcp_enabled: boolean;
-    project_count: number;
+  interface WorkspaceBasicSettings {
+    workspace_name: string;
+    default_locale: string;
+    default_timezone: string;
   }
 
   let avatarColor = $state("#1d4ed8");
   let avatarInitials = $state("");
   let defaultHome = $state<"projects" | "mine">("projects");
   let timezone = $state("UTC");
+  let wsName = $state("Nookrel");
+  let wsDefaultLocale = $state<"zh-CN" | "en">("zh-CN");
+  let wsDefaultTimezone = $state("UTC");
   let members = $state<SessionUser[]>([]);
-  let agents = $state<AgentSummary[]>([]);
   let offboardPreview = $state<OffboardingPreview | null>(null);
   let handoverToUid = $state("");
-  let agentOwnerDrafts = $state<Record<string, string>>({});
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
   let AiModelsComp = $state<Component<any> | null>(null);
+  let AgentMgmtComp = $state<Component<any> | null>(null);
+  let ApiMgmtComp = $state<Component<any> | null>(null);
+  let AutomationsComp = $state<Component<any> | null>(null);
+  let MigrationComp = $state<Component<any> | null>(null);
+  let BackupMgmtComp = $state<Component<any> | null>(null);
+  let RuntimeStatusComp = $state<Component<any> | null>(null);
 
   const activeTab = $derived.by(() => {
     if (routePath.startsWith("/settings/security")) return "security";
+    if (routePath.startsWith("/settings/basic")) return "basic";
     if (routePath.startsWith("/settings/members")) return "members";
     if (routePath.startsWith("/settings/agents")) return "agents";
+    if (routePath.startsWith("/settings/api")) return "api";
+    if (routePath.startsWith("/settings/automations")) return "automations";
+    if (routePath.startsWith("/settings/migration")) return "migration";
+    if (routePath.startsWith("/settings/backups")) return "backups";
+    if (routePath.startsWith("/settings/status")) return "status";
     if (routePath.startsWith("/settings/models")) return "models";
     return "profile";
   });
 
   async function ensureAiModelsPanel(): Promise<void> {
     if (!AiModelsComp && user.team_role === "root_admin") {
-      const mod = await import("./AiModelsPanel.svelte");
-      AiModelsComp = mod.default;
+      try {
+        const mod = await import("./AiModelsPanel.svelte");
+        AiModelsComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureAgentMgmtPanel(): Promise<void> {
+    if (!AgentMgmtComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./AgentManagementPanel.svelte");
+        AgentMgmtComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureApiMgmtPanel(): Promise<void> {
+    if (!ApiMgmtComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./ApiManagementPanel.svelte");
+        ApiMgmtComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureAutomationsPanel(): Promise<void> {
+    if (!AutomationsComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./AutomationRulesPanel.svelte");
+        AutomationsComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureMigrationPanel(): Promise<void> {
+    if (!MigrationComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./MigrationSettingsPanel.svelte");
+        MigrationComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureBackupMgmtPanel(): Promise<void> {
+    if (!BackupMgmtComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./BackupManagementPanel.svelte");
+        BackupMgmtComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
+
+  async function ensureRuntimeStatusPanel(): Promise<void> {
+    if (!RuntimeStatusComp && user.team_role === "root_admin") {
+      try {
+        const mod = await import("./RuntimeStatusPanel.svelte");
+        RuntimeStatusComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
     }
   }
 
@@ -95,9 +175,53 @@
     void ensureAiModelsPanel();
   }
 
+  function openAgentsTab(): void {
+    onNavigate("/settings/agents");
+    void loadMembers();
+    void ensureAgentMgmtPanel();
+  }
+
+  function openApiTab(): void {
+    onNavigate("/settings/api");
+    void ensureApiMgmtPanel();
+  }
+
+  function openAutomationsTab(): void {
+    onNavigate("/settings/automations");
+    void ensureAutomationsPanel();
+  }
+
+  function openMigrationTab(): void {
+    onNavigate("/settings/migration");
+    void ensureMigrationPanel();
+  }
+
+  function openBackupsTab(): void {
+    onNavigate("/settings/backups");
+    void ensureBackupMgmtPanel();
+  }
+
+  function openStatusTab(): void {
+    onNavigate("/settings/status");
+    void ensureRuntimeStatusPanel();
+  }
+
   $effect(() => {
-    if (activeTab === "models" && user.team_role === "root_admin") {
+    if (user.team_role !== "root_admin") return;
+    if (activeTab === "models") {
       void ensureAiModelsPanel();
+    } else if (activeTab === "agents") {
+      void ensureAgentMgmtPanel();
+    } else if (activeTab === "api") {
+      void ensureApiMgmtPanel();
+    } else if (activeTab === "automations") {
+      void ensureAutomationsPanel();
+    } else if (activeTab === "migration") {
+      void ensureMigrationPanel();
+    } else if (activeTab === "backups") {
+      void ensureBackupMgmtPanel();
+    } else if (activeTab === "status") {
+      void ensureRuntimeStatusPanel();
     }
   });
 
@@ -192,19 +316,6 @@
     }
   }
 
-  async function loadAgents(): Promise<void> {
-    if (user.team_role !== "root_admin") return;
-    try {
-      const res = await apiRequest<{ agents: AgentSummary[] }>("/api/v1/agents");
-      agents = res.agents;
-      const drafts: Record<string, string> = {};
-      for (const a of res.agents) drafts[a.agent_uid] = a.owner_user_uid;
-      agentOwnerDrafts = drafts;
-    } catch (e) {
-      errorMsg = formatErr(e);
-    }
-  }
-
   async function openOffboardPreview(targetUid: string): Promise<void> {
     busy = true;
     errorMsg = null;
@@ -235,7 +346,6 @@
       offboardPreview = null;
       infoMsg = t("settings.members.updated");
       await loadMembers();
-      await loadAgents();
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -243,39 +353,37 @@
     }
   }
 
-  async function updateAgentOwner(agentUid: string): Promise<void> {
-    const nextOwner = agentOwnerDrafts[agentUid];
-    if (!nextOwner) return;
-    busy = true;
-    errorMsg = null;
-    infoMsg = null;
+  async function loadWorkspaceSettings(): Promise<void> {
+    if (user.team_role !== "root_admin") return;
     try {
-      await apiRequest(`/api/v1/agents/${agentUid}/owner`, {
-        method: "POST",
-        csrf: true,
-        body: { owner_user_uid: nextOwner },
-      });
-      infoMsg = t("settings.members.updated");
-      await loadAgents();
-    } catch (e) {
-      errorMsg = formatErr(e);
-    } finally {
-      busy = false;
+      const ws = await apiRequest<WorkspaceBasicSettings>("/api/v1/admin/workspace-settings");
+      wsName = ws.workspace_name || "Nookrel";
+      wsDefaultLocale = ws.default_locale === "en" ? "en" : "zh-CN";
+      wsDefaultTimezone = ws.default_timezone || "UTC";
+    } catch {
+      // Ignore if endpoint not initialized
     }
   }
 
-  async function updateAgentStatus(agentUid: string, nextStatus: "active" | "paused"): Promise<void> {
+  async function saveWorkspaceSettings(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
     busy = true;
     errorMsg = null;
     infoMsg = null;
     try {
-      await apiRequest(`/api/v1/agents/${agentUid}/status`, {
+      const updated = await apiRequest<WorkspaceBasicSettings>("/api/v1/admin/workspace-settings", {
         method: "POST",
         csrf: true,
-        body: { status: nextStatus },
+        body: {
+          workspace_name: wsName.trim() || "Nookrel",
+          default_locale: wsDefaultLocale,
+          default_timezone: wsDefaultTimezone.trim() || "UTC",
+        },
       });
-      infoMsg = t("settings.members.updated");
-      await loadAgents();
+      wsName = updated.workspace_name;
+      wsDefaultLocale = updated.default_locale === "en" ? "en" : "zh-CN";
+      wsDefaultTimezone = updated.default_timezone;
+      infoMsg = t("settings.workspace.saved");
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -285,7 +393,7 @@
 
   onMount(() => {
     void loadMembers();
-    void loadAgents();
+    void loadWorkspaceSettings();
   });
 </script>
 
@@ -328,13 +436,54 @@
         class="nk-button"
         aria-pressed={activeTab === "agents"}
         data-testid="settings-tab-agents"
-        onclick={() => {
-          onNavigate("/settings/agents");
-          void loadMembers();
-          void loadAgents();
-        }}
+        onclick={openAgentsTab}
       >
         {t("settings.nav.agents")}
+      </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "api"}
+        data-testid="settings-tab-api"
+        onclick={openApiTab}
+      >
+        {t("settings.nav.api")}
+      </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "automations"}
+        data-testid="settings-tab-automations"
+        onclick={openAutomationsTab}
+      >
+        {t("settings.nav.automations")}
+      </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "migration"}
+        data-testid="settings-tab-migration"
+        onclick={openMigrationTab}
+      >
+        {t("settings.nav.migration")}
+      </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "backups"}
+        data-testid="settings-tab-backups"
+        onclick={openBackupsTab}
+      >
+        {t("settings.nav.backups")}
+      </button>
+      <button
+        type="button"
+        class="nk-button"
+        aria-pressed={activeTab === "status"}
+        data-testid="settings-tab-status"
+        onclick={openStatusTab}
+      >
+        {t("settings.nav.status")}
       </button>
       <button
         type="button"
@@ -408,6 +557,113 @@
         {t("ui.state.save_pref_btn")}
       </button>
     </form>
+
+    {#if user.team_role === "root_admin"}
+      <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid var(--nk-border);" />
+      <h2>{t("settings.workspace.title")}</h2>
+      <form
+        onsubmit={(e) => void saveWorkspaceSettings(e)}
+        style="max-width: 28rem;"
+        data-testid="workspace-basic-settings-form"
+      >
+        <div class="nk-field">
+          <label for="nk-ws-name">{t("settings.workspace.name")}</label>
+          <input
+            id="nk-ws-name"
+            class="nk-input"
+            type="text"
+            required
+            data-testid="workspace-name-input"
+            bind:value={wsName}
+          />
+        </div>
+        <div class="nk-field">
+          <label for="nk-ws-locale">{t("settings.workspace.default_locale")}</label>
+          <select
+            id="nk-ws-locale"
+            class="nk-input"
+            data-testid="workspace-locale-select"
+            bind:value={wsDefaultLocale}
+          >
+            <option value="zh-CN">简体中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="nk-field">
+          <label for="nk-ws-tz">{t("settings.workspace.default_timezone")}</label>
+          <input
+            id="nk-ws-tz"
+            class="nk-input"
+            type="text"
+            required
+            data-testid="workspace-timezone-input"
+            bind:value={wsDefaultTimezone}
+          />
+        </div>
+        <button
+          type="submit"
+          class="nk-button nk-button-primary"
+          disabled={busy}
+          data-testid="workspace-settings-save-btn"
+        >
+          {t("settings.workspace.save_btn")}
+        </button>
+      </form>
+    {/if}
+  {:else if activeTab === "basic"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else}
+      <h2>{t("settings.workspace.title")}</h2>
+      <form
+        onsubmit={(e) => void saveWorkspaceSettings(e)}
+        style="max-width: 28rem;"
+        data-testid="workspace-basic-settings-form"
+      >
+        <div class="nk-field">
+          <label for="nk-ws-basic-name">{t("settings.workspace.name")}</label>
+          <input
+            id="nk-ws-basic-name"
+            class="nk-input"
+            type="text"
+            required
+            data-testid="workspace-name-input"
+            bind:value={wsName}
+          />
+        </div>
+        <div class="nk-field">
+          <label for="nk-ws-basic-locale">{t("settings.workspace.default_locale")}</label>
+          <select
+            id="nk-ws-basic-locale"
+            class="nk-input"
+            data-testid="workspace-locale-select"
+            bind:value={wsDefaultLocale}
+          >
+            <option value="zh-CN">简体中文</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="nk-field">
+          <label for="nk-ws-basic-tz">{t("settings.workspace.default_timezone")}</label>
+          <input
+            id="nk-ws-basic-tz"
+            class="nk-input"
+            type="text"
+            required
+            data-testid="workspace-timezone-input"
+            bind:value={wsDefaultTimezone}
+          />
+        </div>
+        <button
+          type="submit"
+          class="nk-button nk-button-primary"
+          disabled={busy}
+          data-testid="workspace-settings-save-btn"
+        >
+          {t("settings.workspace.save_btn")}
+        </button>
+      </form>
+    {/if}
   {:else if activeTab === "security"}
     <AccountSecurityPanel {t} {status} {user} {onLogout} {onRefreshStatus} />
   {:else if activeTab === "members"}
@@ -493,7 +749,13 @@
           <h3>{t("settings.offboard.btn")}: {offboardPreview.username}</h3>
           <p class="nk-muted" data-testid="offboard-counts">
             {t("project.tab.tasks")}: {offboardPreview.open_tasks.length} ·
-            {t("settings.nav.agents")}: {offboardPreview.owned_agents.length}
+            {t("settings.nav.agents")}: {offboardPreview.owned_agents.length} ·
+            {t("settings.offboard.pending_approvals")}: {offboardPreview.pending_approvals?.length ?? 0} ·
+            {t("settings.offboard.pending_deliveries")}: {offboardPreview.pending_deliveries?.length ?? 0} ·
+            {t("settings.offboard.owned_automations")}: {offboardPreview.owned_automations?.length ?? 0}
+          </p>
+          <p class="nk-muted" style="font-size: 0.88rem;">
+            {t("settings.offboard.reconfirm_notice")}
           </p>
           <div class="nk-field" style="max-width: 20rem;">
             <label for="nk-handover-to">{t("settings.offboard.to")}</label>
@@ -523,62 +785,50 @@
   {:else if activeTab === "agents"}
     {#if user.team_role !== "root_admin"}
       <ViewStateBanner {t} state="forbidden" />
+    {:else if AgentMgmtComp}
+      <AgentMgmtComp {t} {locale} {members} />
     {:else}
-      <h2>{t("settings.nav.agents")}</h2>
-      <ul class="nk-list" data-testid="settings-agents-list">
-        {#each agents as a (a.agent_uid)}
-          <li class="nk-list-item" data-testid={`agent-row-${a.agent_uid}`}>
-            <div>
-              <strong>{a.display_name}</strong>
-              <span class="nk-muted"> · {a.status} · {t("settings.agents.owner")}: {a.owner_username}</span>
-            </div>
-            <div class="nk-row" style="gap: 0.5rem;">
-              <label class="nk-sr-only" for={`owner-${a.agent_uid}`}>{t("settings.agents.owner")}</label>
-              <select
-                id={`owner-${a.agent_uid}`}
-                class="nk-input"
-                style="width: auto;"
-                data-testid={`agent-owner-select-${a.agent_uid}`}
-                bind:value={agentOwnerDrafts[a.agent_uid]}
-              >
-                {#each members.filter((x) => x.status === "active") as cand (cand.user_uid)}
-                  <option value={cand.user_uid}>{cand.username}</option>
-                {/each}
-              </select>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                data-testid={`agent-save-owner-${a.agent_uid}`}
-                onclick={() => void updateAgentOwner(a.agent_uid)}
-              >
-                {t("settings.agents.owner")}
-              </button>
-              {#if a.status === "active"}
-                <button
-                  type="button"
-                  class="nk-button"
-                  disabled={busy}
-                  data-testid={`agent-pause-${a.agent_uid}`}
-                  onclick={() => void updateAgentStatus(a.agent_uid, "paused")}
-                >
-                  {t("settings.agents.pause")}
-                </button>
-              {:else}
-                <button
-                  type="button"
-                  class="nk-button"
-                  disabled={busy}
-                  data-testid={`agent-resume-${a.agent_uid}`}
-                  onclick={() => void updateAgentStatus(a.agent_uid, "active")}
-                >
-                  {t("settings.agents.resume")}
-                </button>
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {:else if activeTab === "api"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if ApiMgmtComp}
+      <ApiMgmtComp {t} {locale} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {:else if activeTab === "automations"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if AutomationsComp}
+      <AutomationsComp {t} {locale} {user} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {:else if activeTab === "migration"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if MigrationComp}
+      <MigrationComp {t} {locale} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {:else if activeTab === "backups"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if BackupMgmtComp}
+      <BackupMgmtComp {t} {locale} {user} {onRefreshStatus} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
+    {/if}
+  {:else if activeTab === "status"}
+    {#if user.team_role !== "root_admin"}
+      <ViewStateBanner {t} state="forbidden" />
+    {:else if RuntimeStatusComp}
+      <RuntimeStatusComp {t} {locale} />
+    {:else}
+      <p class="nk-muted">{t("ui.state.loading")}</p>
     {/if}
   {:else if activeTab === "models"}
     {#if user.team_role !== "root_admin"}

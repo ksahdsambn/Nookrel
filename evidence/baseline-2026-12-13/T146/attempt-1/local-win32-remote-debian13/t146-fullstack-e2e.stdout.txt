@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T19:46:03Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t146-handover-settings-copy.spec.ts:19:3 › T146 Settings Consolidation, Offboarding Handover w/ Service-Identity Reconfirmation, Project Copy Isolation & A11y › verifies workspace settings, 8 admin settings tabs, expanded offboarding handover + Agent reconfirm gate, safe project copy, migration panel, non-admin RBAC & zh-CN/en 390x844 axe 0 violations (9.9s)
+
+  1 passed (10.9s)
+## fullstack-e2e=OK

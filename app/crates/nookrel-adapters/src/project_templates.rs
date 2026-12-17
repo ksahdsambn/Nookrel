@@ -9,6 +9,8 @@ use thiserror::Error;
 use crate::db::{DbError, DbPool};
 use crate::observability::record_denied_audit;
 use crate::projects::{HomeModuleConfig, HomeQuickLink, default_home_modules};
+use crate::table_fields::register_field_dependency;
+use serde_json::{Value, json};
 
 #[derive(Debug, Error)]
 pub enum TemplateError {
@@ -91,6 +93,8 @@ pub struct ProjectCopyResourceCounts {
     pub docs: i64,
     pub files: i64,
     pub members: i64,
+    pub has_ai_context: bool,
+    pub automations: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +113,10 @@ pub struct ProjectCopySelection {
     pub include_files: bool,
     #[serde(default)]
     pub include_members: bool,
+    #[serde(default)]
+    pub include_ai_context: bool,
+    #[serde(default)]
+    pub include_automations: bool,
     #[serde(default)]
     pub selected_member_uids: Vec<String>,
     /// Explicit mapping for cross-project relation targets: source_target_table_uid -> dest_target_table_uid
@@ -130,6 +138,8 @@ impl Default for ProjectCopySelection {
             include_records: false,
             include_files: false,
             include_members: false,
+            include_ai_context: false,
+            include_automations: false,
             selected_member_uids: Vec::new(),
             relation_target_mappings: HashMap::new(),
         }
@@ -138,9 +148,14 @@ impl Default for ProjectCopySelection {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CopyProjectInput {
+    #[serde(alias = "name")]
     pub new_name: String,
     #[serde(default)]
     pub selection: ProjectCopySelection,
+    #[serde(default)]
+    pub include_ai_context: bool,
+    #[serde(default)]
+    pub include_automations: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -152,9 +167,12 @@ pub struct CopyProjectResult {
     pub view_uid_map: HashMap<String, String>,
     pub doc_uid_map: HashMap<String, String>,
     pub file_uid_map: HashMap<String, String>,
+    pub automation_uid_map: HashMap<String, String>,
     pub copied_records_count: usize,
     pub copied_files_count: usize,
     pub copied_members_count: usize,
+    pub copied_ai_context: bool,
+    pub copied_automations_count: usize,
     pub rebuilt_references_count: usize,
     pub mapped_relations_count: usize,
     pub always_excluded: Vec<String>,
@@ -824,6 +842,19 @@ impl ProjectTemplateService {
                     params![pid],
                     |r| r.get(0),
                 )?;
+                let has_ai_context: bool = conn
+                    .query_row(
+                        "SELECT 1 FROM project_ai_configs WHERE project_id = ?1",
+                        params![pid],
+                        |_| Ok(true),
+                    )
+                    .optional()?
+                    .unwrap_or(false);
+                let automations: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM automation_rules WHERE project_id = ?1",
+                    params![pid],
+                    |r| r.get(0),
+                )?;
                 Ok(ProjectCopyOptionsSummary {
                     source_project_uid: puid,
                     source_project_name: pname,
@@ -836,6 +867,8 @@ impl ProjectTemplateService {
                         docs,
                         files,
                         members,
+                        has_ai_context,
+                        automations,
                     },
                     defaults: ProjectCopySelection::default(),
                     always_excluded: always_excluded_list(),
@@ -870,7 +903,13 @@ impl ProjectTemplateService {
         let actor = actor_uid.to_owned();
         let rid = request_id.to_owned();
         let src_puid = source_project_uid.to_owned();
-        let sel = input.selection;
+        let mut sel = input.selection;
+        if input.include_ai_context {
+            sel.include_ai_context = true;
+        }
+        if input.include_automations {
+            sel.include_automations = true;
+        }
 
         let res: Result<CopyProjectResult, TemplateError> = self
             .pool
@@ -1058,7 +1097,9 @@ impl ProjectTemplateService {
 
                     // Pass 2: insert tables, fields (with remapped config_json), and views (with remapped config_json)
                     for (old_tid, old_tuid, tname, tdesc, old_primary) in &tables {
-                        let new_tuid = table_uid_map.get(old_tuid).unwrap();
+                        let Some(new_tuid) = table_uid_map.get(old_tuid) else {
+                            continue;
+                        };
                         let new_primary = field_uid_map
                             .get(old_primary)
                             .cloned()
@@ -1091,7 +1132,9 @@ impl ProjectTemplateService {
                                 cfg,
                             ) in fields
                             {
-                                let new_fuid = field_uid_map.get(old_fuid).unwrap();
+                                let Some(new_fuid) = field_uid_map.get(old_fuid) else {
+                                    continue;
+                                };
                                 let remapped_cfg = remap_json_str(
                                     cfg,
                                     &[&field_cfg_table_map, &field_uid_map],
@@ -1487,7 +1530,9 @@ impl ProjectTemplateService {
                             let Some(&new_tid) = table_id_map.get(&old_tid) else {
                                 continue;
                             };
-                            let new_ruid = record_uid_map.get(&old_ruid).unwrap();
+                            let Some(new_ruid) = record_uid_map.get(&old_ruid) else {
+                                continue;
+                            };
                             let mut remapped = serde_json::Map::new();
                             if let Ok(serde_json::Value::Object(map)) =
                                 serde_json::from_str::<serde_json::Value>(&vj)
@@ -1802,7 +1847,9 @@ impl ProjectTemplateService {
                             preview_meta,
                         ) in versions
                         {
-                            let new_vuid = vuid_map.get(&old_vuid).unwrap();
+                            let Some(new_vuid) = vuid_map.get(&old_vuid) else {
+                                continue;
+                            };
                             tx.execute(
                                 "INSERT INTO file_versions (
                                     version_uid, file_id, version_no, blob_id, original_name,
@@ -1899,7 +1946,9 @@ impl ProjectTemplateService {
                         old_block_order_json,
                     ) in docs
                     {
-                        let new_duid = doc_uid_map.get(&old_duid).unwrap();
+                        let Some(new_duid) = doc_uid_map.get(&old_duid) else {
+                            continue;
+                        };
                         let blocks: Vec<BlkRow> = bstmt
                             .query_map(params![old_did], |r| {
                                 Ok((
@@ -1972,7 +2021,9 @@ impl ProjectTemplateService {
                         for (old_buid, btype, attrs_json, content_json, bplain, pos, chash) in
                             blocks
                         {
-                            let new_buid = blk_uid_map.get(&old_buid).unwrap();
+                            let Some(new_buid) = blk_uid_map.get(&old_buid) else {
+                                continue;
+                            };
                             let new_attrs = remap_json_str(&attrs_json, &ref_maps);
                             let new_content = remap_json_str(&content_json, &ref_maps);
                             let new_bplain = remap_str_with_maps(&bplain, &ref_maps);
@@ -2068,6 +2119,293 @@ impl ProjectTemplateService {
                     )?;
                 }
 
+                // 8. Optional AI project context copy (NON-SECRET fields only; NEVER copies provider
+                //    secrets, default_model_uid bindings, or private AI sessions/messages!).
+                let mut copied_ai_context = false;
+                if sel.include_ai_context {
+                    type AiCfgRow = (
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                    );
+                    let src_cfg: Option<AiCfgRow> = tx
+                        .query_row(
+                            "SELECT background, role_prompt, glossary_json, reference_doc_uids_json,
+                                    prompt_templates_json, project_rules, allowed_content_policy_json,
+                                    allowed_actions_policy_json, outbound_data_policy_json
+                             FROM project_ai_configs
+                             WHERE project_id = ?1",
+                            params![src_pid],
+                            |r| {
+                                Ok((
+                                    r.get(0)?,
+                                    r.get(1)?,
+                                    r.get(2)?,
+                                    r.get(3)?,
+                                    r.get(4)?,
+                                    r.get(5)?,
+                                    r.get(6)?,
+                                    r.get(7)?,
+                                    r.get(8)?,
+                                ))
+                            },
+                        )
+                        .optional()?;
+                    if let Some((
+                        background,
+                        role_prompt,
+                        glossary_json,
+                        ref_doc_uids_json,
+                        prompt_templates_json,
+                        project_rules,
+                        allowed_content_policy_json,
+                        allowed_actions_policy_json,
+                        outbound_data_policy_json,
+                    )) = src_cfg
+                    {
+                        let remapped_ref_docs = if sel.include_docs && !doc_uid_map.is_empty() {
+                            let old_docs: Vec<String> =
+                                serde_json::from_str(&ref_doc_uids_json).unwrap_or_default();
+                            let mapped: Vec<String> = old_docs
+                                .into_iter()
+                                .filter_map(|d| doc_uid_map.get(&d).cloned())
+                                .collect();
+                            serde_json::to_string(&mapped).unwrap_or_else(|_| "[]".to_owned())
+                        } else {
+                            "[]".to_owned()
+                        };
+                        tx.execute(
+                            "INSERT INTO project_ai_configs (
+                                project_id, project_uid, background, role_prompt, glossary_json,
+                                default_model_uid, reference_doc_uids_json, prompt_templates_json,
+                                project_rules, allowed_content_policy_json, allowed_actions_policy_json,
+                                outbound_data_policy_json, updated_by_uid, updated_at_ms, version
+                             ) VALUES (?1, ?2, ?3, ?4, ?5, NULL, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 1)",
+                            params![
+                                new_pid,
+                                new_puid,
+                                background,
+                                role_prompt,
+                                glossary_json,
+                                remapped_ref_docs,
+                                prompt_templates_json,
+                                project_rules,
+                                allowed_content_policy_json,
+                                allowed_actions_policy_json,
+                                outbound_data_policy_json,
+                                actor,
+                                now
+                            ],
+                        )?;
+                        copied_ai_context = true;
+                    }
+                }
+
+                // 9. Optional automation rules structure copy: ALWAYS created disabled (enabled = 0),
+                //    fresh rule_uid, remapped table/field/doc/view UIDs, zero preauth/webhook/run history!
+                let mut automation_uid_map: HashMap<String, String> = HashMap::new();
+                let mut copied_automations_count = 0usize;
+                if sel.include_automations {
+                    type AutoRow = (
+                        String,
+                        String,
+                        String,
+                        Option<String>,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        String,
+                        i64,
+                        i64,
+                    );
+                    let mut astmt = tx.prepare(
+                        "SELECT rule_uid, name, description, template_key, trigger_type,
+                                schedule_spec_json, timezone, filter_json, action_type,
+                                action_config_json, approval_threshold, max_runs_per_day,
+                                max_trigger_depth
+                         FROM automation_rules
+                         WHERE project_id = ?1
+                         ORDER BY created_at_ms ASC",
+                    )?;
+                    let rules: Vec<AutoRow> = astmt
+                        .query_map(params![src_pid], |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                                r.get(6)?,
+                                r.get(7)?,
+                                r.get(8)?,
+                                r.get(9)?,
+                                r.get(10)?,
+                                r.get(11)?,
+                                r.get(12)?,
+                            ))
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    drop(astmt);
+
+                    let mut proj_map: HashMap<String, String> = HashMap::new();
+                    proj_map.insert(src_puid.clone(), new_puid.clone());
+                    let ref_maps: [&HashMap<String, String>; 6] = [
+                        &proj_map,
+                        &table_uid_map,
+                        &field_uid_map,
+                        &view_uid_map,
+                        &doc_uid_map,
+                        &file_uid_map,
+                    ];
+
+                    for (
+                        old_ruid,
+                        rname,
+                        rdesc,
+                        tpl_key,
+                        ttype,
+                        sched_json,
+                        tz,
+                        filter_json,
+                        atype,
+                        acfg_json,
+                        appr_th,
+                        max_runs,
+                        max_depth,
+                    ) in rules
+                    {
+                        let new_ruid = gen_underscore_uid("aut");
+                        let new_filter = remap_json_str(&filter_json, &ref_maps);
+                        let new_acfg = remap_json_str(&acfg_json, &ref_maps);
+                        if new_filter != filter_json || new_acfg != acfg_json {
+                            rebuilt_references_count += 1;
+                        }
+                        tx.execute(
+                            "INSERT INTO automation_rules (
+                                rule_uid, project_id, project_uid, name, description, template_key,
+                                enabled, paused_by_archive, trigger_type, schedule_spec_json,
+                                timezone, filter_json, action_type, action_config_json,
+                                executor_kind, executor_uid, approval_threshold, preauth_uid,
+                                max_runs_per_day, max_trigger_depth, notify_on_failure_uid,
+                                next_run_at_ms, last_run_at_ms, created_by_uid,
+                                created_at_ms, updated_at_ms
+                             ) VALUES (
+                                ?1, ?2, ?3, ?4, ?5, ?6,
+                                0, 0, ?7, ?8,
+                                ?9, ?10, ?11, ?12,
+                                'human', ?13, ?14, NULL,
+                                ?15, ?16, ?13,
+                                NULL, NULL, ?13,
+                                ?17, ?17
+                             )",
+                            params![
+                                new_ruid,
+                                new_pid,
+                                new_puid,
+                                rname,
+                                rdesc,
+                                tpl_key,
+                                ttype,
+                                sched_json,
+                                tz,
+                                new_filter,
+                                atype,
+                                new_acfg,
+                                actor,
+                                appr_th,
+                                max_runs,
+                                max_depth,
+                                now
+                            ],
+                        )?;
+
+                        // Register field dependencies in destination project if fields were copied
+                        if sel.include_fields_and_views {
+                            let f_val: Value =
+                                serde_json::from_str(&new_filter).unwrap_or_else(|_| json!({}));
+                            let a_val: Value =
+                                serde_json::from_str(&new_acfg).unwrap_or_else(|_| json!({}));
+                            let dep_tuid = a_val
+                                .get("table_uid")
+                                .and_then(Value::as_str)
+                                .or_else(|| f_val.get("table_uid").and_then(Value::as_str))
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty());
+                            if let Some(dtuid) = dep_tuid {
+                                let dest_tid: Option<i64> = tx
+                                    .query_row(
+                                        "SELECT id FROM tbl_tables
+                                         WHERE project_id = ?1 AND table_uid = ?2 AND deleted_at_ms IS NULL",
+                                        params![new_pid, dtuid],
+                                        |r| r.get(0),
+                                    )
+                                    .optional()?;
+                                if let Some(tid) = dest_tid {
+                                    let mut ref_fields: HashSet<String> = HashSet::new();
+                                    for arr in [
+                                        a_val.get("input_field_uids").and_then(Value::as_array),
+                                        f_val.get("watched_field_uids").and_then(Value::as_array),
+                                        a_val.get("referenced_field_uids").and_then(Value::as_array),
+                                    ]
+                                    .into_iter()
+                                    .flatten()
+                                    {
+                                        for item in arr {
+                                            if let Some(s) =
+                                                item.as_str().map(str::trim).filter(|s| !s.is_empty())
+                                            {
+                                                ref_fields.insert(s.to_owned());
+                                            }
+                                        }
+                                    }
+                                    for s in [
+                                        a_val.get("target_field_uid").and_then(Value::as_str),
+                                        a_val.get("field_uid").and_then(Value::as_str),
+                                    ]
+                                    .into_iter()
+                                    .flatten()
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    {
+                                        ref_fields.insert(s.to_owned());
+                                    }
+                                    for fuid in ref_fields {
+                                        let _ = register_field_dependency(
+                                            &tx,
+                                            tid,
+                                            &fuid,
+                                            "automation",
+                                            &new_ruid,
+                                            &rname,
+                                            &json!({
+                                                "kind": "automation_rule",
+                                                "dep_type": "automation_rule",
+                                                "rule_uid": new_ruid,
+                                                "table_uid": dtuid,
+                                                "action_type": atype,
+                                            }),
+                                            now,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        automation_uid_map.insert(old_ruid, new_ruid);
+                        copied_automations_count += 1;
+                    }
+                }
+
                 tx.commit()?;
                 Ok(Ok(CopyProjectResult {
                     project_uid: new_puid,
@@ -2077,9 +2415,12 @@ impl ProjectTemplateService {
                     view_uid_map,
                     doc_uid_map,
                     file_uid_map,
+                    automation_uid_map,
                     copied_records_count,
                     copied_files_count,
                     copied_members_count,
+                    copied_ai_context,
+                    copied_automations_count,
                     rebuilt_references_count,
                     mapped_relations_count,
                     always_excluded: always_excluded_list(),
@@ -2136,6 +2477,7 @@ fn always_excluded_list() -> Vec<String> {
     vec![
         "credentials".to_owned(),
         "provider_secrets".to_owned(),
+        "webhooks".to_owned(),
         "private_sessions".to_owned(),
         "audit_history".to_owned(),
         "enabled_automations".to_owned(),

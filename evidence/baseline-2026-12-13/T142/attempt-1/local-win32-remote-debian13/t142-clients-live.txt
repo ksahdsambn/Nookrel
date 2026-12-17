@@ -1,0 +1,198 @@
+## clients-t142-start 2026-12-16T16:06:30Z
+## server-ready=OK
+## server-listen-sockets-hex=0B00007F:8421,00000000:1F90
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t142-live-655320:8080",
+  "project_uid": "prj-b4ab55ce7c0e976258f38ce2",
+  "agent_uid": "agt_de1f3b8746b78fd8",
+  "doc1_uid": "doc-c75dc1f9e42e60532106",
+  "use_sdk": true,
+  "mcp_transport": "official-sdk",
+  "tasks": {
+    "t1_review_return_takeover": "tsk_4105fe4bd1ba41e2388a",
+    "t2_unverified_no_autocomplete": "tsk_4db6e240c2af7e743d7a",
+    "t3_verified_autocomplete": "tsk_57fb549bb8f81fc947ea"
+  },
+  "deliveries": {
+    "t1_rev1_returned": "dlv_9582c137064bc21b18a4",
+    "t1_rev2_approved": "dlv_e77456f7e67df9876749"
+  },
+  "seven_group_parity": {
+    "groups_verified": 7,
+    "openapi_paths_count": 71,
+    "mcp_tools_count": 78
+  },
+  "secrets_redacted": {
+    "agent_rest_token": "nka_***4a",
+    "agent_mcp_token": "nka_***18",
+    "t1_lease1": "nkl_***a6",
+    "t1_lease2": "nkl_***33",
+    "t1_lease3": "nkl_***99"
+  },
+  "total_checks": 32,
+  "checks": [
+    {
+      "name": "t142_auth_status_200",
+      "ok": true,
+      "detail": "status=200 initialized=false"
+    },
+    {
+      "name": "t142_bootstrap_setup_201",
+      "ok": true,
+      "detail": "status=201 admin_uid=usr-7db1cf4fd7bdbb7b7d75f4d4"
+    },
+    {
+      "name": "t142_root_admin_login_200",
+      "ok": true,
+      "detail": "status=200 user_uid=usr-7db1cf4fd7bdbb7b7d75f4d4"
+    },
+    {
+      "name": "t142_create_editor_assigner_201",
+      "ok": true,
+      "detail": "status=201 uid=usr-80fe9bc1eeb40fd8ae13c291"
+    },
+    {
+      "name": "t142_create_proj_admin_201",
+      "ok": true,
+      "detail": "status=201 uid=usr-14e36604bf4f797c6d2b49c9"
+    },
+    {
+      "name": "t142_create_project_201",
+      "ok": true,
+      "detail": "status=201 project=prj-b4ab55ce7c0e976258f38ce2"
+    },
+    {
+      "name": "t142_assign_project_roles_200",
+      "ok": true,
+      "detail": "assigner=200 padmin=200"
+    },
+    {
+      "name": "t142_human_reviewers_login_200",
+      "ok": true,
+      "detail": "assigner=200 padmin=200"
+    },
+    {
+      "name": "t142_create_real_doc1_201",
+      "ok": true,
+      "detail": "status=201 doc=doc-c75dc1f9e42e60532106"
+    },
+    {
+      "name": "t142_create_agent_dev_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_de1f3b8746b78fd8 rest=nka_***4a mcp=nka_***18"
+    },
+    {
+      "name": "t142_s1_assigner_dispatches_t1_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_4105fe4bd1ba41e2388a"
+    },
+    {
+      "name": "t142_s1_claim1_rest_ok",
+      "ok": true,
+      "detail": "status=200 gen=1"
+    },
+    {
+      "name": "t142_s1_reclaim2_after_expiry_ok",
+      "ok": true,
+      "detail": "status=200 gen=3"
+    },
+    {
+      "name": "t142_s1_old_lease_deliver_rejected_409",
+      "ok": true,
+      "detail": "status=409 code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t142_s1_valid_rest_deliver_rev1_pending_review_in_progress",
+      "ok": true,
+      "detail": "status=200 rev=1 verified=true del_status=pending_review exec=pending_review task_status=in_progress"
+    },
+    {
+      "name": "t142_s1_rest_poll_does_not_redispatch_pending_review",
+      "ok": true,
+      "detail": "status=200 shows_t1=false"
+    },
+    {
+      "name": "t142_s1_mcp_poll_does_not_redispatch_pending_review",
+      "ok": true,
+      "detail": "transport=official-sdk shows_t1=false"
+    },
+    {
+      "name": "t142_s2_assigner_returns_rev1_keeps_in_progress",
+      "ok": true,
+      "detail": "status=200 del=returned exec=waiting_pickup task=in_progress"
+    },
+    {
+      "name": "t142_s2_committed_doc1_intact_after_return",
+      "ok": true,
+      "detail": "status=200 doc=doc-c75dc1f9e42e60532106"
+    },
+    {
+      "name": "t142_s2_mcp_reclaims_t1_for_rev2_ok",
+      "ok": true,
+      "detail": "isError=false gen=6"
+    },
+    {
+      "name": "t142_s2_mcp_submits_rev2_pending_review",
+      "ok": true,
+      "detail": "isError=false rev=2 status=pending_review"
+    },
+    {
+      "name": "t142_s2_mcp_deliveries_list_shows_rev1_and_rev2",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "t142_s2_rest_deliveries_list_parity_rev1_and_rev2",
+      "ok": true,
+      "detail": "rest_count=2 mcp_count=2"
+    },
+    {
+      "name": "t142_s2_downgrade_assigner_to_viewer_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t142_s2_downgraded_assigner_approve_rejected_403",
+      "ok": true,
+      "detail": "status=403 code=REVIEWER_PERMISSION_REQUIRED"
+    },
+    {
+      "name": "t142_s2_proj_admin_mine_shows_rev2_with_reviewer_takeover",
+      "ok": true,
+      "detail": "status=200 found=true takeover=true"
+    },
+    {
+      "name": "t142_s2_proj_admin_takeover_approves_rev2_completed_done",
+      "ok": true,
+      "detail": "status=200 del=approved exec=completed task=done"
+    },
+    {
+      "name": "t142_s2_activity_attributes_independent_agent_and_channel",
+      "ok": true,
+      "detail": "activities=10 attributed=true"
+    },
+    {
+      "name": "t142_s3_unverified_broken_link_does_not_auto_complete",
+      "ok": true,
+      "detail": "status=200 verified=false del=pending_review exec=pending_review"
+    },
+    {
+      "name": "t142_s3_verified_mcp_deliver_auto_completes_with_report",
+      "ok": true,
+      "detail": "isError=false verified=true del=auto_completed exec=completed task=done"
+    },
+    {
+      "name": "t142_s4_prd_11_2_seven_group_rest_openapi_and_mcp_parity",
+      "ok": true,
+      "detail": "openapi_paths=71 mcp_tools=78 missing_rest=[] missing_mcp=[]"
+    },
+    {
+      "name": "t142_output_secrets_and_lease_tokens_redacted_clean",
+      "ok": true,
+      "detail": "verified_zero_raw_secrets=11"
+    }
+  ]
+}
+## clients-t142=OK

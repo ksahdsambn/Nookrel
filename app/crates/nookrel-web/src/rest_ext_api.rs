@@ -17,7 +17,7 @@
 //!   controlled large-result references (`ext_result_refs`, `410 RESULT_REF_EXPIRED`).
 
 use crate::auth_api::{
-    AppServices, request_id, require_active_session, require_services,
+    AppServices, now_ms, request_id, require_active_session, require_services,
 };
 use crate::{WebState, with_private_headers};
 use axum::body::Bytes;
@@ -27,6 +27,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
+use nookrel_adapters::agent_dispatch::{DEFAULT_POLL_AFTER_SECS, SubmitDeliveryInput};
+use nookrel_adapters::agent_management::RequestMemberChangeInput;
 use nookrel_adapters::external_ops::{
     ApproveProjectRequestInput, CreateProjectRequestInput, EXT_API_VERSION, ExtActivityQuery,
     ExtCompleteTaskInput, ExtCreateCommentInput, ExtCreateDocInput, ExtCreateTaskInput,
@@ -44,6 +46,7 @@ pub fn rest_ext_routes() -> Router<WebState> {
     Router::new()
         .route("/api/v1/openapi.json", get(get_openapi_spec))
         .route("/api/v1/ext/meta", get(ext_get_meta))
+        .route("/api/v1/ext/agent/tasks/poll", get(ext_poll_agent_tasks))
         .route("/api/v1/ext/projects", get(ext_list_projects))
         .route(
             "/api/v1/ext/projects/creation-requests",
@@ -66,6 +69,10 @@ pub fn rest_ext_routes() -> Router<WebState> {
             get(ext_list_project_activity),
         )
         .route(
+            "/api/v1/ext/projects/{project_uid}/member-changes",
+            get(ext_list_member_changes).post(ext_request_member_change),
+        )
+        .route(
             "/api/v1/ext/projects/{project_uid}/tasks",
             get(ext_list_tasks).post(ext_create_task),
         )
@@ -76,6 +83,34 @@ pub fn rest_ext_routes() -> Router<WebState> {
         .route(
             "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/complete",
             post(ext_complete_task),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/claim",
+            post(ext_claim_agent_task),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/renew",
+            post(ext_renew_agent_task_lease),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/progress",
+            post(ext_report_agent_task_progress),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/block",
+            post(ext_block_agent_task),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/pause-approval",
+            post(ext_pause_agent_task_approval),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliver",
+            post(ext_submit_agent_task_delivery),
+        )
+        .route(
+            "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliveries",
+            get(ext_list_agent_task_deliveries),
         )
         .route(
             "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/comments",
@@ -379,6 +414,20 @@ async fn ext_get_meta(State(state): State<WebState>, headers: HeaderMap) -> Resp
         Err(r) => return r,
     };
     let meta = services.external_ops.build_meta(&auth.caller, auth.rate_limit);
+    let _ = services
+        .agent_management
+        .record_call_log(
+            &auth.caller.agent_uid,
+            Some(&auth.caller.token_uid),
+            "rest",
+            "GET /api/v1/ext/meta",
+            None,
+            "allowed",
+            200,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await;
     ext_json_response(StatusCode::OK, &meta, &auth)
 }
 
@@ -407,13 +456,988 @@ async fn ext_list_projects(
         .list_authorized_projects_page(&auth.caller, query.cursor.as_deref(), limit)
         .await
     {
-        Ok(page) => ext_json_response(StatusCode::OK, &page, &auth),
-        Err(e) => ext_error_response(
-            e,
+        Ok(page) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects",
+                    None,
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &page, &auth)
+        }
+        Err(e) => {
+            let (status_u16, _) = e.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects",
+                    None,
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                e,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_request_member_change(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path(project_uid): Path<String>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let clean_puid = project_uid.trim();
+    if auth
+        .caller
+        .scoped_project_uid
+        .as_deref()
+        .is_some_and(|sp| sp != clean_puid)
+    {
+        let _ = services
+            .agent_management
+            .record_call_log(
+                &auth.caller.agent_uid,
+                Some(&auth.caller.token_uid),
+                "rest",
+                "POST /api/v1/ext/projects/{project_uid}/member-changes",
+                Some(clean_puid),
+                "denied",
+                404,
+                &auth.request_id,
+                now_ms(),
+            )
+            .await;
+        return ext_error_response(
+            ExternalOpsError::NotFound("project not found".to_owned()),
             auth.caller.effective_locale,
             &auth.request_id,
             Some(auth.rate_limit),
-        ),
+        );
+    }
+    let input: RequestMemberChangeInput = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    match services
+        .agent_management
+        .request_agent_member_change(
+            &auth.caller.agent_uid,
+            "rest",
+            clean_puid,
+            input,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(rec) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/member-changes",
+                    Some(clean_puid),
+                    "allowed",
+                    201,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::CREATED, &json!({ "request": rec }), &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/member-changes",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_list_member_changes(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path(project_uid): Path<String>,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let clean_puid = project_uid.trim();
+    if auth
+        .caller
+        .scoped_project_uid
+        .as_deref()
+        .is_some_and(|sp| sp != clean_puid)
+    {
+        return ext_error_response(
+            ExternalOpsError::NotFound("project not found".to_owned()),
+            auth.caller.effective_locale,
+            &auth.request_id,
+            Some(auth.rate_limit),
+        );
+    }
+    let Some(grant) = auth.caller.grants.iter().find(|g| g.project_uid == clean_puid) else {
+        let _ = services
+            .agent_management
+            .record_call_log(
+                &auth.caller.agent_uid,
+                Some(&auth.caller.token_uid),
+                "rest",
+                "GET /api/v1/ext/projects/{project_uid}/member-changes",
+                Some(clean_puid),
+                "denied",
+                404,
+                &auth.request_id,
+                now_ms(),
+            )
+            .await;
+        return ext_error_response(
+            ExternalOpsError::NotFound("project not found".to_owned()),
+            auth.caller.effective_locale,
+            &auth.request_id,
+            Some(auth.rate_limit),
+        );
+    };
+    if !grant.granted_actions.iter().any(|a| a == "member_manage") {
+        let _ = services
+            .agent_management
+            .record_call_log(
+                &auth.caller.agent_uid,
+                Some(&auth.caller.token_uid),
+                "rest",
+                "GET /api/v1/ext/projects/{project_uid}/member-changes",
+                Some(clean_puid),
+                "denied",
+                403,
+                &auth.request_id,
+                now_ms(),
+            )
+            .await;
+        return ext_error_response(
+            ExternalOpsError::CodedForbidden {
+                code: "MEMBER_MANAGE_NOT_GRANTED",
+                detail: "agent lacks explicit member_manage grant on this project".to_owned(),
+            },
+            auth.caller.effective_locale,
+            &auth.request_id,
+            Some(auth.rate_limit),
+        );
+    }
+    match services
+        .agent_management
+        .list_member_change_requests(clean_puid, Some(&auth.caller.agent_uid))
+        .await
+    {
+        Ok(requests) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects/{project_uid}/member-changes",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &json!({ "requests": requests }), &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects/{project_uid}/member-changes",
+                    Some(clean_puid),
+                    "error",
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawPollAgentTasksQuery {
+    #[serde(default)]
+    project_uid: Option<String>,
+    #[serde(default)]
+    limit: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ExtClaimTaskBody {
+    #[serde(default)]
+    holder_id: Option<String>,
+    #[serde(default)]
+    lease_ttl_secs: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtRenewLeaseBody {
+    lease_token: String,
+    lease_generation: i64,
+    #[serde(default)]
+    lease_ttl_secs: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtProgressBody {
+    lease_token: String,
+    lease_generation: i64,
+    percent: i64,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    step_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtBlockTaskBody {
+    lease_token: String,
+    lease_generation: i64,
+    kind: String,
+    #[serde(default)]
+    reason: String,
+    #[serde(default)]
+    next_step: Option<String>,
+    #[serde(default)]
+    missing_permissions: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ExtPauseApprovalBody {
+    lease_token: String,
+    lease_generation: i64,
+    approval_uid: String,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+async fn ext_poll_agent_tasks(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Query(query): Query<RawPollAgentTasksQuery>,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let limit = match parse_optional_limit(query.limit.as_deref()) {
+        Ok(v) => v,
+        Err(e) => {
+            return ext_error_response(
+                e,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let proj_filter = query
+        .project_uid
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    match services
+        .agent_dispatch
+        .poll_pending_dispatches(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            proj_filter,
+            limit,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(items) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/agent/tasks/poll",
+                    proj_filter,
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(
+                StatusCode::OK,
+                &json!({
+                    "items": items,
+                    "poll_after_secs": DEFAULT_POLL_AFTER_SECS,
+                }),
+                &auth,
+            )
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/agent/tasks/poll",
+                    proj_filter,
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_claim_agent_task(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: ExtClaimTaskBody =
+        if body_bytes.is_empty() || body_bytes.iter().all(u8::is_ascii_whitespace) {
+            ExtClaimTaskBody::default()
+        } else {
+            match serde_json::from_slice(&body_bytes) {
+                Ok(v) => v,
+                Err(_) => {
+                    return ext_error_response(
+                        ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                        auth.caller.effective_locale,
+                        &auth.request_id,
+                        Some(auth.rate_limit),
+                    );
+                }
+            }
+        };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .claim_dispatch(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            input.holder_id.as_deref(),
+            input.lease_ttl_secs,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(receipt) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/claim",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &receipt, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/claim",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_renew_agent_task_lease(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: ExtRenewLeaseBody = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .renew_lease(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            &input.lease_token,
+            input.lease_generation,
+            input.lease_ttl_secs,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(receipt) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/renew",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &receipt, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/renew",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_report_agent_task_progress(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: ExtProgressBody = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .report_progress(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            &input.lease_token,
+            input.lease_generation,
+            input.percent,
+            &input.summary,
+            input.step_name.as_deref(),
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(detail) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/progress",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &detail, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/progress",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_block_agent_task(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: ExtBlockTaskBody = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .report_blocked_or_failed(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            &input.lease_token,
+            input.lease_generation,
+            &input.kind,
+            &input.reason,
+            input.next_step.as_deref(),
+            &input.missing_permissions,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(detail) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/block",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &detail, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/block",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_pause_agent_task_approval(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: ExtPauseApprovalBody = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .pause_for_approval(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            &input.lease_token,
+            input.lease_generation,
+            &input.approval_uid,
+            input.summary.as_deref(),
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(detail) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/pause-approval",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &detail, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/pause-approval",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_submit_agent_task_delivery(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+    body_bytes: Bytes,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let input: SubmitDeliveryInput = match serde_json::from_slice(&body_bytes) {
+        Ok(v) => v,
+        Err(_) => {
+            return ext_error_response(
+                ExternalOpsError::Validation("invalid JSON request body".to_owned()),
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            );
+        }
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .submit_delivery(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            "rest",
+            clean_puid,
+            task_uid.trim(),
+            input,
+            &auth.request_id,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(res) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliver",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &res, &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "POST /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliver",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
+    }
+}
+
+async fn ext_list_agent_task_deliveries(
+    State(state): State<WebState>,
+    headers: HeaderMap,
+    Path((project_uid, task_uid)): Path<(String, String)>,
+) -> Response {
+    let (services, auth) = match require_rest_agent(&state, &headers).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let clean_puid = project_uid.trim();
+    match services
+        .agent_dispatch
+        .list_deliveries_for_agent(
+            &auth.caller.agent_uid,
+            auth.caller.scoped_project_uid.as_deref(),
+            clean_puid,
+            task_uid.trim(),
+        )
+        .await
+    {
+        Ok(items) => {
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliveries",
+                    Some(clean_puid),
+                    "allowed",
+                    200,
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_json_response(StatusCode::OK, &json!({ "items": items }), &auth)
+        }
+        Err(e) => {
+            let ext_err = ExternalOpsError::from(e);
+            let (status_u16, _) =
+                ext_err.to_api_payload(auth.caller.effective_locale, &auth.request_id);
+            let _ = services
+                .agent_management
+                .record_call_log(
+                    &auth.caller.agent_uid,
+                    Some(&auth.caller.token_uid),
+                    "rest",
+                    "GET /api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliveries",
+                    Some(clean_puid),
+                    if status_u16 == 403 { "denied" } else { "error" },
+                    i64::from(status_u16),
+                    &auth.request_id,
+                    now_ms(),
+                )
+                .await;
+            ext_error_response(
+                ext_err,
+                auth.caller.effective_locale,
+                &auth.request_id,
+                Some(auth.rate_limit),
+            )
+        }
     }
 }
 
@@ -1874,6 +2898,25 @@ fn insert_core_openapi_paths(paths: &mut serde_json::Map<String, Value>) {
         }),
     );
     paths.insert(
+        "/api/v1/ext/agent/tasks/poll".to_owned(),
+        json!({
+            "get": {
+                "operationId": "extPollAgentTasks",
+                "summary": "Rate-limited poll of waiting_pickup tasks assigned to this Agent (auto-reclaims expired leases)",
+                "parameters": [
+                    { "name": "project_uid", "in": "query", "required": false, "schema": { "type": "string" } },
+                    { "$ref": "#/components/parameters/LimitParam" },
+                    { "$ref": "#/components/parameters/LocaleHeader" },
+                    { "$ref": "#/components/parameters/RequestIdHeader" }
+                ],
+                "responses": {
+                    "200": { "description": "Pending agent dispatches envelope with poll_after_secs" },
+                    "429": { "description": "Rate Limited" }
+                }
+            }
+        }),
+    );
+    paths.insert(
         "/api/v1/ext/projects".to_owned(),
         json!({
             "get": {
@@ -1983,6 +3026,29 @@ fn insert_project_openapi_paths(paths: &mut serde_json::Map<String, Value>) {
         }),
     );
     paths.insert(
+        "/api/v1/ext/projects/{project_uid}/member-changes".to_owned(),
+        json!({
+            "get": {
+                "operationId": "extListMemberChanges",
+                "summary": "List this Agent's allowlisted project member change requests (requires explicit member_manage grant)",
+                "responses": {
+                    "200": { "description": "List of AgentMemberChangeRequestRecord items" },
+                    "403": { "description": "Missing explicit member_manage grant" },
+                    "404": { "description": "Project not found or unauthorized" }
+                }
+            },
+            "post": {
+                "operationId": "extRequestMemberChange",
+                "summary": "Submit an allowlisted project member add/remove request pending human confirmation",
+                "responses": {
+                    "201": { "description": "Pending AgentMemberChangeRequestRecord envelope" },
+                    "403": { "description": "Not in allowlist, role ceiling exceeded, self/agent target forbidden, quota exceeded, or missing member_manage grant" },
+                    "404": { "description": "Project or target user not found" }
+                }
+            }
+        }),
+    );
+    paths.insert(
         "/api/v1/ext/projects/creation-requests".to_owned(),
         json!({
             "post": {
@@ -2026,6 +3092,103 @@ fn insert_task_doc_openapi_paths(paths: &mut serde_json::Map<String, Value>) {
         "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/complete".to_owned(),
         json!({
             "post": { "operationId": "extCompleteTask", "summary": "Complete human-assigned task (rejects Agent-assigned tasks 409)", "responses": { "200": { "description": "Completed task envelope" } } }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/claim".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extClaimAgentTask",
+                "summary": "Atomically claim a waiting_pickup Agent task lease (409 LEASE_ALREADY_HELD or TASK_CANCELLED on conflict)",
+                "responses": {
+                    "200": { "description": "AgentClaimReceipt with one-time lease_token and lease_generation" },
+                    "409": { "description": "Lease already held, task cancelled, or invalid dispatch state" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/renew".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extRenewAgentTaskLease",
+                "summary": "Renew an active Agent task lease verifying lease_token and lease_generation",
+                "responses": {
+                    "200": { "description": "AgentLeaseRenewReceipt" },
+                    "409": { "description": "Lease expired/stale or task cancelled" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/progress".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extReportAgentTaskProgress",
+                "summary": "Report sanitized execution progress for an actively leased Agent task",
+                "responses": {
+                    "200": { "description": "Updated AgentDispatchDetail" },
+                    "403": { "description": "Reassigned, revoked, or unauthorized" },
+                    "409": { "description": "Lease expired/stale, cancelled, or project archived" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/block".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extBlockAgentTask",
+                "summary": "Report missing_permission, blocked, or failed status, release lease, and notify assigner",
+                "responses": {
+                    "200": { "description": "Updated AgentDispatchDetail (blocked)" },
+                    "403": { "description": "Reassigned, revoked, or unauthorized" },
+                    "409": { "description": "Lease expired/stale, cancelled, or project archived" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/pause-approval".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extPauseAgentTaskApproval",
+                "summary": "Pause execution into waiting_approval, immediately release lease, and prevent re-dispatch until human approval",
+                "responses": {
+                    "200": { "description": "Updated AgentDispatchDetail (waiting_approval)" },
+                    "403": { "description": "Reassigned, revoked, or unauthorized" },
+                    "409": { "description": "Lease expired/stale, cancelled, or project archived" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliver".to_owned(),
+        json!({
+            "post": {
+                "operationId": "extSubmitAgentTaskDelivery",
+                "summary": "Submit Agent deliverable with server-side artifact readback verification, release lease, and transition to pending_review or authorized auto-complete",
+                "responses": {
+                    "200": { "description": "AgentDeliverySubmitResult ({ dispatch, delivery })" },
+                    "400": { "description": "Missing lease_token or change_summary" },
+                    "403": { "description": "Reassigned, revoked, or unauthorized" },
+                    "409": { "description": "Lease expired/stale, cancelled, or project archived" }
+                }
+            }
+        }),
+    );
+    paths.insert(
+        "/api/v1/ext/projects/{project_uid}/tasks/{task_uid}/deliveries".to_owned(),
+        json!({
+            "get": {
+                "operationId": "extListAgentTaskDeliveries",
+                "summary": "List immutable Agent delivery revisions and human review feedback for a task",
+                "responses": {
+                    "200": { "description": "{ items: AgentDeliveryRecord[] } ordered by revision_no ASC" },
+                    "403": { "description": "Agent lacks tasks grant or is inactive" },
+                    "404": { "description": "Project or dispatch not found" }
+                }
+            }
         }),
     );
     paths.insert(

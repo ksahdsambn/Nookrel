@@ -1,0 +1,144 @@
+{
+  "ok": true,
+  "task": "T153",
+  "ec_ref": "EC-21",
+  "run_id": "t153-ego-1797494908000-822a79",
+  "build_host": "debian@51.161.87.152",
+  "elapsed_secs": 78.84,
+  "browser_audit": {
+    "ok": true,
+    "mode": "ego-browser-audit",
+    "browser": {
+      "browser_name": "ego (lite)",
+      "browser_product_version": "0.6.5.32",
+      "chromium_engine_version": "158.0.8127.89",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "os": "win32 10.0.26100",
+      "desktop_viewport": "1440x900",
+      "mobile_viewport": "390x844 (isMobile=true, hasTouch=true)"
+    },
+    "screenshots": {
+      "desktop_zh_cn": ".nk-work/T153/evidence/ego-desktop-zh-cn.png",
+      "desktop_en": ".nk-work/T153/evidence/ego-desktop-en.png",
+      "mobile_zh_cn": ".nk-work/T153/evidence/ego-mobile-zh-cn.png",
+      "mobile_en": ".nk-work/T153/evidence/ego-mobile-en.png"
+    },
+    "console_errors": [],
+    "page_errors": [],
+    "elapsed_ms": 65817,
+    "total_checks": 18,
+    "checks": [
+      {
+        "name": "t153_ego_fresh_default_zh_cn_and_zero_missing_keys",
+        "ok": true,
+        "detail": "lang=zh-CN missing_keys="
+      },
+      {
+        "name": "t153_ego_bootstrap_owner_201",
+        "ok": true,
+        "detail": "status=201"
+      },
+      {
+        "name": "t153_ego_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t153_ego_desktop_zh_cn_4_primary_navs_localized",
+        "ok": true,
+        "detail": "nav_count=4 labels=项目 | 进展 | 动态 | 我自己"
+      },
+      {
+        "name": "t153_ego_mixed_bilingual_project_created",
+        "ok": true,
+        "detail": "project_uid=prj-8ac9d62bd8e5fe96b197fdbd"
+      },
+      {
+        "name": "t153_ego_zh_cn_task_and_ime_composition_guard_ok",
+        "ok": true,
+        "detail": "initial=0 during_ime=0 after_submit=1"
+      },
+      {
+        "name": "t153_ego_zh_cn_doc_bilingual_editor_ok",
+        "ok": true,
+        "detail": "pm_editable=true"
+      },
+      {
+        "name": "t153_ego_zh_cn_structured_table_keyboard_and_detail_ok",
+        "ok": true,
+        "detail": "grid_visible=true detail_opened=true"
+      },
+      {
+        "name": "t153_ego_zh_cn_bilingual_filename_upload_ok",
+        "ok": true,
+        "detail": "uploaded 双语样本-Bilingual-Sample.txt"
+      },
+      {
+        "name": "t153_ego_zh_cn_global_search_bilingual_hit_ok",
+        "ok": true,
+        "detail": "hits=4"
+      },
+      {
+        "name": "t153_ego_desktop_zh_cn_settings_status_layout_and_a11y_ok",
+        "ok": true,
+        "detail": "overflow=0 main=true nav=true h1=true"
+      },
+      {
+        "name": "t153_ego_live_switch_zh_to_en_preserves_route_draft_and_navs",
+        "ok": true,
+        "detail": "lang=en path_ok=true draft_ok=true overflow=0 navs=Projects | Progress | Activity | Mine"
+      },
+      {
+        "name": "t153_ego_desktop_en_keyboard_focus_aria_and_axe_ok",
+        "ok": true,
+        "detail": "unique_tab_stops=3 unlabeled_btns=0 axe_violations=0"
+      },
+      {
+        "name": "t153_ego_live_switch_en_back_to_zh_cn_preserves_draft",
+        "ok": true,
+        "detail": "draft_preserved=true"
+      },
+      {
+        "name": "t153_ego_mobile_login_200",
+        "ok": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "t153_ego_mobile_390x844_zh_cn_routes_overflow_and_axe_ok",
+        "ok": true,
+        "detail": "routes=[{\"r\":\"/projects\",\"ov\":0,\"h1\":true},{\"r\":\"/projects/prj-8ac9d62bd8e5fe96b197fdbd/tasks\",\"ov\":0,\"h1\":true},{\"r\":\"/projects/prj-8ac9d62bd8e5fe96b197fdbd/docs\",\"ov\":0,\"h1\":true},{\"r\":\"/settings/status\",\"ov\":0,\"h1\":true}] axe=0"
+      },
+      {
+        "name": "t153_ego_mobile_390x844_en_routes_overflow_and_axe_ok",
+        "ok": true,
+        "detail": "routes=[{\"r\":\"/projects\",\"ov\":0,\"h1\":true},{\"r\":\"/projects/prj-8ac9d62bd8e5fe96b197fdbd/tasks\",\"ov\":0,\"h1\":true},{\"r\":\"/projects/prj-8ac9d62bd8e5fe96b197fdbd/docs\",\"ov\":0,\"h1\":true},{\"r\":\"/settings/status\",\"ov\":0,\"h1\":true}] axe=0"
+      },
+      {
+        "name": "t153_ego_zero_console_and_page_errors",
+        "ok": true,
+        "detail": "console_errors=0 page_errors=0"
+      }
+    ]
+  },
+  "cleanup": {
+    "remote_cleaned": true
+  },
+  "total_checks": 21,
+  "outer_checks": [
+    {
+      "name": "t153_ssh_tunnel_health_ready_200",
+      "ok": true,
+      "detail": "local_port=10228 remote_port=18478"
+    },
+    {
+      "name": "t153_ego_browser_full_bilingual_desktop_and_mobile_passed",
+      "ok": true,
+      "detail": "checks=18 browser=ego (lite) 0.6.5.32"
+    },
+    {
+      "name": "t153_remote_cleanup_verified_zero_leftovers",
+      "ok": true,
+      "detail": "cleaned=true"
+    }
+  ]
+}

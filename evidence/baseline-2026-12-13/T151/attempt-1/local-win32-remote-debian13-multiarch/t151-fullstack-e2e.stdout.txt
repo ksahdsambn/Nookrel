@@ -1,0 +1,10 @@
+## fullstack-e2e-start 2026-12-17T05:44:00Z
+## server-ready=OK
+
+Running 2 tests using 1 worker
+
+  ✓  1 e2e/t149-backup-restore.spec.ts:19:3 › T149 Bilingual Backup Management, Isolated Site Restore Drill, Full-Site Restore & Post-Restore Quarantine › verifies non-admin RBAC denial, full backup, isolated drill, full-site restore invalidating old session, owner local recovery, quarantine review (account verify + outbound confirm), zh-CN/en & 390x844 axe 0 violations (11.0s)
+  ✓  2 e2e/t151-status-audit-rbac.spec.ts:19:3 › T151 Runtime Status, Tiered Alerts, Sanitized Logs & Audit Trace, Degraded Compute & Exhaustive Settings RBAC › verifies exhaustive ordinary-member RBAC across Avatar menu & all admin settings URLs, admin 12 metrics + 7-part storage, request_id trace scrubbing, degraded-mode guard, zh-CN/en & 390x844 axe 0 violations (10.7s)
+
+  2 passed (22.9s)
+## fullstack-e2e=OK

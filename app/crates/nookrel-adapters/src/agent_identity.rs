@@ -283,22 +283,26 @@ impl AgentIdentityService {
         source_ip: &str,
         now_ms: i64,
     ) -> Result<SessionIssued, AgentError> {
-        let row: Option<(String, String, i64, Option<i64>)> = self
+        let row: Option<(String, String, i64, i64, Option<i64>)> = self
             .pool
             .read(move |conn| {
                 conn.query_row(
-                    "SELECT agent_uid, status, web_login_enabled, web_user_id FROM agents WHERE id = ?1",
+                    "SELECT agent_uid, status, needs_owner_reconfirmation, web_login_enabled, web_user_id FROM agents WHERE id = ?1",
                     [agent_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()
                 .map_err(DbError::from)
             })
             .await?;
-        let Some((agent_uid, status, web_enabled, web_user_id)) = row else {
+        let Some((agent_uid, status, needs_reconfirm, web_enabled, web_user_id)) = row else {
             return Err(AgentError::NotFound);
         };
-        if status != "active" || web_enabled == 0 || web_user_id.is_none() {
+        if status != "active"
+            || needs_reconfirm != 0
+            || web_enabled == 0
+            || web_user_id.is_none()
+        {
             let rid = request_id.to_owned();
             let _ = self
                 .pool

@@ -430,7 +430,7 @@ impl AuthService {
                 .read(move |conn| {
                     let ok: Option<i64> = conn
                         .query_row(
-                            "SELECT 1 FROM agents WHERE web_user_id = ?1 AND status = 'active' AND web_login_enabled = 1",
+                            "SELECT 1 FROM agents WHERE web_user_id = ?1 AND status = 'active' AND web_login_enabled = 1 AND needs_owner_reconfirmation = 0",
                             [uid],
                             |r| r.get(0),
                         )

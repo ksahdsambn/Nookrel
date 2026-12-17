@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-17T08:15:28Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t153-bilingual-browsers-a11y.spec.ts:41:3 › T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, Keyboard & A11y › verifies default zh-CN, live zh-CN<->en route+draft preservation, Chinese IME guard, mixed-language search/files, keyboard focus, desktop 1440x900 & mobile 390x844 zero-overflow and 0 axe violations (11.4s)
+
+  1 passed (12.5s)
+## fullstack-e2e=OK

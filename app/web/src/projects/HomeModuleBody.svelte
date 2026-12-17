@@ -105,9 +105,13 @@
 
   $effect(() => {
     if (mod.kind === "ai_summary" && !AiHomeSummaryComp) {
-      void import("../ai/AiHomeSummaryCard.svelte").then((m) => {
-        AiHomeSummaryComp = m.default;
-      });
+      void import("../ai/AiHomeSummaryCard.svelte")
+        .then((m) => {
+          AiHomeSummaryComp = m.default;
+        })
+        .catch(() => {
+          // Ignore aborted chunk preloads during route navigation.
+        });
     }
   });
 
@@ -116,7 +120,9 @@
     localError = null;
     try {
       if (mod.kind === "tasks") {
-        const res = await apiRequest<{ tasks?: TaskLite[] }>(`/api/v1/projects/${puid}/tasks`);
+        const res = await apiRequest<{ tasks?: TaskLite[] }>(
+          `/api/v1/projects/${puid}/tasks/workspace`,
+        );
         tasks = (res.tasks ?? []).slice(0, 6);
       } else if (mod.kind === "docs") {
         const res = await apiRequest<{ documents?: DocLite[] }>(`/api/v1/projects/${puid}/docs`);

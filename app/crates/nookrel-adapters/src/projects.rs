@@ -1047,6 +1047,28 @@ impl ProjectService {
                     params![now_ms, pattern],
                 )?;
                 tx.execute(
+                    "UPDATE agent_task_dispatches
+                     SET lease_generation = lease_generation + 1,
+                         lease_token_hash = NULL,
+                         lease_channel = NULL,
+                         lease_holder_id = NULL,
+                         lease_claimed_at_ms = NULL,
+                         lease_expires_at_ms = NULL,
+                         updated_at_ms = ?1
+                     WHERE project_id = ?2
+                       AND (lease_token_hash IS NOT NULL OR execution_state IN ('claimed', 'running'))",
+                    params![now_ms, pid],
+                )?;
+                tx.execute(
+                    "UPDATE automation_rules
+                     SET enabled = 0,
+                         paused_by_archive = 1,
+                         next_run_at_ms = NULL,
+                         updated_at_ms = ?1
+                     WHERE project_id = ?2 AND enabled = 1",
+                    params![now_ms, pid],
+                )?;
+                tx.execute(
                     "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                      VALUES (?1, ?2, 'project.archived', 'allowed', ?3, ?4)",
                     params![

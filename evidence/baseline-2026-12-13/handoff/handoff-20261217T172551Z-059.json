@@ -1,0 +1,21 @@
+{
+  "generated_at_utc": "2026-12-17T17:25:51.523Z",
+  "reason": "会话 07（T139–T156）全部 18 项任务严格按序独立实测通过（T001–T156 连续通过 156/156 项），并完成 4 路对抗审查与 11 项加固修复及全量回归复验（186 套件 Rust / 8 套双语 E2E / 46 项客户端与压测单测 / 17 项 CI 全绿），按边界止于 T156 终版交接并推送主分支，不启动 T157 长测，不发布生产",
+  "snapshot": "evidence/baseline-2026-12-13/handoff/handoff-20261217T172551Z-059.md",
+  "session": "会话 07",
+  "task": "T156",
+  "attempt": 1,
+  "status": "通过",
+  "contiguous_passed_through": "T156",
+  "first_unpassed": "T157",
+  "ledger_last_record_id": "REC-T156-0849",
+  "ledger_sha256": "37DD8B756567947A74EAE5CF3982C34DB296237CB8EC7263593ED5478F641EBC",
+  "traceability_sha256": "9CBA8E83350DF8516776D80C29A0878C5601F867E841DFCD1D228EF8AAE1D903",
+  "trace_verify": true,
+  "evidence_digest": "B4D16944380253046769755D150300109000C16F8F6A6A1AEBE7D13BEBF88FDC",
+  "evidence_files": 1008,
+  "workspace_digest": "FD30AECBF54BFB0ADAAA136F070405541F0470BDC4258A7A296BC245C4A95BAB",
+  "workspace_file_count": 973,
+  "git_head": "3885ce0a10382588820be8d297e8b62febbb63ed",
+  "dispatch": "接续下一段"
+}

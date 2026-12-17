@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T16:47:23Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t139-agent-api-mgmt.spec.ts:19:3 › T139 Bilingual Agent Management Center & API Management Page › verifies wizard creation, one-time secret reveal & zero re-read echo, test-connection, token lifecycle, member allowlist & human approval, /settings/api bilingual overview, non-admin forbidden & axe 0 violations (11.7s)
+
+  1 passed (12.8s)
+## fullstack-e2e=OK

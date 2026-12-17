@@ -1,0 +1,183 @@
+## clients-t140-start 2026-12-16T14:06:32Z
+## server-ready=OK
+## server-listen-sockets-hex=00000000:1F90,0B00007F:853B
+## official-mcp-sdk=@modelcontextprotocol/sdk@1.32.2 (MIT)
+{
+  "ok": true,
+  "base_url": "http://srv-t140-live-4156173:8080",
+  "project_uid": "prj-7e81261936e2fd6928c7e18c",
+  "underpriv_agent_uid": "agt_a87a330d3484cf29",
+  "worker_agent_uid": "agt_6b946686bb3533f2",
+  "use_sdk": true,
+  "mcp_transport": "official-sdk",
+  "tasks": {
+    "t1_uid": "tsk_28a8ce4648281f5de4cb",
+    "t2_cancelled_uid": "tsk_0af35b9e3706bf6c1d51"
+  },
+  "claim_race": {
+    "winner_channel": "rest",
+    "winner_lease_generation": 1,
+    "reclaim_channel": "mcp",
+    "reclaim_lease_generation": 3
+  },
+  "secrets_redacted": {
+    "worker_rest_token": "nka_***64",
+    "worker_mcp_token": "nka_***12",
+    "initial_lease_token": "nkl_***cd",
+    "reclaimed_lease_token": "nkl_***8e"
+  },
+  "total_checks": 30,
+  "checks": [
+    {
+      "name": "t140_auth_status_200",
+      "ok": true,
+      "detail": "status=200 initialized=false"
+    },
+    {
+      "name": "t140_bootstrap_setup_201",
+      "ok": true,
+      "detail": "status=201 admin_uid=usr-b34a7c28ce6beaad9cb4e774"
+    },
+    {
+      "name": "t140_root_admin_login_200",
+      "ok": true,
+      "detail": "status=200 user_uid=usr-b34a7c28ce6beaad9cb4e774"
+    },
+    {
+      "name": "t140_create_project_201",
+      "ok": true,
+      "detail": "status=201 project_uid=prj-7e81261936e2fd6928c7e18c"
+    },
+    {
+      "name": "t140_create_agent_underpriv_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_a87a330d3484cf29"
+    },
+    {
+      "name": "t140_create_agent_worker_rest_mcp_201",
+      "ok": true,
+      "detail": "status=201 agent=agt_6b946686bb3533f2 rest=nka_***64 mcp=nka_***12"
+    },
+    {
+      "name": "t140_underpriv_preflight_reports_missing_tasks",
+      "ok": true,
+      "detail": "status=200 has_min=false missing=tasks"
+    },
+    {
+      "name": "t140_underpriv_dispatch_rejected_422_missing_permissions",
+      "ok": true,
+      "detail": "status=422 code=AGENT_MISSING_PERMISSIONS"
+    },
+    {
+      "name": "t140_worker_offline_preflight_warns_offline_ok_perms",
+      "ok": true,
+      "detail": "status=200 offline_warning=true recently_connected=false"
+    },
+    {
+      "name": "t140_dispatch_t1_201_todo_and_waiting_pickup",
+      "ok": true,
+      "detail": "status=201 task=tsk_28a8ce4648281f5de4cb task_status=todo exec=waiting_pickup gen=0"
+    },
+    {
+      "name": "t140_duplicate_dedupe_key_rejected_409_listing_t1",
+      "ok": true,
+      "detail": "status=409 code=DUPLICATE_AGENT_TASK lists_t1=true"
+    },
+    {
+      "name": "t140_remind_t1_increments_count_to_1",
+      "ok": true,
+      "detail": "status=200 remind_count=1"
+    },
+    {
+      "name": "t140_logout_all_human_sessions_headless_pickup_ready",
+      "ok": true,
+      "detail": "logout_status=200 authenticated=false"
+    },
+    {
+      "name": "t140_rest_poll_sees_t1_and_rate_limit_headers",
+      "ok": true,
+      "detail": "status=200 sees_t1=true limit=60 remaining=59 poll_after=5"
+    },
+    {
+      "name": "t140_mcp_poll_sees_t1_waiting_pickup",
+      "ok": true,
+      "detail": "transport=official-sdk isError=false sees_t1=true count=1"
+    },
+    {
+      "name": "t140_concurrent_rest_vs_mcp_claim_race_strictly_one_winner",
+      "ok": true,
+      "detail": "winner=rest gen=1 rest_status=200/ mcp_ok=false/LEASE_ALREADY_HELD lease=nkl_***cd"
+    },
+    {
+      "name": "t140_winner_renews_active_lease_ok",
+      "ok": true,
+      "detail": "channel=rest gen=1 ok=true"
+    },
+    {
+      "name": "t140_expired_lease_renew_rejected_stale",
+      "ok": true,
+      "detail": "rest status=409 code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t140_other_channel_poll_sees_auto_reclaimed_t1",
+      "ok": true,
+      "detail": "channel=mcp sees_reclaimed=true"
+    },
+    {
+      "name": "t140_other_channel_reclaims_same_task_uid_higher_gen",
+      "ok": true,
+      "detail": "channel=mcp task=tsk_28a8ce4648281f5de4cb gen=3 lease=nkl_***8e"
+    },
+    {
+      "name": "t140_old_holder_stale_renew_after_reclaim_rejected",
+      "ok": true,
+      "detail": "rest status=409 code=LEASE_EXPIRED_OR_STALE"
+    },
+    {
+      "name": "t140_root_admin_relogin_for_cancel_test_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t140_dispatch_t2_201",
+      "ok": true,
+      "detail": "status=201 task=tsk_0af35b9e3706bf6c1d51"
+    },
+    {
+      "name": "t140_cancel_t2_200",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "t140_cancelled_t2_excluded_from_rest_poll",
+      "ok": true,
+      "detail": "status=200 shows_t2=false"
+    },
+    {
+      "name": "t140_cancelled_t2_remind_rejected_409",
+      "ok": true,
+      "detail": "status=409 code=TASK_CANCELLED"
+    },
+    {
+      "name": "t140_cancelled_t2_rest_claim_rejected_409",
+      "ok": true,
+      "detail": "status=409 code=TASK_CANCELLED"
+    },
+    {
+      "name": "t140_cancelled_t2_excluded_from_mcp_poll",
+      "ok": true,
+      "detail": "shows_t2=false"
+    },
+    {
+      "name": "t140_cancelled_t2_mcp_claim_rejected",
+      "ok": true,
+      "detail": "isError=true code=TASK_CANCELLED"
+    },
+    {
+      "name": "t140_output_secrets_and_lease_tokens_redacted_clean",
+      "ok": true,
+      "detail": "verified_zero_raw_secrets=7"
+    }
+  ]
+}
+## clients-t140=OK

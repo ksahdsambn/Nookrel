@@ -5,6 +5,9 @@
 //! live revocation detection so revoked favorites cannot be opened), recent
 //! visits, `@mentions`, and personal default home preference.
 
+use crate::agent_dispatch::{
+    DeliverableLinkInput, assigner_can_review_live, can_actor_decide_delivery_live,
+};
 use crate::ai_approvals::user_can_approve_pending_row;
 use crate::ai_change_plans::{
     BoundResourceVersion, ImpactSummary, evaluate_live_conflicts, redact_bound_versions_for_actor,
@@ -129,6 +132,26 @@ pub struct MinePendingApprovalItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct MinePendingAgentDelivery {
+    pub delivery_uid: String,
+    pub dispatch_uid: String,
+    pub task_uid: String,
+    pub task_title: String,
+    pub project_uid: String,
+    pub project_name: String,
+    pub agent_uid: String,
+    pub agent_name: String,
+    pub revision_no: i64,
+    pub channel: String,
+    pub change_summary: String,
+    pub deliverable_links: Vec<DeliverableLinkInput>,
+    pub verification_passed: bool,
+    pub reviewer_takeover: bool,
+    pub assigner_user_uid: String,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct MineCounts {
     pub today: usize,
     pub overdue: usize,
@@ -142,6 +165,7 @@ pub struct MineCounts {
     pub recent_visits: usize,
     pub mentions: usize,
     pub pending_approvals: usize,
+    pub pending_agent_deliveries: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -160,6 +184,7 @@ pub struct MineWorkspace {
     pub recent_visits: Vec<MineRecentItem>,
     pub mentions: Vec<MineMentionItem>,
     pub pending_approvals: Vec<MinePendingApprovalItem>,
+    pub pending_agent_deliveries: Vec<MinePendingAgentDelivery>,
 }
 
 fn parse_ymd(s: &str) -> Option<Date> {
@@ -443,9 +468,10 @@ impl MineService {
                         }
                     }
 
-                    // Pending AI write approvals (active human with live write permission only;
-                    // agents and revoked/downgraded viewers always receive []).
+                    // Pending AI write approvals & Pending Agent Deliverables (active human with
+                    // live permission only; agents and revoked/downgraded viewers receive []).
                     let mut pending_approvals = Vec::new();
+                    let mut pending_agent_deliveries = Vec::new();
                     {
                         let user_kind_status: Option<(String, String)> = conn
                             .query_row(
@@ -590,6 +616,109 @@ impl MineService {
                                     created_at_ms: raw.created_at_ms,
                                 });
                             }
+
+                            // Pending Agent Deliverables (T142): live permission + live takeover evaluation.
+                            struct RawPendingDelivery {
+                                delivery_uid: String,
+                                dispatch_uid: String,
+                                task_uid: String,
+                                task_title: String,
+                                project_id: i64,
+                                project_uid: String,
+                                project_name: String,
+                                agent_uid: String,
+                                agent_name: String,
+                                revision_no: i64,
+                                channel: String,
+                                change_summary: String,
+                                deliverable_links_json: String,
+                                verification_passed: bool,
+                                stored_takeover: bool,
+                                assigner_user_uid: String,
+                                created_at_ms: i64,
+                            }
+                            let mut dstmt = conn.prepare(
+                                "SELECT dlv.delivery_uid, dlv.dispatch_uid, dlv.task_uid, t.title,
+                                        dlv.project_id, dlv.project_uid, pr.name,
+                                        dlv.agent_uid, COALESCE(a.display_name, dlv.agent_uid),
+                                        dlv.revision_no, dlv.channel, dlv.change_summary,
+                                        dlv.deliverable_links_json, dlv.verification_passed,
+                                        dlv.reviewer_takeover, d.assigner_user_uid, dlv.created_at_ms
+                                 FROM agent_task_deliveries dlv
+                                 JOIN agent_task_dispatches d ON d.dispatch_uid = dlv.dispatch_uid
+                                 JOIN tasks t ON t.id = d.task_id
+                                 JOIN projects pr ON pr.id = dlv.project_id
+                                 LEFT JOIN agents a ON a.agent_uid = dlv.agent_uid
+                                 WHERE dlv.status = 'pending_review'
+                                   AND d.execution_state = 'pending_review'
+                                   AND t.deleted_at_ms IS NULL
+                                   AND t.is_cancelled = 0
+                                   AND pr.deleted_at_ms IS NULL
+                                   AND pr.status = 'active'
+                                 ORDER BY dlv.created_at_ms DESC
+                                 LIMIT 100",
+                            )?;
+                            let raw_dels = dstmt
+                                .query_map([], |r| {
+                                    Ok(RawPendingDelivery {
+                                        delivery_uid: r.get(0)?,
+                                        dispatch_uid: r.get(1)?,
+                                        task_uid: r.get(2)?,
+                                        task_title: r.get(3)?,
+                                        project_id: r.get(4)?,
+                                        project_uid: r.get(5)?,
+                                        project_name: r.get(6)?,
+                                        agent_uid: r.get(7)?,
+                                        agent_name: r.get(8)?,
+                                        revision_no: r.get(9)?,
+                                        channel: r.get(10)?,
+                                        change_summary: r.get(11)?,
+                                        deliverable_links_json: r.get(12)?,
+                                        verification_passed: r.get::<_, i64>(13)? != 0,
+                                        stored_takeover: r.get::<_, i64>(14)? != 0,
+                                        assigner_user_uid: r.get(15)?,
+                                        created_at_ms: r.get(16)?,
+                                    })
+                                })?
+                                .collect::<Result<Vec<_>, _>>()?;
+
+                            for raw in raw_dels {
+                                if !can_actor_decide_delivery_live(
+                                    conn,
+                                    raw.project_id,
+                                    &raw.assigner_user_uid,
+                                    &user_uid,
+                                )? {
+                                    continue;
+                                }
+                                let assigner_ok = assigner_can_review_live(
+                                    conn,
+                                    raw.project_id,
+                                    &raw.assigner_user_uid,
+                                )?;
+                                let reviewer_takeover = raw.stored_takeover || !assigner_ok;
+                                let deliverable_links: Vec<DeliverableLinkInput> =
+                                    serde_json::from_str(&raw.deliverable_links_json)
+                                        .unwrap_or_default();
+                                pending_agent_deliveries.push(MinePendingAgentDelivery {
+                                    delivery_uid: raw.delivery_uid,
+                                    dispatch_uid: raw.dispatch_uid,
+                                    task_uid: raw.task_uid,
+                                    task_title: raw.task_title,
+                                    project_uid: raw.project_uid,
+                                    project_name: raw.project_name,
+                                    agent_uid: raw.agent_uid,
+                                    agent_name: raw.agent_name,
+                                    revision_no: raw.revision_no,
+                                    channel: raw.channel,
+                                    change_summary: raw.change_summary,
+                                    deliverable_links,
+                                    verification_passed: raw.verification_passed,
+                                    reviewer_takeover,
+                                    assigner_user_uid: raw.assigner_user_uid,
+                                    created_at_ms: raw.created_at_ms,
+                                });
+                            }
                         }
                     }
 
@@ -609,6 +738,7 @@ impl MineService {
                         recent_visits: recent_visits.len(),
                         mentions: mentions.len(),
                         pending_approvals: pending_approvals.len(),
+                        pending_agent_deliveries: pending_agent_deliveries.len(),
                     };
 
                     Ok(MineWorkspace {
@@ -626,6 +756,7 @@ impl MineService {
                         recent_visits,
                         mentions,
                         pending_approvals,
+                        pending_agent_deliveries,
                     })
                 })())
             })

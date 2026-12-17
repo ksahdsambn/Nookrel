@@ -1,0 +1,9 @@
+## fullstack-e2e-start 2026-12-16T17:35:00Z
+## server-ready=OK
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/t144-automations.spec.ts:19:3 › T144 Bilingual Automation Rules Engine UI, Dry-Run Simulation, Backfill Dedupe, Pause Persistence & A11y › verifies default disabled rule, zero-write simulation, enable with next_run_at_ms, backfill per-target dedupe, pause reload persistence, non-admin forbidden & zh-CN/en 390x844 axe 0 violations (9.4s)
+
+  1 passed (10.5s)
+## fullstack-e2e=OK

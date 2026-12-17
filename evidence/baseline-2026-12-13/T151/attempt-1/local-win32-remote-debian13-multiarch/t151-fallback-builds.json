@@ -1,0 +1,456 @@
+{
+  "ok": true,
+  "task": "T151",
+  "run_id": "t151-fb-1797487417049-af047a",
+  "build_host": "debian@51.161.87.152",
+  "archive_dir": ".nk-work/T151/fallback-builds",
+  "elapsed_secs": 2954.54,
+  "manifest": {
+    "schema_version": 1,
+    "task": "T151",
+    "nookrel_version": "0.1.0",
+    "schema_migration_version": "V067",
+    "generated_at_utc": "2026-12-17T06:52:44.961Z",
+    "source_digest_sha256": "11212a4c9c2e459635a884f5ae25333b79ab9e61d0511e7df76a778c51ca374b",
+    "max_docker_image_bytes": 83886080,
+    "combos": [
+      {
+        "combo": "native-amd64",
+        "arch": "amd64",
+        "target": "x86_64-unknown-linux-gnu",
+        "deployment": "native",
+        "filename": "nookrel-t151-linux-amd64",
+        "size_bytes": 61842784,
+        "size_mb": 58.98,
+        "sha256": "cf974611ad997ecc9a8fd8d54632e6f522ab5049de92510fcb6a9e906b4b1aee",
+        "elf_machine": "EM_X86_64",
+        "boot_verified": true,
+        "health_live_ok": true,
+        "health_ready_ok": true,
+        "rw_verified": true
+      },
+      {
+        "combo": "native-arm64",
+        "arch": "arm64",
+        "target": "aarch64-unknown-linux-gnu",
+        "deployment": "native",
+        "filename": "nookrel-t151-linux-arm64",
+        "size_bytes": 52452232,
+        "size_mb": 50.02,
+        "sha256": "cfa6b489dc5a6f04c658a5697eadda8d5d3f3148a2fea3bb60de1e1679ec402d",
+        "elf_machine": "EM_AARCH64",
+        "boot_verified": true,
+        "health_live_ok": true,
+        "health_ready_ok": true,
+        "rw_verified": true
+      },
+      {
+        "combo": "docker-amd64",
+        "arch": "amd64",
+        "platform": "linux/amd64",
+        "deployment": "docker",
+        "filename": "nookrel-t151-docker-amd64.tar.gz",
+        "size_bytes": 57426666,
+        "size_mb": 54.77,
+        "sha256": "d6244f3f7c9c4248df982df86f7413a37f05b6e6a7587d6df33c2aad3f31b0f8",
+        "embedded_binary_sha256": "cf974611ad997ecc9a8fd8d54632e6f522ab5049de92510fcb6a9e906b4b1aee",
+        "binary_parity_ok": true,
+        "non_root_uid": 1000,
+        "read_only_root_verified": true,
+        "zero_build_tools": true,
+        "boot_verified": true,
+        "health_live_ok": true,
+        "health_ready_ok": true,
+        "rw_verified": true
+      },
+      {
+        "combo": "docker-arm64",
+        "arch": "arm64",
+        "platform": "linux/arm64",
+        "deployment": "docker",
+        "filename": "nookrel-t151-docker-arm64.tar.gz",
+        "size_bytes": 56930188,
+        "size_mb": 54.29,
+        "sha256": "bed94a03fd668e6478e846983b5ff1842c517d306306603532d31de124f4b909",
+        "embedded_binary_sha256": "cfa6b489dc5a6f04c658a5697eadda8d5d3f3148a2fea3bb60de1e1679ec402d",
+        "binary_parity_ok": true,
+        "non_root_uid": 1000,
+        "read_only_root_verified": true,
+        "zero_build_tools": true,
+        "boot_verified": true,
+        "health_live_ok": true,
+        "health_ready_ok": true,
+        "rw_verified": true
+      }
+    ],
+    "sample_volume": {
+      "filename": "sample-t151-volume.tar.gz",
+      "size_bytes": 188376,
+      "size_mb": 0.18,
+      "sha256": "7a95404aee50379e841afce1391e039cd4a3d9bde12c60f7a5ec503f7d8434a4",
+      "project_uid": "prj-af1e4745e93ce81899862fc9",
+      "doc_uid": "doc-d320772de6a9cb19850a",
+      "table_uid": "tbl_81d3eaef20a2359b",
+      "attachment_file_uid": "fil_8d0e3b603f1be330",
+      "attachment_sha256": "6d252073dcc23b4bfc62a0492e12d3a4ee08c5a461b4ff5d7e43cd6852d87aa1",
+      "backup_id": "bak_full_1e0042e9fbb115bc",
+      "verified_on_docker_amd64": true,
+      "verified_on_docker_arm64": true
+    }
+  },
+  "combo_probes": {
+    "combo1_native_amd64": {
+      "ok": true,
+      "probe": "seed-sample",
+      "sample_meta": {
+        "tag": "a6e904",
+        "sqlite": "3.55.0",
+        "admin_username": "t151_sample_admin",
+        "member_username": "t151_sample_viewer",
+        "member_uid": "usr-c82ad3439246ec83beac70ef",
+        "project_uid": "prj-af1e4745e93ce81899862fc9",
+        "task_uid": "tsk_8983790d64f7dea0d379",
+        "doc_uid": "doc-d320772de6a9cb19850a",
+        "doc_text": "T151 Compatible Sample Volume Document a6e904",
+        "table_uid": "tbl_81d3eaef20a2359b",
+        "record_uid": "rec_58ca2274e28cefa8",
+        "record_label": "T151SampleRow-a6e904",
+        "attachment": {
+          "file_uid": "fil_8d0e3b603f1be330",
+          "name": "t151-sample-a6e904.bin",
+          "size_bytes": 24615,
+          "sha256": "6d252073dcc23b4bfc62a0492e12d3a4ee08c5a461b4ff5d7e43cd6852d87aa1"
+        },
+        "backup_id": "bak_full_1e0042e9fbb115bc"
+      },
+      "elapsed_ms": 352,
+      "total_checks": 17,
+      "checks": [
+        {
+          "name": "t151_seed-sample_health_live_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_seed-sample_health_ready_200",
+          "ok": true,
+          "detail": "status=200 sqlite=3.55.0"
+        },
+        {
+          "name": "t151_seed-sample_internal_blocked_404",
+          "ok": true,
+          "detail": "status=404"
+        },
+        {
+          "name": "t151_seed-sample_embedded_web_spa_200",
+          "ok": true,
+          "detail": "status=200 enc=br bytes=394"
+        },
+        {
+          "name": "t151_seed-sample_auth_status_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_seed-sample_bootstrap_201",
+          "ok": true,
+          "detail": "status=201"
+        },
+        {
+          "name": "t151_sample_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_sample_member_created_201",
+          "ok": true,
+          "detail": "status=201 user_uid=usr-c82ad3439246ec83beac70ef"
+        },
+        {
+          "name": "t151_sample_project_created",
+          "ok": true,
+          "detail": "status=201 project=prj-af1e4745e93ce81899862fc9"
+        },
+        {
+          "name": "t151_sample_viewer_granted",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_sample_task_created",
+          "ok": true,
+          "detail": "status=201 task=tsk_8983790d64f7dea0d379"
+        },
+        {
+          "name": "t151_sample_doc_created",
+          "ok": true,
+          "detail": "status=201 doc=doc-d320772de6a9cb19850a"
+        },
+        {
+          "name": "t151_sample_table_created",
+          "ok": true,
+          "detail": "status=201 table=tbl_81d3eaef20a2359b"
+        },
+        {
+          "name": "t151_sample_record_created",
+          "ok": true,
+          "detail": "status=201 rec=rec_58ca2274e28cefa8"
+        },
+        {
+          "name": "t151_sample_attachment_uploaded_and_sha256_verified",
+          "ok": true,
+          "detail": "file_uid=fil_8d0e3b603f1be330 sha256=6d252073dcc23b4b"
+        },
+        {
+          "name": "t151_sample_published_backup_ok",
+          "ok": true,
+          "detail": "status=201 backup_id=bak_full_1e0042e9fbb115bc"
+        },
+        {
+          "name": "t151_sample_wal_checkpoint_prepare_ok",
+          "ok": true,
+          "detail": "status=200 busy=0"
+        }
+      ]
+    },
+    "combo2_native_arm64": {
+      "ok": true,
+      "probe": "smoke-rw",
+      "sqlite": "3.55.0",
+      "project_uid": "prj-da3184c19aeaf2dad6538925",
+      "doc_uid": "doc-93f3a833f7d68b73551a",
+      "elapsed_ms": 675,
+      "total_checks": 10,
+      "checks": [
+        {
+          "name": "t151_smoke-rw_health_live_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_smoke-rw_health_ready_200",
+          "ok": true,
+          "detail": "status=200 sqlite=3.55.0"
+        },
+        {
+          "name": "t151_smoke-rw_internal_blocked_404",
+          "ok": true,
+          "detail": "status=404"
+        },
+        {
+          "name": "t151_smoke-rw_embedded_web_spa_200",
+          "ok": true,
+          "detail": "status=200 enc=br bytes=394"
+        },
+        {
+          "name": "t151_smoke-rw_auth_status_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_smoke-rw_bootstrap_201",
+          "ok": true,
+          "detail": "status=201"
+        },
+        {
+          "name": "t151_smoke_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_smoke_project_created",
+          "ok": true,
+          "detail": "status=201 project=prj-da3184c19aeaf2dad6538925"
+        },
+        {
+          "name": "t151_smoke_doc_created",
+          "ok": true,
+          "detail": "status=201 doc=doc-93f3a833f7d68b73551a"
+        },
+        {
+          "name": "t151_smoke_doc_readback_ok",
+          "ok": true,
+          "detail": "status=200"
+        }
+      ]
+    },
+    "combo3_docker_amd64": {
+      "ok": true,
+      "probe": "verify-sample",
+      "sqlite": "3.55.0",
+      "project_uid": "prj-af1e4745e93ce81899862fc9",
+      "attachment_sha256": "6d252073dcc23b4bfc62a0492e12d3a4ee08c5a461b4ff5d7e43cd6852d87aa1",
+      "elapsed_ms": 167,
+      "total_checks": 11,
+      "checks": [
+        {
+          "name": "t151_verify-sample_health_live_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify-sample_health_ready_200",
+          "ok": true,
+          "detail": "status=200 sqlite=3.55.0"
+        },
+        {
+          "name": "t151_verify-sample_internal_blocked_404",
+          "ok": true,
+          "detail": "status=404"
+        },
+        {
+          "name": "t151_verify-sample_embedded_web_spa_200",
+          "ok": true,
+          "detail": "status=200 enc=br bytes=394"
+        },
+        {
+          "name": "t151_verify_sample_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_viewer_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_rbac_enforced",
+          "ok": true,
+          "detail": "read=200 write=403"
+        },
+        {
+          "name": "t151_verify_sample_doc_intact",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_record_intact",
+          "ok": true,
+          "detail": "status=200 matched=true"
+        },
+        {
+          "name": "t151_verify_sample_attachment_sha256_match",
+          "ok": true,
+          "detail": "status=200 sha_match=true"
+        },
+        {
+          "name": "t151_verify_sample_backup_present",
+          "ok": true,
+          "detail": "status=200 backup_found=true"
+        }
+      ]
+    },
+    "combo4_docker_arm64": {
+      "ok": true,
+      "probe": "verify-sample",
+      "sqlite": "3.55.0",
+      "project_uid": "prj-af1e4745e93ce81899862fc9",
+      "attachment_sha256": "6d252073dcc23b4bfc62a0492e12d3a4ee08c5a461b4ff5d7e43cd6852d87aa1",
+      "elapsed_ms": 640,
+      "total_checks": 11,
+      "checks": [
+        {
+          "name": "t151_verify-sample_health_live_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify-sample_health_ready_200",
+          "ok": true,
+          "detail": "status=200 sqlite=3.55.0"
+        },
+        {
+          "name": "t151_verify-sample_internal_blocked_404",
+          "ok": true,
+          "detail": "status=404"
+        },
+        {
+          "name": "t151_verify-sample_embedded_web_spa_200",
+          "ok": true,
+          "detail": "status=200 enc=br bytes=394"
+        },
+        {
+          "name": "t151_verify_sample_admin_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_viewer_login_200",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_rbac_enforced",
+          "ok": true,
+          "detail": "read=200 write=403"
+        },
+        {
+          "name": "t151_verify_sample_doc_intact",
+          "ok": true,
+          "detail": "status=200"
+        },
+        {
+          "name": "t151_verify_sample_record_intact",
+          "ok": true,
+          "detail": "status=200 matched=true"
+        },
+        {
+          "name": "t151_verify_sample_attachment_sha256_match",
+          "ok": true,
+          "detail": "status=200 sha_match=true"
+        },
+        {
+          "name": "t151_verify_sample_backup_present",
+          "ok": true,
+          "detail": "status=200 backup_found=true"
+        }
+      ]
+    }
+  },
+  "cleanup": {
+    "remote_cleaned": true
+  },
+  "total_checks": 57,
+  "outer_checks": [
+    {
+      "name": "t151_dual_arch_binaries_and_docker_images_parity_and_size_ok",
+      "ok": true,
+      "detail": "amd64_mb=54.77 arm64_mb=54.29"
+    },
+    {
+      "name": "t151_combo1_native_amd64_boot_seed_and_sample_archive_ok",
+      "ok": true,
+      "detail": "checks=17 project=prj-af1e4745e93ce81899862fc9 backup=bak_full_1e0042e9fbb115bc"
+    },
+    {
+      "name": "t151_combo2_native_arm64_qemu_boot_and_rw_ok",
+      "ok": true,
+      "detail": "checks=10 project=prj-da3184c19aeaf2dad6538925 doc=doc-93f3a833f7d68b73551a"
+    },
+    {
+      "name": "t151_combo3_docker_amd64_ro_nonroot_sample_verify_ok",
+      "ok": true,
+      "detail": "checks=11 sha_match=true"
+    },
+    {
+      "name": "t151_combo4_docker_arm64_ro_nonroot_sample_verify_ok",
+      "ok": true,
+      "detail": "checks=11 sha_match=true"
+    },
+    {
+      "name": "t151_local_elf_headers_and_sha256_verified",
+      "ok": true,
+      "detail": "amd64_elf=amd64 arm64_elf=arm64"
+    },
+    {
+      "name": "t151_archive_manifest_and_sha256sums_verified",
+      "ok": true,
+      "detail": "verified=6 errors="
+    },
+    {
+      "name": "t151_remote_cleanup_verified_zero_leftovers",
+      "ok": true,
+      "detail": "cleaned=true"
+    }
+  ]
+}
