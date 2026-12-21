@@ -82,7 +82,6 @@ pub mod table_relations;
 pub mod table_views;
 pub mod tables;
 pub mod tasks;
-pub mod tower_migration;
 pub mod versioning;
 pub mod volume_migration;
 pub mod webhooks;

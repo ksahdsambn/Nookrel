@@ -3646,16 +3646,6 @@
       "error": null
     },
     {
-      "url": "https://docs.tower.im/",
-      "ok": true,
-      "status": 200,
-      "bytes": 919,
-      "sha256": "82D34CAD6846116A2AB321077EE5A65E8DD6838E32EAD867CA5F55EEEC8B7174",
-      "via": "fetch",
-      "attempts": 1,
-      "error": null
-    },
-    {
       "url": "https://facebook.github.io/zstd/",
       "ok": true,
       "status": 200,
@@ -5069,18 +5059,12 @@
         "ok": false,
         "status": 0,
         "error": "HTTP 0"
-      },
-      {
-        "url": "https://docs.tower.im/#/",
-        "ok": true,
-        "status": 200,
-        "error": null
       }
     ]
   },
   "counts": {
     "packages": 66,
-    "sources": 125,
+    "sources": 124,
     "sources_failed": 0
   }
 }

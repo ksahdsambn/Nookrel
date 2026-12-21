@@ -7,7 +7,7 @@ Nookrel is designed for zero-secret images and zero-secret repositories:
 1. **Never bake secrets into Docker images or Git commits.** `Dockerfile` and `Dockerfile.source` contain no keys, tokens, or default passwords.
 2. **Instance root keys (`master.key`, `backup.key`)** must be generated locally per deployment (`chmod 0600`) and mounted read-only (`:ro` / `/etc/nookrel/`). Keep an offline backup of both keys separate from your data and backup volumes.
 3. **One-time initialization (`NOOKREL_OWNER_INIT_TOKEN`)** must be disabled immediately after creating the first administrator (`NOOKREL_ALLOW_FIRST_INIT=false`).
-4. **Integration credentials** (AI model API keys, SMTP passwords, external Agent tokens, Tower OAuth tokens) are configured through the authenticated Web UI after deployment and envelope-encrypted at rest using the instance's `master.key`.
+4. **Integration credentials** (AI model API keys, SMTP passwords, external Agent tokens, third-party OAuth tokens) are configured through the authenticated Web UI after deployment and envelope-encrypted at rest using the instance's `master.key`.
 
 ## Incident Response & Key Rotation
 

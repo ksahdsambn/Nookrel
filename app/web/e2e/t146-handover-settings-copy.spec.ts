@@ -312,7 +312,6 @@ test.describe("T146 Settings Consolidation, Offboarding Handover w/ Service-Iden
       // 7. Visit /settings/migration -> verify panel loads cleanly + zh-CN/en + 390x844 mobile axe 0 violations
       await page.getByTestId("settings-tab-migration").click();
       await expect(page.getByTestId("migration-settings-panel")).toBeVisible({ timeout: 15000 });
-      await expect(page.getByTestId("migration-backup-notice")).toBeVisible();
       await runAxe(page);
 
       await page.getByTestId("tool-avatar").click();

@@ -39,7 +39,7 @@
   <!-- Title & tagline -->
   <text x="176" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" fill="#f8fafc" letter-spacing="-1.5">Nookrel</text>
   <rect x="424" y="102" width="84" height="28" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.45"/>
-  <text x="466" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#7dd3fc">v0.1.0</text>
+  <text x="466" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#7dd3fc">v0.1.1</text>
 
   <text x="88" y="212" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#e2e8f0">
     A place for every project. Your workspace. Your data.

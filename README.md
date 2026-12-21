@@ -43,9 +43,9 @@ Nookrel 是一个基于 **Rust + Svelte 5** 从零实现的**自托管单进程�
 1. **实例根密钥（`master.key`、`backup.key`）**：在宿主机本地随机生成（权限 `0600`），通过只读挂载（`:ro`）或 `/etc/nookrel/` 注入，**永不写入镜像、永不提交 Git**。
 2. **一次性初始化口令（`NOOKREL_OWNER_INIT_TOKEN`）**：仅用于首次创建管理员，完成后立即将 `NOOKREL_ALLOW_FIRST_INIT=false` 并清空口令。
 3. **运行配置（`.env` / `/etc/nookrel/nookrel.env`）**：存放域名、端口、数据目录等非敏感参数（见 `.env.example`）。
-4. **第三方集成密钥（AI 模型 Key、SMTP、Agent 凭据、Tower）**：上线后在 Web 后台“系统设置”填写，由本实例 `master.key` 信封加密存入本地 SQLite。
+4. **第三方集成密钥（AI 模型 Key、SMTP、Agent 凭据、外部数据源连接凭据）**：上线后在 Web 后台“系统设置”填写，由本实例 `master.key` 信封加密存入本地 SQLite。
 
-不配置 AI 模型、SMTP 邮件或 Tower 时，全部常规办公协作功能均可独立完整使用。
+不配置 AI 模型、SMTP 邮件或外部数据源连接时，全部常规办公协作功能均可独立完整使用。
 
 ## 快速开始
 
@@ -61,7 +61,7 @@ chmod +x scripts/init-instance.sh
 ./scripts/init-instance.sh
 
 # 3. 拉取并启动服务（默认仅监听 127.0.0.1:8080，建议前接 Nginx/Caddy/Traefik 终止 HTTPS）
-docker pull ghcr.io/ksahdsambn/nookrel:0.1.0
+docker pull ghcr.io/ksahdsambn/nookrel:0.1.1
 docker compose up -d
 ```
 
@@ -69,7 +69,7 @@ docker compose up -d
 
 > 如需从源码本地构建镜像：
 > ```bash
-> docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.0 .
+> docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.1 .
 > ```
 
 ### 方式二：Linux VPS 原生单二进制（`systemd`）
@@ -136,9 +136,9 @@ Nookrel is a **self-hosted, single-process project collaboration workspace** bui
 1. **Instance Root Keys (`master.key`, `backup.key`)**: Generated locally on your host (`0600`) and mounted read-only (`:ro`) or stored under `/etc/nookrel/`. **Never baked into images or committed to Git.**
 2. **One-Time Init Token (`NOOKREL_OWNER_INIT_TOKEN`)**: Used only to create the first admin account; set `NOOKREL_ALLOW_FIRST_INIT=false` and clear the token immediately afterward.
 3. **Runtime Config (`.env` / `/etc/nookrel/nookrel.env`)**: Non-sensitive deployment settings (see `.env.example`).
-4. **External Integration Keys (LLM API keys, SMTP, Agent tokens, Tower)**: Entered in Web System Settings after setup and envelope-encrypted with your `master.key` inside local SQLite.
+4. **External Integration Keys (LLM API keys, SMTP, Agent tokens, external data source credentials)**: Entered in Web System Settings after setup and envelope-encrypted with your `master.key` inside local SQLite.
 
-All core collaboration features work completely offline without configuring an LLM, SMTP, or Tower.
+All core collaboration features work completely offline without configuring an LLM, SMTP, or external data source connections.
 
 ## Quick Start
 
@@ -154,7 +154,7 @@ chmod +x scripts/init-instance.sh
 ./scripts/init-instance.sh
 
 # 3. Pull and start (binds 127.0.0.1:8080 by default; terminate HTTPS via Nginx/Caddy/Traefik)
-docker pull ghcr.io/ksahdsambn/nookrel:0.1.0
+docker pull ghcr.io/ksahdsambn/nookrel:0.1.1
 docker compose up -d
 ```
 
@@ -162,7 +162,7 @@ Open the instance URL and create the first admin using the one-time token printe
 
 > To build from source locally:
 > ```bash
-> docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.0 .
+> docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.1 .
 > ```
 
 ### Option 2: Linux VPS Single Binary (`systemd`)

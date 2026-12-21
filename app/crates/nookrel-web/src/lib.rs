@@ -53,7 +53,6 @@ pub mod rest_ext_workbooks_api;
 pub mod search_api;
 pub mod table_api;
 pub mod task_api;
-pub mod tower_migration_api;
 pub mod webhook_api;
 pub mod workbook_api;
 
@@ -709,7 +708,6 @@ pub fn build_router_with_state(state: WebState) -> Router {
         .merge(project_export_api::project_export_routes())
         .merge(backup_api::backup_routes())
         .merge(ops_status_api::ops_status_routes())
-        .merge(tower_migration_api::tower_migration_routes())
         .merge(ai_model_api::ai_model_routes())
         .merge(ai_context_api::ai_context_routes())
         .merge(ai_embeddings_api::ai_embeddings_routes())

@@ -45,7 +45,7 @@
 | `T177` | `A17` | 离线状态下外部 Agent 读写数据表/工作簿并提交报告 | `PASS`（报告 (`.nk-work/T177/evidence-v2/t177-a17-dual-report.md`)） |
 | `T178` | `A18` | 多人/Agent 并发争用、编辑权过期与草稿恢复 | `PASS`（报告 (`.nk-work/T178/evidence-v2/t178-a18-dual-report.md`)） |
 | `T179` | `A19` | Webhook 重复投递、超时中断、重试与部分写入回滚 | `PASS`（报告 (`.nk-work/T179/evidence-v2/t179-a19-dual-report.md`)） |
-| `T180` | `A20` | Tower 预演迁移、重复导入幂等与撤回保护 | `PASS`（报告 (`.nk-work/T180/evidence-v2/t180-a20-dual-report.md`)） |
+| `T180` | `A20` | 外部数据预演迁移、重复导入幂等与撤回保护 | `PASS`（报告 (`.nk-work/T180/evidence-v2/t180-a20-dual-report.md`)） |
 | `T181` | `A21` | 项目删除恢复、项目整包导出与隔离全站灾备恢复 | `PASS`（报告 (`.nk-work/T181/evidence-v2/t181-a21-dual-report.md`)） |
 
 ### 2.2 质量、双语、低配、耐久、安全与边界验收（`T182–T188` / `A22–A28`）
@@ -53,7 +53,7 @@
 | 任务 | 验收项 | 覆盖主题 | 报告状态 |
 | --- | --- | --- | --- |
 | `T182` | `A22` | 复验安全隔离、跨浏览器、无障碍、容量与性能预算、低配挑战、双部署耐久（**业主书面授权 4h：`user-authorized-2026-12-20-4h-t182`**，原生 `14,726s` / 容器 `15,169s`）、四组合回退恢复（QEMU ARM64 VM + `linux/arm64` 容器）、8 类故障与双语全流程 | `PASS`（报告 (`.nk-work/T182/evidence/t182-a22-dual-report.md`)） |
-| `T183` | `A23` | 无模型/无邮件/无 Tower 纯常规办公 + 外部 Agent 独立接入 | `PASS`（报告 (`.nk-work/T183/evidence/t183-a23-dual-report.md`)） |
+| `T183` | `A23` | 无模型/无邮件/无外部数据源纯常规办公 + 外部 Agent 独立接入 | `PASS`（报告 (`.nk-work/T183/evidence/t183-a23-dual-report.md`)） |
 | `T184` | `A24` | 团队建项权与项目访问权分离（内置 AI 与三种范围外部 Agent） | `PASS`（报告 (`.nk-work/T184/evidence/t184-a24-dual-report.md`)） |
 | `T185` | `A25` | 预授权限额自动提交、超额拆分、拒绝零写入与退回留痕 | `PASS`（报告 (`.nk-work/T185/evidence/t185-a25-dual-report.md`)） |
 | `T186` | `A26` | 脱敏表共享与撤权后上传会话/历史下载阻断 | `PASS`（报告 (`.nk-work/T186/evidence/t186-a26-dual-report.md`)） |

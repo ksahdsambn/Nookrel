@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| **身份与版本** | 最终交接（Session 09 完成并补齐根目录协议文档）；日期：`2026-12-21`；根路径：`D:\codex\Nookrel`；分支：`main`；基线提交：`5389581`；PRD SHA-256：`12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66`；实施计划 SHA-256：`F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78`；会话计划 SHA-256：`40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B`；冻结候选：**`NK-RC-20261219-07`**（Manifest SHA-256：`741d81974174d992a4fc3c4df2a5cf8e6bb55c162b6cec38da70e7ede55cb6bb`） |
+| **身份与版本** | 最终交接（Session 09 完成并补齐根目录协议文档）；日期：`2026-12-21`；根路径：`D:\codex\Nookrel`；分支：`main`；基线提交：`5389581`；PRD SHA-256：`3C7DCFFB1933BBA68E1E048904227EA9FA3F9F68A65CECC49F170EECEF48CB45`；实施计划 SHA-256：`EAC8D17761C5C7B560AA451E32675255DC6E61F2859BFC0831D0B1A21B405EB4`；会话计划 SHA-256：`5EFF5AE4E90A4DE32375477E6E2715632EAE9F97FC6783F67CBDCBEFFD696767`；冻结候选：**`NK-RC-20261219-07`**（Manifest SHA-256：`741d81974174d992a4fc3c4df2a5cf8e6bb55c162b6cec38da70e7ede55cb6bb`） |
 | **进度边界** | 连续通过：**`T001–T195`（195/195）**；当前编号：`T195`；状态：**通过（`READY_FOR_DELIVERY`）**；首个待做动作：无（已签收终止调度）；允许的最后编号：`T195`；应使用提示词：无 |
 | **执行锁状态** | 按 [Nookrel-Session-Plan.md](Nookrel-Session-Plan.md) §3 规定，在 `T195` 签收归档核验完成后已释放执行锁（`RELEASED_AFTER_T195_SIGNOFF`），不保留陈旧的 `Nookrel-Execution.lock` |
 | **工作区摘要** | 2026-12-21 收尾修复：(1) [.github/workflows/ci-and-release.yml](.github/workflows/ci-and-release.yml) 修正 `npm run test:run` → `npm run test`；(2) [docker-compose.yml](docker-compose.yml) 与 [app/packaging/docker-compose.yml](app/packaging/docker-compose.yml) 补齐显式 `healthcheck:`；(3) 同步 [app/docs/delivery/final-reports/README.md](app/docs/delivery/final-reports/README.md) 并修复 `app/docs/delivery/*.md` 中全部 32 处失效相对链接；(4) 补齐根目录 `Nookrel-Progress.md`、`Nookrel-Traceability.md`、`Nookrel-Handoff.md` 与 `evidence/README.md` |

@@ -2,17 +2,16 @@
 //! Verifies canonical document version history (`doc_deltas` + `doc_snapshots` ->
 //! `list_versions` / `replay_version` / `diff_versions` / `restore_version`),
 //! single-writer document edit leases on `ExternalOpsService::local_edit_doc_blocks`,
-//! and `tbl_typed_indexes` synchronization across all 4 owned adapters:
+//! and `tbl_typed_indexes` synchronization across all 3 owned adapters:
 //! 1. `external_ops` (`create_doc` + `local_edit_doc_blocks` + active human lease `409`)
 //! 2. `project_export` (export -> import doc history + `tbl_typed_indexes`)
-//! 3. `tower_migration` (initial doc + `overwrite_by_source` v2 doc history + table import)
-//! 4. `automations` (`generate_report` doc history + `run_autofill` `tbl_typed_indexes` sync)
+//! 3. `automations` (`generate_report` doc history + `run_autofill` `tbl_typed_indexes` sync)
 
 use nookrel_adapters::agent_identity::AgentIdentityService;
 use nookrel_adapters::automations::{
     AutomationService, CreateAutomationRuleInput, ExecuteTargetInput, ScheduleSpec,
 };
-use nookrel_adapters::credentials::{CredentialService, MasterKeyRing, TokenChannel};
+use nookrel_adapters::credentials::{CredentialService, TokenChannel};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::documents::{DocBlockInput, DocumentService};
 use nookrel_adapters::external_ops::{
@@ -25,13 +24,8 @@ use nookrel_adapters::project_export::ProjectExportService;
 use nookrel_adapters::projects::{CreateProjectInput, ProjectService};
 use nookrel_adapters::session::SessionService;
 use nookrel_adapters::tables::{CreateFieldInput, TableService};
-use nookrel_adapters::tower_migration::{
-    TowerCommitInput, TowerDryRunInput, TowerExportBundle, TowerMigrationService, TowerSourceDoc,
-    TowerSourceProject, TowerSourceTable,
-};
 use rusqlite::params;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -631,200 +625,6 @@ async fn t160_project_export_import_doc_history_and_typed_indexes() {
         .expect("check imported typed indexes");
     assert_eq!(idx_text_count, 2);
     assert_eq!(idx_num_count, 2);
-
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[tokio::test]
-async fn t160_tower_migration_doc_history_overwrite_and_table_indexes() {
-    let dir = temp_dir("tower-mig");
-    let pool = DbPool::open(&dir.join("nookrel.sqlite"), 1, 32).expect("open pool");
-    let creds = CredentialService::new(pool.clone());
-    let ring = MasterKeyRing::new(1, [0x22u8; 32]);
-    let file_store = FileStore::new(pool.clone(), &dir);
-    let tower = TowerMigrationService::new(pool.clone(), creds, ring, file_store);
-    let docs = DocumentService::new(pool.clone());
-
-    let now = 1_769_200_000_000i64;
-    let root_id = seed_root_human(&pool, "usr-root-tw", "roottw", now).await;
-
-    let mut row1 = HashMap::new();
-    row1.insert("Key".to_owned(), "TW-1".to_owned());
-    let bundle_v1 = TowerExportBundle {
-        projects: vec![TowerSourceProject {
-            source_id: "tw-prj-1".to_owned(),
-            name: "Tower Migrated".to_owned(),
-            description: "Migrated workspace".to_owned(),
-            author_source_id: "tw-u1".to_owned(),
-            created_at_ms: now,
-        }],
-        docs: vec![TowerSourceDoc {
-            source_id: "tw-doc-1".to_owned(),
-            project_source_id: "tw-prj-1".to_owned(),
-            title: "Tower Spec v1".to_owned(),
-            content: "Initial Tower doc body".to_owned(),
-            author_source_id: "tw-u1".to_owned(),
-            created_at_ms: now,
-        }],
-        tables: vec![TowerSourceTable {
-            source_id: "tw-tbl-1".to_owned(),
-            project_source_id: "tw-prj-1".to_owned(),
-            name: "Tower Sheet".to_owned(),
-            columns: vec!["Key".to_owned()],
-            rows: vec![row1],
-            author_source_id: "tw-u1".to_owned(),
-            created_at_ms: now,
-        }],
-        ..TowerExportBundle::default()
-    };
-
-    let inv1 = tower
-        .inventory_from_local_bundle("usr-root-tw", bundle_v1)
-        .await
-        .expect("inventory v1");
-    let dry1 = tower
-        .dry_run_batch(
-            "usr-root-tw",
-            &inv1.batch_uid,
-            TowerDryRunInput {
-                selected_project_source_ids: vec!["tw-prj-1".to_owned()],
-                member_mappings: HashMap::new(),
-                conflict_strategy: "skip".to_owned(),
-            },
-        )
-        .await
-        .expect("dry run v1");
-    let rep1 = tower
-        .commit_batch(
-            "usr-root-tw",
-            &inv1.batch_uid,
-            TowerCommitInput {
-                confirmed_dry_run_hash: dry1.dry_run_hash,
-                locale: Some("en".to_owned()),
-                fail_after_items: None,
-            },
-        )
-        .await
-        .expect("commit v1");
-    assert_eq!(rep1.status, "completed");
-
-    let doc_uid: String = pool
-        .read(|conn| {
-            conn.query_row(
-                "SELECT target_uid FROM tower_migration_items
-                 WHERE source_type = 'doc' AND source_id = 'tw-doc-1'",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(Into::into)
-        })
-        .await
-        .expect("migrated doc_uid");
-
-    // v1 must already be replayable & listed!
-    let v1_list = docs
-        .list_versions(&doc_uid, root_id)
-        .await
-        .expect("list migrated v1");
-    assert_eq!(v1_list.len(), 1);
-    let r1 = docs
-        .replay_version(&doc_uid, root_id, 1)
-        .await
-        .expect("replay migrated v1");
-    assert_eq!(r1.title, "Tower Spec v1");
-    assert_eq!(r1.plain_text, "Initial Tower doc body");
-
-    // Second batch overwrites the doc via overwrite_by_source -> v2!
-    let bundle_v2 = TowerExportBundle {
-        projects: vec![TowerSourceProject {
-            source_id: "tw-prj-1".to_owned(),
-            name: "Tower Migrated".to_owned(),
-            description: "Migrated workspace".to_owned(),
-            author_source_id: "tw-u1".to_owned(),
-            created_at_ms: now + 1_000,
-        }],
-        docs: vec![TowerSourceDoc {
-            source_id: "tw-doc-1".to_owned(),
-            project_source_id: "tw-prj-1".to_owned(),
-            title: "Tower Spec v2".to_owned(),
-            content: "Updated Tower doc body v2".to_owned(),
-            author_source_id: "tw-u1".to_owned(),
-            created_at_ms: now + 1_000,
-        }],
-        ..TowerExportBundle::default()
-    };
-    let inv2 = tower
-        .inventory_from_local_bundle("usr-root-tw", bundle_v2)
-        .await
-        .expect("inventory v2");
-    let dry2 = tower
-        .dry_run_batch(
-            "usr-root-tw",
-            &inv2.batch_uid,
-            TowerDryRunInput {
-                selected_project_source_ids: vec!["tw-prj-1".to_owned()],
-                member_mappings: HashMap::new(),
-                conflict_strategy: "overwrite_by_source".to_owned(),
-            },
-        )
-        .await
-        .expect("dry run v2");
-    let rep2 = tower
-        .commit_batch(
-            "usr-root-tw",
-            &inv2.batch_uid,
-            TowerCommitInput {
-                confirmed_dry_run_hash: dry2.dry_run_hash,
-                locale: Some("en".to_owned()),
-                fail_after_items: None,
-            },
-        )
-        .await
-        .expect("commit v2");
-    assert_eq!(rep2.status, "completed");
-
-    let versions = docs
-        .list_versions(&doc_uid, root_id)
-        .await
-        .expect("list versions after overwrite");
-    assert_eq!(versions.len(), 2);
-    let diff = docs
-        .diff_versions(&doc_uid, root_id, 1, 2)
-        .await
-        .expect("diff migrated v1->v2");
-    assert!(diff.title_changed);
-    assert!(diff.items.iter().any(|i| i.change == "modified"));
-
-    let lease = docs
-        .acquire_doc_lease(
-            &doc_uid,
-            root_id,
-            "usr-root-tw",
-            "human",
-            60_000,
-            now + 2_000,
-        )
-        .await
-        .expect("lease migrated doc");
-    let restored = docs
-        .restore_version(
-            &doc_uid,
-            root_id,
-            "usr-root-tw",
-            &lease.lease_token,
-            2,
-            1,
-            now + 2_100,
-        )
-        .await
-        .expect("restore migrated v1");
-    assert_eq!(restored.version_no, 3);
-    let after = docs
-        .get_document(&doc_uid, root_id, now + 2_200)
-        .await
-        .expect("doc after restore");
-    assert_eq!(after.title, "Tower Spec v1");
-    assert_eq!(after.plain_text, "Initial Tower doc body");
 
     let _ = fs::remove_dir_all(&dir);
 }

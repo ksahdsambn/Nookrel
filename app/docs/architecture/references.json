@@ -26,7 +26,7 @@
           "T110",
           "T194"
         ],
-        "where": "外部服务（邮件、模型、Tower）的配额与限额登记"
+        "where": "外部服务（邮件、模型、外部数据源）的配额与限额登记"
       },
       {
         "item": "兼容测试结果",
@@ -232,21 +232,6 @@
           "https://raw.githubusercontent.com/dream-num/univer/dev/README.md"
         ]
       }
-    },
-    {
-      "clause": "§16#8",
-      "conclusion": "Tower 开放平台是第三方商业产品的接口，不属于开源能力。其文档站从本机只取到脚本渲染的单页应用外壳，未读到正文：迁移前按实际授权范围核对来源资源与导出限制，由持授权人员在 T004 登记、T107 建立只读连接时完成核对。",
-      "sources": [
-        {
-          "url": "https://docs.tower.im/",
-          "title": "Tower 开放平台文档",
-          "accessed": "2026-12-13"
-        }
-      ],
-      "verify": [
-        "T107",
-        "T180"
-      ]
     }
   ]
 }

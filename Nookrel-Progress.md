@@ -1,8 +1,8 @@
 # Nookrel 串行实施台账（Progress Ledger）
 
-- **需求基线**：[Nookrel-PRD.md](Nookrel-PRD.md)（SHA-256：`12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66`）
-- **实施计划**：[Nookrel-Implementation-Plan.md](Nookrel-Implementation-Plan.md)（SHA-256：`F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78`）
-- **会话计划**：[Nookrel-Session-Plan.md](Nookrel-Session-Plan.md)（SHA-256：`40A37AEC9A0D8B8728C125292E486CA9A122D00ED6B5049C2F262AE57B09EC1B`）
+- **需求基线**：[Nookrel-PRD.md](Nookrel-PRD.md)（SHA-256：`3C7DCFFB1933BBA68E1E048904227EA9FA3F9F68A65CECC49F170EECEF48CB45`）
+- **实施计划**：[Nookrel-Implementation-Plan.md](Nookrel-Implementation-Plan.md)（SHA-256：`EAC8D17761C5C7B560AA451E32675255DC6E61F2859BFC0831D0B1A21B405EB4`）
+- **会话计划**：[Nookrel-Session-Plan.md](Nookrel-Session-Plan.md)（SHA-256：`5EFF5AE4E90A4DE32375477E6E2715632EAE9F97FC6783F67CBDCBEFFD696767`）
 - **最终冻结候选**：`NK-RC-20261219-07`（Manifest SHA-256：`741d81974174d992a4fc3c4df2a5cf8e6bb55c162b6cec38da70e7ede55cb6bb`）
 - **最终结论**：**`T001–T195` 全部通过（`READY_FOR_DELIVERY`）**，不自动发布生产。
 
@@ -19,7 +19,7 @@
 | 02 | `T030–T053` | 24 | 通过 | 双语访客/登录、四主导航、项目主页、任务三视图、进展、动态、SSE 通知、个人工作台与文件中心（`.nk-work/T030/`–`.nk-work/T053/`） |
 | 03 | `T054–T080` | 27 | 通过 | ProseMirror 文档、Markdown/DOCX/PDF、结构化表、双向虚拟网格、五视图、关联、公式与实时/快照引用（`.nk-work/T054/`–`.nk-work/T080/`） |
 | 04 | `T081–T097` | 17 | 通过 | 独立 Excel 参考基准、同源 Rust/WASM 工作簿、28 项公式、图表、透视、OOXML 往返与关页后台计算（`.nk-work/T081/`–`.nk-work/T097/`） |
-| 05 | `T098–T118` | 21 | 通过 | 导入导出、FTS5 检索、主页整合、六种模板、Tower 迁移、模型接入、AI 会话、嵌入与变更预览（`.nk-work/T098/`–`.nk-work/T118/`） |
+| 05 | `T098–T118` | 21 | 通过 | 导入导出、FTS5 检索、主页整合、六种模板、外部数据迁移、模型接入、AI 会话、嵌入与变更预览（`.nk-work/T098/`–`.nk-work/T118/`） |
 | 06 | `T119–T138` | 20 | 通过 | 审批与预授权矩阵、受控写入、AI 全业务操作、REST v1、RMCP Streamable HTTP 与 OAuth 2.1（`.nk-work/T119/`–`.nk-work/T138/`） |
 | 07 | `T139–T156` | 18 | 通过 | Agent 接单/审核、Webhook、自动化、回收站/导出、在线备份/隔离恢复、整卷迁移、安全/双语浏览器/性能基线（`.nk-work/T139/`–`.nk-work/T156/`） |
 | 08 | `T157–T181` | 25 | 通过 | 授权耐久（6h）、四组合回退、3 形态重建、冻结 `NK-RC-20261219-07` 与 `A01–A21` 双部署报告（`.nk-work/T157/`–`.nk-work/T181/`） |

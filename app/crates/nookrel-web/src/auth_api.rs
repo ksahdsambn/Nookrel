@@ -122,7 +122,6 @@ pub struct AppServices {
     pub data_exchange: nookrel_adapters::data_exchange::DataExchangeService,
     pub search_index: nookrel_adapters::search_index::SearchIndexService,
     pub project_templates: nookrel_adapters::project_templates::ProjectTemplateService,
-    pub tower_migration: nookrel_adapters::tower_migration::TowerMigrationService,
     pub credentials: CredentialService,
     pub governor: ResourceGovernor,
     pub ai_models: AiModelService,
@@ -286,12 +285,6 @@ impl AppServices {
         let project_templates =
             nookrel_adapters::project_templates::ProjectTemplateService::new(pool.clone());
         let credentials = CredentialService::new(pool.clone());
-        let tower_migration = nookrel_adapters::tower_migration::TowerMigrationService::new(
-            pool.clone(),
-            credentials.clone(),
-            master_keyring.clone(),
-            file_store.clone(),
-        );
         let ai_keyring = Arc::new(master_keyring);
         let ai_models = AiModelService::new(
             pool.clone(),
@@ -490,7 +483,6 @@ impl AppServices {
             data_exchange,
             search_index,
             project_templates,
-            tower_migration,
             credentials,
             governor,
             ai_models,

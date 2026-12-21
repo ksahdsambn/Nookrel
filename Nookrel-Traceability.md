@@ -1,6 +1,6 @@
 # Nookrel 需求追踪表（Traceability Matrix）
 
-依据 [Nookrel-PRD.md](Nookrel-PRD.md)（SHA-256：`12F21B9862AB9BB51E3B0C0FC993E642F5C7BC4FB441ACB967C62D30D9663A66`）与 [Nookrel-Implementation-Plan.md](Nookrel-Implementation-Plan.md)（SHA-256：`F3EA38C49BB6D53EEDA9E975DE4087E75FCBF19DCC7D6A3CF83E9398B2C63D78`）建立，双向映射核心决策、排除项、16 节需求、`A01–A28` 验收项与 §15.2 综合样例。
+依据 [Nookrel-PRD.md](Nookrel-PRD.md)（SHA-256：`3C7DCFFB1933BBA68E1E048904227EA9FA3F9F68A65CECC49F170EECEF48CB45`）与 [Nookrel-Implementation-Plan.md](Nookrel-Implementation-Plan.md)（SHA-256：`EAC8D17761C5C7B560AA451E32675255DC6E61F2859BFC0831D0B1A21B405EB4`）建立，双向映射核心决策、排除项、16 节需求、`A01–A28` 验收项与 §15.2 综合样例。
 
 ## 1. PRD 章节与实施任务映射
 
@@ -14,7 +14,7 @@
 | §06 | ProseMirror 文档、双向链接、Markdown/DOCX/PDF | `T054–T058` | `A05` | 通过 |
 | §07 | 结构化数据表、字段约束、五视图、关联与公式 | `T059–T080` | `A06–A09` | 通过 |
 | §08 | 在线工作簿、28 项复杂公式、OOXML 往返与导入导出 | `T081–T102` | `A10–A11` | 通过 |
-| §09 | 文件中心、FTS5 中文检索与 Tower 迁移 | `T049–T053`、`T103–T104`、`T107–T109` | `A12`、`A20` | 通过 |
+| §09 | 文件中心、FTS5 中文检索与外部数据迁移 | `T049–T053`、`T103–T104`、`T107–T109` | `A12`、`A20` | 通过 |
 | §10 | 内置 AI 模型管理、上下文、审批裁决与执行可靠性 | `T110–T128` | `A09`、`A13–A14`、`A24–A25` | 通过 |
 | §11 | Agent 管理中心、REST v1、MCP/OAuth 2.1、接单与自动化 | `T129–T146` | `A15–A17`、`A19`、`A25` | 通过 |
 | §12 | 单编辑者租约、版本、回收站、备份与隔离恢复 | `T026–T029`、`T147–T150` | `A18`、`A21`、`A27` | 通过 |

@@ -1845,67 +1845,6 @@ pub const MIGRATIONS: &[Migration] = &[
         ",
     },
     Migration {
-        version: 41,
-        name: "041_tower_migration",
-        sql: "
-            CREATE TABLE IF NOT EXISTS tower_connections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                connection_uid TEXT NOT NULL UNIQUE,
-                name TEXT NOT NULL,
-                base_url TEXT NOT NULL,
-                credential_secret TEXT NOT NULL,
-                declared_scopes_json TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
-                created_by_uid TEXT NOT NULL,
-                created_at_ms INTEGER NOT NULL,
-                revoked_at_ms INTEGER
-            );
-            CREATE INDEX IF NOT EXISTS idx_tower_connections_status
-                ON tower_connections(status, created_at_ms DESC);
-
-            CREATE TABLE IF NOT EXISTS tower_migration_batches (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                batch_uid TEXT NOT NULL UNIQUE,
-                channel TEXT NOT NULL CHECK (channel IN ('tower_api', 'local_file')),
-                connection_uid TEXT,
-                status TEXT NOT NULL DEFAULT 'inventoried' CHECK (status IN (
-                    'inventoried', 'dry_run', 'importing', 'completed', 'partial', 'failed', 'rolled_back'
-                )),
-                inventory_json TEXT NOT NULL DEFAULT '{}',
-                dry_run_json TEXT NOT NULL DEFAULT '{}',
-                mapping_json TEXT NOT NULL DEFAULT '{}',
-                source_bundle_json TEXT NOT NULL DEFAULT '{}',
-                report_json TEXT NOT NULL DEFAULT '{}',
-                checkpoint_index INTEGER NOT NULL DEFAULT 0,
-                created_by_uid TEXT NOT NULL,
-                created_at_ms INTEGER NOT NULL,
-                updated_at_ms INTEGER NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_tower_batches_updated
-                ON tower_migration_batches(updated_at_ms DESC);
-
-            CREATE TABLE IF NOT EXISTS tower_migration_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                batch_uid TEXT NOT NULL REFERENCES tower_migration_batches(batch_uid) ON DELETE CASCADE,
-                source_type TEXT NOT NULL,
-                source_id TEXT NOT NULL,
-                target_uid TEXT NOT NULL DEFAULT '',
-                target_project_uid TEXT NOT NULL DEFAULT '',
-                imported_version INTEGER NOT NULL DEFAULT 1,
-                source_author TEXT NOT NULL DEFAULT '',
-                source_created_at_ms INTEGER NOT NULL DEFAULT 0,
-                checksum TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL CHECK (status IN (
-                    'imported', 'skipped', 'failed', 'rolled_back', 'conflict_preserved'
-                )),
-                error_reason TEXT NOT NULL DEFAULT '',
-                UNIQUE (source_type, source_id)
-            );
-            CREATE INDEX IF NOT EXISTS idx_tower_items_batch
-                ON tower_migration_items(batch_uid, source_type);
-        ",
-    },
-    Migration {
         version: 42,
         name: "042_ai_models",
         sql: "
