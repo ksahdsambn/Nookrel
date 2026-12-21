@@ -266,7 +266,10 @@ pub fn build_bilingual_conversion_notes(
             "Relation values exported as record identifiers".to_owned()
         });
         notes.push(format!("Null representation: \"{null_display}\""));
-        notes.push("Formula injection neutralized; plain text starting with '=' stays literal text".to_owned());
+        notes.push(
+            "Formula injection neutralized; plain text starting with '=' stays literal text"
+                .to_owned(),
+        );
     } else {
         notes.push(format!("导出范围：{scope}（共 {row_count} 行）"));
         if !hidden_excluded.is_empty() {

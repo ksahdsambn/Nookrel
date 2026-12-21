@@ -40,7 +40,16 @@ async fn c01_unified_identifier_no_email_and_non_enumerating_errors() {
             "zh-CN",
         )
         .unwrap();
-        insert_user(conn, "seed-2", "admin", "nomail_user", None, &h_nomail, "en").unwrap();
+        insert_user(
+            conn,
+            "seed-2",
+            "admin",
+            "nomail_user",
+            None,
+            &h_nomail,
+            "en",
+        )
+        .unwrap();
         let u_dis = insert_user(
             conn,
             "seed-3",
@@ -96,7 +105,13 @@ async fn c01_unified_identifier_no_email_and_non_enumerating_errors() {
         .await
         .unwrap_err();
     let err_disabled = auth
-        .authenticate("req-6", "disabled_user", "DisabledPass#2026", "10.0.0.5", 6_000)
+        .authenticate(
+            "req-6",
+            "disabled_user",
+            "DisabledPass#2026",
+            "10.0.0.5",
+            6_000,
+        )
         .await
         .unwrap_err();
     let err_malformed = auth
@@ -195,7 +210,13 @@ async fn c02_account_and_ip_rate_limiting_with_recovery() {
 
     // Advance clock past IP lockout (50_200 + 30_000 = 80_200) -> IP recovers!
     let ip_ok = auth
-        .authenticate("ip-recovered", "bob", "BobSecret#2026", "192.0.2.99", 85_000)
+        .authenticate(
+            "ip-recovered",
+            "bob",
+            "BobSecret#2026",
+            "192.0.2.99",
+            85_000,
+        )
         .await
         .unwrap();
     assert_eq!(ip_ok.username_norm, "bob");

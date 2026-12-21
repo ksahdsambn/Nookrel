@@ -539,7 +539,9 @@ impl TowerMigrationService {
             .map_err(TowerMigrationError::Db)
     }
 
-    pub async fn list_connections(&self) -> Result<Vec<TowerConnectionSummary>, TowerMigrationError> {
+    pub async fn list_connections(
+        &self,
+    ) -> Result<Vec<TowerConnectionSummary>, TowerMigrationError> {
         self.pool
             .read(|conn| {
                 let mut stmt = conn.prepare(
@@ -721,10 +723,9 @@ impl TowerMigrationService {
             )));
         }
 
-        let body_bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| TowerMigrationError::Upstream(format!("failed reading Tower body: {e}")))?;
+        let body_bytes = resp.bytes().await.map_err(|e| {
+            TowerMigrationError::Upstream(format!("failed reading Tower body: {e}"))
+        })?;
         let mut bundle: TowerExportBundle = serde_json::from_slice(&body_bytes)
             .map_err(|e| TowerMigrationError::Upstream(format!("invalid Tower payload: {e}")))?;
         sanitize_bundle_secrets(&mut bundle);
@@ -868,10 +869,17 @@ impl TowerMigrationService {
         })?;
 
         let selected_set: HashSet<String> = if input.selected_project_source_ids.is_empty() {
-            bundle.projects.iter().map(|p| p.source_id.clone()).collect()
+            bundle
+                .projects
+                .iter()
+                .map(|p| p.source_id.clone())
+                .collect()
         } else {
-            let valid_ids: HashSet<&str> =
-                bundle.projects.iter().map(|p| p.source_id.as_str()).collect();
+            let valid_ids: HashSet<&str> = bundle
+                .projects
+                .iter()
+                .map(|p| p.source_id.as_str())
+                .collect();
             for sid in &input.selected_project_source_ids {
                 if !valid_ids.contains(sid.as_str()) {
                     return Err(TowerMigrationError::InvalidInput(format!(
@@ -985,34 +993,37 @@ impl TowerMigrationService {
         let mut missing_manifest = Vec::new();
         let mut attachment_checks = Vec::with_capacity(attachments.len());
 
-        let mut check_conflict =
-            |source_type: &str, source_id: &str, label: &str, name_collision: Option<&String>| -> (bool, bool) {
-                if let Some(existing_tuid) =
-                    existing_imported.get(&(source_type.to_owned(), source_id.to_owned()))
-                {
-                    conflicts.push(ConflictPreviewItem {
-                        source_type: source_type.to_owned(),
-                        source_id: source_id.to_owned(),
-                        name_or_title: label.to_owned(),
-                        conflict_kind: "already_imported".to_owned(),
-                        existing_target_uid: existing_tuid.clone(),
-                        planned_action: strategy.clone(),
-                    });
-                    return (true, strategy == "skip");
-                }
-                if let Some(existing_puid) = name_collision {
-                    conflicts.push(ConflictPreviewItem {
-                        source_type: source_type.to_owned(),
-                        source_id: source_id.to_owned(),
-                        name_or_title: label.to_owned(),
-                        conflict_kind: "project_name_exists".to_owned(),
-                        existing_target_uid: existing_puid.clone(),
-                        planned_action: strategy.clone(),
-                    });
-                    return (true, strategy == "skip");
-                }
-                (false, false)
-            };
+        let mut check_conflict = |source_type: &str,
+                                  source_id: &str,
+                                  label: &str,
+                                  name_collision: Option<&String>|
+         -> (bool, bool) {
+            if let Some(existing_tuid) =
+                existing_imported.get(&(source_type.to_owned(), source_id.to_owned()))
+            {
+                conflicts.push(ConflictPreviewItem {
+                    source_type: source_type.to_owned(),
+                    source_id: source_id.to_owned(),
+                    name_or_title: label.to_owned(),
+                    conflict_kind: "already_imported".to_owned(),
+                    existing_target_uid: existing_tuid.clone(),
+                    planned_action: strategy.clone(),
+                });
+                return (true, strategy == "skip");
+            }
+            if let Some(existing_puid) = name_collision {
+                conflicts.push(ConflictPreviewItem {
+                    source_type: source_type.to_owned(),
+                    source_id: source_id.to_owned(),
+                    name_or_title: label.to_owned(),
+                    conflict_kind: "project_name_exists".to_owned(),
+                    existing_target_uid: existing_puid.clone(),
+                    planned_action: strategy.clone(),
+                });
+                return (true, strategy == "skip");
+            }
+            (false, false)
+        };
 
         let mut proj_conflicts = 0usize;
         let mut proj_skipped = 0usize;
@@ -1237,7 +1248,9 @@ impl TowerMigrationService {
             if !readable || restricted_count > 0 {
                 let reason = restriction
                     .and_then(|r| r.reason.clone())
-                    .unwrap_or_else(|| format!("source category '{cat}' is not exposed or restricted"));
+                    .unwrap_or_else(|| {
+                        format!("source category '{cat}' is not exposed or restricted")
+                    });
                 manifest.push(MissingManifestItem {
                     category: cat.to_owned(),
                     source_id: None,
@@ -1339,8 +1352,7 @@ impl TowerMigrationService {
         ];
 
         // 5. Deterministic dry_run_hash
-        let canonical_mappings: BTreeMap<&String, &String> =
-            input.member_mappings.iter().collect();
+        let canonical_mappings: BTreeMap<&String, &String> = input.member_mappings.iter().collect();
         let hash_input = serde_json::json!({
             "batch_uid": batch_uid,
             "conflict_strategy": strategy,
@@ -1553,9 +1565,8 @@ impl TowerMigrationService {
                 other => TowerMigrationError::Db(other),
             })?;
 
-        let dry_run: TowerDryRunReport = serde_json::from_str(&dry_run_json).map_err(|_| {
-            TowerMigrationError::Conflict("batch has no dry-run state".to_owned())
-        })?;
+        let dry_run: TowerDryRunReport = serde_json::from_str(&dry_run_json)
+            .map_err(|_| TowerMigrationError::Conflict("batch has no dry-run state".to_owned()))?;
         let mapping: TowerDryRunInput = serde_json::from_str(&mapping_json).unwrap_or_default();
 
         self.execute_import_pass(

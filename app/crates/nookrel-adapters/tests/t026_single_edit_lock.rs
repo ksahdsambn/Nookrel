@@ -37,7 +37,11 @@ async fn c01_and_c02_three_way_contention_expiry_release_takeover_and_version_ch
         .iter()
         .filter(|r| matches!(r, Err(EditLockError::AlreadyLocked { .. })))
         .count();
-    assert_eq!(winners.len(), 1, "strictly one contender may hold the edit lease");
+    assert_eq!(
+        winners.len(),
+        1,
+        "strictly one contender may hold the edit lease"
+    );
     assert_eq!(blocked, 2);
     let first_lease = winners[0].clone();
 
@@ -100,8 +104,15 @@ async fn c01_and_c02_three_way_contention_expiry_release_takeover_and_version_ch
         .await
         .unwrap();
     assert_eq!(
-        svc.commit_synthetic_write(res_key, &bob_lease.lease_token, 2, "expired", "u-bob", 8_000)
-            .await,
+        svc.commit_synthetic_write(
+            res_key,
+            &bob_lease.lease_token,
+            2,
+            "expired",
+            "u-bob",
+            8_000
+        )
+        .await,
         Err(EditLockError::LeaseInvalidOrExpired)
     );
 
@@ -132,7 +143,9 @@ async fn c01_and_c02_three_way_contention_expiry_release_takeover_and_version_ch
         .await
         .unwrap();
     assert_eq!(receipt.previous_holder_uid.as_deref(), Some("u-alice"));
-    let notif_uid = receipt.notification_event_uid.expect("notification outbox event");
+    let notif_uid = receipt
+        .notification_event_uid
+        .expect("notification outbox event");
 
     let payload_json: String = pool
         .read(move |conn| {

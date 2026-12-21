@@ -284,13 +284,7 @@ async fn t132_rest_tables_schema_records_redaction_autofill_and_export() {
     let tok_rec_only = h
         .services
         .credentials
-        .issue_agent_token(
-            bot_rec_only.id,
-            TokenChannel::Rest,
-            None,
-            3_600_000,
-            now_ms,
-        )
+        .issue_agent_token(bot_rec_only.id, TokenChannel::Rest, None, 3_600_000, now_ms)
         .await
         .expect("tok_rec_only")
         .raw_token_once;
@@ -384,7 +378,14 @@ async fn t132_rest_tables_schema_records_redaction_autofill_and_export() {
                     '[\"rest\"]', '[\"table_schema\",\"table_records\"]', 50, 200,
                     3600, 'active', ?4, ?5, ?6, ?6
                  )",
-                (pid, pre_puid, pre_bot, pre_owner, now_ms + 3_600_000, now_ms),
+                (
+                    pid,
+                    pre_puid,
+                    pre_bot,
+                    pre_owner,
+                    now_ms + 3_600_000,
+                    now_ms,
+                ),
             )?;
             Ok(())
         })
@@ -576,7 +577,11 @@ async fn t132_rest_tables_schema_records_redaction_autofill_and_export() {
             })),
         )
         .await;
-    assert_eq!(s_bad_type, StatusCode::BAD_REQUEST, "b_bad_type={b_bad_type}");
+    assert_eq!(
+        s_bad_type,
+        StatusCode::BAD_REQUEST,
+        "b_bad_type={b_bad_type}"
+    );
     assert_eq!(b_bad_type["code"], "VALIDATION_ERROR");
 
     // Create 2 valid records (including CSV formula-injection payload `=CMD|'calc'!A0`)
@@ -741,7 +746,12 @@ async fn t132_rest_tables_schema_records_redaction_autofill_and_export() {
 
     // Query MUST redact Secret Salary (888777 absent!)
     let (s_sq, b_sq) = h
-        .ext_json(Method::POST, &format!("{sens_uri}/records/query"), &tok_full, Some(json!({})))
+        .ext_json(
+            Method::POST,
+            &format!("{sens_uri}/records/query"),
+            &tok_full,
+            Some(json!({})),
+        )
         .await;
     assert_eq!(s_sq, StatusCode::OK, "b_sq={b_sq}");
     assert!(

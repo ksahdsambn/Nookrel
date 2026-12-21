@@ -89,13 +89,21 @@ async fn event_stream(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
 
     // Parse cursor from query param or standard Last-Event-ID header.
     let header_cursor = headers
@@ -249,7 +257,11 @@ async fn event_stream(
 
     let stream = ReceiverStream::new(mpsc_rx);
     let mut resp = Sse::new(stream)
-        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)).text("keepalive"))
+        .keep_alive(
+            KeepAlive::new()
+                .interval(Duration::from_secs(15))
+                .text("keepalive"),
+        )
         .into_response();
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -273,13 +285,21 @@ async fn event_metrics(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (_active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (_active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let latest_seq = svc.notifications.latest_seq().await.unwrap_or(0);
     let active_sse = svc.notifications.active_sse_count();
     with_private_headers(
@@ -305,13 +325,21 @@ async fn list_notifications(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.notifications.list_inbox(&active.user_uid).await {
         Ok(inbox) => with_private_headers((StatusCode::OK, Json(inbox)).into_response()),
         Err(e) => map_notif_err(&e, rid),
@@ -337,7 +365,11 @@ async fn mark_notification_read(
             Ok(a) => a,
             Err(r) => return r,
         };
-    match svc.notifications.mark_read(&active.user_uid, &notif_uid).await {
+    match svc
+        .notifications
+        .mark_read(&active.user_uid, &notif_uid)
+        .await
+    {
         Ok(()) => with_private_headers(
             (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
         ),
@@ -365,7 +397,11 @@ async fn mark_all_notifications_read(
         };
     match svc.notifications.mark_all_read(&active.user_uid).await {
         Ok(count) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "marked_count": count }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "marked_count": count })),
+            )
+                .into_response(),
         ),
         Err(e) => map_notif_err(&e, rid),
     }
@@ -484,7 +520,11 @@ async fn dispatch_due_reminders(
         .await
     {
         Ok(sent) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "sent_count": sent }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "sent_count": sent })),
+            )
+                .into_response(),
         ),
         Err(e) => map_notif_err(&e, rid),
     }

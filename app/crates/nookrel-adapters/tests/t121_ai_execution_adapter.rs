@@ -301,7 +301,13 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
 
     // Lock task B to force partial failure on 2nd item!
     let lock_b = edit_lock
-        .acquire_lease("task:tsk-121-b", "usr-admin-121", "human", 60_000, wall_now_ms())
+        .acquire_lease(
+            "task:tsk-121-b",
+            "usr-admin-121",
+            "human",
+            60_000,
+            wall_now_ms(),
+        )
         .await
         .expect("lock task B");
 
@@ -373,7 +379,10 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         .await
         .expect("retry failed only");
     assert_eq!(retried_run.status, AiRunStatus::Succeeded);
-    assert_eq!(retried_run.steps[0].attempt_count, 1, "succeeded step MUST NOT be re-run");
+    assert_eq!(
+        retried_run.steps[0].attempt_count, 1,
+        "succeeded step MUST NOT be re-run"
+    );
     assert_eq!(retried_run.steps[1].attempt_count, 2);
     assert!(retried_run.steps[1].readback_verified);
 
@@ -418,9 +427,15 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         .await
         .expect("restore run batch");
     assert_eq!(restored.status, AiRunStatus::Restored);
-    assert_eq!(restored.recovery_report.restored_resources, vec!["tsk-121-b"]);
+    assert_eq!(
+        restored.recovery_report.restored_resources,
+        vec!["tsk-121-b"]
+    );
     assert_eq!(restored.recovery_report.conflicts.len(), 1);
-    assert_eq!(restored.recovery_report.conflicts[0].resource_uid, "tsk-121-a");
+    assert_eq!(
+        restored.recovery_report.conflicts[0].resource_uid,
+        "tsk-121-a"
+    );
 
     let (title_a, title_b): (String, String) = pool
         .read(|conn| {
@@ -438,8 +453,14 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         })
         .await
         .expect("read tasks after restore");
-    assert_eq!(title_a, "Task A Human Edit", "later manual edit MUST be preserved");
-    assert_eq!(title_b, "Task B Original", "unmodified item MUST be restored");
+    assert_eq!(
+        title_a, "Task A Human Edit",
+        "later manual edit MUST be preserved"
+    );
+    assert_eq!(
+        title_b, "Task B Original",
+        "unmodified item MUST be restored"
+    );
 
     // 4. Readback verification mismatch NEVER reports `succeeded` (R10/10.4#2c).
     seed_task(&pool, proj.id, "tsk-121-rb", "Readback Original").await;
@@ -475,7 +496,14 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         .await
         .expect("create rb plan");
     let (_, apr_rb) = approvals
-        .submit_plan_for_approval("usr-admin-121", true, "req-sub-rb", &puid, &plan_rb.plan_uid, None)
+        .submit_plan_for_approval(
+            "usr-admin-121",
+            true,
+            "req-sub-rb",
+            &puid,
+            &plan_rb.plan_uid,
+            None,
+        )
         .await
         .expect("submit rb");
     let approved_rb = approvals
@@ -507,7 +535,10 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         .await
         .expect("run with readback mismatch");
     assert_eq!(failed_rb.status, AiRunStatus::Failed);
-    assert_eq!(failed_rb.steps[0].error_code, "READBACK_VERIFICATION_FAILED");
+    assert_eq!(
+        failed_rb.steps[0].error_code,
+        "READBACK_VERIFICATION_FAILED"
+    );
     assert!(!failed_rb.steps[0].readback_verified);
 
     // 5. Mid-run cancel marks unstarted pending steps `canceled` & preserves committed step!
@@ -560,7 +591,14 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
         .await
         .expect("create cancel plan");
     let (_, apr_c) = approvals
-        .submit_plan_for_approval("usr-admin-121", true, "req-sub-c", &puid, &plan_c.plan_uid, None)
+        .submit_plan_for_approval(
+            "usr-admin-121",
+            true,
+            "req-sub-c",
+            &puid,
+            &plan_c.plan_uid,
+            None,
+        )
         .await
         .expect("submit cancel");
     let approved_c = approvals
@@ -663,5 +701,8 @@ async fn t121_execution_readback_partial_retry_cancel_restore_and_agent_gate() {
             Some(pre_now + 3_000),
         )
         .await;
-    assert!(matches!(cap_exceeded, Err(AiExecutionError::ApprovalRequired(_))));
+    assert!(matches!(
+        cap_exceeded,
+        Err(AiExecutionError::ApprovalRequired(_))
+    ));
 }

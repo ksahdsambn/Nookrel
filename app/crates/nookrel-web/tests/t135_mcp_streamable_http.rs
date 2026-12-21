@@ -303,8 +303,7 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         .await
         .expect("mcp on rest");
     assert_eq!(mcp_on_rest.status().as_u16(), 403);
-    let mcp_on_rest_body: Value =
-        serde_json::from_str(&mcp_on_rest.text().await.unwrap()).unwrap();
+    let mcp_on_rest_body: Value = serde_json::from_str(&mcp_on_rest.text().await.unwrap()).unwrap();
     assert_eq!(mcp_on_rest_body["code"], "CHANNEL_MISMATCH");
 
     // -------------------------------------------------------------------------
@@ -316,9 +315,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         "method": "tools/list",
         "params": {}
     });
-    let expected_www_auth = format!(
-        "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource\""
-    );
+    let expected_www_auth =
+        format!("Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource\"");
 
     // Missing auth -> 401 + RFC 9728 WWW-Authenticate
     let (st, hdrs, _) = post_mcp_raw(&client, &mcp_url, None, &[], &list_req).await;
@@ -335,7 +333,14 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     );
 
     // Malformed auth -> 401 + RFC 9728 WWW-Authenticate
-    let (st, hdrs, _) = post_mcp_raw(&client, &mcp_url, Some("Basic dXNlcjpwYXNz"), &[], &list_req).await;
+    let (st, hdrs, _) = post_mcp_raw(
+        &client,
+        &mcp_url,
+        Some("Basic dXNlcjpwYXNz"),
+        &[],
+        &list_req,
+    )
+    .await;
     assert_eq!(st, 401);
     assert_eq!(
         hdrs.get("www-authenticate").and_then(|v| v.to_str().ok()),
@@ -343,7 +348,14 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     );
 
     // Unknown token -> 401 + RFC 9728 WWW-Authenticate
-    let (st, hdrs, _) = post_mcp_raw(&client, &mcp_url, Some("Bearer nka_mcp_unknown_135"), &[], &list_req).await;
+    let (st, hdrs, _) = post_mcp_raw(
+        &client,
+        &mcp_url,
+        Some("Bearer nka_mcp_unknown_135"),
+        &[],
+        &list_req,
+    )
+    .await;
     assert_eq!(st, 401);
     assert_eq!(
         hdrs.get("www-authenticate").and_then(|v| v.to_str().ok()),
@@ -351,7 +363,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     );
 
     // Revoked MCP token -> 401 TOKEN_REVOKED + RFC 9728 WWW-Authenticate
-    let (st, hdrs, txt) = post_mcp_raw(&client, &mcp_url, Some(&bearer_revoked), &[], &list_req).await;
+    let (st, hdrs, txt) =
+        post_mcp_raw(&client, &mcp_url, Some(&bearer_revoked), &[], &list_req).await;
     assert_eq!(st, 401);
     assert_eq!(
         hdrs.get("www-authenticate").and_then(|v| v.to_str().ok()),
@@ -361,7 +374,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     assert_eq!(body["code"], "TOKEN_REVOKED");
 
     // Expired MCP token -> 401 TOKEN_EXPIRED + RFC 9728 WWW-Authenticate
-    let (st, hdrs, txt) = post_mcp_raw(&client, &mcp_url, Some(&bearer_expired), &[], &list_req).await;
+    let (st, hdrs, txt) =
+        post_mcp_raw(&client, &mcp_url, Some(&bearer_expired), &[], &list_req).await;
     assert_eq!(st, 401);
     assert_eq!(
         hdrs.get("www-authenticate").and_then(|v| v.to_str().ok()),
@@ -396,7 +410,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     assert_eq!(body["code"], "CHANNEL_MISMATCH");
 
     // Model API key as Bearer -> 403 CHANNEL_MISMATCH
-    let (st, _, txt) = post_mcp_raw(&client, &mcp_url, Some(bearer_model_key), &[], &list_req).await;
+    let (st, _, txt) =
+        post_mcp_raw(&client, &mcp_url, Some(bearer_model_key), &[], &list_req).await;
     assert_eq!(st, 403);
     let body: Value = serde_json::from_str(&txt).unwrap();
     assert_eq!(body["code"], "CHANNEL_MISMATCH");
@@ -414,7 +429,10 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         })
         .await
         .expect("count denied channel mismatch audits");
-    assert!(denied_auth_count >= 4, "expected >=4 channel mismatch audits, got {denied_auth_count}");
+    assert!(
+        denied_auth_count >= 4,
+        "expected >=4 channel mismatch audits, got {denied_auth_count}"
+    );
 
     // -------------------------------------------------------------------------
     // 3. Protocol Version Negotiation per app/docs/architecture/mcp.json
@@ -441,7 +459,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         .expect("Mcp-Session-Id returned on initialize")
         .to_owned();
     assert_eq!(
-        hdrs.get("mcp-protocol-version").and_then(|v| v.to_str().ok()),
+        hdrs.get("mcp-protocol-version")
+            .and_then(|v| v.to_str().ok()),
         Some(MCP_LATEST_INITIALIZE_VERSION)
     );
 
@@ -455,7 +474,10 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         &client,
         &mcp_url,
         Some(&bearer_mcp),
-        &[("mcp-session-id", &first_sid), ("mcp-protocol-version", "2025-11-25")],
+        &[
+            ("mcp-session-id", &first_sid),
+            ("mcp-protocol-version", "2025-11-25"),
+        ],
         &init_notif,
     )
     .await;
@@ -480,7 +502,8 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     .await;
     assert_eq!(st, 200);
     assert_eq!(
-        hdrs.get("mcp-protocol-version").and_then(|v| v.to_str().ok()),
+        hdrs.get("mcp-protocol-version")
+            .and_then(|v| v.to_str().ok()),
         Some("2026-07-28")
     );
     assert_eq!(
@@ -510,13 +533,18 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         &client,
         &mcp_url,
         Some(&bearer_mcp),
-        &[("mcp-session-id", &first_sid), ("x-nookrel-locale", "zh-CN")],
+        &[
+            ("mcp-session-id", &first_sid),
+            ("x-nookrel-locale", "zh-CN"),
+        ],
         &list_req,
     )
     .await;
     assert_eq!(st_zh, 200);
     assert_eq!(
-        hdrs_zh.get("content-language").and_then(|v| v.to_str().ok()),
+        hdrs_zh
+            .get("content-language")
+            .and_then(|v| v.to_str().ok()),
         Some("zh-CN")
     );
     let body_zh: Value = serde_json::from_str(&txt_zh).unwrap();
@@ -531,7 +559,9 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     .await;
     assert_eq!(st_en, 200);
     assert_eq!(
-        hdrs_en.get("content-language").and_then(|v| v.to_str().ok()),
+        hdrs_en
+            .get("content-language")
+            .and_then(|v| v.to_str().ok()),
         Some("en")
     );
     let body_en: Value = serde_json::from_str(&txt_en).unwrap();
@@ -630,7 +660,10 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     assert_eq!(st, 200);
     let hidden_body: Value = serde_json::from_str(&txt).unwrap();
     assert_eq!(hidden_body["result"]["isError"], true);
-    assert_eq!(hidden_body["result"]["structuredContent"]["code"], "FORBIDDEN");
+    assert_eq!(
+        hidden_body["result"]["structuredContent"]["code"],
+        "FORBIDDEN"
+    );
 
     let denied_tool_count: i64 = services
         .pool
@@ -678,8 +711,7 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
     let progress_events: Vec<&Value> = events
         .iter()
         .filter(|e| {
-            e["method"] == "notifications/progress"
-                && e["params"]["progressToken"] == "pt-live-40"
+            e["method"] == "notifications/progress" && e["params"]["progressToken"] == "pt-live-40"
         })
         .collect();
     assert_eq!(progress_events.len(), 4);
@@ -688,9 +720,18 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         .find(|e| e["id"] == 40)
         .expect("final jsonrpc response in SSE");
     assert_eq!(final_resp["result"]["isError"], false);
-    assert_eq!(final_resp["result"]["structuredContent"]["completed_steps"], 4);
-    assert_eq!(final_resp["result"]["structuredContent"]["cancelled"], false);
-    assert_eq!(final_resp["result"]["structuredContent"]["auto_started_tasks"], 0);
+    assert_eq!(
+        final_resp["result"]["structuredContent"]["completed_steps"],
+        4
+    );
+    assert_eq!(
+        final_resp["result"]["structuredContent"]["cancelled"],
+        false
+    );
+    assert_eq!(
+        final_resp["result"]["structuredContent"]["auto_started_tasks"],
+        0
+    );
 
     // Concurrent mid-flight cooperative cancellation via notifications/cancelled
     let cancel_client = client.clone();
@@ -740,11 +781,17 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         .iter()
         .find(|e| e["id"] == 777)
         .expect("cancelled final jsonrpc response");
-    assert_eq!(cancel_final["result"]["structuredContent"]["cancelled"], true);
+    assert_eq!(
+        cancel_final["result"]["structuredContent"]["cancelled"],
+        true
+    );
     let completed = cancel_final["result"]["structuredContent"]["completed_steps"]
         .as_u64()
         .unwrap();
-    assert!(completed < 15, "expected early cancellation, got {completed}/15");
+    assert!(
+        completed < 15,
+        "expected early cancellation, got {completed}/15"
+    );
 
     // -------------------------------------------------------------------------
     // 7. Zero auto-started business tasks (R11/11.3#2b)
@@ -821,7 +868,10 @@ async fn t135_mcp_single_port_streamable_http_end_to_end() {
         &client,
         &mcp_url,
         Some(&bearer_mcp),
-        &[("mcp-session-id", &second_sid), ("x-nookrel-locale", "zh-CN")],
+        &[
+            ("mcp-session-id", &second_sid),
+            ("x-nookrel-locale", "zh-CN"),
+        ],
         &list_req,
     )
     .await;

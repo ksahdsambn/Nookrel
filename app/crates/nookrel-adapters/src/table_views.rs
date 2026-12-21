@@ -693,11 +693,11 @@ pub struct CalendarQueryInput {
     #[serde(default)]
     pub end_field_uid: Option<String>,
     #[serde(default)]
-    pub mode: Option<String>,        // "month" | "week"
+    pub mode: Option<String>, // "month" | "week"
     #[serde(default)]
     pub range_start: Option<String>, // YYYY-MM-DD
     #[serde(default)]
-    pub range_end: Option<String>,   // YYYY-MM-DD
+    pub range_end: Option<String>, // YYYY-MM-DD
     #[serde(default)]
     pub filter: Option<FilterGroup>,
 }
@@ -978,7 +978,9 @@ impl TableViewsService {
     ) -> Result<RecordCommentItem, TableViewError> {
         let trimmed = body.trim().to_owned();
         if trimmed.is_empty() || trimmed.chars().count() > MAX_COMMENT_BODY_LEN {
-            return Err(TableViewError::Validation("table.record.comment_invalid".to_owned()));
+            return Err(TableViewError::Validation(
+                "table.record.comment_invalid".to_owned(),
+            ));
         }
         let puid = project_uid.to_owned();
         let tuid = table_uid.to_owned();
@@ -1681,7 +1683,9 @@ impl TableViewsService {
         actor: &ActorContext,
     ) -> Result<BatchJobDetail, TableViewError> {
         if req.patch_values.is_empty() {
-            return Err(TableViewError::Validation("table.batch.patch_empty".to_owned()));
+            return Err(TableViewError::Validation(
+                "table.batch.patch_empty".to_owned(),
+            ));
         }
         let puid = project_uid.to_owned();
         let tuid = table_uid.to_owned();
@@ -2463,7 +2467,9 @@ impl TableViewsService {
             .read(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound("table.not_found".to_owned())));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 let (table_id, _, _, _) = match resolve_table_meta(conn, access.project_id, &tuid) {
@@ -2545,7 +2551,9 @@ impl TableViewsService {
     ) -> Result<TableViewItem, TableViewError> {
         let name_clean = input.name.trim().to_owned();
         if name_clean.is_empty() || name_clean.chars().count() > MAX_VIEW_NAME_LEN {
-            return Err(TableViewError::Validation("table.view.name_invalid".to_owned()));
+            return Err(TableViewError::Validation(
+                "table.view.name_invalid".to_owned(),
+            ));
         }
         validate_view_type(&input.view_type)?;
         validate_view_scope(&input.scope)?;
@@ -2670,7 +2678,9 @@ impl TableViewsService {
         if let Some(ref name) = input.name
             && (name.trim().is_empty() || name.trim().chars().count() > MAX_VIEW_NAME_LEN)
         {
-            return Err(TableViewError::Validation("table.view.name_invalid".to_owned()));
+            return Err(TableViewError::Validation(
+                "table.view.name_invalid".to_owned(),
+            ));
         }
         let puid = project_uid.to_owned();
         let tuid = table_uid.to_owned();
@@ -2681,7 +2691,11 @@ impl TableViewsService {
             .write(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound(
+                            "table.view.not_found".to_owned(),
+                        )));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 if !access.is_active {
@@ -2696,12 +2710,16 @@ impl TableViewsService {
                     Err(e) => return Ok(Err(e)),
                 };
                 let Some(row) = existing else {
-                    return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.view.not_found".to_owned(),
+                    )));
                 };
 
                 // Personal views are strictly isolated to their owner (return 404 to everyone else)
                 if row.scope == "personal" && row.owner_uid != actor.actor_uid {
-                    return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.view.not_found".to_owned(),
+                    )));
                 }
 
                 if !can_edit_view(
@@ -2729,14 +2747,10 @@ impl TableViewsService {
                     None => row.allow_editor_update,
                 };
 
-                let next_name = input
-                    .name
-                    .map(|s| s.trim().to_owned())
-                    .unwrap_or(row.name);
+                let next_name = input.name.map(|s| s.trim().to_owned()).unwrap_or(row.name);
                 let next_cfg = input.config.unwrap_or(row.config);
                 let next_pos = input.position.unwrap_or(row.position);
-                let cfg_json =
-                    serde_json::to_string(&next_cfg).unwrap_or_else(|_| "{}".to_owned());
+                let cfg_json = serde_json::to_string(&next_cfg).unwrap_or_else(|_| "{}".to_owned());
                 let now = now_ms();
 
                 let tx = conn.transaction()?;
@@ -2756,24 +2770,14 @@ impl TableViewsService {
                     ],
                 )?;
                 if let Err(e) = sync_view_field_dependencies_in_tx(
-                    &tx,
-                    table_id,
-                    &vuid,
-                    &next_name,
-                    &next_cfg,
-                    now,
+                    &tx, table_id, &vuid, &next_name, &next_cfg, now,
                 ) {
                     return Ok(Err(e));
                 }
                 tx.commit()?;
 
                 Ok(load_view_item_for_actor(
-                    conn,
-                    table_id,
-                    &tuid,
-                    row.id,
-                    &access,
-                    &actor,
+                    conn, table_id, &tuid, row.id, &access, &actor,
                 ))
             })
             .await?
@@ -2792,7 +2796,9 @@ impl TableViewsService {
             Some(raw) => {
                 let clean = raw.trim().to_owned();
                 if clean.is_empty() || clean.chars().count() > MAX_VIEW_NAME_LEN {
-                    return Err(TableViewError::Validation("table.view.name_invalid".to_owned()));
+                    return Err(TableViewError::Validation(
+                        "table.view.name_invalid".to_owned(),
+                    ));
                 }
                 Some(clean)
             }
@@ -2832,7 +2838,8 @@ impl TableViewsService {
                         "table.view.not_found".to_owned(),
                     )));
                 }
-                let final_name = explicit_name.unwrap_or_else(|| default_duplicate_view_name(&row.name));
+                let final_name =
+                    explicit_name.unwrap_or_else(|| default_duplicate_view_name(&row.name));
                 let final_scope = target_scope.unwrap_or_else(|| {
                     if access.role.is_admin() {
                         row.scope
@@ -3087,7 +3094,9 @@ impl TableViewsService {
             .read(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound("table.not_found".to_owned())));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 let (table_id, _, primary_field_uid, schema_version) =
@@ -3137,7 +3146,9 @@ impl TableViewsService {
                     )));
                 };
                 let Some(group_field) = all_fields.iter().find(|f| f.field_uid == g_fuid) else {
-                    return Ok(Err(TableViewError::NotFound("table.field.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.field.not_found".to_owned(),
+                    )));
                 };
                 if !can_view_field(group_field, &access, &actor) {
                     return Ok(Err(TableViewError::Forbidden(
@@ -3284,7 +3295,9 @@ impl TableViewsService {
                     .iter()
                     .find(|f| f.field_uid == input.group_by_field_uid)
                 else {
-                    return Ok(Err(TableViewError::NotFound("table.field.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.field.not_found".to_owned(),
+                    )));
                 };
                 if !can_edit_field(group_field, &access, &actor) {
                     return Ok(Err(TableViewError::Forbidden(
@@ -3375,7 +3388,9 @@ impl TableViewsService {
             .read(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound("table.not_found".to_owned())));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 let (table_id, _, primary_field_uid, schema_version) =
@@ -3418,15 +3433,15 @@ impl TableViewsService {
                             .find(|f| matches!(f.field_type.as_str(), "date" | "datetime"))
                             .map(|f| f.field_uid.clone())
                     })
-                    .ok_or_else(|| TableViewError::Validation("table.calendar.no_date_field".to_owned()));
+                    .ok_or_else(|| {
+                        TableViewError::Validation("table.calendar.no_date_field".to_owned())
+                    });
 
                 let start_field_uid = match start_field_uid {
                     Ok(v) => v,
                     Err(e) => return Ok(Err(e)),
                 };
-                let Some(start_field) = all_fields
-                    .iter()
-                    .find(|f| f.field_uid == start_field_uid)
+                let Some(start_field) = all_fields.iter().find(|f| f.field_uid == start_field_uid)
                 else {
                     return Ok(Err(TableViewError::NotFound(
                         "table.field.not_found".to_owned(),
@@ -3543,8 +3558,9 @@ impl TableViewsService {
                     (None, None) => default_calendar_window(today, &mode),
                 };
 
-                let effective_filter =
-                    input.filter.or_else(|| view_cfg.as_ref().and_then(|c| c.filter.clone()));
+                let effective_filter = input
+                    .filter
+                    .or_else(|| view_cfg.as_ref().and_then(|c| c.filter.clone()));
 
                 let mut events = Vec::new();
                 let mut unscheduled_records = Vec::new();
@@ -3663,7 +3679,9 @@ impl TableViewsService {
                     .iter()
                     .find(|f| f.field_uid == input.start_field_uid)
                 else {
-                    return Ok(Err(TableViewError::NotFound("table.field.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.field.not_found".to_owned(),
+                    )));
                 };
                 if !can_edit_field(start_field, &access, &actor) {
                     return Ok(Err(TableViewError::Forbidden(
@@ -3768,22 +3786,17 @@ impl TableViewsService {
                         .optional()?;
                     if let Some(raw_json) = existing_json {
                         let before = parse_values_map(&raw_json);
-                        if let Some(existing_end) = before
-                            .get(&ef.field_uid)
-                            .and_then(|v| {
-                                v.as_str()
-                                    .and_then(parse_calendar_input_timestamp)
-                                    .or_else(|| {
-                                        extract_date_from_value(v).map(|(d, _)| {
-                                            ParsedCalendarInput {
-                                                date: d,
-                                                rfc3339_ms: None,
-                                                normalized_rfc3339: None,
-                                            }
-                                        })
+                        if let Some(existing_end) = before.get(&ef.field_uid).and_then(|v| {
+                            v.as_str()
+                                .and_then(parse_calendar_input_timestamp)
+                                .or_else(|| {
+                                    extract_date_from_value(v).map(|(d, _)| ParsedCalendarInput {
+                                        date: d,
+                                        rfc3339_ms: None,
+                                        normalized_rfc3339: None,
                                     })
-                            })
-                            && let Some(eff_start) = parse_calendar_input_timestamp(&start_stored)
+                                })
+                        }) && let Some(eff_start) = parse_calendar_input_timestamp(&start_stored)
                             && is_end_before_start(&eff_start, &existing_end)
                         {
                             return Ok(Err(TableViewError::Validation(
@@ -3848,7 +3861,9 @@ impl TableViewsService {
             .read(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound("table.not_found".to_owned())));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 let (table_id, _, primary_field_uid, schema_version) =
@@ -4035,7 +4050,11 @@ impl TableViewsService {
             .read(move |conn| {
                 let access = match resolve_project_access(conn, &puid, &actor) {
                     Ok(Some(a)) => a,
-                    Ok(None) => return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned()))),
+                    Ok(None) => {
+                        return Ok(Err(TableViewError::NotFound(
+                            "table.view.not_found".to_owned(),
+                        )));
+                    }
                     Err(e) => return Ok(Err(e)),
                 };
                 let (table_id, table_name, _, schema_version) =
@@ -4047,10 +4066,14 @@ impl TableViewsService {
                     Ok(v) => v,
                     Err(e) => return Ok(Err(e)),
                 }) else {
-                    return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.view.not_found".to_owned(),
+                    )));
                 };
                 if vrow.scope == "personal" && vrow.owner_uid != actor.actor_uid {
-                    return Ok(Err(TableViewError::NotFound("table.view.not_found".to_owned())));
+                    return Ok(Err(TableViewError::NotFound(
+                        "table.view.not_found".to_owned(),
+                    )));
                 }
                 if vrow.view_type != "form" {
                     return Ok(Err(TableViewError::Validation(
@@ -4541,7 +4564,9 @@ fn require_write_access(
         return Err(TableViewError::ArchivedReadOnly);
     }
     if !access.role.can_write() {
-        return Err(TableViewError::Forbidden("project.write_forbidden".to_owned()));
+        return Err(TableViewError::Forbidden(
+            "project.write_forbidden".to_owned(),
+        ));
     }
     Ok(access)
 }
@@ -4586,7 +4611,8 @@ fn load_fields(conn: &Connection, table_id: i64) -> Result<Vec<FieldDef>, TableV
                 is_unique: r.get::<_, i64>(7)? != 0,
                 is_indexed: r.get::<_, i64>(8)? != 0,
                 default_value: def_json.and_then(|s| serde_json::from_str(&s).ok()),
-                config: serde_json::from_str(&cfg_json).unwrap_or_else(|_| Value::Object(Map::new())),
+                config: serde_json::from_str(&cfg_json)
+                    .unwrap_or_else(|_| Value::Object(Map::new())),
                 created_at_ms: r.get(11)?,
                 updated_at_ms: r.get(12)?,
             })
@@ -4716,7 +4742,9 @@ fn load_field_id_map(
         "SELECT field_uid, id FROM tbl_fields WHERE table_id = ?1 AND deleted_at_ms IS NULL",
     )?;
     let rows = stmt
-        .query_map([table_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        .query_map([table_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows.into_iter().collect())
 }
@@ -4786,7 +4814,9 @@ fn validate_view_type(vt: &str) -> Result<(), TableViewError> {
     if matches!(vt, "grid" | "kanban" | "calendar" | "gallery" | "form") {
         Ok(())
     } else {
-        Err(TableViewError::Validation("table.view.invalid_type".to_owned()))
+        Err(TableViewError::Validation(
+            "table.view.invalid_type".to_owned(),
+        ))
     }
 }
 
@@ -4794,7 +4824,9 @@ fn validate_view_scope(scope: &str) -> Result<(), TableViewError> {
     if matches!(scope, "shared" | "personal") {
         Ok(())
     } else {
-        Err(TableViewError::Validation("table.view.invalid_scope".to_owned()))
+        Err(TableViewError::Validation(
+            "table.view.invalid_scope".to_owned(),
+        ))
     }
 }
 
@@ -5318,7 +5350,14 @@ fn update_record_with_history_in_tx(
     actor: &ActorContext,
     now: i64,
 ) -> Result<RecordItem, TableViewError> {
-    verify_record_lease_in_tx(tx, table_uid, record_uid, lease_token, &actor.actor_uid, now)?;
+    verify_record_lease_in_tx(
+        tx,
+        table_uid,
+        record_uid,
+        lease_token,
+        &actor.actor_uid,
+        now,
+    )?;
 
     let existing = tx
         .query_row(
@@ -5340,7 +5379,9 @@ fn update_record_with_history_in_tx(
         .optional()?;
     let Some((record_id, cur_ver, cur_pos, cur_json, created_by_uid, created_at_ms)) = existing
     else {
-        return Err(TableViewError::NotFound("table.record.not_found".to_owned()));
+        return Err(TableViewError::NotFound(
+            "table.record.not_found".to_owned(),
+        ));
     };
 
     if expected_version != cur_ver {
@@ -5372,7 +5413,15 @@ fn update_record_with_history_in_tx(
         "UPDATE tbl_records
          SET version = ?1, position = ?2, values_json = ?3, updated_by_uid = ?4, updated_at_ms = ?5
          WHERE id = ?6 AND version = ?7",
-        params![next_ver, next_pos, next_json, actor.actor_uid, now, record_id, cur_ver],
+        params![
+            next_ver,
+            next_pos,
+            next_json,
+            actor.actor_uid,
+            now,
+            record_id,
+            cur_ver
+        ],
     )?;
     if changed == 0 {
         return Err(TableViewError::RecordVersionConflict {
@@ -5383,8 +5432,8 @@ fn update_record_with_history_in_tx(
     }
 
     let field_ids = load_field_id_map(tx, table_id)?;
-    sync_record_typed_indexes_v2(tx, table_id, record_id, all_fields, &field_ids, &merged).map_err(
-        |e| match e {
+    sync_record_typed_indexes_v2(tx, table_id, record_id, all_fields, &field_ids, &merged)
+        .map_err(|e| match e {
             TableError::Conflict(msg) => TableViewError::Conflict(msg),
             TableError::Validation(msg) => TableViewError::Validation(msg),
             TableError::Forbidden(msg) => TableViewError::Forbidden(msg),
@@ -5392,8 +5441,7 @@ fn update_record_with_history_in_tx(
             TableError::Sql(sql) => TableViewError::Sql(sql),
             TableError::Db(db) => TableViewError::Db(db),
             other => TableViewError::Validation(other.to_string()),
-        },
-    )?;
+        })?;
     append_history_in_tx(
         tx,
         project_id,
@@ -5455,7 +5503,8 @@ fn apply_single_batch_item_in_tx(
     now: i64,
 ) -> BatchItemApplyResult {
     // Lease check
-    if let Err(e) = verify_record_lease_in_tx(tx, table_uid, record_uid, None, &actor.actor_uid, now)
+    if let Err(e) =
+        verify_record_lease_in_tx(tx, table_uid, record_uid, None, &actor.actor_uid, now)
     {
         return Err(("RECORD_LOCKED".to_owned(), e.to_string()));
     }
@@ -5513,7 +5562,14 @@ fn apply_single_batch_item_in_tx(
             "UPDATE tbl_records
              SET version = ?1, values_json = ?2, updated_by_uid = ?3, updated_at_ms = ?4
              WHERE id = ?5 AND version = ?6",
-            params![next_ver, next_json, actor.actor_uid, now, record_id, cur_ver],
+            params![
+                next_ver,
+                next_json,
+                actor.actor_uid,
+                now,
+                record_id,
+                cur_ver
+            ],
         )
         .map_err(|e| ("DB_ERROR".to_owned(), e.to_string()))?;
     if updated == 0 {
@@ -5716,13 +5772,17 @@ pub fn eval_filter_group(
             FilterNode::Condition(c) => {
                 eval_filter_condition(c, record, fields, current_user_uid, ref_date)
             }
-            FilterNode::Group(g) => eval_filter_group(g, record, fields, current_user_uid, ref_date),
+            FilterNode::Group(g) => {
+                eval_filter_group(g, record, fields, current_user_uid, ref_date)
+            }
         }),
         FilterLogic::Or => group.nodes.iter().any(|node| match node {
             FilterNode::Condition(c) => {
                 eval_filter_condition(c, record, fields, current_user_uid, ref_date)
             }
-            FilterNode::Group(g) => eval_filter_group(g, record, fields, current_user_uid, ref_date),
+            FilterNode::Group(g) => {
+                eval_filter_group(g, record, fields, current_user_uid, ref_date)
+            }
         }),
     }
 }
@@ -5837,10 +5897,14 @@ fn eval_filter_condition(
                 return false;
             };
             match c {
-                Value::Array(arr) => arr
+                Value::Array(arr) => arr.iter().any(|item| {
+                    resolved_targets
+                        .iter()
+                        .any(|t| values_equal(item, t, field_type))
+                }),
+                _ => resolved_targets
                     .iter()
-                    .any(|item| resolved_targets.iter().any(|t| values_equal(item, t, field_type))),
-                _ => resolved_targets.iter().any(|t| values_equal(c, t, field_type)),
+                    .any(|t| values_equal(c, t, field_type)),
             }
         }
         FilterOperator::NotIn => {
@@ -5848,10 +5912,14 @@ fn eval_filter_condition(
                 return true;
             };
             match c {
-                Value::Array(arr) => !arr
+                Value::Array(arr) => !arr.iter().any(|item| {
+                    resolved_targets
+                        .iter()
+                        .any(|t| values_equal(item, t, field_type))
+                }),
+                _ => !resolved_targets
                     .iter()
-                    .any(|item| resolved_targets.iter().any(|t| values_equal(item, t, field_type))),
-                _ => !resolved_targets.iter().any(|t| values_equal(c, t, field_type)),
+                    .any(|t| values_equal(c, t, field_type)),
             }
         }
         FilterOperator::Gt | FilterOperator::Gte | FilterOperator::Lt | FilterOperator::Lte => {
@@ -5966,8 +6034,10 @@ fn extract_currency_exact(
 }
 
 fn values_equal(a: &Value, b: &Value, field_type: &str) -> bool {
-    if matches!(field_type, "integer" | "decimal" | "currency" | "percent" | "duration")
-        && let (Some(na), Some(nb)) = (extract_numeric(a), extract_numeric(b))
+    if matches!(
+        field_type,
+        "integer" | "decimal" | "currency" | "percent" | "duration"
+    ) && let (Some(na), Some(nb)) = (extract_numeric(a), extract_numeric(b))
     {
         return (na - nb).abs() < 1e-9;
     }
@@ -6219,7 +6289,10 @@ fn record_matches_search(rec: &RecordItem, lower_needle: &str) -> bool {
         return true;
     }
     rec.values.values().any(|v| {
-        !is_redacted_sentinel(v) && value_to_display_string(v).to_lowercase().contains(lower_needle)
+        !is_redacted_sentinel(v)
+            && value_to_display_string(v)
+                .to_lowercase()
+                .contains(lower_needle)
     })
 }
 
@@ -6236,7 +6309,11 @@ fn value_to_display_string(v: &Value) -> String {
             .join(", "),
         Value::Object(m) => {
             if let (Some(amt), Some(ccy)) = (m.get("amount"), m.get("currency")) {
-                return format!("{} {}", value_to_display_string(ccy), value_to_display_string(amt));
+                return format!(
+                    "{} {}",
+                    value_to_display_string(ccy),
+                    value_to_display_string(amt)
+                );
             }
             serde_json::to_string(m).unwrap_or_default()
         }
@@ -6299,10 +6376,7 @@ fn resolve_gallery_cover(
                             .or_else(|| x.get("file_uid").and_then(Value::as_str))
                     })
                     .map(str::to_owned),
-                Value::Object(m) => m
-                    .get("file_uid")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
+                Value::Object(m) => m.get("file_uid").and_then(Value::as_str).map(str::to_owned),
                 _ => None,
             };
             if let Some(fuid) = file_uid {
@@ -6873,16 +6947,23 @@ fn json_to_sql_index_val(col: TypedIdxCol, v: &Value) -> Option<rusqlite::types:
             } else if let Some(b) = v.as_bool() {
                 Some(rusqlite::types::Value::Integer(i64::from(b)))
             } else if let Some(s) = v.as_str() {
-                s.trim().parse::<i64>().ok().map(rusqlite::types::Value::Integer)
+                s.trim()
+                    .parse::<i64>()
+                    .ok()
+                    .map(rusqlite::types::Value::Integer)
             } else {
-                v.as_f64().map(|f| rusqlite::types::Value::Integer(f as i64))
+                v.as_f64()
+                    .map(|f| rusqlite::types::Value::Integer(f as i64))
             }
         }
         TypedIdxCol::Num => {
             if let Some(f) = v.as_f64() {
                 Some(rusqlite::types::Value::Real(f))
             } else if let Some(s) = v.as_str() {
-                s.trim().parse::<f64>().ok().map(rusqlite::types::Value::Real)
+                s.trim()
+                    .parse::<f64>()
+                    .ok()
+                    .map(rusqlite::types::Value::Real)
             } else {
                 v.get("amount")
                     .and_then(Value::as_str)
@@ -7101,11 +7182,9 @@ fn try_query_records_indexed_sql(
             append_idx_predicate("fx", extra, &mut count_sql, &mut count_params);
             count_sql.push(')');
         }
-        conn.query_row(
-            &count_sql,
-            rusqlite::params_from_iter(count_params),
-            |r| r.get::<_, i64>(0),
-        )? as usize
+        conn.query_row(&count_sql, rusqlite::params_from_iter(count_params), |r| {
+            r.get::<_, i64>(0)
+        })? as usize
     } else if let Some(total) = cached_total_active {
         total
     } else {
@@ -7121,7 +7200,8 @@ fn try_query_records_indexed_sql(
         "SELECT r.id, r.record_uid, r.version, r.position, r.values_json,
                 r.created_by_uid, r.updated_by_uid, r.created_at_ms, r.updated_at_ms ",
     );
-    let mut page_params: Vec<rusqlite::types::Value> = vec![rusqlite::types::Value::Integer(ctx.table_id)];
+    let mut page_params: Vec<rusqlite::types::Value> =
+        vec![rusqlite::types::Value::Integer(ctx.table_id)];
 
     if let Some((sort_fid, sort_col, sort_dir)) = sort_info {
         page_params.push(rusqlite::types::Value::Integer(sort_fid));
@@ -7365,8 +7445,16 @@ mod tests {
             ],
         };
 
-        assert!(eval_filter_group(&filter, &rec, &fields, "usr_alice", ref_date));
-        assert!(!eval_filter_group(&filter, &rec, &fields, "usr_bob", ref_date));
+        assert!(eval_filter_group(
+            &filter,
+            &rec,
+            &fields,
+            "usr_alice",
+            ref_date
+        ));
+        assert!(!eval_filter_group(
+            &filter, &rec, &fields, "usr_bob", ref_date
+        ));
     }
 
     #[test]

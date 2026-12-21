@@ -161,7 +161,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -175,7 +179,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf, parsed)
     }
 
@@ -419,8 +426,9 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
         "status={st} body={add_ag}"
     );
 
-    let (agent_cookie, agent_csrf, ag_login_json) =
-        h.login_with_body("browser_agt_121", "AgentPassword!123").await;
+    let (agent_cookie, agent_csrf, ag_login_json) = h
+        .login_with_body("browser_agt_121", "AgentPassword!123")
+        .await;
     assert_eq!(ag_login_json["user"]["account_kind"], "agent");
 
     // Seed an unauthorized project + doc + a sensitive column in the authorized project so we
@@ -546,7 +554,12 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
         "Browser Agent must NOT see unauthorized project {unauth_puid}, got {proj_uids:?}"
     );
 
-    for nav_path in ["/api/v1/progress", "/api/v1/activity", "/api/v1/mine", "/api/v1/notifications"] {
+    for nav_path in [
+        "/api/v1/progress",
+        "/api/v1/activity",
+        "/api/v1/mine",
+        "/api/v1/notifications",
+    ] {
         let (st, nav_body) = h
             .request_json(Method::GET, nav_path, &agent_cookie, None, None)
             .await;
@@ -602,7 +615,11 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
             None,
         )
         .await;
-    assert_eq!(st, StatusCode::OK, "authorized doc versions failed: {doc2_vers}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "authorized doc versions failed: {doc2_vers}"
+    );
 
     let (st, unauth_vers) = h
         .request_json(
@@ -627,7 +644,11 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
             None,
         )
         .await;
-    assert_eq!(st, StatusCode::OK, "authorized files list failed: {ag_files}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "authorized files list failed: {ag_files}"
+    );
 
     // (c) sensitive_policy.allow_agent = false MUST still redact sensitive fields for Browser Agent!
     let (st, ag_recs) = h
@@ -639,7 +660,11 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
             None,
         )
         .await;
-    assert_eq!(st, StatusCode::OK, "authorized table records failed: {ag_recs}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "authorized table records failed: {ag_recs}"
+    );
     let ag_recs_str = ag_recs.to_string();
     assert!(
         ag_recs_str.contains("T121_PUBLIC_VISIBLE_VALUE"),
@@ -661,7 +686,9 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
         .await;
     assert_eq!(st, StatusCode::OK, "channel-view failed: {ag_chan_recs}");
     assert!(
-        !ag_chan_recs.to_string().contains("T121_AGENT_FORBIDDEN_SECRET_999"),
+        !ag_chan_recs
+            .to_string()
+            .contains("T121_AGENT_FORBIDDEN_SECRET_999"),
         "Browser Agent channel-view MUST NOT leak allow_agent=false column: {ag_chan_recs}"
     );
 
@@ -843,7 +870,9 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
     let (st, batch_sub) = h
         .request_json(
             Method::POST,
-            &format!("/api/v1/projects/{puid}/ai/change-plans/{batch_plan_uid}/submit-for-approval"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/change-plans/{batch_plan_uid}/submit-for-approval"
+            ),
             &agent_cookie,
             Some(&agent_csrf),
             None,
@@ -942,7 +971,10 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
     assert_eq!(st, StatusCode::OK, "body={retry_res}");
     assert_eq!(retry_res["run"]["status"], "succeeded");
     assert_eq!(retry_res["run"]["steps"][0]["attempt_count"], 1);
-    assert_eq!(retry_res["run"]["steps"][0]["applied_version"], task1_v1 + 1);
+    assert_eq!(
+        retry_res["run"]["steps"][0]["applied_version"],
+        task1_v1 + 1
+    );
     assert_eq!(retry_res["run"]["steps"][1]["status"], "succeeded");
     assert_eq!(retry_res["run"]["steps"][1]["readback_verified"], true);
     assert_eq!(retry_res["run"]["steps"][1]["attempt_count"], 2);
@@ -999,11 +1031,16 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
         )
         .await;
     assert_eq!(st, StatusCode::CREATED);
-    let builtin_plan_uid = builtin_plan["plan"]["plan_uid"].as_str().unwrap().to_owned();
+    let builtin_plan_uid = builtin_plan["plan"]["plan_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (st, builtin_sub) = h
         .request_json(
             Method::POST,
-            &format!("/api/v1/projects/{puid}/ai/change-plans/{builtin_plan_uid}/submit-for-approval"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/change-plans/{builtin_plan_uid}/submit-for-approval"
+            ),
             &editor_a_cookie,
             Some(&editor_a_csrf),
             None,
@@ -1038,10 +1075,7 @@ async fn t121_ai_execution_and_browser_agent_write_gate() {
         .await;
     assert_eq!(st, StatusCode::CREATED, "body={builtin_run}");
     assert_eq!(builtin_run["run"]["status"], "succeeded");
-    let builtin_batch_uid = builtin_run["run"]["batch_uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let builtin_batch_uid = builtin_run["run"]["batch_uid"].as_str().unwrap().to_owned();
 
     let (st, act_res) = h
         .request_json(

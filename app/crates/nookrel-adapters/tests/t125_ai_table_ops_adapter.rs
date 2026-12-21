@@ -230,8 +230,14 @@ async fn t125_query_agg_frozen_batch_manual_protection_csv_and_retry_failed_only
     let agg = &mixed_q.currency_aggregates[0];
     assert!(agg.mixed_currencies);
     assert!(agg.grand_total.is_none());
-    assert_eq!(agg.sums_by_currency.get("USD").map(String::as_str), Some("30.75"));
-    assert_eq!(agg.sums_by_currency.get("CNY").map(String::as_str), Some("100.00"));
+    assert_eq!(
+        agg.sums_by_currency.get("USD").map(String::as_str),
+        Some("30.75")
+    );
+    assert_eq!(
+        agg.sums_by_currency.get("CNY").map(String::as_str),
+        Some("100.00")
+    );
     assert_eq!(
         agg.error_code.as_deref(),
         Some("table.currency.mixed_currency_sum_forbidden")
@@ -317,7 +323,13 @@ async fn t125_query_agg_frozen_batch_manual_protection_csv_and_retry_failed_only
         .create_record(
             &puid,
             &tuid,
-            mk("New Post-Preview VM", "pending", "5.00", "USD", "fresh-row-4"),
+            mk(
+                "New Post-Preview VM",
+                "pending",
+                "5.00",
+                "USD",
+                "fresh-row-4",
+            ),
             None,
             "usr-alice-125",
         )
@@ -436,7 +448,10 @@ async fn t125_query_agg_frozen_batch_manual_protection_csv_and_retry_failed_only
     // -------------------------------------------------------------------------
     let mut row_patches: HashMap<String, Map<String, serde_json::Value>> = HashMap::new();
     let mut good_row = Map::new();
-    good_row.insert(amount_f.clone(), json!({ "amount": "50.00", "currency": "USD" }));
+    good_row.insert(
+        amount_f.clone(),
+        json!({ "amount": "50.00", "currency": "USD" }),
+    );
     row_patches.insert(rec1.record_uid.clone(), good_row);
 
     let mut bad_row = Map::new();
@@ -509,7 +524,10 @@ async fn t125_query_agg_frozen_batch_manual_protection_csv_and_retry_failed_only
     // Fix ONLY failed row (`rec3`) and retry -> rec1 MUST NOT be re-executed!
     let mut overrides = HashMap::new();
     let mut fix_rec3 = Map::new();
-    fix_rec3.insert(amount_f.clone(), json!({ "amount": "150.00", "currency": "CNY" }));
+    fix_rec3.insert(
+        amount_f.clone(),
+        json!({ "amount": "150.00", "currency": "CNY" }),
+    );
     overrides.insert(rec3.record_uid.clone(), fix_rec3);
 
     let retried = ops
@@ -538,7 +556,10 @@ async fn t125_query_agg_frozen_batch_manual_protection_csv_and_retry_failed_only
         .iter()
         .find(|r| r.record_uid == rec1.record_uid)
         .expect("rec1 row after retry");
-    assert_eq!(r1_after_retry.attempt_count, 1, "succeeded row MUST NOT be re-run");
+    assert_eq!(
+        r1_after_retry.attempt_count, 1,
+        "succeeded row MUST NOT be re-run"
+    );
     assert_eq!(r1_after_retry.applied_version, Some(rec1_ver_after_partial));
 
     let r3_after_retry = retried

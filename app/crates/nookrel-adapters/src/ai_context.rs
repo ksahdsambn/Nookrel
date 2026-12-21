@@ -271,17 +271,9 @@ fn normalize_host(raw: &str) -> String {
         .strip_prefix("https://")
         .or_else(|| trimmed.strip_prefix("http://"))
         .unwrap_or(&trimmed);
-    let authority = without_scheme
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
+    let authority = without_scheme.split(['/', '?', '#']).next().unwrap_or("");
     if let Some(bracketed) = authority.strip_prefix('[') {
-        bracketed
-            .split(']')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_owned()
+        bracketed.split(']').next().unwrap_or("").trim().to_owned()
     } else if let Some((h, _port)) = authority.rsplit_once(':') {
         h.trim().to_owned()
     } else {
@@ -386,7 +378,10 @@ impl AiContextService {
         Ok(ok)
     }
 
-    async fn load_config_unchecked(&self, project_uid: &str) -> Result<ProjectAiConfig, AiContextError> {
+    async fn load_config_unchecked(
+        &self,
+        project_uid: &str,
+    ) -> Result<ProjectAiConfig, AiContextError> {
         let p = project_uid.trim().to_owned();
         let row = self
             .pool
@@ -552,18 +547,17 @@ impl AiContextService {
             strip_sensitive_fields: input.outbound_data_policy.strip_sensitive_fields,
         };
 
-        let glossary_json =
-            serde_json::to_string(&glossary).unwrap_or_else(|_| "[]".to_owned());
+        let glossary_json = serde_json::to_string(&glossary).unwrap_or_else(|_| "[]".to_owned());
         let ref_docs_json =
             serde_json::to_string(&reference_doc_uids).unwrap_or_else(|_| "[]".to_owned());
         let templates_json =
             serde_json::to_string(&prompt_templates).unwrap_or_else(|_| "[]".to_owned());
-        let content_policy_json = serde_json::to_string(&allowed_content_policy)
-            .unwrap_or_else(|_| "{}".to_owned());
-        let actions_policy_json = serde_json::to_string(&allowed_actions_policy)
-            .unwrap_or_else(|_| "{}".to_owned());
-        let outbound_policy_json = serde_json::to_string(&outbound_data_policy)
-            .unwrap_or_else(|_| "{}".to_owned());
+        let content_policy_json =
+            serde_json::to_string(&allowed_content_policy).unwrap_or_else(|_| "{}".to_owned());
+        let actions_policy_json =
+            serde_json::to_string(&allowed_actions_policy).unwrap_or_else(|_| "{}".to_owned());
+        let outbound_policy_json =
+            serde_json::to_string(&outbound_data_policy).unwrap_or_else(|_| "{}".to_owned());
 
         let now = now_ms();
         let actor = actor_uid.to_owned();
@@ -1041,11 +1035,8 @@ impl AiContextService {
         let context_isolated = true;
         let inherited_history_count = 0usize;
 
-        let assembled_prompt_input = build_assembled_prompt_input(
-            &primary_config,
-            &extra_configs,
-            &sanitized_resources,
-        );
+        let assembled_prompt_input =
+            build_assembled_prompt_input(&primary_config, &extra_configs, &sanitized_resources);
 
         Ok(ResolvedAiContext {
             project_uid: primary_uid,

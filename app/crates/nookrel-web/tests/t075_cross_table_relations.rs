@@ -113,10 +113,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn create_table(
@@ -138,7 +135,11 @@ async fn create_table(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create table {name} failed: {body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create table {name} failed: {body}"
+    );
     (
         body["table"]["table_uid"].as_str().unwrap().to_owned(),
         body["table"]["primary_field_uid"]
@@ -216,7 +217,11 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
         Some(json!({ "username": "viewer_t075", "password": "Password123!@#" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create viewer failed: {viewer_user}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create viewer failed: {viewer_user}"
+    );
     let viewer_uid = viewer_user["user_uid"].as_str().unwrap().to_owned();
     let (viewer_ck, viewer_csrf) = login_user(&app, "viewer_t075").await;
 
@@ -387,7 +392,11 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "cross-project rel must be 403: {raw}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "cross-project rel must be 403: {raw}"
+    );
     assert_eq!(
         body["message_id"].as_str(),
         Some("table.relation.cross_project_forbidden")
@@ -430,7 +439,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, links) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_1] })),
@@ -446,19 +457,27 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, err_body) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_1, badge_2] })),
     )
     .await;
-    assert_eq!(st, StatusCode::CONFLICT, "1:1 >1 target must be 409: {err_body}");
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "1:1 >1 target must be 409: {err_body}"
+    );
 
     // 1:1 violation #2: sup_b attempts to steal badge_1 already bound to sup_a -> 409
     let (st, _, err_body) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_1to1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_1to1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_1] })),
@@ -474,7 +493,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, after_unlink) = send_json(
         &app,
         "DELETE",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1to1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         None,
@@ -486,7 +507,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_1to1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_1to1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_1] })),
@@ -519,7 +542,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1tom_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_1tom_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [ast_1, ast_2] })),
@@ -552,7 +577,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mto1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mto1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [sup_a, sup_b] })),
@@ -563,7 +590,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mto1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mto1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [sup_a] })),
@@ -573,7 +602,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_2}/relations/{fld_mto1_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_2}/relations/{fld_mto1_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [sup_a] })),
@@ -604,7 +635,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mtom_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mtom_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [tag_1, tag_2] })),
@@ -618,7 +651,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, raw, body) = send_json_raw(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mtom_1way}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_mtom_1way}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [secret_rec_b] })),
@@ -672,7 +707,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_badge}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_badge}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_1] })),
@@ -695,7 +732,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_badge}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_badge}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_2] })),
@@ -727,7 +766,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_badge}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_badge}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [badge_2] })),
@@ -765,7 +806,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [ast_1, ast_2] })),
@@ -777,7 +820,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, rev_a1) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -789,7 +834,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, sup_b_links) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [ast_1] })),
@@ -802,7 +849,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, sup_a_links) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -813,7 +862,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, ast_1_rev) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -825,7 +876,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [sup_a] })),
@@ -835,7 +888,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, sup_b_after_back) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_b}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -844,7 +899,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, sup_a_after_back) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -906,7 +963,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, issued_links) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_issued}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_issued}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -943,7 +1002,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_tags}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_tags}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [tag_1, tag_2] })),
@@ -953,7 +1014,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_2}/relations/{fld_ast_tags}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_2}/relations/{fld_ast_tags}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [tag_1, tag_2] })),
@@ -965,7 +1028,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, rem) = send_json(
         &app,
         "DELETE",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_tags}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_tags}"
+        ),
         Some(&owner_ck),
         Some(&owner_csrf),
         Some(json!({ "target_record_uids": [tag_1] })),
@@ -977,7 +1042,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, tag_1_rev) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_tag}/records/{tag_1}/relations/{fld_tag_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_tag}/records/{tag_1}/relations/{fld_tag_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -988,7 +1055,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (_, _, tag_2_rev) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_tag}/records/{tag_2}/relations/{fld_tag_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_tag}/records/{tag_2}/relations/{fld_tag_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -1015,7 +1084,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, raw_after_del, links_after_del) = send_json_raw(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -1027,7 +1098,11 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
         "deleted target title leaked in relation links: {raw_after_del}"
     );
     let arr = links_after_del["links"].as_array().unwrap();
-    assert_eq!(arr.len(), 2, "source link row must be preserved on soft-delete");
+    assert_eq!(
+        arr.len(),
+        2,
+        "source link row must be preserved on soft-delete"
+    );
     let ast1_link = arr
         .iter()
         .find(|l| l["target_record_uid"].as_str() == Some(ast_1.as_str()))
@@ -1046,7 +1121,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&viewer_ck),
         None,
         None,
@@ -1072,7 +1149,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "PUT",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&viewer_ck),
         Some(&viewer_csrf),
         Some(json!({ "target_record_uids": [ast_2] })),
@@ -1083,7 +1162,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, _) = send_json(
         &app,
         "DELETE",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&viewer_ck),
         Some(&viewer_csrf),
         Some(json!({ "target_record_uids": [ast_2] })),
@@ -1130,7 +1211,9 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
     let (st, _, links_after_restore) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_sup}/records/{sup_a}/relations/{fld_sup_assets}"
+        ),
         Some(&owner_ck),
         None,
         None,
@@ -1148,16 +1231,15 @@ async fn t075_all_cardinalities_1way_2way_cross_project_soft_delete_restore_and_
         .find(|l| l["target_record_uid"].as_str() == Some(ast_1.as_str()))
         .expect("ast_1 reconnected");
     assert_eq!(ast1_reconnected["stale"], false);
-    assert_eq!(
-        ast1_reconnected["display_label"],
-        "Server-01-Confidential"
-    );
+    assert_eq!(ast1_reconnected["display_label"], "Server-01-Confidential");
 
     // Reverse side on ast_1 is also reconnected with zero duplicates!
     let (st, _, rev_after_restore) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"),
+        &format!(
+            "/api/v1/projects/{prj_a}/tables/{tbl_ast}/records/{ast_1}/relations/{fld_ast_supplier}"
+        ),
         Some(&owner_ck),
         None,
         None,

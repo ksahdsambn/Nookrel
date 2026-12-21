@@ -20,7 +20,10 @@ fn sample_store() -> Vec<ScopedResource> {
             visible_to_agent: false,
         },
     );
-    pols.insert("secret_note".to_owned(), FieldPolicy::restricted_sensitive());
+    pols.insert(
+        "secret_note".to_owned(),
+        FieldPolicy::restricted_sensitive(),
+    );
 
     let make_res = |proj: &str, uid: &str, salary_val: i64, secret: &str| {
         let mut fields = BTreeMap::new();
@@ -90,7 +93,12 @@ fn c01_resource_field_channel_and_delegation_intersection_modes() {
         &salary_pol
     ));
     assert!(!can_access_field(
-        &mk_req(&editor, Channel::AiModelOutbound, OperationMode::OutboundModel, None),
+        &mk_req(
+            &editor,
+            Channel::AiModelOutbound,
+            OperationMode::OutboundModel,
+            None
+        ),
         &salary_pol
     ));
 
@@ -125,7 +133,10 @@ fn c01_resource_field_channel_and_delegation_intersection_modes() {
     // Agent with Read grant still cannot see `salary` (`visible_to_agent = false`)
     editor.is_agent = true;
     editor.project_role = Some(ProjectRole::Agent);
-    editor.flags.agent_granted_actions.insert(Action::ViewProject);
+    editor
+        .flags
+        .agent_granted_actions
+        .insert(Action::ViewProject);
     assert!(!can_access_field(
         &mk_req(&editor, Channel::Mcp, OperationMode::Read, None),
         &salary_pol
@@ -154,8 +165,8 @@ fn c02_cross_project_uniform_not_found_and_non_leaking_aggregation() {
     };
 
     // 1. Authorized project A returns redacted view (`secret_note` omitted, `name` & `salary` present)
-    let view_a = lookup_resource_uniform(&store, &req_read, &authorized_only_a, "prj-a", "res-1")
-        .unwrap();
+    let view_a =
+        lookup_resource_uniform(&store, &req_read, &authorized_only_a, "prj-a", "res-1").unwrap();
     assert_eq!(view_a.project_uid, "prj-a");
     assert!(view_a.fields.contains_key("name"));
     assert!(view_a.fields.contains_key("salary"));

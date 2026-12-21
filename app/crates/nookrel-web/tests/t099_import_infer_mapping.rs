@@ -395,7 +395,11 @@ async fn t099_multi_sheet_infer_types_source_rows_and_unverified_formula_block()
             .unwrap()
             .to_owned()
     };
-    assert_eq!(col_type("AssetID"), "text", "leading zero + 18-digit ID must be text");
+    assert_eq!(
+        col_type("AssetID"),
+        "text",
+        "leading zero + 18-digit ID must be text"
+    );
     assert_eq!(col_type("Phone"), "phone");
     assert_eq!(col_type("MonthlyUSD"), "currency");
     assert_eq!(col_type("Discount"), "percent");
@@ -504,7 +508,10 @@ async fn t099_multi_sheet_infer_types_source_rows_and_unverified_formula_block()
     assert_eq!(s_ok, StatusCode::OK, "explicit policy mapping save: {ok_v}");
     assert_eq!(ok_v["session"]["status"], json!("configured"));
     assert_eq!(
-        ok_v["session"]["config"]["regions"].as_array().unwrap().len(),
+        ok_v["session"]["config"]["regions"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
 }

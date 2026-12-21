@@ -150,7 +150,15 @@ async fn seed_preauth(
                 50, 100, 3600,
                 'active', 'usr-owner-132', ?6, ?7, ?7
              )",
-            params![&pruid, project_id, &puid, &auid, &acts, now + 3_600_000, now],
+            params![
+                &pruid,
+                project_id,
+                &puid,
+                &auid,
+                &acts,
+                now + 3_600_000,
+                now
+            ],
         )?;
         Ok(())
     })
@@ -217,7 +225,13 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
     // Seed a foreign table in proj_b for cross-project relation denial check
     let table_svc = TableService::new(pool.clone());
     let foreign_tbl = table_svc
-        .create_table(&proj_b.project_uid, "Foreign Secrets", "", None, "usr-owner-132")
+        .create_table(
+            &proj_b.project_uid,
+            "Foreign Secrets",
+            "",
+            None,
+            "usr-owner-132",
+        )
         .await
         .expect("create foreign table");
 
@@ -245,7 +259,13 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
         .await
         .expect("enable schema rest channel");
     let schema_key = creds
-        .issue_agent_token(schema_only_agent.id, TokenChannel::Rest, None, 3_600_000, now)
+        .issue_agent_token(
+            schema_only_agent.id,
+            TokenChannel::Rest,
+            None,
+            3_600_000,
+            now,
+        )
         .await
         .expect("issue schema rest key");
 
@@ -272,11 +292,21 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
     .expect("grant memberships");
 
     let caller = ext
-        .verify_rest_caller(&rest_key.raw_token_once, Some("en"), "req-auth-1", Some(now))
+        .verify_rest_caller(
+            &rest_key.raw_token_once,
+            Some("en"),
+            "req-auth-1",
+            Some(now),
+        )
         .await
         .expect("auth full agent");
     let schema_caller = ext
-        .verify_rest_caller(&schema_key.raw_token_once, Some("en"), "req-auth-2", Some(now))
+        .verify_rest_caller(
+            &schema_key.raw_token_once,
+            Some("en"),
+            "req-auth-2",
+            Some(now),
+        )
         .await
         .expect("auth schema agent");
 
@@ -303,7 +333,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now),
         )
         .await;
-    assert!(matches!(denied_create, Err(ExternalOpsError::ApprovalRequired(_))));
+    assert!(matches!(
+        denied_create,
+        Err(ExternalOpsError::ApprovalRequired(_))
+    ));
 
     // Verify zero tables written
     let empty_list = ext
@@ -435,7 +468,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now + 1000),
         )
         .await;
-    assert!(matches!(replay_create, Err(ExternalOpsError::ApprovalRequired(_))));
+    assert!(matches!(
+        replay_create,
+        Err(ExternalOpsError::ApprovalRequired(_))
+    ));
 
     // Seed active preauth for subsequent schema/record mutations
     seed_preauth(
@@ -648,7 +684,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now),
         )
         .await;
-    assert!(matches!(set_cycle_err, Err(ExternalOpsError::Validation(_))));
+    assert!(matches!(
+        set_cycle_err,
+        Err(ExternalOpsError::Validation(_))
+    ));
     let schema_after_cycle = ext
         .get_table_schema(&caller, &proj_a.project_uid, &orders_tbl.table_uid)
         .await
@@ -677,7 +716,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
         .await
         .expect("set valid formula");
     assert!(set_ok.valid);
-    assert_eq!(set_ok.schema_version, Some(schema_after_cycle.schema_version + 1));
+    assert_eq!(
+        set_ok.schema_version,
+        Some(schema_after_cycle.schema_version + 1)
+    );
 
     // Create and list views
     let vw = ext
@@ -756,7 +798,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now),
         )
         .await;
-    assert!(matches!(sens_write_err, Err(ExternalOpsError::Forbidden(_))));
+    assert!(matches!(
+        sens_write_err,
+        Err(ExternalOpsError::Forbidden(_))
+    ));
 
     // Reject invalid integer type in Qty (400 VALIDATION_ERROR)
     let mut bad_type_vals = Map::new();
@@ -924,7 +969,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             },
         )
         .await;
-    assert!(matches!(sens_filter_err, Err(ExternalOpsError::Forbidden(_))));
+    assert!(matches!(
+        sens_filter_err,
+        Err(ExternalOpsError::Forbidden(_))
+    ));
 
     // Schema-only agent CANNOT query records (403 FORBIDDEN)
     let schema_agent_query = ext
@@ -935,7 +983,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             ExtQueryRecordsInput::default(),
         )
         .await;
-    assert!(matches!(schema_agent_query, Err(ExternalOpsError::Forbidden(_))));
+    assert!(matches!(
+        schema_agent_query,
+        Err(ExternalOpsError::Forbidden(_))
+    ));
 
     // Aggregate sum of Qty grouped by Category
     let agg = ext
@@ -1099,7 +1150,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now),
         )
         .await;
-    assert!(matches!(af_no_apr, Err(ExternalOpsError::ApprovalRequired(_))));
+    assert!(matches!(
+        af_no_apr,
+        Err(ExternalOpsError::ApprovalRequired(_))
+    ));
 
     // Verified human approval_uid -> succeeds and consumes approval single-use!
     seed_approval(
@@ -1150,7 +1204,10 @@ async fn t132_tables_schema_formulas_relations_records_sensitive_export_and_auto
             Some(now + 1000),
         )
         .await;
-    assert!(matches!(af_replay, Err(ExternalOpsError::ApprovalRequired(_))));
+    assert!(matches!(
+        af_replay,
+        Err(ExternalOpsError::ApprovalRequired(_))
+    ));
 
     let _ = fs::remove_dir_all(&dir);
 }

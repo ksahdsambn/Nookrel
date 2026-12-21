@@ -12,9 +12,7 @@
 use nookrel_adapters::agent_management::{
     AgentManagementService, AgentProjectGrantInput, AgentWizardInput,
 };
-use nookrel_adapters::automations::{
-    AutomationService, CreateAutomationRuleInput, ScheduleSpec,
-};
+use nookrel_adapters::automations::{AutomationService, CreateAutomationRuleInput, ScheduleSpec};
 use nookrel_adapters::credentials::{CredentialError, CredentialService, TokenChannel};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::offboarding::{OffboardingError, OffboardingService};
@@ -288,7 +286,13 @@ async fn t146_offboarding_reconfirm_workspace_settings_and_secure_project_copy()
         .await
         .expect("create rule");
     let _ = automations
-        .set_rule_enabled("usr-root-146", &rule.rule_uid, Some(true), "req-en-146", now_ms)
+        .set_rule_enabled(
+            "usr-root-146",
+            &rule.rule_uid,
+            Some(true),
+            "req-en-146",
+            now_ms,
+        )
         .await
         .expect("enable rule");
 
@@ -498,7 +502,13 @@ async fn t146_offboarding_reconfirm_workspace_settings_and_secure_project_copy()
 
     // Naive set_agent_status("active") MUST be refused with ServiceIdentityReconfirmRequired!
     let status_err = offboarding
-        .set_agent_status("usr-root-146", &ag_uid, "active", "req-bypass", now_ms + 2_000)
+        .set_agent_status(
+            "usr-root-146",
+            &ag_uid,
+            "active",
+            "req-bypass",
+            now_ms + 2_000,
+        )
         .await
         .expect_err("naive activation must fail");
     assert!(matches!(
@@ -519,7 +529,10 @@ async fn t146_offboarding_reconfirm_workspace_settings_and_secure_project_copy()
         .expect("reconfirm");
     assert_eq!(reconfirmed.status, "active");
     assert!(!reconfirmed.needs_owner_reconfirmation);
-    assert_eq!(reconfirmed.reconfirmed_by_uid.as_deref(), Some("usr-root-146"));
+    assert_eq!(
+        reconfirmed.reconfirmed_by_uid.as_deref(),
+        Some("usr-root-146")
+    );
     credentials
         .verify_agent_token(&rest_tok, TokenChannel::Rest, now_ms + 3_000)
         .await

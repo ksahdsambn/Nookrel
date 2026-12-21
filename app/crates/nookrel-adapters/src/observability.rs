@@ -8,9 +8,9 @@ use nookrel_contracts::ops::{
     AuditQueryItemDto, AuditQueryResponseDto, BackupFreshnessMetricsDto, DegradedComputeStateDto,
     ErrorRateMetricsDto, HttpLatencyMetricsDto, ModelUsageMetricsDto, ProcessMemoryMetricsDto,
     QueueBacklogMetricsDto, RenderDurationMetricsDto, RuntimeAlertDto, RuntimeStatusResponseDto,
-    SanitizedLogItemDto, SanitizedLogsResponseDto, SaveConflictsMetricsDto,
-    SetDegradedModeRequest, SimulateAnomalyRequest, SimulateAnomalyResponseDto,
-    SqliteLockWaitsMetricsDto, StorageBreakdownMetricsDto,
+    SanitizedLogItemDto, SanitizedLogsResponseDto, SaveConflictsMetricsDto, SetDegradedModeRequest,
+    SimulateAnomalyRequest, SimulateAnomalyResponseDto, SqliteLockWaitsMetricsDto,
+    StorageBreakdownMetricsDto,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -173,8 +173,7 @@ fn scrub_prefixed_secret_tokens(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
     while i < bytes.len() {
-        let prev_is_ident = i > 0
-            && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+        let prev_is_ident = i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
         let mut matched_end: Option<usize> = None;
         if !prev_is_ident {
             let rest = &input[i..];
@@ -218,7 +217,12 @@ pub struct RotatingRedactedLogger {
 }
 
 impl RotatingRedactedLogger {
-    pub fn new(dir: &Path, base_name: &str, max_bytes: u64, max_files: usize) -> std::io::Result<Self> {
+    pub fn new(
+        dir: &Path,
+        base_name: &str,
+        max_bytes: u64,
+        max_files: usize,
+    ) -> std::io::Result<Self> {
         fs::create_dir_all(dir)?;
         Ok(Self {
             dir: dir.to_path_buf(),
@@ -250,7 +254,9 @@ impl RotatingRedactedLogger {
     }
 
     fn rotate(&self) -> std::io::Result<()> {
-        let oldest = self.dir.join(format!("{}.{}", self.base_name, self.max_files));
+        let oldest = self
+            .dir
+            .join(format!("{}.{}", self.base_name, self.max_files));
         if oldest.exists() {
             let _ = fs::remove_file(&oldest);
         }
@@ -1126,9 +1132,7 @@ impl OpsStatusService {
                 code: "STORAGE_WARNING_75".to_owned(),
                 severity: "warning".to_owned(),
                 title_key: "settings.status.alert.storage_warning".to_owned(),
-                message: format!(
-                    "Storage usage {usage_pct:.1}% exceeded 75% warning threshold"
-                ),
+                message: format!("Storage usage {usage_pct:.1}% exceeded 75% warning threshold"),
                 metric_value: usage_pct,
                 threshold_value: 75.0,
                 triggered_at_ms: now_ms,
@@ -1168,7 +1172,10 @@ impl OpsStatusService {
                 code: "HIGH_ERROR_RATE".to_owned(),
                 severity: "critical".to_owned(),
                 title_key: "settings.status.alert.high_error_rate".to_owned(),
-                message: format!("HTTP 5xx error rate {:.1}% exceeded 5%", error_rate.rate_pct),
+                message: format!(
+                    "HTTP 5xx error rate {:.1}% exceeded 5%",
+                    error_rate.rate_pct
+                ),
                 metric_value: error_rate.rate_pct,
                 threshold_value: 5.0,
                 triggered_at_ms: now_ms,
@@ -1185,7 +1192,8 @@ impl OpsStatusService {
                     "Queue backlog: {} pending, {} failed/dead-letter",
                     queue_backlog.pending_count, queue_backlog.dead_letter_count
                 ),
-                metric_value: (queue_backlog.pending_count + queue_backlog.dead_letter_count) as f64,
+                metric_value: (queue_backlog.pending_count + queue_backlog.dead_letter_count)
+                    as f64,
                 threshold_value: 1.0,
                 triggered_at_ms: now_ms,
                 acknowledged: acked_ids.contains("alert-queue-backlog"),
@@ -1197,7 +1205,10 @@ impl OpsStatusService {
                 code: "MODEL_FAILURES".to_owned(),
                 severity: "warning".to_owned(),
                 title_key: "settings.status.alert.model_failures".to_owned(),
-                message: format!("Model execution failures detected: {}", model_usage.failure_count),
+                message: format!(
+                    "Model execution failures detected: {}",
+                    model_usage.failure_count
+                ),
                 metric_value: model_usage.failure_count as f64,
                 threshold_value: 1.0,
                 triggered_at_ms: last_model_failure_at_ms.unwrap_or(now_ms),
@@ -1282,7 +1293,9 @@ impl OpsStatusService {
                 .map_err(|_| OpsStatusError::Db("telemetry lock poisoned".to_owned()))?;
             guard.degraded_active = req.active;
             guard.degraded_reason = if req.active {
-                safe_reason.clone().or_else(|| Some("manual_admin_degrade".to_owned()))
+                safe_reason
+                    .clone()
+                    .or_else(|| Some("manual_admin_degrade".to_owned()))
             } else {
                 // Also clear any simulated 90% storage override when admin turns degraded mode off
                 if guard.simulated_storage_usage_pct.is_some_and(|p| p >= 90.0) {
@@ -1334,7 +1347,8 @@ impl OpsStatusService {
         self.ensure_root_admin(actor_uid, "ops.simulate_anomaly", rid)
             .await?;
         let kind = req.kind.trim().to_ascii_lowercase();
-        let safe_detail = redact_secrets(req.detail.as_deref().unwrap_or("operational drill probe"));
+        let safe_detail =
+            redact_secrets(req.detail.as_deref().unwrap_or("operational drill probe"));
 
         let alert = {
             let mut guard = self
@@ -1377,7 +1391,8 @@ impl OpsStatusService {
                     }
                 }
                 "model_failure" => {
-                    guard.simulated_model_failures = guard.simulated_model_failures.saturating_add(1);
+                    guard.simulated_model_failures =
+                        guard.simulated_model_failures.saturating_add(1);
                     guard.simulated_last_model_failure_ms = Some(now_ms);
                     guard.acked_alert_ids.remove("alert-model-failures");
                     RuntimeAlertDto {
@@ -1419,7 +1434,9 @@ impl OpsStatusService {
                         code: "RENDER_SLOW".to_owned(),
                         severity: "warning".to_owned(),
                         title_key: "settings.status.alert.render_slow".to_owned(),
-                        message: format!("Simulated slow PDF/workbook render (4200 ms): {safe_detail}"),
+                        message: format!(
+                            "Simulated slow PDF/workbook render (4200 ms): {safe_detail}"
+                        ),
                         metric_value: 4200.0,
                         threshold_value: 2000.0,
                         triggered_at_ms: now_ms,
@@ -1460,7 +1477,11 @@ impl OpsStatusService {
             rid,
             "POST",
             "/api/v1/admin/status/simulate-anomaly",
-            if alert.severity == "critical" { 503 } else { 200 },
+            if alert.severity == "critical" {
+                503
+            } else {
+                200
+            },
             1.5,
             Some(actor_uid.trim().to_owned()),
             "ops_anomaly_probe",
@@ -1505,7 +1526,9 @@ impl OpsStatusService {
             .await?;
         let clean_id = alert_id.trim().to_owned();
         if clean_id.is_empty() {
-            return Err(OpsStatusError::InvalidInput("alert_id is required".to_owned()));
+            return Err(OpsStatusError::InvalidInput(
+                "alert_id is required".to_owned(),
+            ));
         }
         {
             let mut guard = self
@@ -1657,9 +1680,7 @@ impl OpsStatusService {
             .read(move |conn| {
                 // Build actor_uid -> actor_type lookup map
                 let mut actor_kinds: HashMap<String, String> = HashMap::new();
-                if let Ok(mut u_stmt) =
-                    conn.prepare("SELECT user_uid, account_kind FROM users")
-                {
+                if let Ok(mut u_stmt) = conn.prepare("SELECT user_uid, account_kind FROM users") {
                     for r in u_stmt.query_map([], |row| {
                         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                     })? {
@@ -1724,18 +1745,15 @@ impl OpsStatusService {
                     let safe_rid = redact_secrets(&row.request_id);
                     let project_uid = extract_kv_field(&safe_detail, "project_uid")
                         .or_else(|| extract_kv_field(&safe_detail, "project"));
-                    let actor_type = actor_kinds
-                        .get(&row.actor_id)
-                        .cloned()
-                        .unwrap_or_else(|| {
-                            if row.actor_id.starts_with("agt") || row.actor_id.starts_with("agent") {
-                                "agent".to_owned()
-                            } else if row.actor_id == "system" || row.actor_id == "anonymous" {
-                                "system".to_owned()
-                            } else {
-                                "human".to_owned()
-                            }
-                        });
+                    let actor_type = actor_kinds.get(&row.actor_id).cloned().unwrap_or_else(|| {
+                        if row.actor_id.starts_with("agt") || row.actor_id.starts_with("agent") {
+                            "agent".to_owned()
+                        } else if row.actor_id == "system" || row.actor_id == "anonymous" {
+                            "system".to_owned()
+                        } else {
+                            "human".to_owned()
+                        }
+                    });
 
                     if let Some(ref af) = actor_f
                         && !row.actor_id.to_ascii_lowercase().contains(af)
@@ -1769,12 +1787,7 @@ impl OpsStatusService {
                         continue;
                     }
 
-                    let target_type = row
-                        .action
-                        .split('.')
-                        .next()
-                        .unwrap_or("system")
-                        .to_owned();
+                    let target_type = row.action.split('.').next().unwrap_or("system").to_owned();
                     let target_id = extract_kv_field(&safe_detail, "backup_id")
                         .or_else(|| extract_kv_field(&safe_detail, "restore_id"))
                         .or_else(|| extract_kv_field(&safe_detail, "alert_id"))

@@ -77,9 +77,13 @@ struct InventoryFromFileReq {
 
 fn map_tower_err(err: TowerMigrationError, rid: String) -> Response {
     match err {
-        TowerMigrationError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        TowerMigrationError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         TowerMigrationError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",

@@ -347,9 +347,9 @@ fn parse_http_url(url: &str) -> Result<(String, String, u16, String), WebhookErr
             "invalid URL syntax or forbidden control characters".to_owned(),
         ));
     }
-    let (scheme_raw, rest) = trimmed
-        .split_once("://")
-        .ok_or_else(|| WebhookError::InvalidInput("URL must include http:// or https://".to_owned()))?;
+    let (scheme_raw, rest) = trimmed.split_once("://").ok_or_else(|| {
+        WebhookError::InvalidInput("URL must include http:// or https://".to_owned())
+    })?;
     let scheme = scheme_raw.to_ascii_lowercase();
     if scheme != "http" && scheme != "https" {
         return Err(WebhookError::OutboundTargetBlocked(format!(
@@ -680,8 +680,7 @@ fn map_inbound_event_row(
     row: &rusqlite::Row<'_>,
 ) -> Result<InboundWebhookEventRecord, rusqlite::Error> {
     let summary_raw: String = row.get(7)?;
-    let payload_summary: Value =
-        serde_json::from_str(&summary_raw).unwrap_or_else(|_| json!({}));
+    let payload_summary: Value = serde_json::from_str(&summary_raw).unwrap_or_else(|_| json!({}));
     Ok(InboundWebhookEventRecord {
         inbound_event_uid: row.get(0)?,
         source_uid: row.get(1)?,
@@ -768,8 +767,7 @@ impl WebhookService {
             normalize_event_list(&input.subscribed_events, "agent_dispatch.created");
 
         // Validate target URL against SSRF policy BEFORE storing!
-        if let Err(err) =
-            validate_webhook_target(&target_url, allow_approved_private, false).await
+        if let Err(err) = validate_webhook_target(&target_url, allow_approved_private, false).await
         {
             let rid = request_id.to_owned();
             let actor = actor_uid.trim().to_owned();
@@ -1170,12 +1168,8 @@ impl WebhookService {
             .await?;
         let timestamp_secs = now_ms / 1_000;
         let body_bytes = meta.delivery.payload_json.as_bytes();
-        let signature = compute_webhook_signature(
-            &secret,
-            timestamp_secs,
-            &meta.delivery.event_id,
-            body_bytes,
-        );
+        let signature =
+            compute_webhook_signature(&secret, timestamp_secs, &meta.delivery.event_id, body_bytes);
 
         let timeout = Duration::from_millis(
             meta.timeout_ms
@@ -1287,11 +1281,13 @@ impl WebhookService {
                         )?;
                     }
                     Err((status_opt, err_msg)) => {
-                        let clean_err: String = redact_secrets(&err_msg).chars().take(400).collect();
+                        let clean_err: String =
+                            redact_secrets(&err_msg).chars().take(400).collect();
                         let is_dead = attempt_count >= max_attempts;
                         let new_status = if is_dead { "dead_letter" } else { "failed" };
                         let backoff_shift = u32::try_from(attempt_count.clamp(1, 16)).unwrap_or(1);
-                        let backoff_ms = (1_000i64.saturating_mul(1i64 << backoff_shift)).min(60_000);
+                        let backoff_ms =
+                            (1_000i64.saturating_mul(1i64 << backoff_shift)).min(60_000);
                         let next_retry = if is_dead {
                             None
                         } else {
@@ -1703,9 +1699,10 @@ impl WebhookService {
         let puid = project_uid.trim().to_owned();
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<Vec<InboundWebhookSourceRecord>, WebhookError> {
-                    let (project_id, _) = require_project_admin_or_root(conn, &puid, &actor)?;
-                    let mut stmt = conn.prepare(
+                Ok(
+                    (|| -> Result<Vec<InboundWebhookSourceRecord>, WebhookError> {
+                        let (project_id, _) = require_project_admin_or_root(conn, &puid, &actor)?;
+                        let mut stmt = conn.prepare(
                         "SELECT source_uid, project_uid, name, secret_fingerprint, secret_prefix,
                                 enabled, allowed_event_types_json, created_by_uid, created_at_ms,
                                 updated_at_ms
@@ -1713,11 +1710,12 @@ impl WebhookService {
                          WHERE project_id = ?1
                          ORDER BY created_at_ms DESC",
                     )?;
-                    let rows = stmt
-                        .query_map(params![project_id], map_inbound_source_row)?
-                        .collect::<Result<Vec<_>, _>>()?;
-                    Ok(rows)
-                })())
+                        let rows = stmt
+                            .query_map(params![project_id], map_inbound_source_row)?
+                            .collect::<Result<Vec<_>, _>>()?;
+                        Ok(rows)
+                    })(),
+                )
             })
             .await?
     }
@@ -1738,10 +1736,11 @@ impl WebhookService {
         let lim = limit.unwrap_or(50).clamp(1, 200) as i64;
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<Vec<InboundWebhookEventRecord>, WebhookError> {
-                    let (_, clean_puid) = require_project_admin_or_root(conn, &puid, &actor)?;
-                    let mut stmt = conn.prepare(
-                        "SELECT inbound_event_uid, source_uid, project_uid, external_event_id,
+                Ok(
+                    (|| -> Result<Vec<InboundWebhookEventRecord>, WebhookError> {
+                        let (_, clean_puid) = require_project_admin_or_root(conn, &puid, &actor)?;
+                        let mut stmt = conn.prepare(
+                            "SELECT inbound_event_uid, source_uid, project_uid, external_event_id,
                                 event_type, event_timestamp_secs, payload_sha256,
                                 payload_summary_json, status, received_at_ms
                          FROM inbound_webhook_events
@@ -1749,12 +1748,13 @@ impl WebhookService {
                            AND (?2 IS NULL OR source_uid = ?2)
                          ORDER BY received_at_ms DESC
                          LIMIT ?3",
-                    )?;
-                    let rows = stmt
-                        .query_map(params![clean_puid, sfilter, lim], map_inbound_event_row)?
-                        .collect::<Result<Vec<_>, _>>()?;
-                    Ok(rows)
-                })())
+                        )?;
+                        let rows = stmt
+                            .query_map(params![clean_puid, sfilter, lim], map_inbound_event_row)?
+                            .collect::<Result<Vec<_>, _>>()?;
+                        Ok(rows)
+                    })(),
+                )
             })
             .await?
     }
@@ -1860,9 +1860,14 @@ impl WebhookService {
             .credentials
             .decrypt_provider_secret(&self.keyring, &src.signing_secret_uid)
             .await?;
-        if let Err(err) =
-            verify_webhook_signature(&secret, timestamp_secs, &eid, raw_body, signature_hdr, now_secs)
-        {
+        if let Err(err) = verify_webhook_signature(
+            &secret,
+            timestamp_secs,
+            &eid,
+            raw_body,
+            signature_hdr,
+            now_secs,
+        ) {
             let rid = request_id.to_owned();
             let suid_d = suid.clone();
             let eid_d = eid.clone();

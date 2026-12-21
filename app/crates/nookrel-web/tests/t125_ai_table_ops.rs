@@ -149,7 +149,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -163,7 +167,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -357,10 +364,34 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
         .await
         .expect("create Expenses table");
     let tuid = table.table_uid.clone();
-    let title_f = table.fields.iter().find(|f| f.name == "Title").unwrap().field_uid.clone();
-    let status_f = table.fields.iter().find(|f| f.name == "Status").unwrap().field_uid.clone();
-    let amount_f = table.fields.iter().find(|f| f.name == "Amount").unwrap().field_uid.clone();
-    let note_f = table.fields.iter().find(|f| f.name == "Note").unwrap().field_uid.clone();
+    let title_f = table
+        .fields
+        .iter()
+        .find(|f| f.name == "Title")
+        .unwrap()
+        .field_uid
+        .clone();
+    let status_f = table
+        .fields
+        .iter()
+        .find(|f| f.name == "Status")
+        .unwrap()
+        .field_uid
+        .clone();
+    let amount_f = table
+        .fields
+        .iter()
+        .find(|f| f.name == "Amount")
+        .unwrap()
+        .field_uid
+        .clone();
+    let note_f = table
+        .fields
+        .iter()
+        .find(|f| f.name == "Note")
+        .unwrap()
+        .field_uid
+        .clone();
 
     let mk_row = |title: &str, status: &str, amt: &str, ccy: &str, note: &str| {
         let mut m = Map::new();
@@ -374,19 +405,37 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
     let r1 = h
         .services
         .tables
-        .create_record(&puid, &tuid, mk_row("Cloud Host", "pending", "10.25", "USD", "init1"), None, &editor_uid)
+        .create_record(
+            &puid,
+            &tuid,
+            mk_row("Cloud Host", "pending", "10.25", "USD", "init1"),
+            None,
+            &editor_uid,
+        )
         .await
         .expect("create r1");
     let r2 = h
         .services
         .tables
-        .create_record(&puid, &tuid, mk_row("CI Runners", "pending", "20.50", "USD", "init2"), None, &editor_uid)
+        .create_record(
+            &puid,
+            &tuid,
+            mk_row("CI Runners", "pending", "20.50", "USD", "init2"),
+            None,
+            &editor_uid,
+        )
         .await
         .expect("create r2");
     let r3 = h
         .services
         .tables
-        .create_record(&puid, &tuid, mk_row("Office Fiber", "approved", "100.00", "CNY", "init3"), None, &editor_uid)
+        .create_record(
+            &puid,
+            &tuid,
+            mk_row("Office Fiber", "approved", "100.00", "CNY", "init3"),
+            None,
+            &editor_uid,
+        )
         .await
         .expect("create r3");
 
@@ -477,7 +526,16 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
     let _ = h
         .services
         .tables
-        .update_record(&puid, &tuid, &r1.record_uid, r1_man, Some(1), None, None, &editor_uid)
+        .update_record(
+            &puid,
+            &tuid,
+            &r1.record_uid,
+            r1_man,
+            Some(1),
+            None,
+            None,
+            &editor_uid,
+        )
         .await
         .expect("manual edit r1 before preview");
 
@@ -508,7 +566,13 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
     let r4 = h
         .services
         .tables
-        .create_record(&puid, &tuid, mk_row("Late Row", "pending", "5.00", "USD", "late_init"), None, &editor_uid)
+        .create_record(
+            &puid,
+            &tuid,
+            mk_row("Late Row", "pending", "5.00", "USD", "late_init"),
+            None,
+            &editor_uid,
+        )
         .await
         .expect("insert late row r4");
     // (b) Human manually edits r2.Note BETWEEN preview and commit -> MUST ALSO be protected!
@@ -517,7 +581,16 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
     let _ = h
         .services
         .tables
-        .update_record(&puid, &tuid, &r2.record_uid, r2_man, Some(1), None, None, &editor_uid)
+        .update_record(
+            &puid,
+            &tuid,
+            &r2.record_uid,
+            r2_man,
+            Some(1),
+            None,
+            None,
+            &editor_uid,
+        )
         .await
         .expect("manual edit r2 between preview and commit");
 
@@ -639,14 +712,19 @@ async fn t125_ai_table_query_batch_manual_protection_and_retry_e2e() {
     let (st, ct, csv) = h
         .request_text(
             Method::GET,
-            &format!("/api/v1/projects/{puid}/ai/tables/{tuid}/batch-update/{batch2_uid}/errors.csv"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/tables/{tuid}/batch-update/{batch2_uid}/errors.csv"
+            ),
             &editor_cookie,
         )
         .await;
     assert_eq!(st, StatusCode::OK);
     assert!(ct.contains("text/csv"), "ct={ct}");
     assert!(csv.contains(&r4.record_uid), "csv={csv}");
-    assert!(!csv.contains(&r3.record_uid), "succeeded row must not be in errors.csv: {csv}");
+    assert!(
+        !csv.contains(&r3.record_uid),
+        "succeeded row must not be in errors.csv: {csv}"
+    );
 
     // Retry ONLY failed row (r4) with valid currency patch -> r3 attempt_count stays 1 & version untouched!
     let mut r4_fix = Map::new();

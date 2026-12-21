@@ -344,7 +344,12 @@ async fn t051_chunked_resume_idempotency_revocation_cleanup_and_range_download()
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let c_suid = c_sess["session_uid"].as_str().unwrap().to_owned();
-    assert!(services_restarted.file_uploads.session_dir(&c_suid).exists());
+    assert!(
+        services_restarted
+            .file_uploads
+            .session_dir(&c_suid)
+            .exists()
+    );
     let (st, _, _) = send_json(
         &app2,
         Method::POST,
@@ -355,7 +360,12 @@ async fn t051_chunked_resume_idempotency_revocation_cleanup_and_range_download()
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(!services_restarted.file_uploads.session_dir(&c_suid).exists());
+    assert!(
+        !services_restarted
+            .file_uploads
+            .session_dir(&c_suid)
+            .exists()
+    );
 
     // 6. Expired session rejected & cleaned up
     let (st, e_sess, _) = send_json(
@@ -390,7 +400,12 @@ async fn t051_chunked_resume_idempotency_revocation_cleanup_and_range_download()
     .await;
     assert_eq!(st, StatusCode::OK);
     assert!(cl["cleaned"].as_u64().unwrap() >= 1);
-    assert!(!services_restarted.file_uploads.session_dir(&e_suid).exists());
+    assert!(
+        !services_restarted
+            .file_uploads
+            .session_dir(&e_suid)
+            .exists()
+    );
 
     // 7. Revoke Bob's project membership -> old open session CANNOT resume/put/complete, AND cannot download!
     let (st, r_sess, _) = send_json(
@@ -474,9 +489,16 @@ async fn t157_max_4mib_upload_chunk_succeeds_and_over_limit_rejected_413() {
     std::fs::create_dir_all(&dir).unwrap();
     let pool = DbPool::open(&dir.join("t157-4mib.db"), 2, 16).unwrap();
     let services = Arc::new(
-        AppServices::new(pool.clone(), &dir, Some("init-t157-chunk"), false, None, None)
-            .await
-            .unwrap(),
+        AppServices::new(
+            pool.clone(),
+            &dir,
+            Some("init-t157-chunk"),
+            false,
+            None,
+            None,
+        )
+        .await
+        .unwrap(),
     );
     let app = build_router_with_state(WebState {
         services: Some(services.clone()),

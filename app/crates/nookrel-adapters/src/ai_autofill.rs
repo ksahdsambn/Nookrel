@@ -20,9 +20,7 @@
 //!   or `output_constraints` are NEVER written to `tbl_records`; cell state records
 //!   `status = 'failed'` + `failure_reason`.
 
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_runtime::{AiRuntimeService, StreamRunInput};
 use crate::db::{DbError, DbPool};
 use crate::table_fields::{
@@ -331,7 +329,13 @@ fn synthesize_autofill_value(
             Value::Bool(b) => Some(b.to_string()),
             Value::Object(m) => m
                 .get("amount")
-                .map(|a| format!("{} {}", a, m.get("currency").and_then(Value::as_str).unwrap_or("")))
+                .map(|a| {
+                    format!(
+                        "{} {}",
+                        a,
+                        m.get("currency").and_then(Value::as_str).unwrap_or("")
+                    )
+                })
                 .map(|s| s.trim().to_owned()),
             _ => None,
         })
@@ -374,11 +378,7 @@ fn synthesize_autofill_value(
         "email" => json!("autofill@nookrel.local"),
         "url" => json!("https://nookrel.local"),
         _ => {
-            let prefix = prompt_template
-                .trim()
-                .chars()
-                .take(40)
-                .collect::<String>();
+            let prefix = prompt_template.trim().chars().take(40).collect::<String>();
             if joined_inputs.is_empty() {
                 json!(format!("AI: {prefix}"))
             } else {
@@ -698,10 +698,9 @@ impl AiAutofillService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
-        let output_constraints_json = serde_json::to_string(&input.output_constraints)
-            .unwrap_or_else(|_| "{}".to_owned());
-        let inputs_json =
-            serde_json::to_string(&dedup_inputs).unwrap_or_else(|_| "[]".to_owned());
+        let output_constraints_json =
+            serde_json::to_string(&input.output_constraints).unwrap_or_else(|_| "{}".to_owned());
+        let inputs_json = serde_json::to_string(&dedup_inputs).unwrap_or_else(|_| "[]".to_owned());
 
         self.pool
             .write(move |conn| -> Result<Result<AutofillConfigView, AiAutofillError>, DbError> {
@@ -934,71 +933,74 @@ impl AiAutofillService {
         let fuid = field_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<AutofillStatesListResult, AiAutofillError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiAutofillError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
-                    return Ok(Err(AiAutofillError::Forbidden(
-                        "project membership required to read autofill states".to_owned(),
-                    )));
-                }
-                let table_id: Option<i64> = conn
-                    .query_row(
-                        "SELECT id FROM tbl_tables
+            .read(
+                move |conn| -> Result<Result<AutofillStatesListResult, AiAutofillError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiAutofillError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
+                        return Ok(Err(AiAutofillError::Forbidden(
+                            "project membership required to read autofill states".to_owned(),
+                        )));
+                    }
+                    let table_id: Option<i64> = conn
+                        .query_row(
+                            "SELECT id FROM tbl_tables
                          WHERE project_id = ?1 AND table_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &tuid],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(table_id) = table_id else {
-                    return Ok(Err(AiAutofillError::NotFound(format!(
-                        "table not found: {tuid}"
-                    ))));
-                };
-                let config = load_autofill_config_row(conn, table_id, &fuid)?.map(hydrate_config);
-                let mut stmt = conn.prepare(
-                    "SELECT s.record_uid, s.field_uid, s.config_uid, s.status,
+                            params![project_id, &tuid],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(table_id) = table_id else {
+                        return Ok(Err(AiAutofillError::NotFound(format!(
+                            "table not found: {tuid}"
+                        ))));
+                    };
+                    let config =
+                        load_autofill_config_row(conn, table_id, &fuid)?.map(hydrate_config);
+                    let mut stmt = conn.prepare(
+                        "SELECT s.record_uid, s.field_uid, s.config_uid, s.status,
                             s.last_input_hash, s.last_input_version, s.model_uid, s.model_id,
                             s.source_summary_json, s.failure_reason, s.trigger_source, s.ran_at_ms
                      FROM tbl_ai_fill_cell_states s
                      JOIN tbl_records r ON r.id = s.record_id
                      WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL AND s.field_uid = ?2
                      ORDER BY r.position ASC, r.id ASC",
-                )?;
-                let rows: Vec<AutofillCellStateView> = stmt
-                    .query_map(params![table_id, &fuid], |r| {
-                        let sum_json: String = r.get(8)?;
-                        Ok(AutofillCellStateView {
-                            record_uid: r.get(0)?,
-                            field_uid: r.get(1)?,
-                            config_uid: r.get(2)?,
-                            status: r.get(3)?,
-                            last_input_hash: r.get(4)?,
-                            last_input_version: r.get(5)?,
-                            model_uid: r.get(6)?,
-                            model_id: r.get(7)?,
-                            source_summary: serde_json::from_str(&sum_json)
-                                .unwrap_or_else(|_| json!({})),
-                            failure_reason: r.get(9)?,
-                            trigger_source: r.get(10)?,
-                            ran_at_ms: r.get(11)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                let total = rows.len();
-                Ok(Ok(AutofillStatesListResult {
-                    table_uid: tuid,
-                    field_uid: fuid,
-                    config,
-                    items: rows.clone(),
-                    states: rows,
-                    total,
-                }))
-            })
+                    )?;
+                    let rows: Vec<AutofillCellStateView> = stmt
+                        .query_map(params![table_id, &fuid], |r| {
+                            let sum_json: String = r.get(8)?;
+                            Ok(AutofillCellStateView {
+                                record_uid: r.get(0)?,
+                                field_uid: r.get(1)?,
+                                config_uid: r.get(2)?,
+                                status: r.get(3)?,
+                                last_input_hash: r.get(4)?,
+                                last_input_version: r.get(5)?,
+                                model_uid: r.get(6)?,
+                                model_id: r.get(7)?,
+                                source_summary: serde_json::from_str(&sum_json)
+                                    .unwrap_or_else(|_| json!({})),
+                                failure_reason: r.get(9)?,
+                                trigger_source: r.get(10)?,
+                                ran_at_ms: r.get(11)?,
+                            })
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let total = rows.len();
+                    Ok(Ok(AutofillStatesListResult {
+                        table_uid: tuid,
+                        field_uid: fuid,
+                        config,
+                        items: rows.clone(),
+                        states: rows,
+                        total,
+                    }))
+                },
+            )
             .await?
     }
 

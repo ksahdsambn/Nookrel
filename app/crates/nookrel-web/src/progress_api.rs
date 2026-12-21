@@ -63,13 +63,21 @@ async fn global_progress(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.progress.compute_report(&active.user_uid, q).await {
         Ok(rep) => with_private_headers((StatusCode::OK, Json(rep)).into_response()),
         Err(e) => map_progress_err(&e, rid),
@@ -89,13 +97,21 @@ async fn project_progress(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     q.project_uid = Some(project_uid);
     match svc.progress.compute_report(&active.user_uid, q).await {
         Ok(rep) => with_private_headers((StatusCode::OK, Json(rep)).into_response()),
@@ -159,7 +175,10 @@ async fn update_project_progress_meta(
 pub fn progress_routes() -> Router<WebState> {
     Router::new()
         .route("/api/v1/progress", get(global_progress))
-        .route("/api/v1/projects/{project_uid}/progress", get(project_progress))
+        .route(
+            "/api/v1/projects/{project_uid}/progress",
+            get(project_progress),
+        )
         .route(
             "/api/v1/projects/{project_uid}/progress/meta",
             post(update_project_progress_meta),

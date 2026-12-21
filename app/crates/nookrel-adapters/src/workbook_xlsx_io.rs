@@ -120,7 +120,9 @@ fn decode_general_ref(name: &str) -> String {
         "quot" => "\"".to_owned(),
         "apos" => "'".to_owned(),
         other => {
-            if let Some(hex) = other.strip_prefix("#x").or_else(|| other.strip_prefix("#X"))
+            if let Some(hex) = other
+                .strip_prefix("#x")
+                .or_else(|| other.strip_prefix("#X"))
                 && let Ok(cp) = u32::from_str_radix(hex, 16)
                 && let Some(ch) = char::from_u32(cp)
             {
@@ -203,7 +205,11 @@ pub fn normalize_excel_formula_for_import(raw_f: &str) -> String {
 /// applying `_xlfn.` / `_xlfn._xlws.` prefixes for modern Excel functions and `_xlpm.` prefixes
 /// for `LET(...)` bound parameter names and references (including nested `LET`).
 pub fn format_formula_for_ooxml(formula: &str) -> String {
-    let mut f = formula.trim().strip_prefix('=').unwrap_or(formula.trim()).to_owned();
+    let mut f = formula
+        .trim()
+        .strip_prefix('=')
+        .unwrap_or(formula.trim())
+        .to_owned();
     let xlws_fns = ["FILTER(", "SORT("];
     for func in xlws_fns {
         f = prefix_fn_case_insensitive(&f, func, "_xlfn._xlws.");
@@ -418,7 +424,11 @@ fn rewrite_let_xlpm(expr: &str, outer_scope: &BTreeSet<String>) -> String {
         }
 
         let start = i;
-        let prev_byte = if start > 0 { Some(bytes[start - 1]) } else { None };
+        let prev_byte = if start > 0 {
+            Some(bytes[start - 1])
+        } else {
+            None
+        };
         i += ch.len_utf8();
         while i < bytes.len() {
             let c2 = expr[i..].chars().next().unwrap();
@@ -654,7 +664,10 @@ fn parse_worksheet_cells<R: BufRead>(
                         match attr.key.as_ref() {
                             "min" => min_c = attr.value.parse().unwrap_or(0),
                             "max" => max_c = attr.value.parse().unwrap_or(0),
-                            "hidden" if attr.value.as_ref() == "1" || attr.value.eq_ignore_ascii_case("true") => {
+                            "hidden"
+                                if attr.value.as_ref() == "1"
+                                    || attr.value.eq_ignore_ascii_case("true") =>
+                            {
                                 hid = true;
                             }
                             _ => {}
@@ -684,7 +697,10 @@ fn parse_worksheet_cells<R: BufRead>(
                     for attr in e.attributes().flatten() {
                         match attr.key.as_ref() {
                             "r" => r_idx = attr.value.parse().unwrap_or(0),
-                            "hidden" if attr.value.as_ref() == "1" || attr.value.eq_ignore_ascii_case("true") => {
+                            "hidden"
+                                if attr.value.as_ref() == "1"
+                                    || attr.value.eq_ignore_ascii_case("true") =>
+                            {
                                 hid = true;
                             }
                             _ => {}
@@ -1439,7 +1455,9 @@ fn parse_chart_range<'a>(
     Some((sheet_name, r1, c1, r2, c2))
 }
 
-fn build_baseline_xlsx_with_rust_xlsxwriter(snap: &ExportSnapshot) -> Result<Vec<u8>, WorkbookError> {
+fn build_baseline_xlsx_with_rust_xlsxwriter(
+    snap: &ExportSnapshot,
+) -> Result<Vec<u8>, WorkbookError> {
     let sheet_uid_to_name: HashMap<&str, &str> = snap
         .sheets
         .iter()
@@ -1623,7 +1641,8 @@ fn patch_date1904_in_zip(xlsx_bytes: &[u8]) -> Result<Vec<u8>, WorkbookError> {
             let final_data = if name == "xl/workbook.xml" {
                 let s = String::from_utf8_lossy(&data);
                 if !s.contains("date1904=") {
-                    s.replace("<workbookPr ", "<workbookPr date1904=\"1\" ").into_bytes()
+                    s.replace("<workbookPr ", "<workbookPr date1904=\"1\" ")
+                        .into_bytes()
                 } else {
                     data
                 }
@@ -1695,7 +1714,8 @@ fn extract_orig_cell_meta(xml: &[u8]) -> HashMap<(u32, u32), OrigCellMeta> {
                 "f" => {
                     in_f = false;
                     if !f_buf.is_empty() {
-                        cur_meta.orig_formula_norm = Some(normalize_excel_formula_for_import(&f_buf));
+                        cur_meta.orig_formula_norm =
+                            Some(normalize_excel_formula_for_import(&f_buf));
                         cur_meta.orig_formula_raw = Some(std::mem::take(&mut f_buf));
                     }
                 }
@@ -1796,9 +1816,16 @@ fn render_sheet_data_xml(
                 };
                 let (t_attr, v_elem) = match &cell.value {
                     CellValue::Number(n) if n.is_finite() => ("", format!("<v>{n}</v>")),
-                    CellValue::Bool(b) => (" t=\"b\"", format!("<v>{}</v>", if *b { 1 } else { 0 })),
-                    CellValue::String(s) => (" t=\"str\"", format!("<v>{}</v>", escape_xml_text(s))),
-                    CellValue::Error(e) => (" t=\"e\"", format!("<v>{}</v>", escape_xml_text(e.as_str()))),
+                    CellValue::Bool(b) => {
+                        (" t=\"b\"", format!("<v>{}</v>", if *b { 1 } else { 0 }))
+                    }
+                    CellValue::String(s) => {
+                        (" t=\"str\"", format!("<v>{}</v>", escape_xml_text(s)))
+                    }
+                    CellValue::Error(e) => (
+                        " t=\"e\"",
+                        format!("<v>{}</v>", escape_xml_text(e.as_str())),
+                    ),
                     _ => ("", String::new()),
                 };
                 let f_elem = if is_dyn_array {
@@ -1807,11 +1834,16 @@ fn render_sheet_data_xml(
                     } else {
                         addr.clone()
                     };
-                    format!("<f t=\"array\" ref=\"{ref_str}\">{}</f>", escape_xml_text(&raw_f))
+                    format!(
+                        "<f t=\"array\" ref=\"{ref_str}\">{}</f>",
+                        escape_xml_text(&raw_f)
+                    )
                 } else {
                     format!("<f>{}</f>", escape_xml_text(&raw_f))
                 };
-                xml.push_str(&format!("<c r=\"{addr}\"{s_attr}{t_attr}{cm_attr}>{f_elem}{v_elem}</c>"));
+                xml.push_str(&format!(
+                    "<c r=\"{addr}\"{s_attr}{t_attr}{cm_attr}>{f_elem}{v_elem}</c>"
+                ));
             } else {
                 match &cell.value {
                     CellValue::Number(n) if n.is_finite() => {
@@ -1933,7 +1965,9 @@ fn strip_calc_chain_ref(xml_bytes: &[u8]) -> Vec<u8> {
 fn mark_pivot_cache_refresh_on_load(xml_bytes: &[u8]) -> Vec<u8> {
     let s = String::from_utf8_lossy(xml_bytes);
     if s.contains("refreshOnLoad=") {
-        return s.replace("refreshOnLoad=\"0\"", "refreshOnLoad=\"1\"").into_bytes();
+        return s
+            .replace("refreshOnLoad=\"0\"", "refreshOnLoad=\"1\"")
+            .into_bytes();
     }
     if let Some(pos) = s.find("<pivotCacheDefinition ") {
         let mut out = String::with_capacity(s.len() + 24);
@@ -2023,12 +2057,15 @@ fn patch_original_ooxml_package(
                 } else {
                     cleaned
                 }
-            } else if name.starts_with("xl/pivotCache/pivotCacheDefinition") && name.ends_with(".xml") {
+            } else if name.starts_with("xl/pivotCache/pivotCacheDefinition")
+                && name.ends_with(".xml")
+            {
                 mark_pivot_cache_refresh_on_load(&data)
             } else if name == "xl/workbook.xml" && snap.date_system == "1904" {
                 let s = String::from_utf8_lossy(&data);
                 if !s.contains("date1904=") {
-                    s.replace("<workbookPr ", "<workbookPr date1904=\"1\" ").into_bytes()
+                    s.replace("<workbookPr ", "<workbookPr date1904=\"1\" ")
+                        .into_bytes()
                 } else {
                     data
                 }

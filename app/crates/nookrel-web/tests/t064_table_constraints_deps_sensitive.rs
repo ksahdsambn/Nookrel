@@ -113,10 +113,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 #[tokio::test]
@@ -289,7 +286,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "confirm": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::CONFLICT, "deleting primary must fail: {del_prim}");
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "deleting primary must fail: {del_prim}"
+    );
 
     // 4. Required enforcement (400) & Default value auto-population on create
     let (st, _, req_err) = send_json(
@@ -301,7 +302,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "values": { f_code.clone(): "PRE-001" } })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "missing required must return 400: {req_err}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "missing required must return 400: {req_err}"
+    );
 
     let (st, _, rec_def) = send_json(
         &app,
@@ -318,7 +323,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create with default failed: {rec_def}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create with default failed: {rec_def}"
+    );
     assert_eq!(rec_def["record"]["values"][&f_stage], json!("draft"));
     let rec1_uid = rec_def["record"]["record_uid"].as_str().unwrap().to_owned();
 
@@ -354,8 +363,14 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     );
     let ((st_a, _, body_a), (st_b, _, body_b)) = tokio::join!(c_a, c_b);
     let statuses = [st_a, st_b];
-    let created_count = statuses.iter().filter(|&&s| s == StatusCode::CREATED).count();
-    let conflict_count = statuses.iter().filter(|&&s| s == StatusCode::CONFLICT).count();
+    let created_count = statuses
+        .iter()
+        .filter(|&&s| s == StatusCode::CREATED)
+        .count();
+    let conflict_count = statuses
+        .iter()
+        .filter(|&&s| s == StatusCode::CONFLICT)
+        .count();
     assert_eq!(
         created_count, 1,
         "strictly one concurrent unique write must succeed: a={st_a} {body_a}, b={st_b} {body_b}"
@@ -364,7 +379,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         conflict_count, 1,
         "strictly one concurrent unique write must conflict: a={st_a} {body_a}, b={st_b} {body_b}"
     );
-    let failed_body = if st_a == StatusCode::CONFLICT { &body_a } else { &body_b };
+    let failed_body = if st_a == StatusCode::CONFLICT {
+        &body_a
+    } else {
+        &body_b
+    };
     assert!(
         failed_body["message"]
             .as_str()
@@ -422,7 +441,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "to_type": "integer", "failure_mode": "abort_on_failure" })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "abort_on_failure should fail: {abort_res}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "abort_on_failure should fail: {abort_res}"
+    );
 
     // Commit with failure_mode: "keep_old" preserves failed cell untouched (never cleared!)
     let (st, _, conv_ok) = send_json(
@@ -450,12 +473,13 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     .await;
     assert_eq!(st, StatusCode::OK);
     let recs = page_after_conv["records"].as_array().unwrap();
-    assert_eq!(recs.len(), 3, "strictly 3 records must exist after unique race");
+    assert_eq!(
+        recs.len(),
+        3,
+        "strictly 3 records must exist after unique race"
+    );
     let find_val = |ruid: &str| {
-        recs.iter()
-            .find(|r| r["record_uid"] == ruid)
-            .unwrap()["values"][&f_score]
-            .clone()
+        recs.iter().find(|r| r["record_uid"] == ruid).unwrap()["values"][&f_score].clone()
     };
     assert_eq!(find_val(&rec1_uid), json!(100));
     assert_eq!(find_val(&rec2_uid), json!(7));
@@ -479,8 +503,15 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "register dep failed: {dep_created}");
-    assert_eq!(dep_created["dependency"]["consumer_uid"], "fld_total_formula");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "register dep failed: {dep_created}"
+    );
+    assert_eq!(
+        dep_created["dependency"]["consumer_uid"],
+        "fld_total_formula"
+    );
 
     let (st, _, deps_list) = send_json(
         &app,
@@ -506,7 +537,13 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     assert_eq!(st, StatusCode::OK, "delete-preview failed: {del_prev}");
     assert_eq!(del_prev["preview"]["non_empty_record_count"], json!(1));
     assert_eq!(del_prev["preview"]["can_delete_directly"], json!(false));
-    assert_eq!(del_prev["preview"]["dependencies"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        del_prev["preview"]["dependencies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 
     // Unconfirmed delete rejected with 400 and mutates nothing
     let (st, _, unconf) = send_json(
@@ -518,7 +555,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "confirm": false })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "unconfirmed delete must return 400: {unconf}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "unconfirmed delete must return 400: {unconf}"
+    );
 
     // Confirmed delete without replacement rejected with 409 due to dependency
     let (st, _, no_rep) = send_json(
@@ -530,7 +571,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "confirm": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::CONFLICT, "delete without replacement must return 409: {no_rep}");
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "delete without replacement must return 409: {no_rep}"
+    );
 
     // Confirmed delete WITH replacement migrates dependencies and soft-deletes old field
     let (st, _, del_ok) = send_json(
@@ -545,7 +590,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "delete with replacement failed: {del_ok}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "delete with replacement failed: {del_ok}"
+    );
     assert_eq!(del_ok["result"]["deleted_field_uid"], f_legacy);
     assert_eq!(del_ok["result"]["replaced_with_field_uid"], f_modern);
     assert_eq!(del_ok["result"]["rebound_dependency_count"], json!(1));
@@ -609,7 +658,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "config": sensitive_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "editor must not set sensitive policy: {non_adm_pol}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "editor must not set sensitive policy: {non_adm_pol}"
+    );
     assert_eq!(non_adm_pol["message_id"], "tables.sensitive.forbidden");
 
     // Admin (team_owner) configures sensitive_policy
@@ -622,7 +675,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "config": sensitive_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "admin setting sensitive policy failed: {adm_pol}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "admin setting sensitive policy failed: {adm_pol}"
+    );
 
     // Team owner writes raw secret into sensitive column
     let secret = "SALARY-999999";
@@ -635,7 +692,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "values": { f_salary.clone(): secret } })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "owner edit sensitive failed: {own_edit}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "owner edit sensitive failed: {own_edit}"
+    );
     assert_eq!(own_edit["record"]["values"][&f_salary], json!(secret));
 
     // Project admin can VIEW raw secret, CANNOT EDIT (403), CANNOT EXPORT (omitted)
@@ -667,7 +728,11 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
         Some(json!({ "values": { f_salary.clone(): "TAMPER-000" } })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "padmin edit must be 403: {padmin_edit}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "padmin edit must be 403: {padmin_edit}"
+    );
     assert_eq!(padmin_edit["message_id"], "tables.sensitive.forbidden");
 
     let (st, _, raw_pa_exp, _) = send_json_raw(
@@ -680,7 +745,10 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(!raw_pa_exp.contains(secret), "unauthorized export must omit secret");
+    assert!(
+        !raw_pa_exp.contains(secret),
+        "unauthorized export must omit secret"
+    );
 
     // Unauthorized editor & viewer:
     // - `view` gets `{ "__redacted": true }` with ZERO occurrence of raw secret
@@ -762,8 +830,14 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     )
     .await;
     assert_eq!(st, StatusCode::OK, "non-sensitive edit failed: {ed_ok}");
-    assert!(!raw_ed_ok.contains(secret), "PATCH response must not leak sensitive value");
-    assert_eq!(ed_ok["record"]["values"][&f_salary]["__redacted"], json!(true));
+    assert!(
+        !raw_ed_ok.contains(secret),
+        "PATCH response must not leak sensitive value"
+    );
+    assert_eq!(
+        ed_ok["record"]["values"][&f_salary]["__redacted"],
+        json!(true)
+    );
 
     // Team owner EXPORT succeeds (sees raw secret), while OUTBOUND / MODEL / AGENT omit completely
     let (st, _, raw_own_exp, own_exp) = send_json_raw(
@@ -776,7 +850,10 @@ async fn t064_primary_defaults_required_concurrent_unique_conversion_deps_and_se
     )
     .await;
     assert_eq!(st, StatusCode::OK, "owner export failed: {own_exp}");
-    assert!(raw_own_exp.contains(secret), "authorized owner export must contain secret");
+    assert!(
+        raw_own_exp.contains(secret),
+        "authorized owner export must contain secret"
+    );
 
     for (qs, ck) in [
         ("channel=export", &ed1_c),
@@ -919,7 +996,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "add sec_budget failed: {f_budget_res}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "add sec_budget failed: {f_budget_res}"
+    );
     let f_budget = f_budget_res["field"]["field_uid"]
         .as_str()
         .unwrap()
@@ -984,7 +1065,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create secret record failed: {rec_res}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create secret record failed: {rec_res}"
+    );
 
     // 1. Viewer calling convert-preview, aggregate, and option-impact on sensitive columns -> 403
     let (st, _, body) = send_json(
@@ -996,7 +1081,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         Some(json!({ "to_type": "integer" })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer convert-preview must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer convert-preview must be 403: {body}"
+    );
 
     let (st, _, body) = send_json(
         &app,
@@ -1007,7 +1096,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer aggregate must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer aggregate must be 403: {body}"
+    );
 
     let (st, _, body) = send_json(
         &app,
@@ -1018,7 +1111,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer option-impact must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer option-impact must be 403: {body}"
+    );
 
     // 2. Non-admin Editor calling convert-preview, convert, and delete_field on sensitive column -> 403
     let (st, _, body) = send_json(
@@ -1030,7 +1127,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         Some(json!({ "to_type": "integer" })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "editor convert-preview on sensitive field must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "editor convert-preview on sensitive field must be 403: {body}"
+    );
 
     let (st, _, body) = send_json(
         &app,
@@ -1041,7 +1142,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         Some(json!({ "to_type": "integer", "failure_mode": "keep_old" })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "editor convert on sensitive field must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "editor convert on sensitive field must be 403: {body}"
+    );
 
     let (st, _, body) = send_json(
         &app,
@@ -1052,7 +1157,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
         Some(json!({ "confirm": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "editor delete_field on sensitive field must be 403: {body}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "editor delete_field on sensitive field must be 403: {body}"
+    );
 
     // 3. Non-admin Viewer calling channel-view?channel=agent (even when allow_agent: true) -> zero leak!
     for qs in [
@@ -1070,7 +1179,11 @@ async fn t064_sensitive_hardening_convert_aggregate_options_and_channel_imperson
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "viewer channel-view {qs} failed: {ch_body}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "viewer channel-view {qs} failed: {ch_body}"
+        );
         assert!(
             !raw.contains("42000") && !raw.contains("9999.50"),
             "viewer impersonating {qs} leaked sensitive data: {raw}"

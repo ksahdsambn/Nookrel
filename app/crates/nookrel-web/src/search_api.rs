@@ -82,13 +82,21 @@ async fn search_items(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _raw, _must_change) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _raw, _must_change) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let is_admin = match services.search_index.is_root_admin(&active.user_uid).await {
         Ok(v) => v,
         Err(e) => return map_search_err(e, rid),
@@ -134,18 +142,30 @@ async fn get_index_status(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _raw, _must_change) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _raw, _must_change) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let is_admin = match services.search_index.is_root_admin(&active.user_uid).await {
         Ok(v) => v,
         Err(e) => return map_search_err(e, rid),
     };
-    match services.search_index.status(&active.user_uid, is_admin).await {
+    match services
+        .search_index
+        .status(&active.user_uid, is_admin)
+        .await
+    {
         Ok(st) => with_private_headers((StatusCode::OK, Json(st)).into_response()),
         Err(e) => map_search_err(e, rid),
     }
@@ -162,13 +182,21 @@ async fn rebuild_index(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _raw, _must_change) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _raw, _must_change) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let is_admin = match services.search_index.is_root_admin(&active.user_uid).await {
         Ok(v) => v,
         Err(e) => return map_search_err(e, rid),

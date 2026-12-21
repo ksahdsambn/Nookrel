@@ -99,9 +99,13 @@ pub(crate) fn map_ai_insights_err(err: AiInsightsError, rid: String) -> Response
             m,
             rid,
         ),
-        AiInsightsError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiInsightsError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiInsightsError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -109,13 +113,9 @@ pub(crate) fn map_ai_insights_err(err: AiInsightsError, rid: String) -> Response
             m,
             rid,
         ),
-        AiInsightsError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiInsightsError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiInsightsError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiInsightsError::Progress(e) => match e {
             ProgressError::NotFound => api_err(
@@ -155,9 +155,13 @@ pub(crate) fn map_ai_insights_err(err: AiInsightsError, rid: String) -> Response
             ),
         },
         AiInsightsError::Workbook(e) => match e {
-            WorkbookError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            WorkbookError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             WorkbookError::Validation(m) => api_err(
                 StatusCode::BAD_REQUEST,
                 "INVALID_INPUT",

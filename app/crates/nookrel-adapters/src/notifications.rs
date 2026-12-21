@@ -125,10 +125,18 @@ fn now_ms() -> i64 {
 
 fn now_utc_date_iso() -> String {
     let dt = OffsetDateTime::now_utc();
-    format!("{:04}-{:02}-{:02}", dt.year(), u8::from(dt.month()), dt.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        dt.year(),
+        u8::from(dt.month()),
+        dt.day()
+    )
 }
 
-fn load_prefs_for_uid(conn: &Connection, user_uid: &str) -> Result<(Option<i64>, NotificationPrefs), NotificationError> {
+fn load_prefs_for_uid(
+    conn: &Connection,
+    user_uid: &str,
+) -> Result<(Option<i64>, NotificationPrefs), NotificationError> {
     let row: Option<(i64, Option<i64>, Option<i64>)> = conn
         .query_row(
             "SELECT u.id, p.muted, p.email_enabled
@@ -176,7 +184,9 @@ impl NotificationService {
     }
 
     pub fn dec_active_sse(&self) -> usize {
-        self.active_sse.fetch_sub(1, Ordering::SeqCst).saturating_sub(1)
+        self.active_sse
+            .fetch_sub(1, Ordering::SeqCst)
+            .saturating_sub(1)
     }
 
     pub fn active_sse_count(&self) -> usize {
@@ -186,11 +196,10 @@ impl NotificationService {
     pub async fn latest_seq(&self) -> Result<i64, NotificationError> {
         self.pool
             .read(|conn| {
-                let seq: i64 = conn.query_row(
-                    "SELECT COALESCE(MAX(seq), 0) FROM stream_events",
-                    [],
-                    |r| r.get(0),
-                )?;
+                let seq: i64 =
+                    conn.query_row("SELECT COALESCE(MAX(seq), 0) FROM stream_events", [], |r| {
+                        r.get(0)
+                    })?;
                 Ok(seq)
             })
             .await
@@ -379,7 +388,10 @@ impl NotificationService {
 
     /// Create or aggregate an in-app notification, respect mute/email preference, and publish SSE event.
     /// Skips self-notifications where `recipient_uid == actor_uid`.
-    pub async fn notify(&self, input: NotifyInput) -> Result<Option<NotificationRecord>, NotificationError> {
+    pub async fn notify(
+        &self,
+        input: NotifyInput,
+    ) -> Result<Option<NotificationRecord>, NotificationError> {
         self.notify_inner(input, false).await
     }
 
@@ -532,7 +544,10 @@ impl NotificationService {
         Ok(Some(rec))
     }
 
-    pub async fn list_inbox(&self, actor_uid: &str) -> Result<NotificationInbox, NotificationError> {
+    pub async fn list_inbox(
+        &self,
+        actor_uid: &str,
+    ) -> Result<NotificationInbox, NotificationError> {
         let actor_uid = actor_uid.to_owned();
         self.pool
             .read(move |conn| {

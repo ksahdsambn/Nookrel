@@ -1128,9 +1128,7 @@ pub fn create_relation_field_tx(
     let (target_table_id, target_project_id) = match target_table_row {
         Some(r) => r,
         None => {
-            return Err(RelationError::NotFound(
-                "table.target_not_found".to_owned(),
-            ));
+            return Err(RelationError::NotFound("table.target_not_found".to_owned()));
         }
     };
 
@@ -1362,7 +1360,12 @@ fn set_record_links_tx_scoped(
 ) -> Result<LinkMutationReceipt, RelationError> {
     let tx = conn.transaction()?;
     let project_id = resolve_project_id(&tx, project_uid)?;
-    let def = load_relation_def(&tx, project_id, expected_source_table_uid, relation_field_uid)?;
+    let def = load_relation_def(
+        &tx,
+        project_id,
+        expected_source_table_uid,
+        relation_field_uid,
+    )?;
     let allow_transfer_on_target_max_one =
         allow_transfer_opt.unwrap_or(def.cardinality == Cardinality::OneToMany);
 
@@ -1444,7 +1447,11 @@ fn set_record_links_tx_scoped(
                      WHERE relation_field_id = ?1 AND source_record_id = ?2 AND stale_flag = 0
                        AND target_record_id != ?3
                      LIMIT 1",
-                    params![def.relation_field_id, source_record_id, resolved_targets[0].0],
+                    params![
+                        def.relation_field_id,
+                        source_record_id,
+                        resolved_targets[0].0
+                    ],
                     |r| r.get(0),
                 )
                 .optional()?;
@@ -1597,7 +1604,12 @@ fn set_record_links_tx_scoped(
 
     let src_recalc_ids: Vec<i64> = mirror_src_record_ids.iter().copied().collect();
     for rec_id in mirror_src_record_ids {
-        sync_relation_values_json_in_tx(&tx, def.relation_field_id, &def.relation_field_uid, rec_id)?;
+        sync_relation_values_json_in_tx(
+            &tx,
+            def.relation_field_id,
+            &def.relation_field_uid,
+            rec_id,
+        )?;
     }
     let inv_recalc_ids: Vec<i64> = mirror_inv_record_ids.iter().copied().collect();
     if let (Some(inv_field_id), Some(inv_field_uid)) =
@@ -1643,7 +1655,9 @@ fn set_record_links_tx_scoped(
              ORDER BY position ASC, id ASC",
         )?;
         let rows = stmt
-            .query_map(params![def.relation_field_id, source_record_id], |r| r.get(0))?
+            .query_map(params![def.relation_field_id, source_record_id], |r| {
+                r.get(0)
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         drop(stmt);
         rows
@@ -1689,7 +1703,12 @@ fn unlink_records_tx_scoped(
 ) -> Result<LinkMutationReceipt, RelationError> {
     let tx = conn.transaction()?;
     let project_id = resolve_project_id(&tx, project_uid)?;
-    let def = load_relation_def(&tx, project_id, expected_source_table_uid, relation_field_uid)?;
+    let def = load_relation_def(
+        &tx,
+        project_id,
+        expected_source_table_uid,
+        relation_field_uid,
+    )?;
 
     let source_record_id: i64 = tx
         .query_row(
@@ -1812,7 +1831,9 @@ fn unlink_records_tx_scoped(
              ORDER BY position ASC, id ASC",
         )?;
         let rows = stmt
-            .query_map(params![def.relation_field_id, source_record_id], |r| r.get(0))?
+            .query_map(params![def.relation_field_id, source_record_id], |r| {
+                r.get(0)
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         drop(stmt);
         rows
@@ -2020,7 +2041,10 @@ fn evaluate_t064_sensitive_policy(
         can_export: can_access_sensitive_field(&field_shell, &make_ctx(export_ch)),
         can_send_to_model: policy.allow_model
             && can_access_sensitive_field(&field_shell, &make_ctx(FieldAccessChannel::Model)),
-        visible_to_agent: can_access_sensitive_field(&field_shell, &make_ctx(FieldAccessChannel::Agent)),
+        visible_to_agent: can_access_sensitive_field(
+            &field_shell,
+            &make_ctx(FieldAccessChannel::Agent),
+        ),
     }
 }
 
@@ -2104,7 +2128,11 @@ fn resolve_field_policy(
     }
 
     // 3. Fallback to shorthand top-level `"sensitive": true` (used in table_views.rs).
-    if cfg.get("sensitive").and_then(Value::as_bool).unwrap_or(false) {
+    if cfg
+        .get("sensitive")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         let is_agent_visible = cfg
             .get("agent_visible")
             .and_then(Value::as_bool)
@@ -2124,18 +2152,16 @@ fn resolve_field_policy(
                 Some("root_admin" | "team_owner" | "team_admin")
             );
         let role_in = |key: &str| -> bool {
-            cfg.get(key)
-                .and_then(Value::as_array)
-                .is_some_and(|arr| {
-                    arr.iter().filter_map(Value::as_str).any(|r| {
-                        viewer.project_role.as_deref() == Some(r)
-                            || viewer.team_role.as_deref() == Some(r)
-                            || (matches!(
-                                viewer.team_role.as_deref(),
-                                Some("root_admin" | "team_owner")
-                            ) && matches!(r, "root_admin" | "team_owner" | "team_admin"))
-                    })
+            cfg.get(key).and_then(Value::as_array).is_some_and(|arr| {
+                arr.iter().filter_map(Value::as_str).any(|r| {
+                    viewer.project_role.as_deref() == Some(r)
+                        || viewer.team_role.as_deref() == Some(r)
+                        || (matches!(
+                            viewer.team_role.as_deref(),
+                            Some("root_admin" | "team_owner")
+                        ) && matches!(r, "root_admin" | "team_owner" | "team_admin"))
                 })
+            })
         };
         let can_read = !viewer.is_agent && (is_admin || role_in("view_roles"));
         let can_edit = !viewer.is_agent && (is_admin || role_in("edit_roles"));
@@ -2190,7 +2216,9 @@ pub(crate) fn is_field_config_sensitive(cfg: &Value) -> bool {
     {
         return true;
     }
-    cfg.get("sensitive").and_then(Value::as_bool).unwrap_or(false)
+    cfg.get("sensitive")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 pub(crate) fn is_field_readable_by_viewer(
@@ -2228,7 +2256,12 @@ fn list_record_links_tx_scoped(
     viewer: &ViewerFieldContext,
 ) -> Result<Vec<LinkedRecordView>, RelationError> {
     let project_id = resolve_project_id(conn, project_uid)?;
-    let def = load_relation_def(conn, project_id, expected_source_table_uid, relation_field_uid)?;
+    let def = load_relation_def(
+        conn,
+        project_id,
+        expected_source_table_uid,
+        relation_field_uid,
+    )?;
 
     // Verify source record belongs to def.source_table_id.
     let src_exists: Option<i64> = conn
@@ -2406,9 +2439,7 @@ fn load_active_linked_target_values(
         }
         match target_field_uid {
             Some(tf_uid) => {
-                if is_formula_target
-                    && let Some(meta) = target_meta
-                {
+                if is_formula_target && let Some(meta) = target_meta {
                     let val = crate::table_formula::read_computed_cell_guarded(
                         conn,
                         meta.field_id,
@@ -2570,10 +2601,7 @@ pub fn evaluate_rollup_tx(
         let tgt_policy = resolve_field_policy(conn, tf_uid, viewer)?;
         if !is_field_permitted(viewer, &tgt_policy)
             || !crate::table_formula::viewer_can_read_transitive_deps_in_conn(
-                conn,
-                project_id,
-                tf_uid,
-                viewer,
+                conn, project_id, tf_uid, viewer,
             )?
         {
             return Ok(DerivedFieldResult::Redacted {
@@ -2623,8 +2651,7 @@ pub fn evaluate_rollup_tx(
             let is_formula_numeric = meta.field_type == "formula"
                 && (matches!(config.op, RollupOp::Sum | RollupOp::Avg)
                     || raw_values.iter().any(|v| {
-                        v.is_number()
-                            || v.as_object().is_some_and(|m| m.contains_key("amount"))
+                        v.is_number() || v.as_object().is_some_and(|m| m.contains_key("amount"))
                     }));
             let is_currency = meta.field_type == "currency"
                 || (meta.field_type == "formula"
@@ -3318,7 +3345,8 @@ mod tests {
     #[test]
     fn t075_soft_delete_preserves_stale_link_and_restore_reconnects_without_duplicates() {
         let mut conn = setup_test_db();
-        let sup_tid = seed_project_and_table(&conn, "prj_1", "tbl_sup", "Suppliers", "fld_sup_name");
+        let sup_tid =
+            seed_project_and_table(&conn, "prj_1", "tbl_sup", "Suppliers", "fld_sup_name");
         let ast_tid = seed_project_and_table(&conn, "prj_1", "tbl_ast", "Assets", "fld_ast_name");
 
         conn.execute(
@@ -3415,7 +3443,8 @@ mod tests {
     #[test]
     fn t076_prd_7_4_supplier_asset_30_usd_transfer_and_sensitive_anti_leak() {
         let mut conn = setup_test_db();
-        let sup_tid = seed_project_and_table(&conn, "prj_1", "tbl_sup", "Suppliers", "fld_sup_name");
+        let sup_tid =
+            seed_project_and_table(&conn, "prj_1", "tbl_sup", "Suppliers", "fld_sup_name");
         let ast_tid = seed_project_and_table(&conn, "prj_1", "tbl_ast", "Assets", "fld_ast_name");
 
         conn.execute(

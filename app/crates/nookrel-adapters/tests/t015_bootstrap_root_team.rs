@@ -82,7 +82,10 @@ async fn c01_token_guard_concurrent_init_once_and_closed_afterward() {
     let already_count = usize::from(matches!(res1, Err(BootstrapError::AlreadyInitialized)))
         + usize::from(matches!(res2, Err(BootstrapError::AlreadyInitialized)));
     assert_eq!(ok_count, 1, "exactly one concurrent init must succeed");
-    assert_eq!(already_count, 1, "the second concurrent init must be rejected");
+    assert_eq!(
+        already_count, 1,
+        "the second concurrent init must be rejected"
+    );
     assert!(svc.is_initialized().await.unwrap());
 
     // 4. Reusing the same init token or re-calling endpoint fails

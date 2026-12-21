@@ -80,9 +80,13 @@ fn default_purpose() -> String {
 
 fn map_ai_err(err: AiModelError, rid: String) -> Response {
     match err {
-        AiModelError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiModelError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiModelError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -104,13 +108,9 @@ fn map_ai_err(err: AiModelError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiModelError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiModelError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiModelError::Credential(e) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "CREDENTIAL_ERROR",
@@ -329,9 +329,9 @@ async fn update_model(
         .update_model(&actor_uid, &rid, &model_uid, body)
         .await
     {
-        Ok(model) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "model": model }))).into_response(),
-        ),
+        Ok(model) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "model": model }))).into_response())
+        }
         Err(e) => map_ai_err(e, rid),
     }
 }
@@ -355,9 +355,9 @@ async fn rotate_model_key(
         .rotate_model_key(&actor_uid, &rid, &model_uid, &body.api_key)
         .await
     {
-        Ok(model) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "model": model }))).into_response(),
-        ),
+        Ok(model) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "model": model }))).into_response())
+        }
         Err(e) => map_ai_err(e, rid),
     }
 }
@@ -554,9 +554,9 @@ async fn upsert_routing(
         .upsert_routing(&active.user_uid, &rid, body)
         .await
     {
-        Ok(route) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "route": route }))).into_response(),
-        ),
+        Ok(route) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "route": route }))).into_response())
+        }
         Err(e) => map_ai_err(e, rid),
     }
 }
@@ -986,9 +986,9 @@ async fn stop_run(
         .stop_run(&active.user_uid, is_root, &run_uid)
         .await
     {
-        Ok(run) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "run": run }))).into_response(),
-        ),
+        Ok(run) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "run": run }))).into_response())
+        }
         Err(e) => map_runtime_err(e, rid),
     }
 }
@@ -1082,9 +1082,9 @@ async fn get_run(
         .get_run(&active.user_uid, is_root, &run_uid)
         .await
     {
-        Ok(run) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "run": run }))).into_response(),
-        ),
+        Ok(run) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "run": run }))).into_response())
+        }
         Err(e) => map_runtime_err(e, rid),
     }
 }

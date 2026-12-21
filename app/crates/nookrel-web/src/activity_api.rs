@@ -55,16 +55,28 @@ async fn list_global_activity(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.activity.list_activity(&active.user_uid, q).await {
         Ok(items) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "activities": items }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "activities": items })),
+            )
+                .into_response(),
         ),
         Err(e) => map_act_err(&e, rid),
     }
@@ -83,17 +95,29 @@ async fn list_project_activity(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     q.project_uid = Some(project_uid);
     match svc.activity.list_activity(&active.user_uid, q).await {
         Ok(items) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "activities": items }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "activities": items })),
+            )
+                .into_response(),
         ),
         Err(e) => map_act_err(&e, rid),
     }
@@ -111,13 +135,21 @@ async fn list_security_audit(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let is_root_admin = svc
         .sessions
         .get_user_profile_summary(active.user_id)
@@ -127,7 +159,11 @@ async fn list_security_audit(
         .is_some_and(|p| p.team_role == "root_admin");
     match svc.activity.list_security_audit(is_root_admin, q).await {
         Ok(logs) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "audit_logs": logs }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "audit_logs": logs })),
+            )
+                .into_response(),
         ),
         Err(e) => map_act_err(&e, rid),
     }

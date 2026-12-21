@@ -98,10 +98,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn fetch_records(app: &axum::Router, puid: &str, tuid: &str, cookie: &str) -> Vec<Value> {
@@ -240,7 +237,11 @@ async fn t066_grid_batch_partial_merge_atomic_validation_and_undo_redo() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "configure sensitive policy failed: {pol_resp}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "configure sensitive policy failed: {pol_resp}"
+    );
     let schema_ver = pol_resp["schema_version"].as_i64().unwrap();
 
     // 3. Seed 3 baseline records
@@ -281,25 +282,69 @@ async fn t066_grid_batch_partial_merge_atomic_validation_and_undo_redo() {
         assert_eq!(rows.len(), 3, "{context}: record count must stay 3");
         let r1 = find_record(rows, rec1);
         assert_eq!(r1["version"], json!(1), "{context}: rec1 version");
-        assert_eq!(r1["values"][&f_title], json!("Item A"), "{context}: rec1 title");
-        assert_eq!(r1["values"][&f_sku], json!("SKU-001"), "{context}: rec1 sku");
+        assert_eq!(
+            r1["values"][&f_title],
+            json!("Item A"),
+            "{context}: rec1 title"
+        );
+        assert_eq!(
+            r1["values"][&f_sku],
+            json!("SKU-001"),
+            "{context}: rec1 sku"
+        );
         assert_eq!(r1["values"][&f_qty], json!(10), "{context}: rec1 qty");
-        assert_eq!(r1["values"][&f_notes], json!("keep-note-a"), "{context}: rec1 notes");
-        assert_eq!(r1["values"][&f_seq], json!(1), "{context}: rec1 auto_number");
-        assert_eq!(r1["values"][&f_secret], json!("COST-100"), "{context}: rec1 secret");
+        assert_eq!(
+            r1["values"][&f_notes],
+            json!("keep-note-a"),
+            "{context}: rec1 notes"
+        );
+        assert_eq!(
+            r1["values"][&f_seq],
+            json!(1),
+            "{context}: rec1 auto_number"
+        );
+        assert_eq!(
+            r1["values"][&f_secret],
+            json!("COST-100"),
+            "{context}: rec1 secret"
+        );
 
         let r2 = find_record(rows, rec2);
         assert_eq!(r2["version"], json!(1), "{context}: rec2 version");
-        assert_eq!(r2["values"][&f_title], json!("Item B"), "{context}: rec2 title");
-        assert_eq!(r2["values"][&f_sku], json!("SKU-002"), "{context}: rec2 sku");
+        assert_eq!(
+            r2["values"][&f_title],
+            json!("Item B"),
+            "{context}: rec2 title"
+        );
+        assert_eq!(
+            r2["values"][&f_sku],
+            json!("SKU-002"),
+            "{context}: rec2 sku"
+        );
         assert_eq!(r2["values"][&f_qty], json!(20), "{context}: rec2 qty");
-        assert_eq!(r2["values"][&f_notes], json!("keep-note-b"), "{context}: rec2 notes");
-        assert_eq!(r2["values"][&f_seq], json!(2), "{context}: rec2 auto_number");
-        assert_eq!(r2["values"][&f_secret], json!("COST-200"), "{context}: rec2 secret");
+        assert_eq!(
+            r2["values"][&f_notes],
+            json!("keep-note-b"),
+            "{context}: rec2 notes"
+        );
+        assert_eq!(
+            r2["values"][&f_seq],
+            json!(2),
+            "{context}: rec2 auto_number"
+        );
+        assert_eq!(
+            r2["values"][&f_secret],
+            json!("COST-200"),
+            "{context}: rec2 secret"
+        );
 
         let r3 = find_record(rows, rec3);
         assert_eq!(r3["version"], json!(1), "{context}: rec3 version");
-        assert_eq!(r3["values"][&f_sku], json!("SKU-003"), "{context}: rec3 sku");
+        assert_eq!(
+            r3["values"][&f_sku],
+            json!("SKU-003"),
+            "{context}: rec3 sku"
+        );
         assert_eq!(r3["values"][&f_qty], json!(30), "{context}: rec3 qty");
     };
 
@@ -785,7 +830,10 @@ async fn t066_grid_batch_partial_merge_atomic_validation_and_undo_redo() {
     assert_eq!(r2_redo["values"][&f_sku], json!("SKU-001"));
     assert_eq!(r2_redo["values"][&f_qty], json!(202));
     assert!(
-        !r2_redo["values"].as_object().unwrap().contains_key(&f_notes),
+        !r2_redo["values"]
+            .as_object()
+            .unwrap()
+            .contains_key(&f_notes),
         "redo must re-clear f_notes on rec2"
     );
     assert_eq!(r2_redo["values"][&f_title], json!("Item B"));

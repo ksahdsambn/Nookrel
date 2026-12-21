@@ -255,7 +255,12 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
         .expect("enable can_create_project on bot_full");
 
     let bot_limited = agents
-        .create_agent(owner_id, "ParityTasksOnlyBot", "REST+MCP tasks only", now_ms)
+        .create_agent(
+            owner_id,
+            "ParityTasksOnlyBot",
+            "REST+MCP tasks only",
+            now_ms,
+        )
         .await
         .expect("bot_limited");
     agents
@@ -391,8 +396,14 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
     assert_eq!(st_en, 200);
     let tools_zh = zh_body["result"]["tools"].as_array().unwrap();
     let tools_en = en_body["result"]["tools"].as_array().unwrap();
-    let names_zh: Vec<&str> = tools_zh.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    let names_en: Vec<&str> = tools_en.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let names_zh: Vec<&str> = tools_zh
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    let names_en: Vec<&str> = tools_en
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names_zh, names_en);
 
     let all_20_tools = [
@@ -418,11 +429,20 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
         "nookrel.docs.versions",
     ];
     for tname in all_20_tools {
-        assert!(names_en.contains(&tname), "missing tool {tname} in {names_en:?}");
+        assert!(
+            names_en.contains(&tname),
+            "missing tool {tname} in {names_en:?}"
+        );
         let tz = tools_zh.iter().find(|t| t["name"] == tname).unwrap();
         let te = tools_en.iter().find(|t| t["name"] == tname).unwrap();
-        assert_ne!(tz["description"], te["description"], "unlocalized description for {tname}");
-        assert_eq!(tz["inputSchema"], te["inputSchema"], "schema changed across locales for {tname}");
+        assert_ne!(
+            tz["description"], te["description"],
+            "unlocalized description for {tname}"
+        );
+        assert_eq!(
+            tz["inputSchema"], te["inputSchema"],
+            "schema changed across locales for {tname}"
+        );
     }
 
     // Limited bot (tasks only, !can_create_project) MUST NOT discover docs.* or projects.request_create
@@ -484,8 +504,7 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
     .await;
     assert!(lim_mcp_cr_err);
     assert!(
-        lim_mcp_cr_sc["code"] == "FORBIDDEN"
-            || lim_mcp_cr_sc["code"] == "PROJECT_CREATE_FORBIDDEN"
+        lim_mcp_cr_sc["code"] == "FORBIDDEN" || lim_mcp_cr_sc["code"] == "PROJECT_CREATE_FORBIDDEN"
     );
 
     // -------------------------------------------------------------------------
@@ -500,12 +519,23 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
     )
     .await;
     assert_eq!(r_pl_st, 200);
-    let (m_pl_err, m_pl) = mcp_call_tool(&client, &mcp_url, &tok_mcp, 10, "nookrel.projects.list", json!({})).await;
+    let (m_pl_err, m_pl) = mcp_call_tool(
+        &client,
+        &mcp_url,
+        &tok_mcp,
+        10,
+        "nookrel.projects.list",
+        json!({}),
+    )
+    .await;
     assert!(!m_pl_err);
     assert_eq!(m_pl["channel"], "mcp");
     assert_eq!(r_pl["items"].as_array().unwrap().len(), 1);
     assert_eq!(m_pl["data"]["items"].as_array().unwrap().len(), 1);
-    assert_eq!(r_pl["items"][0]["project_uid"], m_pl["data"]["items"][0]["project_uid"]);
+    assert_eq!(
+        r_pl["items"][0]["project_uid"],
+        m_pl["data"]["items"][0]["project_uid"]
+    );
     assert_eq!(r_pl["items"][0]["project_uid"], *puid);
 
     // projects.get on authorized project + 404 parity on private project
@@ -931,7 +961,10 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
     )
     .await;
     assert!(!m_dl_err);
-    assert_eq!(r_dl["items"].as_array().unwrap().len(), m_dl["data"]["items"].as_array().unwrap().len());
+    assert_eq!(
+        r_dl["items"].as_array().unwrap().len(),
+        m_dl["data"]["items"].as_array().unwrap().len()
+    );
 
     let (r_dg_st, r_dg) = rest_call(
         &client,
@@ -1002,7 +1035,10 @@ async fn t137_dual_channel_rest_vs_mcp_collab_parity_all_20_ops() {
     assert!(!m_dp_err, "m_dp={m_dp}");
     assert_eq!(r_dp["diff"]["base_version"], 1);
     assert_eq!(m_dp["data"]["base_version"], 1);
-    assert_eq!(r_dp["diff"]["untouched_block_uids"], m_dp["data"]["untouched_block_uids"]);
+    assert_eq!(
+        r_dp["diff"]["untouched_block_uids"],
+        m_dp["data"]["untouched_block_uids"]
+    );
 
     // local_edit via MCP mutates ONLY blk-1 and preserves blk-2 verbatim!
     let (m_le_err, m_le) = mcp_call_tool(

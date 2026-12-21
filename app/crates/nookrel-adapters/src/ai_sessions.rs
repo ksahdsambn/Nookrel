@@ -253,7 +253,9 @@ struct ActiveRunGuard {
 impl Drop for ActiveRunGuard {
     fn drop(&mut self) {
         if let Ok(mut guard) = self.map.lock()
-            && guard.get(&self.session_uid).is_some_and(|r| r == &self.run_uid)
+            && guard
+                .get(&self.session_uid)
+                .is_some_and(|r| r == &self.run_uid)
         {
             guard.remove(&self.session_uid);
         }
@@ -285,10 +287,7 @@ fn extract_host_from_url(raw: &str) -> String {
         .strip_prefix("https://")
         .or_else(|| trimmed.strip_prefix("http://"))
         .unwrap_or(trimmed);
-    let authority = without_scheme
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
+    let authority = without_scheme.split(['/', '?', '#']).next().unwrap_or("");
     if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed
             .split(']')
@@ -383,7 +382,10 @@ impl AiSessionService {
         if is_root_admin {
             return Ok(true);
         }
-        Ok(self.ai_context.is_project_member(actor_uid, project_uid).await?)
+        Ok(self
+            .ai_context
+            .is_project_member(actor_uid, project_uid)
+            .await?)
     }
 
     async fn load_session_row_owner_only(
@@ -550,7 +552,9 @@ impl AiSessionService {
         row: SessionRow,
     ) -> Result<AiSessionDetail, AiSessionError> {
         let messages = self.load_session_messages(&row.session_uid).await?;
-        let references = self.load_session_references(&row.session_uid, false).await?;
+        let references = self
+            .load_session_references(&row.session_uid, false)
+            .await?;
         Ok(AiSessionDetail {
             session_uid: row.session_uid,
             owner_uid: row.owner_uid,
@@ -860,15 +864,8 @@ impl AiSessionService {
                         ?9, ?9
                      )",
                     params![
-                        suid_db,
-                        owner,
-                        puid_db,
-                        extra_json,
-                        title_db,
-                        model_db,
-                        purpose_db,
-                        draft_db,
-                        now
+                        suid_db, owner, puid_db, extra_json, title_db, model_db, purpose_db,
+                        draft_db, now
                     ],
                 )?;
                 for (ref_uid, rp, rt, ru, src_ver, sel_json) in prepared_refs {
@@ -1012,14 +1009,7 @@ impl AiSessionService {
                          extra_project_uids_json = ?4,
                          updated_at_ms = ?5
                      WHERE session_uid = ?6",
-                    params![
-                        next_title,
-                        next_draft,
-                        next_model,
-                        extra_json,
-                        now,
-                        suid_db
-                    ],
+                    params![next_title, next_draft, next_model, extra_json, now, suid_db],
                 )?;
                 for rem_uid in remove_uids {
                     tx.execute(
@@ -1286,10 +1276,8 @@ impl AiSessionService {
                         fields.insert("status".to_owned(), Value::String(status));
                         fields.insert("priority".to_owned(), Value::String(priority));
                         if !blocked_reason.is_empty() {
-                            fields.insert(
-                                "blocked_reason".to_owned(),
-                                Value::String(blocked_reason),
-                            );
+                            fields
+                                .insert("blocked_reason".to_owned(), Value::String(blocked_reason));
                         }
                         if !blocked_next_step.is_empty() {
                             fields.insert(
@@ -1366,8 +1354,7 @@ impl AiSessionService {
                         if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&values_json)
                         {
                             for (k, v) in obj {
-                                let display_key =
-                                    field_names.get(&k).cloned().unwrap_or(k);
+                                let display_key = field_names.get(&k).cloned().unwrap_or(k);
                                 let bounded_val = match v {
                                     Value::String(s) => {
                                         Value::String(truncate_chars(&s, MAX_NARROWED_TEXT_CHARS).0)
@@ -1433,10 +1420,10 @@ impl AiSessionService {
                                  ORDER BY position ASC, id ASC
                                  LIMIT ?2",
                             )?;
-                            let rmapped = rstmt.query_map(
-                                params![tid, MAX_NARROWED_TABLE_ROWS as i64],
-                                |rr| Ok((rr.get::<_, String>(0)?, rr.get::<_, String>(1)?)),
-                            )?;
+                            let rmapped = rstmt
+                                .query_map(params![tid, MAX_NARROWED_TABLE_ROWS as i64], |rr| {
+                                    Ok((rr.get::<_, String>(0)?, rr.get::<_, String>(1)?))
+                                })?;
                             let mut rows = Vec::new();
                             for item in rmapped {
                                 rows.push(item?);
@@ -1457,8 +1444,7 @@ impl AiSessionService {
                                 serde_json::from_str::<Value>(&values_json)
                             {
                                 for (k, v) in obj {
-                                    let display_key =
-                                        field_names.get(&k).cloned().unwrap_or(k);
+                                    let display_key = field_names.get(&k).cloned().unwrap_or(k);
                                     fields.insert(display_key, v);
                                 }
                             }
@@ -1488,9 +1474,7 @@ impl AiSessionService {
                                      WHERE f.file_uid = ?1 AND p.project_uid = ?2
                                        AND f.deleted_at_ms IS NULL AND p.deleted_at_ms IS NULL",
                                     params![ruid, puid],
-                                    |row| {
-                                        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-                                    },
+                                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
                                 )
                                 .optional()?;
                             Ok(rec)
@@ -1928,21 +1912,20 @@ impl AiSessionService {
             .await?;
 
         let messages = self.load_session_messages(&session.session_uid).await?;
-        let continue_prompt = if let Some(last_asst) =
-            messages.iter().rev().find(|m| m.role == "assistant")
-        {
-            let trimmed = last_asst.content.trim();
-            if trimmed.is_empty() {
-                "Please continue the previous response.".to_owned()
+        let continue_prompt =
+            if let Some(last_asst) = messages.iter().rev().find(|m| m.role == "assistant") {
+                let trimmed = last_asst.content.trim();
+                if trimmed.is_empty() {
+                    "Please continue the previous response.".to_owned()
+                } else {
+                    let (tail, _) = truncate_chars(trimmed, 400);
+                    format!("Continue from the previous response:\n{tail}")
+                }
+            } else if !session.draft_text.trim().is_empty() {
+                session.draft_text.clone()
             } else {
-                let (tail, _) = truncate_chars(trimmed, 400);
-                format!("Continue from the previous response:\n{tail}")
-            }
-        } else if !session.draft_text.trim().is_empty() {
-            session.draft_text.clone()
-        } else {
-            "Please continue.".to_owned()
-        };
+                "Please continue.".to_owned()
+            };
 
         let model = self
             .resolve_session_model(actor_uid, is_root_admin, &session)

@@ -244,7 +244,9 @@ async fn t144_default_disabled_simulation_dst_dedupe_loop_approval_quota_revocat
         .read(|conn| {
             let t: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?;
             let d: i64 =
-                conn.query_row("SELECT COUNT(*) FROM automation_dedupe_keys", [], |r| r.get(0))?;
+                conn.query_row("SELECT COUNT(*) FROM automation_dedupe_keys", [], |r| {
+                    r.get(0)
+                })?;
             Ok((t, d))
         })
         .await
@@ -392,7 +394,13 @@ async fn t144_default_disabled_simulation_dst_dedupe_loop_approval_quota_revocat
         .await
         .expect("rule prev");
     let _ = automations
-        .set_rule_enabled("usr-root-144", &rule_prev.rule_uid, Some(true), "req-en-p", est_ms + 5_100)
+        .set_rule_enabled(
+            "usr-root-144",
+            &rule_prev.rule_uid,
+            Some(true),
+            "req-en-p",
+            est_ms + 5_100,
+        )
         .await
         .expect("en prev");
     let prev_run = automations
@@ -461,7 +469,11 @@ async fn t144_default_disabled_simulation_dst_dedupe_loop_approval_quota_revocat
         .list_rules("usr-root-144", Some(&puid))
         .await
         .expect("rules arch");
-    assert!(rules_after_arch.iter().all(|r| !r.enabled && r.paused_by_archive));
+    assert!(
+        rules_after_arch
+            .iter()
+            .all(|r| !r.enabled && r.paused_by_archive)
+    );
 
     projects
         .restore_archived_project(root_id, "usr-root-144", "req-rest", &puid, est_ms + 8_000)

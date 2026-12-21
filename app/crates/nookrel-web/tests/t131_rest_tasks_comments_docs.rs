@@ -366,9 +366,7 @@ async fn t131_rest_tasks_comments_docs_approval_conflicts_and_delivery_guard() {
     assert_eq!(b_rej["code"], "APPROVAL_REQUIRED");
 
     // Verify zero tasks were created
-    let (s_list0, b_list0) = h
-        .ext_json(Method::GET, &tasks_uri, &tok_full, None)
-        .await;
+    let (s_list0, b_list0) = h.ext_json(Method::GET, &tasks_uri, &tok_full, None).await;
     assert_eq!(s_list0, StatusCode::OK);
     assert_eq!(b_list0["items"].as_array().map(Vec::len), Some(0));
 
@@ -397,7 +395,10 @@ async fn t131_rest_tasks_comments_docs_approval_conflicts_and_delivery_guard() {
         )
         .await;
     assert_eq!(s_t1, StatusCode::CREATED, "b_t1={b_t1}");
-    let t1_uid = b_t1["task"]["task_uid"].as_str().expect("t1_uid").to_owned();
+    let t1_uid = b_t1["task"]["task_uid"]
+        .as_str()
+        .expect("t1_uid")
+        .to_owned();
     assert_eq!(b_t1["task"]["version"], 1);
 
     let (s_replay_apr, b_replay_apr) = h
@@ -431,7 +432,14 @@ async fn t131_rest_tasks_comments_docs_approval_conflicts_and_delivery_guard() {
                     '[\"rest\"]', '[\"tasks\",\"docs\"]', 20, 50,
                     3600, 'active', ?4, ?5, ?6, ?6
                  )",
-                (pid, pre_puid, pre_bot, pre_owner, now_ms + 3_600_000, now_ms),
+                (
+                    pid,
+                    pre_puid,
+                    pre_bot,
+                    pre_owner,
+                    now_ms + 3_600_000,
+                    now_ms,
+                ),
             )?;
             Ok(())
         })
@@ -511,7 +519,10 @@ async fn t131_rest_tasks_comments_docs_approval_conflicts_and_delivery_guard() {
         )
         .await;
     assert_eq!(s_ta, StatusCode::CREATED, "b_ta={b_ta}");
-    let ta_uid = b_ta["task"]["task_uid"].as_str().expect("ta_uid").to_owned();
+    let ta_uid = b_ta["task"]["task_uid"]
+        .as_str()
+        .expect("ta_uid")
+        .to_owned();
     assert_eq!(b_ta["task"]["assignee_kind"], "agent");
 
     let (s_acomp, b_acomp) = h
@@ -529,7 +540,12 @@ async fn t131_rest_tasks_comments_docs_approval_conflicts_and_delivery_guard() {
     assert_eq!(b_acomp["code"], "AGENT_TASK_REQUIRES_DELIVERY_FLOW");
 
     let (s_ta_rb, b_ta_rb) = h
-        .ext_json(Method::GET, &format!("{tasks_uri}/{ta_uid}"), &tok_full, None)
+        .ext_json(
+            Method::GET,
+            &format!("{tasks_uri}/{ta_uid}"),
+            &tok_full,
+            None,
+        )
         .await;
     assert_eq!(s_ta_rb, StatusCode::OK);
     assert_eq!(b_ta_rb["task"]["status"], "in_progress");

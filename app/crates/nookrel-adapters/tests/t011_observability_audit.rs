@@ -24,7 +24,14 @@ fn c01_rotating_redacted_logs_preserve_audit_and_hide_secrets() {
     configure_connection(&conn, false).unwrap();
     run_migrations(&mut conn, MIGRATIONS, None).unwrap();
 
-    record_denied_audit(&conn, "req-deny-1", "viewer-1", "project.delete", "forbidden").unwrap();
+    record_denied_audit(
+        &conn,
+        "req-deny-1",
+        "viewer-1",
+        "project.delete",
+        "forbidden",
+    )
+    .unwrap();
 
     let logger = RotatingRedactedLogger::new(&dir, "nookrel.log", 120, 2).unwrap();
     for i in 0..10 {
@@ -72,9 +79,11 @@ fn c02_transactional_commit_rollback_outbox_and_append_only_audit() {
     )
     .unwrap();
     let inst_id: i64 = conn
-        .query_row("SELECT id FROM instances WHERE instance_uid='i1'", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT id FROM instances WHERE instance_uid='i1'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
 
     // 1. Committed transaction: data, business_events, outbox_events, audit_logs all present

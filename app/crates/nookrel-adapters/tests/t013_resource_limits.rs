@@ -41,10 +41,15 @@ fn c01_bounded_cache_lru_eviction_and_queue_concurrency_backpressure() {
     });
 
     // Heavy concurrency = 1
-    let p_heavy = gov.admit(OperationClass::HeavyJob, 1_000, 6_000, true).unwrap();
+    let p_heavy = gov
+        .admit(OperationClass::HeavyJob, 1_000, 6_000, true)
+        .unwrap();
     assert!(matches!(
         gov.admit(OperationClass::HeavyJob, 1_000, 1_000, true),
-        Err(LimitError::BackpressureConcurrency { lane: "heavy_job", .. })
+        Err(LimitError::BackpressureConcurrency {
+            lane: "heavy_job",
+            ..
+        })
     ));
 
     // Temp space exceeded (6_000 used + 5_000 requested > 10_000)
@@ -54,7 +59,9 @@ fn c01_bounded_cache_lru_eviction_and_queue_concurrency_backpressure() {
     ));
 
     // Queue depth = 2 (1 already in queue, 2nd succeeds, 3rd gets backpressure)
-    let p_q2 = gov.admit(OperationClass::NormalWrite, 1_000, 1_000, true).unwrap();
+    let p_q2 = gov
+        .admit(OperationClass::NormalWrite, 1_000, 1_000, true)
+        .unwrap();
     assert!(matches!(
         gov.admit(OperationClass::NormalWrite, 1_000, 1_000, true),
         Err(LimitError::BackpressureQueueFull { .. })
@@ -74,7 +81,10 @@ fn c01_bounded_cache_lru_eviction_and_queue_concurrency_backpressure() {
     let s3 = gov.admit(OperationClass::AiStream, 0, 0, false).unwrap();
     assert!(matches!(
         gov.admit(OperationClass::AiStream, 0, 0, false),
-        Err(LimitError::BackpressureConcurrency { lane: "ai_stream", .. })
+        Err(LimitError::BackpressureConcurrency {
+            lane: "ai_stream",
+            ..
+        })
     ));
     drop((s1, s2, s3));
 }
@@ -94,8 +104,15 @@ fn c02_storage_thresholds_reserved_auth_headroom_readonly_and_zero_partial_publi
 
     // 1. 75% -> Warning75 (alert emitted, heavy & normal writes still allowed)
     assert_eq!(gov.set_disk_used_bytes(750_000), StorageHealth::Warning75);
-    assert!(gov.snapshot().alerts.iter().any(|a| a == "storage.warning.75pct"));
-    let _ = gov.admit(OperationClass::HeavyJob, 1_000, 1_000, false).unwrap();
+    assert!(
+        gov.snapshot()
+            .alerts
+            .iter()
+            .any(|a| a == "storage.warning.75pct")
+    );
+    let _ = gov
+        .admit(OperationClass::HeavyJob, 1_000, 1_000, false)
+        .unwrap();
 
     // 2. 90% -> Paused90 (heavy jobs paused, normal small writes & auth still allowed)
     assert_eq!(gov.set_disk_used_bytes(900_000), StorageHealth::Paused90);
@@ -103,7 +120,9 @@ fn c02_storage_thresholds_reserved_auth_headroom_readonly_and_zero_partial_publi
         gov.admit(OperationClass::HeavyJob, 1_000, 1_000, false),
         Err(LimitError::StoragePaused90 { ratio_pct: 90 })
     ));
-    let _ = gov.admit(OperationClass::NormalWrite, 1_000, 1_000, false).unwrap();
+    let _ = gov
+        .admit(OperationClass::NormalWrite, 1_000, 1_000, false)
+        .unwrap();
 
     // 3. Insufficient headroom (960_000 / 1_000_000 -> free 40_000 <= reserved 50_000)
     // Normal writes are REJECTED, but AuthOrRecovery STILL SUCCEEDS using reserved headroom!
@@ -115,7 +134,9 @@ fn c02_storage_thresholds_reserved_auth_headroom_readonly_and_zero_partial_publi
         gov.admit(OperationClass::NormalWrite, 1_000, 0, false),
         Err(LimitError::StorageInsufficientHeadroom)
     ));
-    let _ = gov.admit(OperationClass::AuthOrRecovery, 4_096, 0, false).unwrap();
+    let _ = gov
+        .admit(OperationClass::AuthOrRecovery, 4_096, 0, false)
+        .unwrap();
 
     // 4. Mid-flight disk full -> atomic_stage_and_publish aborts cleanly with ZERO partial publish
     gov.set_disk_used_bytes(500_000);

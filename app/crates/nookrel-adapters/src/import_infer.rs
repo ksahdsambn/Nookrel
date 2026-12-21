@@ -215,7 +215,8 @@ pub fn is_phone_like(s: &str) -> bool {
     if t.len() < 7 || t.len() > 24 {
         return false;
     }
-    let has_sep_or_plus = t.starts_with('+') || t.contains('-') || t.contains('(') || t.contains(' ');
+    let has_sep_or_plus =
+        t.starts_with('+') || t.contains('-') || t.contains('(') || t.contains(' ');
     if !has_sep_or_plus {
         return false;
     }
@@ -279,10 +280,18 @@ pub fn parse_scientific_to_decimal_string(s: &str) -> Option<String> {
     // Trim trailing fractional zeros if decimal point exists
     let trimmed = if out.contains('.') {
         let s = out.trim_end_matches('0').trim_end_matches('.');
-        if s.is_empty() { "0".to_owned() } else { s.to_owned() }
+        if s.is_empty() {
+            "0".to_owned()
+        } else {
+            s.to_owned()
+        }
     } else {
         let s = out.trim_start_matches('0');
-        if s.is_empty() { "0".to_owned() } else { s.to_owned() }
+        if s.is_empty() {
+            "0".to_owned()
+        } else {
+            s.to_owned()
+        }
     };
     if neg && trimmed != "0" {
         Some(format!("-{trimmed}"))
@@ -431,9 +440,10 @@ pub fn infer_column_type(samples: &[String]) -> (String, Option<String>, bool, b
     {
         return ("integer".to_owned(), None, false, false, has_sci);
     }
-    if non_empty.iter().all(|v| {
-        is_scientific_notation(v) || v.replace(',', "").parse::<f64>().is_ok()
-    }) {
+    if non_empty
+        .iter()
+        .all(|v| is_scientific_notation(v) || v.replace(',', "").parse::<f64>().is_ok())
+    {
         return ("decimal".to_owned(), None, false, false, has_sci);
     }
     ("text".to_owned(), None, false, false, has_sci)
@@ -521,7 +531,10 @@ pub fn parse_typed_value(
             if is_iso_datetime(t) {
                 Ok(serde_json::json!(t))
             } else if is_iso_date(t) {
-                Ok(serde_json::json!(format!("{}T00:00:00Z", t.replace('/', "-"))))
+                Ok(serde_json::json!(format!(
+                    "{}T00:00:00Z",
+                    t.replace('/', "-")
+                )))
             } else {
                 Err(format!("invalid datetime: {t}"))
             }
@@ -880,9 +893,7 @@ fn parse_xlsx_raw_sheets_from_archive<R: Read + Seek>(
                                             .unwrap_or_default();
                                         (Some(s.clone()), Some(s), true)
                                     }
-                                    "inlineStr" | "str" => {
-                                        (cur_val.clone(), cur_val.clone(), true)
-                                    }
+                                    "inlineStr" | "str" => (cur_val.clone(), cur_val.clone(), true),
                                     "b" => {
                                         let b = if cur_val.as_deref() == Some("1") {
                                             "TRUE".to_owned()
@@ -935,10 +946,7 @@ type FormulaEvalMaps = (
     HashMap<(String, u32, u32), String>,
 );
 
-fn evaluate_raw_sheets_formulas(
-    date_system_str: &str,
-    sheets: &[RawSheet],
-) -> FormulaEvalMaps {
+fn evaluate_raw_sheets_formulas(date_system_str: &str, sheets: &[RawSheet]) -> FormulaEvalMaps {
     let ds = if date_system_str == "1904" {
         DateSystem::Date1904
     } else {
@@ -1017,8 +1025,8 @@ pub fn inspect_csv_file(
         .as_deref()
         .and_then(|s| s.as_bytes().first().copied());
 
-    let (enc, delim, initial_rdr_val) =
-        open_csv_file_reader(path, enc_opt, delim_opt).map_err(|e| format!("csv open failed: {e}"))?;
+    let (enc, delim, initial_rdr_val) = open_csv_file_reader(path, enc_opt, delim_opt)
+        .map_err(|e| format!("csv open failed: {e}"))?;
     let mut initial_rdr = Some(initial_rdr_val);
 
     let region_reqs: Vec<RegionRequest> = if req.regions.is_empty() {
@@ -1209,12 +1217,9 @@ pub fn inspect_csv_file(
                     .get(&col.header_name)
                     .map(String::as_str)
                     .unwrap_or("");
-                let tv = parse_typed_value(
-                    raw_s,
-                    &col.inferred_type,
-                    col.detected_currency.as_deref(),
-                )
-                .unwrap_or_else(|_| serde_json::json!(raw_s));
+                let tv =
+                    parse_typed_value(raw_s, &col.inferred_type, col.detected_currency.as_deref())
+                        .unwrap_or_else(|_| serde_json::json!(raw_s));
                 typed_cells.insert(col.header_name.clone(), tv);
             }
             sample_rows.push(ParsedSourceRow {
@@ -1299,53 +1304,53 @@ fn inspect_import_source_impl(
     req: &InspectImportRequest,
     full_rows: bool,
 ) -> Result<ImportInspectionReport, String> {
-    let (date_system, detected_encoding, detected_delimiter, raw_sheets) =
-        if source_format == "csv" {
-            let enc_opt = req
-                .encoding
-                .as_deref()
-                .and_then(|s| CsvEncoding::parse_opt(Some(s)));
-            let delim_opt = req
-                .delimiter
-                .as_deref()
-                .and_then(|s| s.as_bytes().first().copied());
-            let (enc, delim, rows) = parse_csv_bytes(bytes, enc_opt, delim_opt, 64 * 1024)
-                .map_err(|e| format!("csv parse failed: {e}"))?;
-            let mut cells = BTreeMap::new();
-            for (r_idx, row) in rows.iter().enumerate() {
-                for (c_idx, val) in row.iter().enumerate() {
-                    cells.insert(
-                        (r_idx as u32, c_idx as u32),
-                        RawCell {
-                            row: r_idx as u32,
-                            col: c_idx as u32,
-                            raw: Some(val.clone()),
-                            formula: None,
-                            cached: Some(val.clone()),
-                            is_string_type: true,
-                        },
-                    );
-                }
+    let (date_system, detected_encoding, detected_delimiter, raw_sheets) = if source_format == "csv"
+    {
+        let enc_opt = req
+            .encoding
+            .as_deref()
+            .and_then(|s| CsvEncoding::parse_opt(Some(s)));
+        let delim_opt = req
+            .delimiter
+            .as_deref()
+            .and_then(|s| s.as_bytes().first().copied());
+        let (enc, delim, rows) = parse_csv_bytes(bytes, enc_opt, delim_opt, 64 * 1024)
+            .map_err(|e| format!("csv parse failed: {e}"))?;
+        let mut cells = BTreeMap::new();
+        for (r_idx, row) in rows.iter().enumerate() {
+            for (c_idx, val) in row.iter().enumerate() {
+                cells.insert(
+                    (r_idx as u32, c_idx as u32),
+                    RawCell {
+                        row: r_idx as u32,
+                        col: c_idx as u32,
+                        raw: Some(val.clone()),
+                        formula: None,
+                        cached: Some(val.clone()),
+                        is_string_type: true,
+                    },
+                );
             }
-            (
-                "iso".to_owned(),
-                Some(enc.as_str().to_owned()),
-                Some((delim as char).to_string()),
-                vec![RawSheet {
-                    name: "CSV".to_owned(),
-                    hidden: false,
-                    hidden_rows: Vec::new(),
-                    hidden_cols: Vec::new(),
-                    merged_regions: Vec::new(),
-                    cells,
-                }],
-            )
-        } else if source_format == "xlsx" {
-            let (ds, sheets) = parse_xlsx_raw_sheets(bytes)?;
-            (ds, None, None, sheets)
-        } else {
-            return Err(format!("unsupported source_format: {source_format}"));
-        };
+        }
+        (
+            "iso".to_owned(),
+            Some(enc.as_str().to_owned()),
+            Some((delim as char).to_string()),
+            vec![RawSheet {
+                name: "CSV".to_owned(),
+                hidden: false,
+                hidden_rows: Vec::new(),
+                hidden_cols: Vec::new(),
+                merged_regions: Vec::new(),
+                cells,
+            }],
+        )
+    } else if source_format == "xlsx" {
+        let (ds, sheets) = parse_xlsx_raw_sheets(bytes)?;
+        (ds, None, None, sheets)
+    } else {
+        return Err(format!("unsupported source_format: {source_format}"));
+    };
 
     inspect_raw_sheets_impl(
         source_format,
@@ -1553,7 +1558,8 @@ fn inspect_raw_sheets_impl(
             req.sample_limit.clamp(1, 200)
         };
         let mut sample_rows = Vec::new();
-        for (source_row_1based, raw_cells, formula_issues) in raw_rows.into_iter().take(sample_limit)
+        for (source_row_1based, raw_cells, formula_issues) in
+            raw_rows.into_iter().take(sample_limit)
         {
             let mut typed_cells = BTreeMap::new();
             for col in &columns {
@@ -1561,12 +1567,9 @@ fn inspect_raw_sheets_impl(
                     .get(&col.header_name)
                     .map(String::as_str)
                     .unwrap_or("");
-                let tv = parse_typed_value(
-                    raw_s,
-                    &col.inferred_type,
-                    col.detected_currency.as_deref(),
-                )
-                .unwrap_or_else(|_| serde_json::json!(raw_s));
+                let tv =
+                    parse_typed_value(raw_s, &col.inferred_type, col.detected_currency.as_deref())
+                        .unwrap_or_else(|_| serde_json::json!(raw_s));
                 typed_cells.insert(col.header_name.clone(), tv);
             }
             sample_rows.push(ParsedSourceRow {
@@ -1583,9 +1586,7 @@ fn inspect_raw_sheets_impl(
             sheet_name: sheet.name.clone(),
             range: range_str,
             header_row_1based: header_r0 + 1,
-            target_table_name: rreq
-                .target_table_name
-                .unwrap_or_else(|| sheet.name.clone()),
+            target_table_name: rreq.target_table_name.unwrap_or_else(|| sheet.name.clone()),
             hidden_rows_1based: sheet.hidden_rows.iter().map(|r| r + 1).collect(),
             hidden_cols_0based: sheet.hidden_cols.clone(),
             merged_regions: sheet.merged_regions.clone(),

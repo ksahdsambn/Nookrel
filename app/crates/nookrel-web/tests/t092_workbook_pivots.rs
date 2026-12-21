@@ -154,7 +154,10 @@ async fn t092_pivot_table_grouping_refresh_and_layout_change() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let ver = wbv["workbook"]["current_version"].as_i64().unwrap();
 
     let (st, lv, _) = json_req(

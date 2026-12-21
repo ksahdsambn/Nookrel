@@ -146,9 +146,7 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), RestoreError> {
     }
     let tmp_name = format!(
         ".{}.tmp-{}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file"),
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
         rand_hex(6)?
     );
     let tmp_path = path.with_file_name(tmp_name);
@@ -411,11 +409,7 @@ impl RestoreService {
     /// Capture live revocation_log, account changes, audit_logs, and auth_generation into the
     /// independent preservation sidecar directory (outside SQLite business rollback).
     pub async fn sync_preservation_sidecar(&self, now_ms: i64) -> Result<(), RestoreError> {
-        let sidecar_gen = self
-            .governance
-            .current_auth_generation()
-            .await
-            .unwrap_or(1);
+        let sidecar_gen = self.governance.current_auth_generation().await.unwrap_or(1);
         let live_state = self
             .snapshot_live_preservation_state(sidecar_gen, now_ms)
             .await?;
@@ -957,11 +951,7 @@ impl RestoreService {
         };
 
         // 4. Snapshot live independent preservation state & backup catalog BEFORE replacing DB!
-        let sidecar_gen = self
-            .governance
-            .current_auth_generation()
-            .await
-            .unwrap_or(1);
+        let sidecar_gen = self.governance.current_auth_generation().await.unwrap_or(1);
         let live_pres = self
             .snapshot_live_preservation_state(sidecar_gen, now_ms)
             .await?;
@@ -1649,11 +1639,7 @@ impl RestoreService {
     }
 
     async fn load_restore_status_internal(&self) -> Result<RestoreStatusDto, RestoreError> {
-        let sidecar_gen = self
-            .governance
-            .current_auth_generation()
-            .await
-            .unwrap_or(1);
+        let sidecar_gen = self.governance.current_auth_generation().await.unwrap_or(1);
         self.pool
             .read(move |conn| {
                 struct QuarantineRow {
@@ -2244,7 +2230,9 @@ fn inspect_isolated_replica(
     let mut missing_objects = Vec::new();
 
     if format_version != BACKUP_FORMAT_VERSION {
-        errors.push(format!("unsupported backup format_version '{format_version}'"));
+        errors.push(format!(
+            "unsupported backup format_version '{format_version}'"
+        ));
     }
 
     let integrity: String = conn

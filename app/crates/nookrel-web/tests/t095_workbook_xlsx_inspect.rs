@@ -88,7 +88,11 @@ async fn json_req(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
     let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
@@ -99,7 +103,8 @@ fn build_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut cur = Cursor::new(Vec::new());
     {
         let mut zw = zip::ZipWriter::new(&mut cur);
-        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, data) in entries {
             zw.start_file(*name, opts).unwrap();
             zw.write_all(data).unwrap();
@@ -248,7 +253,10 @@ async fn t095_xlsx_inspect_compat_report_and_security_guards_http() {
     assert_eq!(rep["recommended_mode"], "read_only_preview");
     assert_eq!(rep["sheets"].as_array().unwrap().len(), 2);
     assert_eq!(rep["sheets"][0]["formula_count"], 1);
-    assert_eq!(rep["sheets"][0]["sample_formulas"][0]["formula"], "=SUM(A2:A3)");
+    assert_eq!(
+        rep["sheets"][0]["sample_formulas"][0]["formula"],
+        "=SUM(A2:A3)"
+    );
     assert_eq!(rep["sheets"][0]["merged_ranges"][0], "A1:A2");
     assert_eq!(rep["sheets"][0]["hidden_rows"][0], 1);
     assert_eq!(rep["sheets"][0]["hidden_cols"][0], 2);
@@ -270,7 +278,11 @@ async fn t095_xlsx_inspect_compat_report_and_security_guards_http() {
         Some(json!({ "xlsx_base64": bomb_b64 })),
     )
     .await;
-    assert_eq!(st_bomb, StatusCode::BAD_REQUEST, "zip bomb must be rejected: {bv}");
+    assert_eq!(
+        st_bomb,
+        StatusCode::BAD_REQUEST,
+        "zip bomb must be rejected: {bv}"
+    );
 
     // 3. DOCTYPE / XXE declaration rejected
     let xxe_bytes = build_zip(&[(
@@ -287,5 +299,9 @@ async fn t095_xlsx_inspect_compat_report_and_security_guards_http() {
         Some(json!({ "xlsx_base64": xxe_b64 })),
     )
     .await;
-    assert_eq!(st_xxe, StatusCode::BAD_REQUEST, "XXE must be rejected: {xv}");
+    assert_eq!(
+        st_xxe,
+        StatusCode::BAD_REQUEST,
+        "XXE must be rejected: {xv}"
+    );
 }

@@ -83,7 +83,10 @@ async fn raw_req(
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let hdrs = resp.headers().clone();
-    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap().to_vec();
+    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
     (status, hdrs, bytes)
 }
 
@@ -168,7 +171,10 @@ async fn t094_csv_three_encodings_newlines_leading_zeros_and_formula_safety_http
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, lv, _) = json_req(
         &app,
@@ -182,7 +188,8 @@ async fn t094_csv_three_encodings_newlines_leading_zeros_and_formula_safety_http
     assert_eq!(st, StatusCode::OK);
     let lease = lv["lease"]["lease_token"].as_str().unwrap().to_owned();
 
-    let sample_csv = "编号,城市,备注,公式样文本\n00123,\"北京,海淀\",\"第一行\n第二行\",=CMD|' /C calc'!A0\n";
+    let sample_csv =
+        "编号,城市,备注,公式样文本\n00123,\"北京,海淀\",\"第一行\n第二行\",=CMD|' /C calc'!A0\n";
     for (enc, enc_name) in [
         (CsvEncoding::Utf8, "utf-8"),
         (CsvEncoding::Utf8Bom, "utf-8-bom"),

@@ -27,13 +27,21 @@ async fn get_mine(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let due_soon_days = q.due_soon_days.unwrap_or(7);
     match svc
         .mine

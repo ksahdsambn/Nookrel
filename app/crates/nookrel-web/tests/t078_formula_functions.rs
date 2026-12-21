@@ -113,10 +113,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn bootstrap_ctx(tag: &str) -> TestCtx {
@@ -163,7 +160,11 @@ async fn bootstrap_ctx(tag: &str) -> TestCtx {
         Some(json!({ "username": viewer_name, "password": "Password123!@#" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create viewer failed: {viewer_user}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create viewer failed: {viewer_user}"
+    );
     let viewer_uid = viewer_user["user_uid"].as_str().unwrap().to_owned();
     let (viewer_ck, viewer_csrf) = login_user(&app, &viewer_name).await;
 
@@ -223,7 +224,11 @@ impl TestCtx {
             })),
         )
         .await;
-        assert_eq!(st, StatusCode::CREATED, "create_table {name} failed: {body}");
+        assert_eq!(
+            st,
+            StatusCode::CREATED,
+            "create_table {name} failed: {body}"
+        );
         (
             body["table"]["table_uid"].as_str().unwrap().to_owned(),
             body["table"]["primary_field_uid"]
@@ -237,7 +242,10 @@ impl TestCtx {
         let (st, _, body) = send_json(
             &self.app,
             "POST",
-            &format!("/api/v1/projects/{}/tables/{table_uid}/fields", self.prj_uid),
+            &format!(
+                "/api/v1/projects/{}/tables/{table_uid}/fields",
+                self.prj_uid
+            ),
             Some(&self.owner_ck),
             Some(&self.owner_csrf),
             Some(payload),
@@ -421,7 +429,10 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         )
         .await;
     let fld_qty = ctx
-        .add_field(&tbl_main, json!({ "name": "数量", "field_type": "integer" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "数量", "field_type": "integer" }),
+        )
         .await;
     let fld_status = ctx
         .add_field(&tbl_main, json!({ "name": "状态", "field_type": "text" }))
@@ -430,7 +441,10 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         .add_field(&tbl_main, json!({ "name": "优先级", "field_type": "text" }))
         .await;
     let fld_overdue = ctx
-        .add_field(&tbl_main, json!({ "name": "逾期", "field_type": "checkbox" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "逾期", "field_type": "checkbox" }),
+        )
         .await;
     let fld_archived = ctx
         .add_field(
@@ -472,7 +486,10 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         .add_field(&tbl_main, json!({ "name": "备注", "field_type": "text" }))
         .await;
     let fld_hidden = ctx
-        .add_field(&tbl_main, json!({ "name": "隐藏", "field_type": "checkbox" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "隐藏", "field_type": "checkbox" }),
+        )
         .await;
     let fld_usd_a = ctx
         .add_field(
@@ -505,10 +522,16 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         )
         .await;
     let fld_zero = ctx
-        .add_field(&tbl_main, json!({ "name": "ZeroNum", "field_type": "integer" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "ZeroNum", "field_type": "integer" }),
+        )
         .await;
     let fld_empty_str = ctx
-        .add_field(&tbl_main, json!({ "name": "EmptyStr", "field_type": "text" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "EmptyStr", "field_type": "text" }),
+        )
         .await;
     let fld_secret = ctx
         .add_field(
@@ -524,7 +547,10 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         )
         .await;
     let fld_probe = ctx
-        .add_field(&tbl_main, json!({ "name": "Probe", "field_type": "formula" }))
+        .add_field(
+            &tbl_main,
+            json!({ "name": "Probe", "field_type": "formula" }),
+        )
         .await;
 
     // Seed Row 1 (normal values matching catalog examples) & Row 2 (zero qty for IFERROR example)
@@ -696,13 +722,7 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     assert_error_cell(&pow_zero_neg, "formula.div_by_zero", "POW(0, -1)");
 
     let mixed_ccy = ctx
-        .eval_probe(
-            &tbl_main,
-            &fld_probe,
-            &rec1_uid,
-            "{UsdA} + {CnyAmt}",
-            false,
-        )
+        .eval_probe(&tbl_main, &fld_probe, &rec1_uid, "{UsdA} + {CnyAmt}", false)
         .await;
     assert_error_cell(&mixed_ccy, "currency.mixed_without_fx", "USD + CNY");
 
@@ -801,13 +821,7 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     assert_error_cell(&logic_err, "formula.type_error", "AND(1, TRUE)");
 
     let cmp_err = ctx
-        .eval_probe(
-            &tbl_main,
-            &fld_probe,
-            &rec1_uid,
-            "{UsdA} < {CnyAmt}",
-            false,
-        )
+        .eval_probe(&tbl_main, &fld_probe, &rec1_uid, "{UsdA} < {CnyAmt}", false)
         .await;
     assert_error_cell(&cmp_err, "currency.mixed_without_fx", "USD < CNY");
 
@@ -1017,8 +1031,14 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     tested_catalog_names.insert("LEN".to_owned());
 
     assert_eq!(
-        ctx.eval_probe(&tbl_main, &fld_probe, &rec1_uid, &cat_example("LEFT"), false)
-            .await,
+        ctx.eval_probe(
+            &tbl_main,
+            &fld_probe,
+            &rec1_uid,
+            &cat_example("LEFT"),
+            false
+        )
+        .await,
         json!("NOOK")
     );
     tested_catalog_names.insert("LEFT".to_owned());
@@ -1070,8 +1090,14 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     tested_catalog_names.insert("LOWER".to_owned());
 
     assert_eq!(
-        ctx.eval_probe(&tbl_main, &fld_probe, &rec1_uid, &cat_example("TRIM"), false)
-            .await,
+        ctx.eval_probe(
+            &tbl_main,
+            &fld_probe,
+            &rec1_uid,
+            &cat_example("TRIM"),
+            false
+        )
+        .await,
         json!("abc")
     );
     tested_catalog_names.insert("TRIM".to_owned());
@@ -1173,7 +1199,9 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
             false,
         )
         .await;
-    let today_str = today_val.as_str().expect("TODAY() must return ISO date string");
+    let today_str = today_val
+        .as_str()
+        .expect("TODAY() must return ISO date string");
     assert_eq!(today_str.len(), 10, "expected YYYY-MM-DD, got {today_str}");
     assert_eq!(&today_str[4..5], "-");
     assert_eq!(&today_str[7..8], "-");
@@ -1190,8 +1218,14 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     tested_catalog_names.insert("NOW".to_owned());
 
     assert_eq!(
-        ctx.eval_probe(&tbl_main, &fld_probe, &rec1_uid, &cat_example("YEAR"), false)
-            .await,
+        ctx.eval_probe(
+            &tbl_main,
+            &fld_probe,
+            &rec1_uid,
+            &cat_example("YEAR"),
+            false
+        )
+        .await,
         json!("2026")
     );
     tested_catalog_names.insert("YEAR".to_owned());
@@ -1318,7 +1352,11 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
             false,
         )
         .await;
-    assert_error_cell(&bad_unit, "formula.invalid_date_op", "DATE_ADD invalid unit");
+    assert_error_cell(
+        &bad_unit,
+        "formula.invalid_date_op",
+        "DATE_ADD invalid unit",
+    );
 
     let bad_date = ctx
         .eval_probe(
@@ -1420,8 +1458,14 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     tested_catalog_names.insert("FLOOR".to_owned());
 
     assert_eq!(
-        ctx.eval_probe(&tbl_main, &fld_probe, &rec1_uid, &cat_example("CEIL"), false)
-            .await,
+        ctx.eval_probe(
+            &tbl_main,
+            &fld_probe,
+            &rec1_uid,
+            &cat_example("CEIL"),
+            false
+        )
+        .await,
         json!("3")
     );
     tested_catalog_names.insert("CEIL".to_owned());
@@ -1467,14 +1511,8 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     tested_catalog_names.insert("BLANK".to_owned());
 
     assert_eq!(
-        ctx.eval_probe(
-            &tbl_main,
-            &fld_probe,
-            &rec1_uid,
-            "ISBLANK(BLANK())",
-            false
-        )
-        .await,
+        ctx.eval_probe(&tbl_main, &fld_probe, &rec1_uid, "ISBLANK(BLANK())", false)
+            .await,
         json!(true)
     );
     assert_eq!(
@@ -1536,7 +1574,10 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
     let (st, _, rel_body) = send_json(
         &ctx.app,
         "POST",
-        &format!("/api/v1/projects/{}/tables/{tbl_sup}/relations", ctx.prj_uid),
+        &format!(
+            "/api/v1/projects/{}/tables/{tbl_sup}/relations",
+            ctx.prj_uid
+        ),
         Some(&ctx.owner_ck),
         Some(&ctx.owner_csrf),
         Some(json!({
@@ -1548,7 +1589,11 @@ async fn t078_all_8_categories_catalog_examples_and_edge_contrast() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create relation failed: {rel_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create relation failed: {rel_body}"
+    );
     let fld_sup_assets = rel_body["source_field_uid"].as_str().unwrap().to_owned();
 
     let fld_sup_probe = ctx
@@ -1941,8 +1986,12 @@ async fn t078_chained_formulas_mutation_materialization_and_views() {
     ctx.put_formula(&tbl_ord, &fld_sub, "{Price} * {Qty}").await;
     ctx.put_formula(&tbl_ord, &fld_grand, "ROUND({SubTotal} * 1.13, 2)")
         .await;
-    ctx.put_formula(&tbl_ord, &fld_secret_chain, "IFERROR({SecretMargin} + 1, 0)")
-        .await;
+    ctx.put_formula(
+        &tbl_ord,
+        &fld_secret_chain,
+        "IFERROR({SecretMargin} + 1, 0)",
+    )
+    .await;
 
     // 2. POST /records (create_record) immediately materializes chained formulas!
     //    $10.01 * 3 = $30.03; $30.03 * 1.13 = $33.9339 -> ROUND(..., 2) = $33.93
@@ -1996,7 +2045,11 @@ async fn t078_chained_formulas_mutation_materialization_and_views() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "projected GET /records failed: {proj_body}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "projected GET /records failed: {proj_body}"
+    );
     let proj_rec = find_record(&proj_body["records"], &rec1_uid);
     assert_eq!(
         proj_rec["values"][&fld_grand],
@@ -2052,7 +2105,10 @@ async fn t078_chained_formulas_mutation_materialization_and_views() {
         detail_owner["record"]["values"][&fld_grand],
         json!({ "amount": "56.50", "currency": "USD" })
     );
-    assert_eq!(detail_owner["record"]["values"][&fld_secret_chain], json!("43.5"));
+    assert_eq!(
+        detail_owner["record"]["values"][&fld_secret_chain],
+        json!("43.5")
+    );
 
     let (st, _, raw_detail_v, detail_v) = send_json_raw(
         &ctx.app,

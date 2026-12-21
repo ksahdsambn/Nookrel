@@ -174,7 +174,11 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
         )
         .await;
         assert_eq!(s4, StatusCode::OK, "re-login after pw change failed: {b4}");
-        (uid, c4.unwrap(), b4["csrf_token"].as_str().unwrap().to_owned())
+        (
+            uid,
+            c4.unwrap(),
+            b4["csrf_token"].as_str().unwrap().to_owned(),
+        )
     };
 
     let (bob_uid, bob_cookie, bob_csrf) = create_user("bob").await;
@@ -193,7 +197,10 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
     )
     .await;
     assert_eq!(stp, StatusCode::CREATED);
-    let p1_uid = p1_body["project"]["project_uid"].as_str().unwrap().to_owned();
+    let p1_uid = p1_body["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     for (uid, role) in [(&bob_uid, "editor"), (&carol_uid, "viewer")] {
         let (sm, bm, _) = json_resp(
@@ -210,11 +217,8 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
     }
 
     // 4. Register two Agents: agent_in (granted to P1) and agent_out (not granted to P1).
-    let agent_svc = AgentIdentityService::new(
-        svc.pool.clone(),
-        svc.hasher.clone(),
-        svc.sessions.clone(),
-    );
+    let agent_svc =
+        AgentIdentityService::new(svc.pool.clone(), svc.hasher.clone(), svc.sessions.clone());
     let owner_id: i64 = svc
         .sessions
         .find_user_id_by_username("alice")
@@ -222,11 +226,21 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
         .unwrap()
         .unwrap();
     let agent_in = agent_svc
-        .create_agent(owner_id, "Alpha Bot", "Execute coding tasks", 1_700_000_000_000)
+        .create_agent(
+            owner_id,
+            "Alpha Bot",
+            "Execute coding tasks",
+            1_700_000_000_000,
+        )
         .await
         .unwrap();
     let agent_out = agent_svc
-        .create_agent(owner_id, "External Bot", "Other project only", 1_700_000_000_000)
+        .create_agent(
+            owner_id,
+            "External Bot",
+            "Other project only",
+            1_700_000_000_000,
+        )
         .await
         .unwrap();
 
@@ -275,7 +289,11 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
         ),
     )
     .await;
-    assert_eq!(stm, StatusCode::CREATED, "create milestone failed: {ms_body}");
+    assert_eq!(
+        stm,
+        StatusCode::CREATED,
+        "create milestone failed: {ms_body}"
+    );
     let ms_uid = ms_body["milestone_uid"].as_str().unwrap().to_owned();
 
     // 6. Create a task with ALL fields (human primary assignee, watchers, tags, priority, dates, milestone, list).
@@ -315,7 +333,10 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
     // 7. Re-read task detail and verify every field persisted identically.
     let (stg, t1_get, _) = json_resp(
         &app,
-        get_req(&format!("/api/v1/projects/{p1_uid}/tasks/{t1_uid}"), &carol_cookie),
+        get_req(
+            &format!("/api/v1/projects/{p1_uid}/tasks/{t1_uid}"),
+            &carol_cookie,
+        ),
     )
     .await;
     assert_eq!(stg, StatusCode::OK);
@@ -485,7 +506,10 @@ async fn t038_tasks_core_fields_agent_assignee_and_guards() {
 
     let (sto, _, _) = json_resp(
         &app,
-        get_req(&format!("/api/v1/projects/{p1_uid}/tasks/workspace"), &dave_cookie),
+        get_req(
+            &format!("/api/v1/projects/{p1_uid}/tasks/workspace"),
+            &dave_cookie,
+        ),
     )
     .await;
     assert_eq!(sto, StatusCode::NOT_FOUND);

@@ -89,9 +89,16 @@ async fn raw_req(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
-    let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024).await.unwrap().to_vec();
+    let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
     (status, bytes, cookies)
 }
 
@@ -112,7 +119,8 @@ fn build_rich_xlsx() -> Vec<u8> {
     let mut cur = Cursor::new(Vec::new());
     {
         let mut zw = zip::ZipWriter::new(&mut cur);
-        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let entries: &[(&str, &[u8])] = &[
             (
                 "[Content_Types].xml",
@@ -214,7 +222,10 @@ async fn t096_xlsx_import_mutate_recalc_export_preserves_formulas_and_unedited_o
     .await;
     assert_eq!(st, StatusCode::CREATED, "import failed: {iv}");
     let wb_uid = iv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let sheet_uid = iv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let sheet_uid = iv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(iv["imported_formulas"], 2);
 
     // 2. Acquire lease & mutate A1 from 10 -> 50 -> B1 = LET(x, BaseRate*2, x+5) must recalc to 105!
@@ -257,8 +268,14 @@ async fn t096_xlsx_import_mutate_recalc_export_preserves_formulas_and_unedited_o
     .await;
     assert_eq!(st, StatusCode::OK);
     let mut za = ZipArchive::new(Cursor::new(exp_bytes.as_slice())).expect("valid exported zip");
-    assert!(za.by_name("xl/calcChain.xml").is_err(), "stale calcChain must be stripped");
-    assert!(za.by_name("xl/charts/chart1.xml").is_ok(), "unedited chart must be preserved");
+    assert!(
+        za.by_name("xl/calcChain.xml").is_err(),
+        "stale calcChain must be stripped"
+    );
+    assert!(
+        za.by_name("xl/charts/chart1.xml").is_ok(),
+        "unedited chart must be preserved"
+    );
 
     let mut pc_xml = String::new();
     za.by_name("xl/pivotCache/pivotCacheDefinition1.xml")

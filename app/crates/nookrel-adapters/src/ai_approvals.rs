@@ -14,10 +14,9 @@
 //! - Pending-approval notifications (`ai_pending_approval` via `notify_allow_self`) & SSE events
 
 use crate::ai_change_plans::{
-    AuthorizedProjectActor, BoundResourceVersion, ChangePlanDetail, ConflictDetails,
-    ImpactSummary, ResourceVersionConflict, StoredPlanRow, canonical_resource_kind,
-    evaluate_live_conflicts, hydrate_plan_detail, load_plan_items, load_stored_plan,
-    redact_bound_versions_for_actor,
+    AuthorizedProjectActor, BoundResourceVersion, ChangePlanDetail, ConflictDetails, ImpactSummary,
+    ResourceVersionConflict, StoredPlanRow, canonical_resource_kind, evaluate_live_conflicts,
+    hydrate_plan_detail, load_plan_items, load_stored_plan, redact_bound_versions_for_actor,
 };
 use crate::db::{DbError, DbPool};
 use crate::edit_lock::{EditLockError, EditLockService};
@@ -433,15 +432,16 @@ pub(crate) fn load_subject_live_access(
             .optional()?;
         let is_root_admin = !is_agent && team_role.as_deref() == Some("root_admin");
 
-        let (project_role, explicit_denies, granted_actions, allow_delete_own) =
-            if let Some(pid) = project_id {
-                match load_membership_for_subjects(conn, pid, &subject_keys)? {
-                    Some((r, d, g, del)) => (Some(r), parse_csv_tokens(&d), parse_csv_tokens(&g), del),
-                    None => (None, Vec::new(), Vec::new(), false),
-                }
-            } else {
-                (None, Vec::new(), Vec::new(), false)
-            };
+        let (project_role, explicit_denies, granted_actions, allow_delete_own) = if let Some(pid) =
+            project_id
+        {
+            match load_membership_for_subjects(conn, pid, &subject_keys)? {
+                Some((r, d, g, del)) => (Some(r), parse_csv_tokens(&d), parse_csv_tokens(&g), del),
+                None => (None, Vec::new(), Vec::new(), false),
+            }
+        } else {
+            (None, Vec::new(), Vec::new(), false)
+        };
 
         return Ok(SubjectLiveAccess {
             exists: true,
@@ -477,15 +477,16 @@ pub(crate) fn load_subject_live_access(
         {
             subject_keys.push(web_user_uid);
         }
-        let (project_role, explicit_denies, granted_actions, allow_delete_own) =
-            if let Some(pid) = project_id {
-                match load_membership_for_subjects(conn, pid, &subject_keys)? {
-                    Some((r, d, g, del)) => (Some(r), parse_csv_tokens(&d), parse_csv_tokens(&g), del),
-                    None => (None, Vec::new(), Vec::new(), false),
-                }
-            } else {
-                (None, Vec::new(), Vec::new(), false)
-            };
+        let (project_role, explicit_denies, granted_actions, allow_delete_own) = if let Some(pid) =
+            project_id
+        {
+            match load_membership_for_subjects(conn, pid, &subject_keys)? {
+                Some((r, d, g, del)) => (Some(r), parse_csv_tokens(&d), parse_csv_tokens(&g), del),
+                None => (None, Vec::new(), Vec::new(), false),
+            }
+        } else {
+            (None, Vec::new(), Vec::new(), false)
+        };
         return Ok(SubjectLiveAccess {
             exists: true,
             is_active: agent_status == "active",
@@ -757,12 +758,16 @@ fn hydrate_approval_record(
     let impact_summary: ImpactSummary =
         serde_json::from_str(&plan.impact_summary_json).unwrap_or_default();
 
-    let is_expired =
-        row.status == "expired" || now > row.expires_at_ms || now > plan.expires_at_ms;
+    let is_expired = row.status == "expired" || now > row.expires_at_ms || now > plan.expires_at_ms;
     let plan_changed = row.bound_plan_hash != plan.plan_hash;
 
     let conflicts = if row.status == "pending" || row.status == "approved" {
-        evaluate_live_conflicts(conn, &auth_actor, &bound_input_versions, &bound_target_versions)?
+        evaluate_live_conflicts(
+            conn,
+            &auth_actor,
+            &bound_input_versions,
+            &bound_target_versions,
+        )?
     } else {
         Vec::new()
     };
@@ -2180,24 +2185,25 @@ impl AiApprovalService {
         let now = now_ms(now_override);
 
         self.pool
-            .read(move |conn| -> Result<Result<Vec<ApprovalRecord>, AiApprovalError>, DbError> {
-                let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !access.exists
-                    || !access.is_active
-                    || (!access.is_root_admin && access.project_role.is_none())
-                {
-                    return Ok(Err(AiApprovalError::Forbidden(
-                        "project membership required to view approvals".to_owned(),
-                    )));
-                }
+            .read(
+                move |conn| -> Result<Result<Vec<ApprovalRecord>, AiApprovalError>, DbError> {
+                    let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !access.exists
+                        || !access.is_active
+                        || (!access.is_root_admin && access.project_role.is_none())
+                    {
+                        return Ok(Err(AiApprovalError::Forbidden(
+                            "project membership required to view approvals".to_owned(),
+                        )));
+                    }
 
-                let mut stmt = conn.prepare(
-                    "SELECT approval_uid, plan_uid, project_id, project_uid, approval_kind,
+                    let mut stmt = conn.prepare(
+                        "SELECT approval_uid, plan_uid, project_id, project_uid, approval_kind,
                             channel, initiator_uid, initiator_kind, executor_uid, executor_kind,
                             bound_plan_hash, bound_input_versions_json, bound_target_versions_json,
                             bound_active_item_uids_json, required_permission_json, status,
@@ -2208,37 +2214,38 @@ impl AiApprovalService {
                      FROM ai_approvals
                      WHERE project_id = ?1
                      ORDER BY created_at_ms DESC, id DESC",
-                )?;
-                let rows = stmt
-                    .query_map(params![project_id], row_to_stored_approval)?
-                    .collect::<Result<Vec<_>, _>>()?;
+                    )?;
+                    let rows = stmt
+                        .query_map(params![project_id], row_to_stored_approval)?
+                        .collect::<Result<Vec<_>, _>>()?;
 
-                let mut out = Vec::new();
-                for row in rows {
-                    if let Some(ref st) = status_f
-                        && !row.status.eq_ignore_ascii_case(st)
-                    {
-                        continue;
+                    let mut out = Vec::new();
+                    for row in rows {
+                        if let Some(ref st) = status_f
+                            && !row.status.eq_ignore_ascii_case(st)
+                        {
+                            continue;
+                        }
+                        if let Some(ref pf) = plan_f
+                            && &row.plan_uid != pf
+                        {
+                            continue;
+                        }
+                        if let Some(plan) = load_stored_plan(conn, project_id, &row.plan_uid)? {
+                            out.push(hydrate_approval_record(
+                                conn,
+                                &access,
+                                &actor,
+                                &project_name,
+                                row,
+                                &plan,
+                                now,
+                            )?);
+                        }
                     }
-                    if let Some(ref pf) = plan_f
-                        && &row.plan_uid != pf
-                    {
-                        continue;
-                    }
-                    if let Some(plan) = load_stored_plan(conn, project_id, &row.plan_uid)? {
-                        out.push(hydrate_approval_record(
-                            conn,
-                            &access,
-                            &actor,
-                            &project_name,
-                            row,
-                            &plan,
-                            now,
-                        )?);
-                    }
-                }
-                Ok(Ok(out))
-            })
+                    Ok(Ok(out))
+                },
+            )
             .await?
     }
 
@@ -2346,43 +2353,45 @@ impl AiApprovalService {
         let now = now_ms(now_override);
 
         self.pool
-            .read(move |conn| -> Result<Result<ApprovalRecord, AiApprovalError>, DbError> {
-                let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !access.exists
-                    || !access.is_active
-                    || (!access.is_root_admin && access.project_role.is_none())
-                {
-                    return Ok(Err(AiApprovalError::Forbidden(
-                        "project membership required to view approval".to_owned(),
-                    )));
-                }
-                let Some(row) = load_stored_approval(conn, project_id, &apruid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "approval not found: {apruid}"
-                    ))));
-                };
-                let Some(plan) = load_stored_plan(conn, project_id, &row.plan_uid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "change plan not found: {}",
-                        row.plan_uid
-                    ))));
-                };
-                let rec = hydrate_approval_record(
-                    conn,
-                    &access,
-                    &actor,
-                    &project_name,
-                    row,
-                    &plan,
-                    now,
-                )?;
-                Ok(Ok(rec))
-            })
+            .read(
+                move |conn| -> Result<Result<ApprovalRecord, AiApprovalError>, DbError> {
+                    let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !access.exists
+                        || !access.is_active
+                        || (!access.is_root_admin && access.project_role.is_none())
+                    {
+                        return Ok(Err(AiApprovalError::Forbidden(
+                            "project membership required to view approval".to_owned(),
+                        )));
+                    }
+                    let Some(row) = load_stored_approval(conn, project_id, &apruid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "approval not found: {apruid}"
+                        ))));
+                    };
+                    let Some(plan) = load_stored_plan(conn, project_id, &row.plan_uid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "change plan not found: {}",
+                            row.plan_uid
+                        ))));
+                    };
+                    let rec = hydrate_approval_record(
+                        conn,
+                        &access,
+                        &actor,
+                        &project_name,
+                        row,
+                        &plan,
+                        now,
+                    )?;
+                    Ok(Ok(rec))
+                },
+            )
             .await?
     }
 
@@ -2419,138 +2428,143 @@ impl AiApprovalService {
         }
 
         self.pool
-            .read(move |conn| -> Result<Result<ApprovalRecord, AiApprovalError>, DbError> {
-                let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let Some(apr) = load_stored_approval(conn, project_id, &apruid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "approval not found: {apruid}"
-                    ))));
-                };
-                if apr.plan_uid != exp_plan {
-                    return Ok(Err(AiApprovalError::InvalidInput(format!(
-                        "approval {apruid} is bound to plan {}, not {exp_plan}",
-                        apr.plan_uid
-                    ))));
-                }
-                if apr.approval_kind != "write_approval" {
-                    return Ok(Err(AiApprovalError::DeliverableReviewNotWriteApproval(
-                        "deliverable review cannot substitute for write approval".to_owned(),
-                    )));
-                }
-                let Some(plan) = load_stored_plan(conn, project_id, &apr.plan_uid)? else {
-                    return Ok(Err(AiApprovalError::NotFound(format!(
-                        "change plan not found: {}",
-                        apr.plan_uid
-                    ))));
-                };
-
-                if apr.status == "expired" || now > apr.expires_at_ms || now > plan.expires_at_ms {
-                    return Ok(Err(AiApprovalError::ApprovalExpired {
-                        approval_uid: apr.approval_uid,
-                        plan_uid: apr.plan_uid,
-                        expires_at_ms: apr.expires_at_ms.min(plan.expires_at_ms),
-                        recovery_options: vec!["repreview".to_owned()],
-                    }));
-                }
-                if apr.status != "approved" || apr.consumed_at_ms.is_some() {
-                    return Ok(Err(AiApprovalError::AlreadyDecided {
-                        approval_uid: apr.approval_uid,
-                        current_status: if apr.consumed_at_ms.is_some() {
-                            "consumed".to_owned()
-                        } else {
-                            apr.status
-                        },
-                    }));
-                }
-                if apr.bound_plan_hash != plan.plan_hash {
-                    return Ok(Err(AiApprovalError::PlanChanged {
-                        approval_uid: apr.approval_uid,
-                        plan_uid: apr.plan_uid,
-                        bound_plan_hash: apr.bound_plan_hash,
-                        current_plan_hash: plan.plan_hash,
-                        recovery_options: vec!["repreview".to_owned()],
-                    }));
-                }
-
-                let req_perm: RequiredPermissionSpec =
-                    serde_json::from_str(&apr.required_permission_json).unwrap_or(
-                        RequiredPermissionSpec {
-                            requires_write: true,
-                            requires_delete: false,
-                            requires_project_admin: false,
-                            action_kinds: Vec::new(),
-                            executor_registered: false,
-                        },
-                    );
-
-                let Some(approver_uid) = apr.decided_by_uid.clone() else {
-                    return Ok(Err(AiApprovalError::PermissionChanged(
-                        "approval has no recorded human approver".to_owned(),
-                    )));
-                };
-                let approver_access =
-                    load_subject_live_access(conn, Some(project_id), &approver_uid)?;
-                if !approver_access.can_human_approve(&req_perm) {
-                    return Ok(Err(AiApprovalError::PermissionChanged(
-                        "approver no longer holds active human write permission".to_owned(),
-                    )));
-                }
-                let init_access =
-                    load_subject_live_access(conn, Some(project_id), &apr.initiator_uid)?;
-                if !init_access.satisfies_write_permission(&req_perm) {
-                    return Ok(Err(AiApprovalError::PermissionChanged(
-                        "initiator no longer holds active write permission".to_owned(),
-                    )));
-                }
-                if apr.executor_uid != apr.initiator_uid {
-                    let exec_access =
-                        load_subject_live_access(conn, Some(project_id), &apr.executor_uid)?;
-                    if (exec_access.exists || req_perm.executor_registered)
-                        && !exec_access.satisfies_write_permission(&req_perm)
-                    {
-                        return Ok(Err(AiApprovalError::PermissionChanged(
-                            "executor no longer holds active write permission".to_owned(),
+            .read(
+                move |conn| -> Result<Result<ApprovalRecord, AiApprovalError>, DbError> {
+                    let Some((project_id, project_name)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let Some(apr) = load_stored_approval(conn, project_id, &apruid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "approval not found: {apruid}"
+                        ))));
+                    };
+                    if apr.plan_uid != exp_plan {
+                        return Ok(Err(AiApprovalError::InvalidInput(format!(
+                            "approval {apruid} is bound to plan {}, not {exp_plan}",
+                            apr.plan_uid
+                        ))));
+                    }
+                    if apr.approval_kind != "write_approval" {
+                        return Ok(Err(AiApprovalError::DeliverableReviewNotWriteApproval(
+                            "deliverable review cannot substitute for write approval".to_owned(),
                         )));
                     }
-                }
+                    let Some(plan) = load_stored_plan(conn, project_id, &apr.plan_uid)? else {
+                        return Ok(Err(AiApprovalError::NotFound(format!(
+                            "change plan not found: {}",
+                            apr.plan_uid
+                        ))));
+                    };
 
-                let auth_actor = approver_access.to_authorized_actor(project_id, &approver_uid);
-                let mut bound_inputs: Vec<BoundResourceVersion> =
-                    serde_json::from_str(&apr.bound_input_versions_json).unwrap_or_default();
-                let mut bound_targets: Vec<BoundResourceVersion> =
-                    serde_json::from_str(&apr.bound_target_versions_json).unwrap_or_default();
-                redact_bound_versions_for_actor(conn, &auth_actor, &mut bound_inputs)?;
-                redact_bound_versions_for_actor(conn, &auth_actor, &mut bound_targets)?;
-                let conflicts =
-                    evaluate_live_conflicts(conn, &auth_actor, &bound_inputs, &bound_targets)?;
-                if !conflicts.is_empty() {
-                    return Ok(Err(AiApprovalError::VersionConflict {
-                        approval_uid: Some(apr.approval_uid),
-                        plan_uid: apr.plan_uid,
-                        conflicts,
-                        recovery_options: vec![
-                            "reload".to_owned(),
-                            "keep_copy".to_owned(),
-                            "repreview".to_owned(),
-                        ],
-                    }));
-                }
+                    if apr.status == "expired"
+                        || now > apr.expires_at_ms
+                        || now > plan.expires_at_ms
+                    {
+                        return Ok(Err(AiApprovalError::ApprovalExpired {
+                            approval_uid: apr.approval_uid,
+                            plan_uid: apr.plan_uid,
+                            expires_at_ms: apr.expires_at_ms.min(plan.expires_at_ms),
+                            recovery_options: vec!["repreview".to_owned()],
+                        }));
+                    }
+                    if apr.status != "approved" || apr.consumed_at_ms.is_some() {
+                        return Ok(Err(AiApprovalError::AlreadyDecided {
+                            approval_uid: apr.approval_uid,
+                            current_status: if apr.consumed_at_ms.is_some() {
+                                "consumed".to_owned()
+                            } else {
+                                apr.status
+                            },
+                        }));
+                    }
+                    if apr.bound_plan_hash != plan.plan_hash {
+                        return Ok(Err(AiApprovalError::PlanChanged {
+                            approval_uid: apr.approval_uid,
+                            plan_uid: apr.plan_uid,
+                            bound_plan_hash: apr.bound_plan_hash,
+                            current_plan_hash: plan.plan_hash,
+                            recovery_options: vec!["repreview".to_owned()],
+                        }));
+                    }
 
-                let rec = hydrate_approval_record(
-                    conn,
-                    &approver_access,
-                    &approver_uid,
-                    &project_name,
-                    apr,
-                    &plan,
-                    now,
-                )?;
-                Ok(Ok(rec))
-            })
+                    let req_perm: RequiredPermissionSpec = serde_json::from_str(
+                        &apr.required_permission_json,
+                    )
+                    .unwrap_or(RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    });
+
+                    let Some(approver_uid) = apr.decided_by_uid.clone() else {
+                        return Ok(Err(AiApprovalError::PermissionChanged(
+                            "approval has no recorded human approver".to_owned(),
+                        )));
+                    };
+                    let approver_access =
+                        load_subject_live_access(conn, Some(project_id), &approver_uid)?;
+                    if !approver_access.can_human_approve(&req_perm) {
+                        return Ok(Err(AiApprovalError::PermissionChanged(
+                            "approver no longer holds active human write permission".to_owned(),
+                        )));
+                    }
+                    let init_access =
+                        load_subject_live_access(conn, Some(project_id), &apr.initiator_uid)?;
+                    if !init_access.satisfies_write_permission(&req_perm) {
+                        return Ok(Err(AiApprovalError::PermissionChanged(
+                            "initiator no longer holds active write permission".to_owned(),
+                        )));
+                    }
+                    if apr.executor_uid != apr.initiator_uid {
+                        let exec_access =
+                            load_subject_live_access(conn, Some(project_id), &apr.executor_uid)?;
+                        if (exec_access.exists || req_perm.executor_registered)
+                            && !exec_access.satisfies_write_permission(&req_perm)
+                        {
+                            return Ok(Err(AiApprovalError::PermissionChanged(
+                                "executor no longer holds active write permission".to_owned(),
+                            )));
+                        }
+                    }
+
+                    let auth_actor = approver_access.to_authorized_actor(project_id, &approver_uid);
+                    let mut bound_inputs: Vec<BoundResourceVersion> =
+                        serde_json::from_str(&apr.bound_input_versions_json).unwrap_or_default();
+                    let mut bound_targets: Vec<BoundResourceVersion> =
+                        serde_json::from_str(&apr.bound_target_versions_json).unwrap_or_default();
+                    redact_bound_versions_for_actor(conn, &auth_actor, &mut bound_inputs)?;
+                    redact_bound_versions_for_actor(conn, &auth_actor, &mut bound_targets)?;
+                    let conflicts =
+                        evaluate_live_conflicts(conn, &auth_actor, &bound_inputs, &bound_targets)?;
+                    if !conflicts.is_empty() {
+                        return Ok(Err(AiApprovalError::VersionConflict {
+                            approval_uid: Some(apr.approval_uid),
+                            plan_uid: apr.plan_uid,
+                            conflicts,
+                            recovery_options: vec![
+                                "reload".to_owned(),
+                                "keep_copy".to_owned(),
+                                "repreview".to_owned(),
+                            ],
+                        }));
+                    }
+
+                    let rec = hydrate_approval_record(
+                        conn,
+                        &approver_access,
+                        &approver_uid,
+                        &project_name,
+                        apr,
+                        &plan,
+                        now,
+                    )?;
+                    Ok(Ok(rec))
+                },
+            )
             .await?
     }
 }

@@ -16,9 +16,7 @@
 //!   table creation and samples never contaminate real views, formulas, or rollups
 //!   unless explicitly promoted via `promote_sample_record`.
 
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, ChangePlanDetail, ChangePlanItemRecord,
     CreateChangePlanInput, CreateChangePlanItemInput, ListChangePlanItemsFilter,
@@ -33,9 +31,7 @@ use crate::table_views::{
     FilterOperator, GroupLevelSpec, SortDirection, SortSpec, TableViewError, TableViewsService,
     ViewConfig,
 };
-use crate::tables::{
-    ALLOWED_FIELD_TYPES, CreateFieldInput, RecordItem, TableError, TableService,
-};
+use crate::tables::{ALLOWED_FIELD_TYPES, CreateFieldInput, RecordItem, TableError, TableService};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -578,7 +574,9 @@ fn build_asset_vendor_blueprint(include_samples: bool) -> Vec<BlueprintTableDraf
         BlueprintTableDraft {
             table_key: "assets".to_owned(),
             name: "Assets".to_owned(),
-            description: "Servers, domains, and recurring subscriptions with monthly fees and renewal dates".to_owned(),
+            description:
+                "Servers, domains, and recurring subscriptions with monthly fees and renewal dates"
+                    .to_owned(),
             fields: vec![
                 BlueprintFieldDraft {
                     field_key: "asset_name".to_owned(),
@@ -789,7 +787,8 @@ fn normalize_blueprint_tables(
             f.name = f.name.trim().to_owned();
             f.field_type = f.field_type.trim().to_ascii_lowercase();
             // Support convenience shorthand `relation_target_table_key` when `relation` is omitted.
-            if f.field_type == "relation" && f.relation.is_none()
+            if f.field_type == "relation"
+                && f.relation.is_none()
                 && let Some(ref target_key) = f.relation_target_table_key
                 && !target_key.trim().is_empty()
             {
@@ -801,15 +800,19 @@ fn normalize_blueprint_tables(
                     inverse_field_key: Some(tbl.table_key.clone()),
                 });
             }
-            if let Some(ref rel) = f.relation && f.relation_target_table_key.is_none() {
+            if let Some(ref rel) = f.relation
+                && f.relation_target_table_key.is_none()
+            {
                 f.relation_target_table_key = Some(rel.target_table_key.clone());
             }
         }
         if !tbl.fields.iter().any(|f| f.is_primary)
-            && let Some(first_base) = tbl
-                .fields
-                .iter_mut()
-                .find(|f| !matches!(f.field_type.as_str(), "relation" | "lookup" | "rollup" | "formula"))
+            && let Some(first_base) = tbl.fields.iter_mut().find(|f| {
+                !matches!(
+                    f.field_type.as_str(),
+                    "relation" | "lookup" | "rollup" | "formula"
+                )
+            })
         {
             first_base.is_primary = true;
         }
@@ -892,7 +895,8 @@ fn validate_blueprint_tables(
     }
 
     // Collect synthetic inverse relation fields declared on target tables by bidirectional relations.
-    let mut synthetic_inverse_fields: HashMap<String, Vec<(String, String, String)>> = HashMap::new();
+    let mut synthetic_inverse_fields: HashMap<String, Vec<(String, String, String)>> =
+        HashMap::new();
     for tbl in tables {
         let mut field_keys = BTreeSet::new();
         for f in &tbl.fields {
@@ -1067,7 +1071,10 @@ fn validate_blueprint_tables(
                             tbl.table_key, f.field_key, lspec.relation_field_key
                         )));
                     };
-                    let deps = vec![rel_node, format!("{target_tkey}::{}", lspec.target_field_key)];
+                    let deps = vec![
+                        rel_node,
+                        format!("{target_tkey}::{}", lspec.target_field_key),
+                    ];
                     if let Some(cycle) =
                         detect_dependency_cycle(&consumer_node, &deps, &dep_graph, &node_labels)
                     {
@@ -1431,36 +1438,41 @@ impl AiTableBlueprintService {
         let puid_r = puid.clone();
         let (project_id, existing_names) = self
             .pool
-            .read(move |conn| -> Result<Result<(i64, BTreeSet<String>), AiTableBlueprintError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiTableBlueprintError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiTableBlueprintError::Forbidden(
-                        "write permission required to preview AI table blueprint".to_owned(),
-                    )));
-                }
-                let mut stmt = conn.prepare(
+            .read(
+                move |conn| -> Result<
+                    Result<(i64, BTreeSet<String>), AiTableBlueprintError>,
+                    DbError,
+                > {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiTableBlueprintError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiTableBlueprintError::Forbidden(
+                            "write permission required to preview AI table blueprint".to_owned(),
+                        )));
+                    }
+                    let mut stmt = conn.prepare(
                     "SELECT name FROM tbl_tables WHERE project_id = ?1 AND deleted_at_ms IS NULL",
                 )?;
-                let names: BTreeSet<String> = stmt
-                    .query_map(params![project_id], |r| r.get::<_, String>(0))?
-                    .collect::<Result<Vec<String>, _>>()?
-                    .into_iter()
-                    .map(|n| n.trim().to_ascii_lowercase())
-                    .collect();
-                Ok(Ok((project_id, names)))
-            })
+                    let names: BTreeSet<String> = stmt
+                        .query_map(params![project_id], |r| r.get::<_, String>(0))?
+                        .collect::<Result<Vec<String>, _>>()?
+                        .into_iter()
+                        .map(|n| n.trim().to_ascii_lowercase())
+                        .collect();
+                    Ok(Ok((project_id, names)))
+                },
+            )
             .await??;
 
         // Validate field types, compile formulas, and detect same-table & cross-table cycles!
@@ -1493,10 +1505,7 @@ impl AiTableBlueprintService {
         }
 
         let plan_title = if prompt.is_empty() {
-            format!(
-                "AI Table Blueprint ({} tables)",
-                normalized_tables.len()
-            )
+            format!("AI Table Blueprint ({} tables)", normalized_tables.len())
         } else {
             let short: String = prompt.chars().take(64).collect();
             format!("AI Table Blueprint: {short}")
@@ -1851,11 +1860,12 @@ impl AiTableBlueprintService {
                         .enumerate()
                         .map(|(i, label)| {
                             let clean = label.trim();
-                            let opt_id = if !clean.is_empty() && seen_opt_ids.insert(clean.to_owned()) {
-                                clean.to_owned()
-                            } else {
-                                format!("opt_{}", i + 1)
-                            };
+                            let opt_id =
+                                if !clean.is_empty() && seen_opt_ids.insert(clean.to_owned()) {
+                                    clean.to_owned()
+                                } else {
+                                    format!("opt_{}", i + 1)
+                                };
                             json!({
                                 "id": opt_id,
                                 "label": clean,
@@ -2466,58 +2476,63 @@ impl AiTableBlueprintService {
         let tuid = table_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<SampleRecordsListResult, AiTableBlueprintError>, DbError> {
-                let tbl_row: Option<(i64, i64)> = conn
-                    .query_row(
-                        "SELECT id, project_id FROM tbl_tables
+            .read(
+                move |conn| -> Result<
+                    Result<SampleRecordsListResult, AiTableBlueprintError>,
+                    DbError,
+                > {
+                    let tbl_row: Option<(i64, i64)> = conn
+                        .query_row(
+                            "SELECT id, project_id FROM tbl_tables
                          WHERE table_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
-                        params![&tuid],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let Some((table_id, project_id)) = tbl_row else {
-                    return Ok(Err(AiTableBlueprintError::NotFound(format!(
-                        "table not found: {tuid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
-                    return Ok(Err(AiTableBlueprintError::Forbidden(
-                        "project membership required to read sample records".to_owned(),
-                    )));
-                }
+                            params![&tuid],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    let Some((table_id, project_id)) = tbl_row else {
+                        return Ok(Err(AiTableBlueprintError::NotFound(format!(
+                            "table not found: {tuid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
+                        return Ok(Err(AiTableBlueprintError::Forbidden(
+                            "project membership required to read sample records".to_owned(),
+                        )));
+                    }
 
-                let mut stmt = conn.prepare(
-                    "SELECT sample_uid, values_json, created_by_uid, created_at_ms
+                    let mut stmt = conn.prepare(
+                        "SELECT sample_uid, values_json, created_by_uid, created_at_ms
                      FROM tbl_sample_records
                      WHERE table_id = ?1
                      ORDER BY id ASC",
-                )?;
-                let rows: Vec<SampleRecordItem> = stmt
-                    .query_map(params![table_id], |r| {
-                        let vjson: String = r.get(1)?;
-                        let values = match serde_json::from_str::<Value>(&vjson) {
-                            Ok(Value::Object(m)) => m,
-                            _ => Map::new(),
-                        };
-                        Ok(SampleRecordItem {
-                            sample_uid: r.get(0)?,
-                            table_uid: tuid.clone(),
-                            values,
-                            created_by_uid: r.get(2)?,
-                            created_at_ms: r.get(3)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                let total = rows.len();
-                Ok(Ok(SampleRecordsListResult {
-                    table_uid: tuid,
-                    is_sample_isolated: true,
-                    items: rows.clone(),
-                    sample_records: rows,
-                    total,
-                }))
-            })
+                    )?;
+                    let rows: Vec<SampleRecordItem> = stmt
+                        .query_map(params![table_id], |r| {
+                            let vjson: String = r.get(1)?;
+                            let values = match serde_json::from_str::<Value>(&vjson) {
+                                Ok(Value::Object(m)) => m,
+                                _ => Map::new(),
+                            };
+                            Ok(SampleRecordItem {
+                                sample_uid: r.get(0)?,
+                                table_uid: tuid.clone(),
+                                values,
+                                created_by_uid: r.get(2)?,
+                                created_at_ms: r.get(3)?,
+                            })
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let total = rows.len();
+                    Ok(Ok(SampleRecordsListResult {
+                        table_uid: tuid,
+                        is_sample_isolated: true,
+                        items: rows.clone(),
+                        sample_records: rows,
+                        total,
+                    }))
+                },
+            )
             .await?
     }
 
@@ -2534,44 +2549,46 @@ impl AiTableBlueprintService {
         let suid = sample_uid.trim().to_owned();
 
         self.pool
-            .write(move |conn| -> Result<Result<bool, AiTableBlueprintError>, DbError> {
-                let tbl_row: Option<(i64, i64)> = conn
-                    .query_row(
-                        "SELECT id, project_id FROM tbl_tables
+            .write(
+                move |conn| -> Result<Result<bool, AiTableBlueprintError>, DbError> {
+                    let tbl_row: Option<(i64, i64)> = conn
+                        .query_row(
+                            "SELECT id, project_id FROM tbl_tables
                          WHERE table_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
-                        params![&tuid],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let Some((table_id, project_id)) = tbl_row else {
-                    return Ok(Err(AiTableBlueprintError::NotFound(format!(
-                        "table not found: {tuid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !is_root_admin && !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiTableBlueprintError::Forbidden(
-                        "write permission required to delete sample record".to_owned(),
-                    )));
-                }
-                let deleted = conn.execute(
-                    "DELETE FROM tbl_sample_records WHERE table_id = ?1 AND sample_uid = ?2",
-                    params![table_id, &suid],
-                )?;
-                if deleted == 0 {
-                    return Ok(Err(AiTableBlueprintError::NotFound(format!(
-                        "sample record not found: {suid}"
-                    ))));
-                }
-                Ok(Ok(true))
-            })
+                            params![&tuid],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    let Some((table_id, project_id)) = tbl_row else {
+                        return Ok(Err(AiTableBlueprintError::NotFound(format!(
+                            "table not found: {tuid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !is_root_admin && !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiTableBlueprintError::Forbidden(
+                            "write permission required to delete sample record".to_owned(),
+                        )));
+                    }
+                    let deleted = conn.execute(
+                        "DELETE FROM tbl_sample_records WHERE table_id = ?1 AND sample_uid = ?2",
+                        params![table_id, &suid],
+                    )?;
+                    if deleted == 0 {
+                        return Ok(Err(AiTableBlueprintError::NotFound(format!(
+                            "sample record not found: {suid}"
+                        ))));
+                    }
+                    Ok(Ok(true))
+                },
+            )
             .await?
     }
 
@@ -2586,39 +2603,41 @@ impl AiTableBlueprintService {
         let tuid = table_uid.trim().to_owned();
 
         self.pool
-            .write(move |conn| -> Result<Result<usize, AiTableBlueprintError>, DbError> {
-                let tbl_row: Option<(i64, i64)> = conn
-                    .query_row(
-                        "SELECT id, project_id FROM tbl_tables
+            .write(
+                move |conn| -> Result<Result<usize, AiTableBlueprintError>, DbError> {
+                    let tbl_row: Option<(i64, i64)> = conn
+                        .query_row(
+                            "SELECT id, project_id FROM tbl_tables
                          WHERE table_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
-                        params![&tuid],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let Some((table_id, project_id)) = tbl_row else {
-                    return Ok(Err(AiTableBlueprintError::NotFound(format!(
-                        "table not found: {tuid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !is_root_admin && !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiTableBlueprintError::Forbidden(
-                        "write permission required to clear sample records".to_owned(),
-                    )));
-                }
-                let deleted = conn.execute(
-                    "DELETE FROM tbl_sample_records WHERE table_id = ?1",
-                    params![table_id],
-                )?;
-                Ok(Ok(deleted))
-            })
+                            params![&tuid],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    let Some((table_id, project_id)) = tbl_row else {
+                        return Ok(Err(AiTableBlueprintError::NotFound(format!(
+                            "table not found: {tuid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !is_root_admin && !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiTableBlueprintError::Forbidden(
+                            "write permission required to clear sample records".to_owned(),
+                        )));
+                    }
+                    let deleted = conn.execute(
+                        "DELETE FROM tbl_sample_records WHERE table_id = ?1",
+                        params![table_id],
+                    )?;
+                    Ok(Ok(deleted))
+                },
+            )
             .await?
     }
 

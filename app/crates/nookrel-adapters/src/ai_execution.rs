@@ -307,7 +307,10 @@ fn resolve_canonical_agent_uid(
     .optional()
 }
 
-fn load_run_steps(conn: &Connection, run_uid: &str) -> Result<Vec<AiRunStepRecord>, rusqlite::Error> {
+fn load_run_steps(
+    conn: &Connection,
+    run_uid: &str,
+) -> Result<Vec<AiRunStepRecord>, rusqlite::Error> {
     let mut stmt = conn.prepare(
         "SELECT step_uid, run_uid, plan_item_uid, seq_no, resource_kind, resource_uid,
                 action_kind, expected_version, before_snapshot_json, after_payload_json,
@@ -959,21 +962,13 @@ fn execute_business_step_tx(
                     .get("attrs")
                     .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "{}".to_owned()))
                     .unwrap_or_else(|| "{}".to_owned());
-                let b_plain = blk
-                    .get("plain_text")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let b_plain = blk.get("plain_text").and_then(Value::as_str).unwrap_or("");
                 let content_json = blk
                     .get("content")
                     .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "[]".to_owned()))
-                    .unwrap_or_else(|| {
-                        json!([{ "type": "text", "text": b_plain }]).to_string()
-                    });
-                let content_hash = crate::documents::canonical_block_hash(
-                    btype,
-                    &attrs_json,
-                    &content_json,
-                );
+                    .unwrap_or_else(|| json!([{ "type": "text", "text": b_plain }]).to_string());
+                let content_hash =
+                    crate::documents::canonical_block_hash(btype, &attrs_json, &content_json);
                 tx.execute(
                     "INSERT INTO doc_blocks (
                         doc_id, block_uid, block_type, attrs_json, content_json,
@@ -1021,8 +1016,8 @@ fn execute_business_step_tx(
                         |r| r.get(0),
                     )
                     .unwrap_or_default();
-                let b_uid = new_uid("drb")
-                    .unwrap_or_else(|_| format!("drb-run-{}-{}", step.seq_no, now));
+                let b_uid =
+                    new_uid("drb").unwrap_or_else(|_| format!("drb-run-{}-{}", step.seq_no, now));
                 let gen_at = binding
                     .get("generated_at_ms")
                     .and_then(Value::as_i64)
@@ -1086,10 +1081,7 @@ fn execute_business_step_tx(
                 "title": rb_title,
                 "plain_text": rb_text,
             });
-            if inject_readback_mismatch
-                || rb_ver != 1
-                || rb_title != title
-                || rb_text != plain_text
+            if inject_readback_mismatch || rb_ver != 1 || rb_title != title || rb_text != plain_text
             {
                 return Ok(StepExecOutcome {
                     resource_uid: Some(new_duid),
@@ -1280,7 +1272,14 @@ fn execute_business_step_tx(
                 "UPDATE doc_documents
                  SET plain_text = ?1, current_version = ?2, updated_by_uid = ?3, updated_at_ms = ?4
                  WHERE id = ?5 AND current_version = ?6 AND deleted_at_ms IS NULL",
-                params![&merged_plain, next_ver, canonical_actor, now, doc_id, cur_ver],
+                params![
+                    &merged_plain,
+                    next_ver,
+                    canonical_actor,
+                    now,
+                    doc_id,
+                    cur_ver
+                ],
             )?;
             if updated == 0 {
                 return Ok(fail_step(
@@ -1362,7 +1361,8 @@ fn execute_business_step_tx(
                     applied_version: rb_ver,
                     readback_verified: false,
                     readback_snapshot: rb_snap,
-                    readback_error: "block readback mismatch or untouched block modified".to_owned(),
+                    readback_error: "block readback mismatch or untouched block modified"
+                        .to_owned(),
                     status: AiRunStepStatus::Failed,
                     error_code: "READBACK_VERIFICATION_FAILED".to_owned(),
                     error_message: "post-write readback verification failed for doc patch_blocks"
@@ -1508,21 +1508,15 @@ fn execute_business_step_tx(
                         .get("attrs")
                         .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "{}".to_owned()))
                         .unwrap_or_else(|| "{}".to_owned());
-                    let b_plain = blk
-                        .get("plain_text")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
+                    let b_plain = blk.get("plain_text").and_then(Value::as_str).unwrap_or("");
                     let content_json = blk
                         .get("content")
                         .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "[]".to_owned()))
                         .unwrap_or_else(|| {
                             json!([{ "type": "text", "text": b_plain }]).to_string()
                         });
-                    let content_hash = crate::documents::canonical_block_hash(
-                        btype,
-                        &attrs_json,
-                        &content_json,
-                    );
+                    let content_hash =
+                        crate::documents::canonical_block_hash(btype, &attrs_json, &content_json);
                     tx.execute(
                         "INSERT INTO doc_blocks (
                             doc_id, block_uid, block_type, attrs_json, content_json,
@@ -1811,8 +1805,7 @@ fn execute_business_step_tx(
                     before_snap,
                 ));
             };
-            let rb_vals: Value =
-                serde_json::from_str(&rb_vals_json).unwrap_or_else(|_| json!({}));
+            let rb_vals: Value = serde_json::from_str(&rb_vals_json).unwrap_or_else(|_| json!({}));
             let rb_snap = json!({
                 "version": rb_ver,
                 "values": rb_vals,
@@ -2005,10 +1998,8 @@ fn restore_business_step_tx(
                                 .and_then(Value::as_str)
                                 .unwrap_or("[]");
                             let p_txt = pb.get("plain_text").and_then(Value::as_str).unwrap_or("");
-                            let c_hash = pb
-                                .get("content_hash")
-                                .and_then(Value::as_str)
-                                .unwrap_or("");
+                            let c_hash =
+                                pb.get("content_hash").and_then(Value::as_str).unwrap_or("");
                             tx.execute(
                                 "UPDATE doc_blocks
                                  SET content_json = ?1, plain_text = ?2, content_hash = ?3, updated_version = ?4
@@ -2080,10 +2071,8 @@ fn restore_business_step_tx(
                                 .get("block_type")
                                 .and_then(Value::as_str)
                                 .unwrap_or("paragraph");
-                            let attrs_json = pb
-                                .get("attrs_json")
-                                .and_then(Value::as_str)
-                                .unwrap_or("{}");
+                            let attrs_json =
+                                pb.get("attrs_json").and_then(Value::as_str).unwrap_or("{}");
                             let c_json = pb
                                 .get("content_json")
                                 .and_then(Value::as_str)
@@ -2095,7 +2084,9 @@ fn restore_business_step_tx(
                                 .filter(|s| !s.is_empty())
                                 .map(str::to_owned)
                                 .unwrap_or_else(|| {
-                                    crate::documents::canonical_block_hash(btype, attrs_json, c_json)
+                                    crate::documents::canonical_block_hash(
+                                        btype, attrs_json, c_json,
+                                    )
                                 });
                             tx.execute(
                                 "INSERT INTO doc_blocks (
@@ -2126,8 +2117,8 @@ fn restore_business_step_tx(
                             restored_order.push(buid.to_owned());
                         }
                     }
-                    let order_json = serde_json::to_string(&restored_order)
-                        .unwrap_or_else(|_| "[]".to_owned());
+                    let order_json =
+                        serde_json::to_string(&restored_order).unwrap_or_else(|_| "[]".to_owned());
                     tx.execute(
                         "UPDATE doc_documents SET block_order_json = ?1 WHERE id = ?2",
                         params![&order_json, doc_id],
@@ -2184,18 +2175,15 @@ fn restore_business_step_tx(
                 .get("values")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            let restored_map: Map<String, Value> = before_vals
-                .as_object()
-                .cloned()
-                .unwrap_or_default();
+            let restored_map: Map<String, Value> =
+                before_vals.as_object().cloned().unwrap_or_default();
             let mut changed_keys: Vec<String> = Vec::new();
             for k in live_map.keys().chain(restored_map.keys()) {
                 if live_map.get(k) != restored_map.get(k) && !changed_keys.contains(k) {
                     changed_keys.push(k.clone());
                 }
             }
-            let vals_json =
-                serde_json::to_string(&before_vals).unwrap_or_else(|_| "{}".to_owned());
+            let vals_json = serde_json::to_string(&before_vals).unwrap_or_else(|_| "{}".to_owned());
             let tx = conn.unchecked_transaction()?;
             tx.execute(
                 "UPDATE tbl_records
@@ -2656,107 +2644,111 @@ impl AiExecutionService {
 
         let loaded = self
             .pool
-            .read(move |conn| -> Result<Result<PlanLoadInfo, AiExecutionError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_c)? else {
-                    return Ok(Err(AiExecutionError::NotFound(format!(
-                        "project not found: {puid_c}"
-                    ))));
-                };
-                let caller = load_subject_live_access(conn, Some(project_id), &actor_c)?;
-                let base_write = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !caller.satisfies_write_permission(&base_write) {
-                    return Ok(Err(AiExecutionError::Forbidden(
-                        "write permission required to execute AI run".to_owned(),
-                    )));
-                }
+            .read(
+                move |conn| -> Result<Result<PlanLoadInfo, AiExecutionError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_c)? else {
+                        return Ok(Err(AiExecutionError::NotFound(format!(
+                            "project not found: {puid_c}"
+                        ))));
+                    };
+                    let caller = load_subject_live_access(conn, Some(project_id), &actor_c)?;
+                    let base_write = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !caller.satisfies_write_permission(&base_write) {
+                        return Ok(Err(AiExecutionError::Forbidden(
+                            "write permission required to execute AI run".to_owned(),
+                        )));
+                    }
 
-                if let Some(ref ik) = idem_c {
-                    let existing_uid: Option<String> = conn
-                        .query_row(
-                            "SELECT run_uid FROM ai_runs
+                    if let Some(ref ik) = idem_c {
+                        let existing_uid: Option<String> = conn
+                            .query_row(
+                                "SELECT run_uid FROM ai_runs
                              WHERE project_id = ?1 AND idempotency_key = ?2
                              LIMIT 1",
-                            params![project_id, ik],
-                            |r| r.get(0),
-                        )
-                        .optional()?;
-                    if let Some(ref ruid) = existing_uid
-                        && let Some(detail) = load_run_detail_by_uid(conn, project_id, ruid)?
-                    {
-                        return Ok(Ok(PlanLoadInfo {
-                            project_id,
-                            existing_run: Some(detail),
-                            plan_channel: String::new(),
-                            initiator_uid: String::new(),
-                            initiator_kind: String::new(),
-                            executor_uid: String::new(),
-                            executor_kind: String::new(),
-                            canonical_activity_actor: String::new(),
-                            canonical_activity_kind: String::new(),
-                            input_versions_json: "[]".to_owned(),
-                            active_items: Vec::new(),
-                        }));
+                                params![project_id, ik],
+                                |r| r.get(0),
+                            )
+                            .optional()?;
+                        if let Some(ref ruid) = existing_uid
+                            && let Some(detail) = load_run_detail_by_uid(conn, project_id, ruid)?
+                        {
+                            return Ok(Ok(PlanLoadInfo {
+                                project_id,
+                                existing_run: Some(detail),
+                                plan_channel: String::new(),
+                                initiator_uid: String::new(),
+                                initiator_kind: String::new(),
+                                executor_uid: String::new(),
+                                executor_kind: String::new(),
+                                canonical_activity_actor: String::new(),
+                                canonical_activity_kind: String::new(),
+                                input_versions_json: "[]".to_owned(),
+                                active_items: Vec::new(),
+                            }));
+                        }
                     }
-                }
 
-                let Some(plan) = load_stored_plan(conn, project_id, &pluid_c)? else {
-                    return Ok(Err(AiExecutionError::NotFound(format!(
-                        "change plan not found: {pluid_c}"
-                    ))));
-                };
-                let all_items = load_plan_items(conn, &pluid_c)?;
-                let active_items: Vec<_> = all_items
-                    .into_iter()
-                    .filter(|i| i.item_status == "active")
-                    .collect();
-                if active_items.is_empty() {
-                    return Ok(Err(AiExecutionError::Conflict(
-                        "change plan has no active items to execute".to_owned(),
-                    )));
-                }
+                    let Some(plan) = load_stored_plan(conn, project_id, &pluid_c)? else {
+                        return Ok(Err(AiExecutionError::NotFound(format!(
+                            "change plan not found: {pluid_c}"
+                        ))));
+                    };
+                    let all_items = load_plan_items(conn, &pluid_c)?;
+                    let active_items: Vec<_> = all_items
+                        .into_iter()
+                        .filter(|i| i.item_status == "active")
+                        .collect();
+                    if active_items.is_empty() {
+                        return Ok(Err(AiExecutionError::Conflict(
+                            "change plan has no active items to execute".to_owned(),
+                        )));
+                    }
 
-                let init_acc =
-                    load_subject_live_access(conn, Some(project_id), &plan.initiator_uid)?;
-                let exec_acc =
-                    load_subject_live_access(conn, Some(project_id), &plan.executor_uid)?;
-                let initiator_kind = if init_acc.is_agent { "agent" } else { "human" }.to_owned();
-                let executor_kind = if exec_acc.is_agent { "agent" } else { "human" }.to_owned();
+                    let init_acc =
+                        load_subject_live_access(conn, Some(project_id), &plan.initiator_uid)?;
+                    let exec_acc =
+                        load_subject_live_access(conn, Some(project_id), &plan.executor_uid)?;
+                    let initiator_kind =
+                        if init_acc.is_agent { "agent" } else { "human" }.to_owned();
+                    let executor_kind =
+                        if exec_acc.is_agent { "agent" } else { "human" }.to_owned();
 
-                // Canonical activity actor attribution (R05/5.3#1a/#1b):
-                // - Built-in AI: human initiator
-                // - Browser/external Agent: independent canonical agent_uid
-                let is_agent_exec = plan.channel != "builtin_ai"
-                    || executor_kind == "agent"
-                    || initiator_kind == "agent";
-                let (canonical_activity_actor, canonical_activity_kind) = if is_agent_exec {
-                    let ag_uid = resolve_canonical_agent_uid(conn, &plan.executor_uid)?
-                        .or(resolve_canonical_agent_uid(conn, &plan.initiator_uid)?)
-                        .unwrap_or_else(|| plan.executor_uid.clone());
-                    (ag_uid, "agent".to_owned())
-                } else {
-                    (plan.initiator_uid.clone(), "human".to_owned())
-                };
+                    // Canonical activity actor attribution (R05/5.3#1a/#1b):
+                    // - Built-in AI: human initiator
+                    // - Browser/external Agent: independent canonical agent_uid
+                    let is_agent_exec = plan.channel != "builtin_ai"
+                        || executor_kind == "agent"
+                        || initiator_kind == "agent";
+                    let (canonical_activity_actor, canonical_activity_kind) = if is_agent_exec {
+                        let ag_uid = resolve_canonical_agent_uid(conn, &plan.executor_uid)?
+                            .or(resolve_canonical_agent_uid(conn, &plan.initiator_uid)?)
+                            .unwrap_or_else(|| plan.executor_uid.clone());
+                        (ag_uid, "agent".to_owned())
+                    } else {
+                        (plan.initiator_uid.clone(), "human".to_owned())
+                    };
 
-                Ok(Ok(PlanLoadInfo {
-                    project_id,
-                    existing_run: None,
-                    plan_channel: plan.channel,
-                    initiator_uid: plan.initiator_uid,
-                    initiator_kind,
-                    executor_uid: plan.executor_uid,
-                    executor_kind,
-                    canonical_activity_actor,
-                    canonical_activity_kind,
-                    input_versions_json: plan.input_versions_json,
-                    active_items,
-                }))
-            })
+                    Ok(Ok(PlanLoadInfo {
+                        project_id,
+                        existing_run: None,
+                        plan_channel: plan.channel,
+                        initiator_uid: plan.initiator_uid,
+                        initiator_kind,
+                        executor_uid: plan.executor_uid,
+                        executor_kind,
+                        canonical_activity_actor,
+                        canonical_activity_kind,
+                        input_versions_json: plan.input_versions_json,
+                        active_items,
+                    }))
+                },
+            )
             .await??;
 
         if let Some(existing) = loaded.existing_run {
@@ -3560,50 +3552,52 @@ impl AiExecutionService {
         let limit = filter.limit.unwrap_or(50).clamp(1, 200) as i64;
 
         self.pool
-            .read(move |conn| -> Result<Result<Vec<AiRunDetail>, AiExecutionError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiExecutionError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let caller = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !caller.exists
-                    || !caller.is_active
-                    || (!caller.is_root_admin && caller.project_role.is_none())
-                {
-                    return Ok(Err(AiExecutionError::Forbidden(
-                        "project membership required to view AI runs".to_owned(),
-                    )));
-                }
+            .read(
+                move |conn| -> Result<Result<Vec<AiRunDetail>, AiExecutionError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiExecutionError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let caller = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !caller.exists
+                        || !caller.is_active
+                        || (!caller.is_root_admin && caller.project_role.is_none())
+                    {
+                        return Ok(Err(AiExecutionError::Forbidden(
+                            "project membership required to view AI runs".to_owned(),
+                        )));
+                    }
 
-                let mut stmt = conn.prepare(
-                    "SELECT run_uid FROM ai_runs
+                    let mut stmt = conn.prepare(
+                        "SELECT run_uid FROM ai_runs
                      WHERE project_id = ?1
                      ORDER BY created_at_ms DESC, id DESC
                      LIMIT ?2",
-                )?;
-                let run_uids = stmt
-                    .query_map(params![project_id, limit], |r| r.get::<_, String>(0))?
-                    .collect::<Result<Vec<_>, _>>()?;
+                    )?;
+                    let run_uids = stmt
+                        .query_map(params![project_id, limit], |r| r.get::<_, String>(0))?
+                        .collect::<Result<Vec<_>, _>>()?;
 
-                let mut out = Vec::new();
-                for ruid in run_uids {
-                    if let Some(detail) = load_run_detail_by_uid(conn, project_id, &ruid)? {
-                        if let Some(ref pf) = plan_f
-                            && &detail.plan_uid != pf
-                        {
-                            continue;
+                    let mut out = Vec::new();
+                    for ruid in run_uids {
+                        if let Some(detail) = load_run_detail_by_uid(conn, project_id, &ruid)? {
+                            if let Some(ref pf) = plan_f
+                                && &detail.plan_uid != pf
+                            {
+                                continue;
+                            }
+                            if let Some(ref sf) = status_f
+                                && !detail.status.as_str().eq_ignore_ascii_case(sf)
+                            {
+                                continue;
+                            }
+                            out.push(detail);
                         }
-                        if let Some(ref sf) = status_f
-                            && !detail.status.as_str().eq_ignore_ascii_case(sf)
-                        {
-                            continue;
-                        }
-                        out.push(detail);
                     }
-                }
-                Ok(Ok(out))
-            })
+                    Ok(Ok(out))
+                },
+            )
             .await?
     }
 
@@ -3620,28 +3614,30 @@ impl AiExecutionService {
         let ruid = run_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<AiRunDetail, AiExecutionError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiExecutionError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let caller = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !caller.exists
-                    || !caller.is_active
-                    || (!caller.is_root_admin && caller.project_role.is_none())
-                {
-                    return Ok(Err(AiExecutionError::Forbidden(
-                        "project membership required to view AI run".to_owned(),
-                    )));
-                }
-                let Some(detail) = load_run_detail_by_uid(conn, project_id, &ruid)? else {
-                    return Ok(Err(AiExecutionError::NotFound(format!(
-                        "AI run not found: {ruid}"
-                    ))));
-                };
-                Ok(Ok(detail))
-            })
+            .read(
+                move |conn| -> Result<Result<AiRunDetail, AiExecutionError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiExecutionError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let caller = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !caller.exists
+                        || !caller.is_active
+                        || (!caller.is_root_admin && caller.project_role.is_none())
+                    {
+                        return Ok(Err(AiExecutionError::Forbidden(
+                            "project membership required to view AI run".to_owned(),
+                        )));
+                    }
+                    let Some(detail) = load_run_detail_by_uid(conn, project_id, &ruid)? else {
+                        return Ok(Err(AiExecutionError::NotFound(format!(
+                            "AI run not found: {ruid}"
+                        ))));
+                    };
+                    Ok(Ok(detail))
+                },
+            )
             .await?
     }
 

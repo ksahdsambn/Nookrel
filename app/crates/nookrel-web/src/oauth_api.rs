@@ -139,7 +139,10 @@ fn percent_decode_form(raw: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn parse_form_or_json_fields(headers: &HeaderMap, raw: &Bytes) -> Result<HashMap<String, String>, String> {
+fn parse_form_or_json_fields(
+    headers: &HeaderMap,
+    raw: &Bytes,
+) -> Result<HashMap<String, String>, String> {
     let ct = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -304,13 +307,21 @@ async fn get_authorize_context(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !active.account_kind.eq_ignore_ascii_case("human") {
         return api_err(
             StatusCode::FORBIDDEN,
@@ -326,9 +337,9 @@ async fn get_authorize_context(
         .build_authorize_context(&active.user_uid, query, &origin, None)
         .await
     {
-        Ok(context) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "context": context }))).into_response())
-        }
+        Ok(context) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "context": context }))).into_response(),
+        ),
         Err(e) => map_oauth_api_error(e, rid),
     }
 }
@@ -345,13 +356,21 @@ async fn post_authorize_decision(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !active.account_kind.eq_ignore_ascii_case("human") {
         return api_err(
             StatusCode::FORBIDDEN,
@@ -534,13 +553,21 @@ async fn list_delegations(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !active.account_kind.eq_ignore_ascii_case("human") {
         return api_err(
             StatusCode::FORBIDDEN,
@@ -581,13 +608,21 @@ async fn revoke_delegation(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !active.account_kind.eq_ignore_ascii_case("human") {
         return api_err(
             StatusCode::FORBIDDEN,

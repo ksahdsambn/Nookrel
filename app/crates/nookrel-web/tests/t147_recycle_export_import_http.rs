@@ -153,8 +153,10 @@ async fn t147_http_archived_export_tamper_reimport_permissions_and_recycle_bin()
         .read({
             let u = alice_uid.clone();
             move |conn| {
-                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| r.get(0))
-                    .map_err(Into::into)
+                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| {
+                    r.get(0)
+                })
+                .map_err(Into::into)
             }
         })
         .await
@@ -355,7 +357,10 @@ async fn t147_http_archived_export_tamper_reimport_permissions_and_recycle_bin()
         .await
         .expect("bad verify");
     assert_eq!(bad_verify.status().as_u16(), 422);
-    assert_eq!(resp_json(bad_verify).await["code"], "EXPORT_CHECKSUM_MISMATCH");
+    assert_eq!(
+        resp_json(bad_verify).await["code"],
+        "EXPORT_CHECKSUM_MISMATCH"
+    );
 
     // Re-import -> 201 pending_permission_confirm -> confirm-permissions -> 200 completed!
     let imp_resp = client
@@ -385,7 +390,9 @@ async fn t147_http_archived_export_tamper_reimport_permissions_and_recycle_bin()
 
     // Before confirm: alice gets 404/403 on reimported project
     let alice_before = client
-        .get(format!("{origin}/api/v1/projects/{new_puid}/tasks/workspace"))
+        .get(format!(
+            "{origin}/api/v1/projects/{new_puid}/tasks/workspace"
+        ))
         .header("Cookie", &alice_cookie)
         .send()
         .await
@@ -416,7 +423,9 @@ async fn t147_http_archived_export_tamper_reimport_permissions_and_recycle_bin()
 
     // After confirm: alice can access the reimported project!
     let alice_after = client
-        .get(format!("{origin}/api/v1/projects/{new_puid}/tasks/workspace"))
+        .get(format!(
+            "{origin}/api/v1/projects/{new_puid}/tasks/workspace"
+        ))
         .header("Cookie", &alice_cookie)
         .send()
         .await
@@ -501,9 +510,7 @@ async fn t147_http_archived_export_tamper_reimport_permissions_and_recycle_bin()
         .expect("re-delete task");
 
     let purge = client
-        .post(format!(
-            "{origin}/api/v1/recycle-bin/task/{task_uid}/purge"
-        ))
+        .post(format!("{origin}/api/v1/recycle-bin/task/{task_uid}/purge"))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)

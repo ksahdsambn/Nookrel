@@ -118,7 +118,12 @@ async fn c01_dual_client_login_secure_cookie_single_and_all_logout_and_expiry() 
         sessions.validate_session(&c1.raw_token, 4_100).await,
         Err(SessionError::InvalidSession)
     );
-    assert!(sessions.validate_session(&c2.raw_token, 4_100).await.is_ok());
+    assert!(
+        sessions
+            .validate_session(&c2.raw_token, 4_100)
+            .await
+            .is_ok()
+    );
 
     // 2. Logout all devices: client 2 also revoked!
     assert_eq!(
@@ -199,7 +204,10 @@ async fn c02_csrf_origin_rotation_reauth_and_bilingual_locale_isolation() {
         .unwrap();
     assert_eq!(s1.effective_locale, "en");
 
-    let active1 = sessions.validate_session(&s1.raw_token, 2_000).await.unwrap();
+    let active1 = sessions
+        .validate_session(&s1.raw_token, 2_000)
+        .await
+        .unwrap();
 
     // 2. Cross-site Origin & CSRF checks
     assert_eq!(
@@ -220,13 +228,15 @@ async fn c02_csrf_origin_rotation_reauth_and_bilingual_locale_isolation() {
         ),
         Err(SessionError::InvalidCsrfToken)
     );
-    assert!(verify_write_origin_and_csrf(
-        &active1,
-        "https://nookrel.example",
-        Some("https://nookrel.example"),
-        Some(&active1.csrf_token),
-    )
-    .is_ok());
+    assert!(
+        verify_write_origin_and_csrf(
+            &active1,
+            "https://nookrel.example",
+            Some("https://nookrel.example"),
+            Some(&active1.csrf_token),
+        )
+        .is_ok()
+    );
 
     // 3. Session rotation on privilege change invalidates old token immediately
     let (_new_uid, new_tok, _new_csrf) = sessions
@@ -245,7 +255,14 @@ async fn c02_csrf_origin_rotation_reauth_and_bilingual_locale_isolation() {
         Err(SessionError::ReauthRequired)
     );
     sessions
-        .reauthenticate(&auth, &rotated, "reauth-1", "UserOnePass#2026", "10.0.1.1", 400_000)
+        .reauthenticate(
+            &auth,
+            &rotated,
+            "reauth-1",
+            "UserOnePass#2026",
+            "10.0.1.1",
+            400_000,
+        )
         .await
         .unwrap();
     let refreshed = sessions.validate_session(&new_tok, 400_100).await.unwrap();

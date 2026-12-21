@@ -28,9 +28,13 @@ pub fn ai_context_routes() -> Router<WebState> {
 
 fn map_ai_context_err(err: AiContextError, rid: String) -> Response {
     match err {
-        AiContextError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiContextError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiContextError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",

@@ -65,9 +65,13 @@ pub(crate) fn map_blueprint_err(err: AiTableBlueprintError, rid: String) -> Resp
             m,
             rid,
         ),
-        AiTableBlueprintError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiTableBlueprintError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiTableBlueprintError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -127,13 +131,9 @@ pub(crate) fn map_blueprint_err(err: AiTableBlueprintError, rid: String) -> Resp
             )
                 .into_response(),
         ),
-        AiTableBlueprintError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiTableBlueprintError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiTableBlueprintError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiTableBlueprintError::Table(e) => api_err(
             StatusCode::BAD_REQUEST,

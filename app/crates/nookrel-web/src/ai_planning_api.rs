@@ -86,9 +86,13 @@ pub(crate) fn map_planning_err(err: AiProjectPlanningError, rid: String) -> Resp
             m,
             rid,
         ),
-        AiProjectPlanningError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiProjectPlanningError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiProjectPlanningError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -96,13 +100,9 @@ pub(crate) fn map_planning_err(err: AiProjectPlanningError, rid: String) -> Resp
             m,
             rid,
         ),
-        AiProjectPlanningError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiProjectPlanningError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiProjectPlanningError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiProjectPlanningError::Db(e) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -233,7 +233,11 @@ async fn get_project_plan(
         .await
     {
         Ok(project_plan) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "project_plan": project_plan }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "project_plan": project_plan })),
+            )
+                .into_response(),
         ),
         Err(e) => map_planning_err(e, rid),
     }
@@ -275,11 +279,22 @@ async fn patch_project_plan_items(
 
     match services
         .ai_project_planning
-        .patch_project_plan_items(&active.user_uid, is_root, &rid, &project_plan_uid, body, None)
+        .patch_project_plan_items(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_plan_uid,
+            body,
+            None,
+        )
         .await
     {
         Ok(project_plan) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "project_plan": project_plan }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "project_plan": project_plan })),
+            )
+                .into_response(),
         ),
         Err(e) => map_planning_err(e, rid),
     }
@@ -400,7 +415,14 @@ async fn preview_doc_to_tasks(
 
     match services
         .ai_project_planning
-        .preview_doc_to_tasks(&active.user_uid, is_root, &rid, &project_uid, &doc_uid, input)
+        .preview_doc_to_tasks(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &doc_uid,
+            input,
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::CREATED, Json(res)).into_response()),

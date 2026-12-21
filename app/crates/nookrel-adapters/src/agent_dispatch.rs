@@ -264,7 +264,11 @@ pub struct AgentLeaseRenewReceipt {
 // ============================================================================
 
 fn ct_eq_bytes(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
 
 fn is_token_char(b: u8) -> bool {
@@ -316,10 +320,7 @@ pub fn sanitize_agent_process_summary(raw: &str) -> String {
     while i < len {
         // 1. Check `Bearer <token>` (case-insensitive, word boundary)
         let at_word_boundary = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
-        if at_word_boundary
-            && i + 7 <= len
-            && bytes[i..i + 7].eq_ignore_ascii_case(b"bearer ")
-        {
+        if at_word_boundary && i + 7 <= len && bytes[i..i + 7].eq_ignore_ascii_case(b"bearer ") {
             out.push_str("Bearer [REDACTED]");
             i += 7;
             while i < len && bytes[i].is_ascii_whitespace() {
@@ -373,7 +374,10 @@ pub fn sanitize_agent_process_summary(raw: &str) -> String {
                         let mut val_end = val_start;
                         while val_end < len
                             && !bytes[val_end].is_ascii_whitespace()
-                            && !matches!(bytes[val_end], b',' | b';' | b')' | b']' | b'}' | b'"' | b'\'')
+                            && !matches!(
+                                bytes[val_end],
+                                b',' | b';' | b')' | b']' | b'}' | b'"' | b'\''
+                            )
                         {
                             val_end += 1;
                         }
@@ -723,8 +727,8 @@ fn run_preflight_in_tx(
         (None, Some(b)) => Some(b),
         (None, None) => None,
     };
-    let recently_connected =
-        last_connected_at_ms.is_some_and(|ts| now_ms.saturating_sub(ts) <= RECENT_CONNECTION_WINDOW_MS);
+    let recently_connected = last_connected_at_ms
+        .is_some_and(|ts| now_ms.saturating_sub(ts) <= RECENT_CONNECTION_WINDOW_MS);
     let offline_warning = !recently_connected;
 
     // Detect duplicate active tasks (same project, non-cancelled, status != 'done').
@@ -758,8 +762,8 @@ fn run_preflight_in_tx(
         })?;
         for row in rows {
             let (tuid, ttitle, tstatus, dexec, dagent, dgoal, dkey) = row?;
-            let key_match = dedupe_key.is_some()
-                && dkey.as_deref().map(str::trim) == dedupe_key.map(str::trim);
+            let key_match =
+                dedupe_key.is_some() && dkey.as_deref().map(str::trim) == dedupe_key.map(str::trim);
             let title_or_goal_match = dagent == agent_uid
                 && ((!norm_title.is_empty() && ttitle.trim().to_ascii_lowercase() == norm_title)
                     || (!norm_goal.is_empty() && dgoal.trim().to_ascii_lowercase() == norm_goal));
@@ -1173,21 +1177,23 @@ impl AgentDispatchService {
 
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<DispatchPreflightReport, AgentDispatchError> {
-                    let (project_id, _, _) =
-                        resolve_actor_project_access(conn, &puid, &actor, true)?;
-                    let ctx = run_preflight_in_tx(
-                        conn,
-                        project_id,
-                        &auid,
-                        &title,
-                        &goal,
-                        &req_cats,
-                        dedupe_key.as_deref(),
-                        now_ms,
-                    )?;
-                    Ok(ctx.report)
-                })())
+                Ok(
+                    (|| -> Result<DispatchPreflightReport, AgentDispatchError> {
+                        let (project_id, _, _) =
+                            resolve_actor_project_access(conn, &puid, &actor, true)?;
+                        let ctx = run_preflight_in_tx(
+                            conn,
+                            project_id,
+                            &auid,
+                            &title,
+                            &goal,
+                            &req_cats,
+                            dedupe_key.as_deref(),
+                            now_ms,
+                        )?;
+                        Ok(ctx.report)
+                    })(),
+                )
             })
             .await
             .map_err(AgentDispatchError::from)?
@@ -1552,9 +1558,11 @@ impl AgentDispatchService {
                     let (project_id, clean_puid, _) =
                         resolve_actor_project_access(&tx, &puid, &actor, false)?;
                     let _ = reclaim_expired_leases_tx(&tx, Some(&clean_puid), now_ms)?;
-                    let detail = load_dispatch_by_task_uid(&tx, project_id, &tuid)?
-                        .ok_or_else(|| {
-                            AgentDispatchError::NotFound(format!("dispatch for task '{tuid}' not found"))
+                    let detail =
+                        load_dispatch_by_task_uid(&tx, project_id, &tuid)?.ok_or_else(|| {
+                            AgentDispatchError::NotFound(format!(
+                                "dispatch for task '{tuid}' not found"
+                            ))
                         })?;
                     tx.commit()?;
                     Ok(detail)
@@ -2559,7 +2567,10 @@ impl AgentDispatchService {
             _ => "rest".to_owned(),
         };
         let clean_kind = kind.trim().to_ascii_lowercase();
-        if !matches!(clean_kind.as_str(), "missing_permission" | "blocked" | "failed") {
+        if !matches!(
+            clean_kind.as_str(),
+            "missing_permission" | "blocked" | "failed"
+        ) {
             return Err(AgentDispatchError::InvalidInput(
                 "kind must be 'missing_permission', 'blocked', or 'failed'".to_owned(),
             ));
@@ -3871,18 +3882,19 @@ impl AgentDispatchService {
         let tuid = task_uid.trim().to_owned();
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<Vec<AgentDeliveryRecord>, AgentDispatchError> {
-                    let (project_id, _, _) =
-                        resolve_actor_project_access(conn, &puid, &actor, false)?;
-                    let Some(disp) = load_dispatch_by_task_uid(conn, project_id, &tuid)? else {
-                        return Err(AgentDispatchError::NotFound(format!(
-                            "dispatch for task '{tuid}' not found"
-                        )));
-                    };
-                    let assigner_ok =
-                        assigner_can_review_live(conn, project_id, &disp.assigner_user_uid)?;
-                    let mut stmt = conn.prepare(
-                        "SELECT delivery_uid, dispatch_uid, task_uid, project_uid, agent_uid,
+                Ok(
+                    (|| -> Result<Vec<AgentDeliveryRecord>, AgentDispatchError> {
+                        let (project_id, _, _) =
+                            resolve_actor_project_access(conn, &puid, &actor, false)?;
+                        let Some(disp) = load_dispatch_by_task_uid(conn, project_id, &tuid)? else {
+                            return Err(AgentDispatchError::NotFound(format!(
+                                "dispatch for task '{tuid}' not found"
+                            )));
+                        };
+                        let assigner_ok =
+                            assigner_can_review_live(conn, project_id, &disp.assigner_user_uid)?;
+                        let mut stmt = conn.prepare(
+                            "SELECT delivery_uid, dispatch_uid, task_uid, project_uid, agent_uid,
                                 revision_no, channel, deliverable_links_json, change_summary,
                                 verification_passed, verification_report_json, status,
                                 effective_reviewer_uid, reviewer_takeover, decided_by_uid,
@@ -3890,17 +3902,18 @@ impl AgentDispatchService {
                          FROM agent_task_deliveries
                          WHERE project_id = ?1 AND task_uid = ?2
                          ORDER BY revision_no ASC",
-                    )?;
-                    let mut out = Vec::new();
-                    for r in stmt.query_map(params![project_id, tuid], map_delivery_row)? {
-                        let mut rec = r?;
-                        if rec.status == "pending_review" && !assigner_ok {
-                            rec.reviewer_takeover = true;
+                        )?;
+                        let mut out = Vec::new();
+                        for r in stmt.query_map(params![project_id, tuid], map_delivery_row)? {
+                            let mut rec = r?;
+                            if rec.status == "pending_review" && !assigner_ok {
+                                rec.reviewer_takeover = true;
+                            }
+                            out.push(rec);
                         }
-                        out.push(rec);
-                    }
-                    Ok(out)
-                })())
+                        Ok(out)
+                    })(),
+                )
             })
             .await
             .map_err(AgentDispatchError::from)?
@@ -4502,7 +4515,9 @@ fn verify_active_lease_tx(
             request_id,
             caller_agent_uid,
             "agent.dispatch_lease_denied",
-            &format!("project={project_uid},task={task_uid},channel={channel},reason=project_archived"),
+            &format!(
+                "project={project_uid},task={task_uid},channel={channel},reason=project_archived"
+            ),
         );
         return Err(AgentDispatchError::CodedConflict {
             code: "PROJECT_ARCHIVED",
@@ -4517,7 +4532,9 @@ fn verify_active_lease_tx(
             request_id,
             caller_agent_uid,
             "agent.dispatch_lease_denied",
-            &format!("project={project_uid},task={task_uid},channel={channel},reason=missing_tasks_grant"),
+            &format!(
+                "project={project_uid},task={task_uid},channel={channel},reason=missing_tasks_grant"
+            ),
         );
         return Err(AgentDispatchError::Forbidden(
             "agent lacks tasks grant on this project".to_owned(),

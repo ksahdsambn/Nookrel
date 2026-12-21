@@ -168,7 +168,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
 
     // 2. Instantiate renewal_reminder (default disabled!) -> enable -> dispatch twice -> dedup!
     let r_resp = client
-        .post(format!("{origin}/api/v1/projects/{puid}/automations/from-template"))
+        .post(format!(
+            "{origin}/api/v1/projects/{puid}/automations/from-template"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -195,7 +197,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
 
     let ev1 = resp_json(
         client
-            .post(format!("{origin}/api/v1/projects/{puid}/automations/dispatch-event"))
+            .post(format!(
+                "{origin}/api/v1/projects/{puid}/automations/dispatch-event"
+            ))
             .header("Cookie", &root_cookie)
             .header("Origin", &origin)
             .header("X-CSRF-Token", &root_csrf)
@@ -217,7 +221,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
 
     let ev2 = resp_json(
         client
-            .post(format!("{origin}/api/v1/projects/{puid}/automations/dispatch-event"))
+            .post(format!(
+                "{origin}/api/v1/projects/{puid}/automations/dispatch-event"
+            ))
             .header("Cookie", &root_cookie)
             .header("Origin", &origin)
             .header("X-CSRF-Token", &root_csrf)
@@ -338,7 +344,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
 
     let status_f = resp_json(
         client
-            .post(format!("{origin}/api/v1/projects/{puid}/tables/{tuid}/fields"))
+            .post(format!(
+                "{origin}/api/v1/projects/{puid}/tables/{tuid}/fields"
+            ))
             .header("Cookie", &root_cookie)
             .header("Origin", &origin)
             .header("X-CSRF-Token", &root_csrf)
@@ -357,7 +365,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
 
     let cat_f = resp_json(
         client
-            .post(format!("{origin}/api/v1/projects/{puid}/tables/{tuid}/fields"))
+            .post(format!(
+                "{origin}/api/v1/projects/{puid}/tables/{tuid}/fields"
+            ))
             .header("Cookie", &root_cookie)
             .header("Origin", &origin)
             .header("X-CSRF-Token", &root_csrf)
@@ -403,7 +413,9 @@ async fn t145_http_templates_dispatch_webhook_inbound_and_field_delete_preview()
     assert_eq!(af_cfg.status().as_u16(), 200);
 
     let dep_rule_resp = client
-        .post(format!("{origin}/api/v1/projects/{puid}/automations/from-template"))
+        .post(format!(
+            "{origin}/api/v1/projects/{puid}/automations/from-template"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)

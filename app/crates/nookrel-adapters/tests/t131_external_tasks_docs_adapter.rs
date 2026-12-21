@@ -255,7 +255,11 @@ async fn t131_tasks_comments_docs_approval_conflicts_and_agent_delivery_guard() 
         .list_tasks(&caller1, &proj.project_uid, ExtListTasksQuery::default())
         .await
         .expect("list tasks");
-    assert_eq!(empty_tasks.items.len(), 0, "rejected/missing approval must produce ZERO writes");
+    assert_eq!(
+        empty_tasks.items.len(),
+        0,
+        "rejected/missing approval must produce ZERO writes"
+    );
 
     // 2. Single-use human-approved `approval_uid`: first write succeeds & consumes approval, second fails!
     seed_approval(
@@ -455,7 +459,13 @@ async fn t131_tasks_comments_docs_approval_conflicts_and_agent_delivery_guard() 
         .expect("create comment");
     assert_eq!(cmt.author_kind, "agent");
     let cmts = ext
-        .list_task_comments(&caller1, &proj.project_uid, &task_agent.task_uid, None, Some(10))
+        .list_task_comments(
+            &caller1,
+            &proj.project_uid,
+            &task_agent.task_uid,
+            None,
+            Some(10),
+        )
         .await
         .expect("list comments");
     assert_eq!(cmts.items.len(), 1);

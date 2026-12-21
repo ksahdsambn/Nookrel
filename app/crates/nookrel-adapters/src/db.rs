@@ -3751,7 +3751,9 @@ impl DbPool {
         for sender in &self.reader_txs {
             let (tx, rx) = oneshot::channel::<Result<(), DbError>>();
             let job: DbTask = Box::new(move |conn| {
-                let res = conn.execute_batch("PRAGMA shrink_memory;").map_err(DbError::from);
+                let res = conn
+                    .execute_batch("PRAGMA shrink_memory;")
+                    .map_err(DbError::from);
                 let _ = tx.send(res);
             });
             sender.send(job).await.map_err(|_| DbError::WorkerClosed)?;

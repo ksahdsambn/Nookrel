@@ -89,7 +89,10 @@ async fn upload_bytes(
         .header("x-csrf-token", csrf)
         .body(Body::from(bytes.to_vec()))
         .unwrap();
-    assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::OK
+    );
 
     let (st, done, _) = send_json(
         app,
@@ -233,7 +236,12 @@ async fn t053_chinese_md_json_rotated_jpeg_scanned_pdf_and_zip_previews() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(p2["source_anchor"], "line:51");
-    assert!(p2["text"].as_str().unwrap().contains("第60行：中文需求说明"));
+    assert!(
+        p2["text"]
+            .as_str()
+            .unwrap()
+            .contains("第60行：中文需求说明")
+    );
 
     // 2. JSON preview (pretty-printed & sanitized)
     let json_fuid = upload_bytes(
@@ -374,7 +382,10 @@ async fn t053_chinese_md_json_rotated_jpeg_scanned_pdf_and_zip_previews() {
     assert_eq!(zp["preview_kind"], "archive");
     assert!(zp["text"].is_null());
     assert_eq!(zp["archive_entries"][0]["name"], "docs/说明.txt");
-    assert_eq!(zp["archive_entries"][0]["source_anchor"], "entry:docs/说明.txt");
+    assert_eq!(
+        zp["archive_entries"][0]["source_anchor"],
+        "entry:docs/说明.txt"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

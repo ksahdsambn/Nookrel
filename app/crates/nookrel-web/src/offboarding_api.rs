@@ -79,13 +79,21 @@ async fn preview_offboarding(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !is_root_admin(&svc, active.user_id).await {
         return map_off_err(&OffboardingError::Forbidden, rid);
     }
@@ -157,19 +165,31 @@ async fn list_agents(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !is_root_admin(&svc, active.user_id).await {
         return map_off_err(&OffboardingError::Forbidden, rid);
     }
     match svc.offboarding.list_agents().await {
         Ok(agents) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "agents": agents }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "agents": agents })),
+            )
+                .into_response(),
         ),
         Err(e) => map_off_err(&e, rid),
     }
@@ -257,7 +277,13 @@ async fn transfer_agent_owner(
     }
     match svc
         .offboarding
-        .transfer_agent_owner(&active.user_uid, &agent_uid, &body.owner_user_uid, &rid, now_ms())
+        .transfer_agent_owner(
+            &active.user_uid,
+            &agent_uid,
+            &body.owner_user_uid,
+            &rid,
+            now_ms(),
+        )
         .await
     {
         Ok(agent) => with_private_headers((StatusCode::OK, Json(agent)).into_response()),
@@ -332,7 +358,14 @@ async fn issue_agent_credential(
     let root = is_root_admin(&svc, active.user_id).await;
     match svc
         .offboarding
-        .issue_agent_credential(root, &active.user_uid, &agent_uid, &body.label, &rid, now_ms())
+        .issue_agent_credential(
+            root,
+            &active.user_uid,
+            &agent_uid,
+            &body.label,
+            &rid,
+            now_ms(),
+        )
         .await
     {
         Ok(cred) => with_private_headers((StatusCode::CREATED, Json(cred)).into_response()),
@@ -408,8 +441,17 @@ async fn get_workspace_settings(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await
+    if let Err(r) = require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -473,7 +515,10 @@ pub fn offboarding_routes() -> Router<WebState> {
             post(execute_handover),
         )
         .route("/api/v1/agents", get(list_agents).post(create_agent))
-        .route("/api/v1/agents/{agent_uid}/owner", post(transfer_agent_owner))
+        .route(
+            "/api/v1/agents/{agent_uid}/owner",
+            post(transfer_agent_owner),
+        )
         .route("/api/v1/agents/{agent_uid}/status", post(set_agent_status))
         .route(
             "/api/v1/agents/{agent_uid}/credentials",

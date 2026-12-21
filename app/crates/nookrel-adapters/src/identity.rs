@@ -86,7 +86,9 @@ pub fn normalize_email(raw: Option<&str>) -> Result<Option<String>, IdentityErro
         return Ok(None);
     }
     if trimmed.len() > 254 || trimmed.chars().any(char::is_whitespace) {
-        return Err(IdentityError::InvalidEmail("invalid length or whitespace".to_owned()));
+        return Err(IdentityError::InvalidEmail(
+            "invalid length or whitespace".to_owned(),
+        ));
     }
     let norm = trimmed.to_ascii_lowercase();
     let mut parts = norm.split('@');
@@ -99,7 +101,9 @@ pub fn normalize_email(raw: Option<&str>) -> Result<Option<String>, IdentityErro
         || domain.starts_with('.')
         || domain.ends_with('.')
     {
-        return Err(IdentityError::InvalidEmail("invalid email syntax".to_owned()));
+        return Err(IdentityError::InvalidEmail(
+            "invalid email syntax".to_owned(),
+        ));
     }
     Ok(Some(norm))
 }
@@ -408,7 +412,12 @@ pub fn insert_user(
             conn.execute(
                 "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                  VALUES (?1, ?2, 'auth.user_create', 'allowed', ?3, ?4)",
-                params![request_id, actor_id, format!("created user {user_uid}"), now],
+                params![
+                    request_id,
+                    actor_id,
+                    format!("created user {user_uid}"),
+                    now
+                ],
             )
             .map_err(|e| IdentityError::Db(e.to_string()))?;
             Ok(CreatedUser {

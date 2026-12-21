@@ -281,7 +281,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         Some(json!({ "config": initial_secret_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "set initial secret policy failed: {pol_res}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "set initial secret policy failed: {pol_res}"
+    );
 
     let records_uri = format!("/api/v1/projects/{puid}/tables/{tuid}/records");
     let preview_uri = format!("/api/v1/projects/{puid}/tables/{tuid}/batch-jobs/preview");
@@ -305,7 +309,13 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         &records_uri,
         Some(&own_c),
         Some(&own_csrf),
-        Some(create_rec("Alpha Task", "todo", "CODE-1", 10, "TOP-SECRET-1")),
+        Some(create_rec(
+            "Alpha Task",
+            "todo",
+            "CODE-1",
+            10,
+            "TOP-SECRET-1",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "create R1 failed: {r1_body}");
@@ -317,7 +327,13 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         &records_uri,
         Some(&own_c),
         Some(&own_csrf),
-        Some(create_rec("=SUM(A1:A2)", "todo", "CODE-2", 20, "TOP-SECRET-2")),
+        Some(create_rec(
+            "=SUM(A1:A2)",
+            "todo",
+            "CODE-2",
+            20,
+            "TOP-SECRET-2",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "create R2 failed: {r2_body}");
@@ -329,7 +345,13 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         &records_uri,
         Some(&own_c),
         Some(&own_csrf),
-        Some(create_rec("Gamma Task", "todo", "CODE-3", 30, "TOP-SECRET-3")),
+        Some(create_rec(
+            "Gamma Task",
+            "todo",
+            "CODE-3",
+            30,
+            "TOP-SECRET-3",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "create R3 failed: {r3_body}");
@@ -341,10 +363,20 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         &records_uri,
         Some(&own_c),
         Some(&own_csrf),
-        Some(create_rec("Other Done", "done", "CODE-OTHER", 99, "TOP-SECRET-OTHER")),
+        Some(create_rec(
+            "Other Done",
+            "done",
+            "CODE-OTHER",
+            99,
+            "TOP-SECRET-OTHER",
+        )),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create R_OTHER failed: {r_other_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create R_OTHER failed: {r_other_body}"
+    );
     let r_other = r_other_body["record"]["record_uid"]
         .as_str()
         .unwrap()
@@ -363,7 +395,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer must not preview: {vw_prev}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer must not preview: {vw_prev}"
+    );
 
     // =========================================================================
     // Scenario 1: `all_filtered` frozen snapshot + new R4 + R2 conflict + CSV + retry-failed-only
@@ -394,7 +430,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "preview all_filtered failed: {job_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "preview all_filtered failed: {job_prev}"
+    );
     let job_uid = job_prev["job_uid"].as_str().unwrap().to_owned();
     assert_eq!(job_prev["scope"], "all_filtered");
     assert_eq!(job_prev["status"], "previewed");
@@ -441,7 +481,13 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         &records_uri,
         Some(&own_c),
         Some(&own_csrf),
-        Some(create_rec("Inserted After Preview", "todo", "CODE-4", 40, "TOP-SECRET-4")),
+        Some(create_rec(
+            "Inserted After Preview",
+            "todo",
+            "CODE-4",
+            40,
+            "TOP-SECRET-4",
+        )),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "create R4 failed: {r4_body}");
@@ -537,7 +583,10 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(r2_detail["record"]["version"], 2, "R2 must not be overwritten");
+    assert_eq!(
+        r2_detail["record"]["version"], 2,
+        "R2 must not be overwritten"
+    );
     assert_eq!(r2_detail["record"]["values"][&f_status], "todo");
     assert_eq!(r2_detail["record"]["values"][&f_score], 25);
 
@@ -551,7 +600,10 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(r4_detail["record"]["version"], 1, "R4 must be completely untouched");
+    assert_eq!(
+        r4_detail["record"]["version"], 1,
+        "R4 must be completely untouched"
+    );
     assert_eq!(r4_detail["record"]["values"][&f_status], "todo");
     assert_eq!(r4_detail["record"]["values"][&f_score], 40);
 
@@ -598,7 +650,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         csv_lines[0],
         "item_index,record_uid,record_title,expected_version,status,error_code,error_message,retry_count"
     );
-    assert!(csv_lines[1].contains(&r2), "CSV row must include R2: {}", csv_lines[1]);
+    assert!(
+        csv_lines[1].contains(&r2),
+        "CSV row must include R2: {}",
+        csv_lines[1]
+    );
     assert!(
         csv_lines[1].contains("RECORD_VERSION_CONFLICT"),
         "CSV row must include RECORD_VERSION_CONFLICT: {}",
@@ -616,7 +672,10 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
     );
     assert!(!csv_body.contains(&r1), "CSV must not contain succeeded R1");
     assert!(!csv_body.contains(&r3), "CSV must not contain succeeded R3");
-    assert!(!csv_body.contains(&r4), "CSV must not contain out-of-snapshot R4");
+    assert!(
+        !csv_body.contains(&r4),
+        "CSV must not contain out-of-snapshot R4"
+    );
 
     // Retry failed without accepting latest version -> R2 stays failed (retry_count = 1), R1/R3 untouched
     let retry_uri = format!("{job_uri}/retry-failed");
@@ -629,7 +688,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         None, // empty body must default gracefully!
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "retry-failed (empty body) failed: {retry_keep}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "retry-failed (empty body) failed: {retry_keep}"
+    );
     assert_eq!(retry_keep["status"], "partial_failed");
     assert_eq!(find_item(&retry_keep, &r2)["status"], "failed");
     assert_eq!(find_item(&retry_keep, &r2)["retry_count"], 1);
@@ -646,7 +709,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         Some(json!({ "accept_latest_version_for_conflicts": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "retry-failed accept latest failed: {retry_ok}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "retry-failed accept latest failed: {retry_ok}"
+    );
     assert_eq!(retry_ok["status"], "committed");
     assert_eq!(retry_ok["succeeded_count"], 3);
     assert_eq!(retry_ok["failed_count"], 0);
@@ -677,7 +744,10 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         )
         .await;
         assert_eq!(st, StatusCode::OK);
-        assert_eq!(det["record"]["version"], exp_ver, "version mismatch for {uid}");
+        assert_eq!(
+            det["record"]["version"], exp_ver,
+            "version mismatch for {uid}"
+        );
         assert_eq!(det["record"]["values"][&f_status], exp_status);
         assert_eq!(det["record"]["values"][&f_score], exp_score);
     }
@@ -687,7 +757,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         send_raw(&app, "GET", &errors_csv_uri, Some(&own_c), None, None).await;
     assert_eq!(st, StatusCode::OK);
     let csv_after_lines: Vec<&str> = csv_after.lines().filter(|l| !l.trim().is_empty()).collect();
-    assert_eq!(csv_after_lines.len(), 1, "expected header only after full retry: {csv_after}");
+    assert_eq!(
+        csv_after_lines.len(),
+        1,
+        "expected header only after full retry: {csv_after}"
+    );
 
     // =========================================================================
     // Scenario 2: `selected` & `current_page` scopes + UNIQUE_VIOLATION + `override_updates`
@@ -704,7 +778,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "preview selected failed: {sel_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "preview selected failed: {sel_prev}"
+    );
     assert_eq!(sel_prev["scope"], "selected");
     assert_eq!(sel_prev["total_count"], 2);
     let sel_job_uid = sel_prev["job_uid"].as_str().unwrap().to_owned();
@@ -736,7 +814,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "preview current_page failed: {page_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "preview current_page failed: {page_prev}"
+    );
     assert_eq!(page_prev["scope"], "current_page");
     let page_job_uid = page_prev["job_uid"].as_str().unwrap().to_owned();
 
@@ -749,11 +831,18 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "commit current_page failed: {page_commit}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "commit current_page failed: {page_commit}"
+    );
     assert_eq!(page_commit["status"], "partial_failed");
     assert_eq!(find_item(&page_commit, &r3)["status"], "succeeded");
     assert_eq!(find_item(&page_commit, &r4)["status"], "failed");
-    assert_eq!(find_item(&page_commit, &r4)["error_code"], "UNIQUE_VIOLATION");
+    assert_eq!(
+        find_item(&page_commit, &r4)["error_code"],
+        "UNIQUE_VIOLATION"
+    );
 
     // Retry failed R4 with `override_updates` fixing unique code; R3 stays untouched
     let (st, _, page_retry) = send_json(
@@ -767,7 +856,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "retry override_updates failed: {page_retry}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "retry override_updates failed: {page_retry}"
+    );
     assert_eq!(page_retry["status"], "committed");
     assert_eq!(find_item(&page_retry, &r4)["status"], "succeeded");
     assert_eq!(find_item(&page_retry, &r4)["retry_count"], 1);
@@ -800,7 +893,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "editor secret preview failed: {sec_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "editor secret preview failed: {sec_prev}"
+    );
     let sec_job_uid = sec_prev["job_uid"].as_str().unwrap().to_owned();
 
     // Admin tightens sensitive column policy to admin-only (removing "editor" from view & edit)
@@ -825,7 +922,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         Some(json!({ "config": tightened_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "tighten sensitive policy failed: {tight_res}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "tighten sensitive policy failed: {tight_res}"
+    );
 
     // Editor attempts to commit -> MUST reject with 403, ZERO writes, ZERO secret leak!
     let sec_job_uri = format!("/api/v1/projects/{puid}/tables/{tuid}/batch-jobs/{sec_job_uid}");
@@ -903,7 +1004,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "editor downgrade preview failed: {dg_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "editor downgrade preview failed: {dg_prev}"
+    );
     let dg_job_uid = dg_prev["job_uid"].as_str().unwrap().to_owned();
 
     // Downgrade editor70 -> viewer
@@ -950,7 +1055,11 @@ async fn t070_frozen_batch_update_scopes_conflicts_csv_retry_and_revocations() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "editor_rm preview failed: {rm_prev}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "editor_rm preview failed: {rm_prev}"
+    );
     let rm_job_uid = rm_prev["job_uid"].as_str().unwrap().to_owned();
 
     let (st, _, rm_mem) = send_json(

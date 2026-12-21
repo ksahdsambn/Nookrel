@@ -3,9 +3,7 @@
 //! and Document/Meeting-Minutes & Conversation-to-Task Extraction (T122).
 
 use crate::activity::{ActivityService, BatchActivityItem, RecordActivityInput};
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, ChangePlanDetail, ChangePlanItemRecord,
     CreateChangePlanInput, CreateChangePlanItemInput, ListChangePlanItemsFilter, SourceInputRef,
@@ -276,7 +274,12 @@ fn new_uid(prefix: &str) -> Result<String, AiProjectPlanningError> {
 }
 
 fn normalize_priority(raw: Option<&str>) -> String {
-    match raw.map(str::trim).unwrap_or("medium").to_ascii_lowercase().as_str() {
+    match raw
+        .map(str::trim)
+        .unwrap_or("medium")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "low" => "low".to_owned(),
         "high" => "high".to_owned(),
         "urgent" => "urgent".to_owned(),
@@ -545,7 +548,10 @@ fn hydrate_project_plan(row: StoredProjectPlanRow) -> ProjectPlanDetail {
     }
 }
 
-fn extract_action_candidates(lines: &[(String, String)], max_tasks: usize) -> Vec<(String, String, String)> {
+fn extract_action_candidates(
+    lines: &[(String, String)],
+    max_tasks: usize,
+) -> Vec<(String, String, String)> {
     // Returns Vec<(source_id, title, excerpt)>
     let mut out = Vec::new();
     let mut seen_titles = BTreeSet::new();
@@ -1008,19 +1014,22 @@ impl AiProjectPlanningService {
         let ppuid = project_plan_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<ProjectPlanDetail, AiProjectPlanningError>, DbError> {
-                let Some(row) = load_stored_project_plan(conn, &ppuid)? else {
-                    return Ok(Err(AiProjectPlanningError::NotFound(format!(
-                        "project plan not found: {ppuid}"
-                    ))));
-                };
-                if !is_root_admin && row.initiator_uid != actor {
-                    return Ok(Err(AiProjectPlanningError::Forbidden(
-                        "only the initiator or root_admin can view this project plan".to_owned(),
-                    )));
-                }
-                Ok(Ok(hydrate_project_plan(row)))
-            })
+            .read(
+                move |conn| -> Result<Result<ProjectPlanDetail, AiProjectPlanningError>, DbError> {
+                    let Some(row) = load_stored_project_plan(conn, &ppuid)? else {
+                        return Ok(Err(AiProjectPlanningError::NotFound(format!(
+                            "project plan not found: {ppuid}"
+                        ))));
+                    };
+                    if !is_root_admin && row.initiator_uid != actor {
+                        return Ok(Err(AiProjectPlanningError::Forbidden(
+                            "only the initiator or root_admin can view this project plan"
+                                .to_owned(),
+                        )));
+                    }
+                    Ok(Ok(hydrate_project_plan(row)))
+                },
+            )
             .await?
     }
 
@@ -1591,66 +1600,68 @@ impl AiProjectPlanningService {
         let duid_r = duid.clone();
         let loaded = self
             .pool
-            .read(move |conn| -> Result<Result<LoadedDocSource, AiProjectPlanningError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiProjectPlanningError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let base_write = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&base_write) {
-                    return Ok(Err(AiProjectPlanningError::Forbidden(
-                        "write permission required to extract tasks from document".to_owned(),
-                    )));
-                }
-                let doc_row: Option<(i64, String, i64, String)> = conn
-                    .query_row(
-                        "SELECT id, title, current_version, plain_text
+            .read(
+                move |conn| -> Result<Result<LoadedDocSource, AiProjectPlanningError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiProjectPlanningError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let base_write = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&base_write) {
+                        return Ok(Err(AiProjectPlanningError::Forbidden(
+                            "write permission required to extract tasks from document".to_owned(),
+                        )));
+                    }
+                    let doc_row: Option<(i64, String, i64, String)> = conn
+                        .query_row(
+                            "SELECT id, title, current_version, plain_text
                          FROM doc_documents
                          WHERE project_id = ?1 AND doc_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &duid_r],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                    )
-                    .optional()?;
-                let Some((doc_id, doc_title, doc_version, plain_text)) = doc_row else {
-                    return Ok(Err(AiProjectPlanningError::NotFound(format!(
-                        "document not found: {duid_r}"
-                    ))));
-                };
+                            params![project_id, &duid_r],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                        )
+                        .optional()?;
+                    let Some((doc_id, doc_title, doc_version, plain_text)) = doc_row else {
+                        return Ok(Err(AiProjectPlanningError::NotFound(format!(
+                            "document not found: {duid_r}"
+                        ))));
+                    };
 
-                let mut stmt = conn.prepare(
-                    "SELECT block_uid, plain_text
+                    let mut stmt = conn.prepare(
+                        "SELECT block_uid, plain_text
                      FROM doc_blocks
                      WHERE doc_id = ?1 AND deleted_at_version IS NULL
                      ORDER BY position ASC, id ASC",
-                )?;
-                let mut lines: Vec<(String, String)> = stmt
-                    .query_map(params![doc_id], |r| {
-                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter()
-                    .filter(|(buid, txt)| {
-                        !txt.trim().is_empty()
-                            && (filter_blocks.is_empty() || filter_blocks.contains(buid))
-                    })
-                    .collect();
-                if lines.is_empty() && !plain_text.trim().is_empty() {
-                    lines.push(("doc-body".to_owned(), plain_text));
-                }
-                Ok(Ok(LoadedDocSource {
-                    doc_title,
-                    doc_version,
-                    lines,
-                }))
-            })
+                    )?;
+                    let mut lines: Vec<(String, String)> = stmt
+                        .query_map(params![doc_id], |r| {
+                            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter()
+                        .filter(|(buid, txt)| {
+                            !txt.trim().is_empty()
+                                && (filter_blocks.is_empty() || filter_blocks.contains(buid))
+                        })
+                        .collect();
+                    if lines.is_empty() && !plain_text.trim().is_empty() {
+                        lines.push(("doc-body".to_owned(), plain_text));
+                    }
+                    Ok(Ok(LoadedDocSource {
+                        doc_title,
+                        doc_version,
+                        lines,
+                    }))
+                },
+            )
             .await??;
 
         let mut candidates = extract_action_candidates(&loaded.lines, max_tasks);
@@ -1777,69 +1788,75 @@ impl AiProjectPlanningService {
         let actor_r = actor.clone();
         let puid_r = puid.clone();
         let suid_r = suid.clone();
-        let loaded = self
-            .pool
-            .read(move |conn| -> Result<Result<LoadedSessionSource, AiProjectPlanningError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiProjectPlanningError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let base_write = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&base_write) {
-                    return Ok(Err(AiProjectPlanningError::Forbidden(
-                        "write permission required to extract tasks from AI session".to_owned(),
-                    )));
-                }
-                let ses_row: Option<(String, String, String)> = conn
-                    .query_row(
-                        "SELECT owner_uid, project_uid, title
+        let loaded =
+            self.pool
+                .read(
+                    move |conn| -> Result<
+                        Result<LoadedSessionSource, AiProjectPlanningError>,
+                        DbError,
+                    > {
+                        let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                            return Ok(Err(AiProjectPlanningError::NotFound(format!(
+                                "project not found: {puid_r}"
+                            ))));
+                        };
+                        let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                        let base_write = RequiredPermissionSpec {
+                            requires_write: true,
+                            requires_delete: false,
+                            requires_project_admin: false,
+                            action_kinds: Vec::new(),
+                            executor_registered: false,
+                        };
+                        if !access.satisfies_write_permission(&base_write) {
+                            return Ok(Err(AiProjectPlanningError::Forbidden(
+                                "write permission required to extract tasks from AI session"
+                                    .to_owned(),
+                            )));
+                        }
+                        let ses_row: Option<(String, String, String)> = conn
+                            .query_row(
+                                "SELECT owner_uid, project_uid, title
                          FROM ai_sessions
                          WHERE session_uid = ?1 AND project_uid = ?2
                          LIMIT 1",
-                        params![&suid_r, &puid_r],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .optional()?;
-                let Some((owner_uid, _ses_puid, title)) = ses_row else {
-                    return Ok(Err(AiProjectPlanningError::NotFound(format!(
-                        "AI session not found: {suid_r}"
-                    ))));
-                };
-                // Enforce private session isolation: only the session owner may extract from it.
-                if owner_uid != actor_r && !access.is_root_admin {
-                    return Ok(Err(AiProjectPlanningError::Forbidden(
-                        "cannot access another user's private AI session".to_owned(),
-                    )));
-                }
+                                params![&suid_r, &puid_r],
+                                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            )
+                            .optional()?;
+                        let Some((owner_uid, _ses_puid, title)) = ses_row else {
+                            return Ok(Err(AiProjectPlanningError::NotFound(format!(
+                                "AI session not found: {suid_r}"
+                            ))));
+                        };
+                        // Enforce private session isolation: only the session owner may extract from it.
+                        if owner_uid != actor_r && !access.is_root_admin {
+                            return Ok(Err(AiProjectPlanningError::Forbidden(
+                                "cannot access another user's private AI session".to_owned(),
+                            )));
+                        }
 
-                let mut stmt = conn.prepare(
-                    "SELECT message_uid, content
+                        let mut stmt = conn.prepare(
+                            "SELECT message_uid, content
                      FROM ai_messages
                      WHERE session_uid = ?1 AND role IN ('user', 'assistant')
                      ORDER BY id ASC",
-                )?;
-                let lines: Vec<(String, String)> = stmt
-                    .query_map(params![&suid_r], |r| {
-                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into_iter()
-                    .filter(|(muid, content)| {
-                        !content.trim().is_empty()
-                            && (filter_msgs.is_empty() || filter_msgs.contains(muid))
-                    })
-                    .collect();
-                Ok(Ok(LoadedSessionSource { title, lines }))
-            })
-            .await??;
+                        )?;
+                        let lines: Vec<(String, String)> = stmt
+                            .query_map(params![&suid_r], |r| {
+                                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                            })?
+                            .collect::<Result<Vec<_>, _>>()?
+                            .into_iter()
+                            .filter(|(muid, content)| {
+                                !content.trim().is_empty()
+                                    && (filter_msgs.is_empty() || filter_msgs.contains(muid))
+                            })
+                            .collect();
+                        Ok(Ok(LoadedSessionSource { title, lines }))
+                    },
+                )
+                .await??;
 
         let mut candidates = extract_action_candidates(&loaded.lines, max_tasks);
         if candidates.is_empty() {

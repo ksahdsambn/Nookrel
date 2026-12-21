@@ -114,10 +114,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn bootstrap_ctx(tag: &str) -> TestCtx {
@@ -164,7 +161,11 @@ async fn bootstrap_ctx(tag: &str) -> TestCtx {
         Some(json!({ "username": viewer_name, "password": "Password123!@#" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create viewer failed: {viewer_user}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create viewer failed: {viewer_user}"
+    );
     let viewer_uid = viewer_user["user_uid"].as_str().unwrap().to_owned();
     let (viewer_ck, viewer_csrf) = login_user(&app, &viewer_name).await;
 
@@ -238,7 +239,11 @@ impl TestCtx {
             })),
         )
         .await;
-        assert_eq!(st, StatusCode::CREATED, "create_table {name} failed: {body}");
+        assert_eq!(
+            st,
+            StatusCode::CREATED,
+            "create_table {name} failed: {body}"
+        );
         (
             body["table"]["table_uid"].as_str().unwrap().to_owned(),
             body["table"]["primary_field_uid"]
@@ -252,7 +257,10 @@ impl TestCtx {
         let (st, _, body) = send_json(
             &self.app,
             "POST",
-            &format!("/api/v1/projects/{}/tables/{table_uid}/fields", self.prj_uid),
+            &format!(
+                "/api/v1/projects/{}/tables/{table_uid}/fields",
+                self.prj_uid
+            ),
             Some(&self.owner_ck),
             Some(&self.owner_csrf),
             Some(payload),
@@ -275,7 +283,11 @@ impl TestCtx {
             Some(json!({ "expression": expression })),
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "put_formula `{expression}` failed: {body}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "put_formula `{expression}` failed: {body}"
+        );
         body
     }
 
@@ -283,7 +295,10 @@ impl TestCtx {
         let (st, _, body) = send_json(
             &self.app,
             "POST",
-            &format!("/api/v1/projects/{}/tables/{table_uid}/records", self.prj_uid),
+            &format!(
+                "/api/v1/projects/{}/tables/{table_uid}/records",
+                self.prj_uid
+            ),
             Some(&self.owner_ck),
             Some(&self.owner_csrf),
             Some(json!({ "values": values })),
@@ -319,7 +334,10 @@ impl TestCtx {
         let (st, _, raw, body) = send_json_raw(
             &self.app,
             "GET",
-            &format!("/api/v1/projects/{}/tables/{table_uid}/records", self.prj_uid),
+            &format!(
+                "/api/v1/projects/{}/tables/{table_uid}/records",
+                self.prj_uid
+            ),
             Some(ck),
             None,
             None,
@@ -398,7 +416,10 @@ async fn t079_out_of_order_recalc_seq_stale_marker_failure_recovery() {
         .await;
     let rec_uid = rec["record_uid"].as_str().unwrap().to_owned();
     assert_eq!(rec["values"][&fld_unit_rate], json!("50"));
-    assert_eq!(rec["computed_meta"][&fld_unit_rate]["status"], json!("fresh"));
+    assert_eq!(
+        rec["computed_meta"][&fld_unit_rate]["status"],
+        json!("fresh")
+    );
     assert_eq!(
         rec["computed_meta"][&fld_unit_rate]["last_valid_value"],
         json!("50")
@@ -739,7 +760,11 @@ async fn t079_full_field_dependency_check_replace_and_cancel() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create relation failed: {rel_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create relation failed: {rel_body}"
+    );
     let fld_rel = rel_body["source_field_uid"].as_str().unwrap().to_owned();
 
     let fld_lookup = ctx
@@ -879,7 +904,10 @@ async fn t079_full_field_dependency_check_replace_and_cancel() {
 
     // Confirm zero mutations after blocked deletes
     let (_, items_still) = ctx.list_records(&tbl_items, false).await;
-    assert_eq!(items_still["records"][0]["values"][&fld_formula], json!("20"));
+    assert_eq!(
+        items_still["records"][0]["values"][&fld_formula],
+        json!("20")
+    );
 
     // 6. Delete WITH replacement_field_uid = metric_b -> succeeds & rewrites ALL consumers!
     let (st, _, del_body) = send_json(
@@ -897,7 +925,11 @@ async fn t079_full_field_dependency_check_replace_and_cancel() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "delete with replacement failed: {del_body}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "delete with replacement failed: {del_body}"
+    );
     assert_eq!(del_body["result"]["deleted_field_uid"], json!(fld_metric_a));
     assert_eq!(
         del_body["result"]["replaced_with_field_uid"],
@@ -930,7 +962,10 @@ async fn t079_full_field_dependency_check_replace_and_cancel() {
         "formula canonical_expression not rewritten: {canon}"
     );
     let (_, items_after) = ctx.list_records(&tbl_items, false).await;
-    assert_eq!(items_after["records"][0]["values"][&fld_formula], json!("70"));
+    assert_eq!(
+        items_after["records"][0]["values"][&fld_formula],
+        json!("70")
+    );
     assert_eq!(
         items_after["records"][0]["computed_meta"][&fld_formula]["last_valid_value"],
         json!("70")
@@ -983,7 +1018,10 @@ async fn t079_full_field_dependency_check_replace_and_cancel() {
     assert_eq!(rlp_field["config"]["target_field_uid"], json!(fld_metric_b));
 
     let (_, sum_after) = ctx.list_records(&tbl_summary, false).await;
-    assert_eq!(sum_after["records"][0]["values"][&fld_lookup], json!(["35.00"]));
+    assert_eq!(
+        sum_after["records"][0]["values"][&fld_lookup],
+        json!(["35.00"])
+    );
     assert_eq!(sum_after["records"][0]["values"][&fld_rollup], json!("35"));
 }
 
@@ -1106,7 +1144,10 @@ async fn t079_sensitive_derived_and_rollup_anti_leakage_across_all_channels() {
 
     // Admin verifies rollup & derived formula values
     let (_, sum_admin) = ctx.list_records(&tbl_summary, false).await;
-    assert_eq!(sum_admin["records"][0]["values"][&fld_sum_secret], json!("123.45"));
+    assert_eq!(
+        sum_admin["records"][0]["values"][&fld_sum_secret],
+        json!("123.45")
+    );
     assert_eq!(
         sum_admin["records"][0]["values"][&fld_rollup_formula],
         json!("370.35")
@@ -1211,7 +1252,11 @@ async fn t079_sensitive_derived_and_rollup_anti_leakage_across_all_channels() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "get_record_detail failed: {raw_detail_v}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "get_record_detail failed: {raw_detail_v}"
+    );
     assert!(
         !raw_detail_v.contains("123.45"),
         "GET /records/{{ruid}} leaked secret: {raw_detail_v}"
@@ -1227,7 +1272,8 @@ async fn t079_sensitive_derived_and_rollup_anti_leakage_across_all_channels() {
     );
 
     // 4. GET /records/{ruid}/computed-state on Items (error) AND Summary (stale)
-    let (raw_state_items_v, state_items_v) = ctx.get_computed_state(&tbl_items, &item_uid, true).await;
+    let (raw_state_items_v, state_items_v) =
+        ctx.get_computed_state(&tbl_items, &item_uid, true).await;
     assert!(
         !raw_state_items_v.contains("123.45"),
         "computed-state on Items leaked secret: {raw_state_items_v}"
@@ -1276,7 +1322,11 @@ async fn t079_sensitive_derived_and_rollup_anti_leakage_across_all_channels() {
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "channel-view items ch={ch} failed: {raw_ch_items}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "channel-view items ch={ch} failed: {raw_ch_items}"
+        );
         assert!(
             !raw_ch_items.contains("123.45"),
             "channel={ch} on Items leaked secret: {raw_ch_items}"
@@ -1306,7 +1356,11 @@ async fn t079_sensitive_derived_and_rollup_anti_leakage_across_all_channels() {
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "channel-view summary ch={ch} failed: {raw_ch_sum}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "channel-view summary ch={ch} failed: {raw_ch_sum}"
+        );
         assert!(
             !raw_ch_sum.contains("123.45") && !raw_ch_sum.contains("370.35"),
             "channel={ch} on Summary leaked secret rollup/formula: {raw_ch_sum}"
@@ -1462,7 +1516,11 @@ async fn t079_field_replace_cycle_rejected_and_sensitive_relation_edit_forbidden
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create relation failed: {rel_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create relation failed: {rel_body}"
+    );
     let fld_rel = rel_body["source_field_uid"].as_str().unwrap().to_owned();
 
     // Mark the relation field as admin-only sensitive.
@@ -1485,7 +1543,11 @@ async fn t079_field_replace_cycle_rejected_and_sensitive_relation_edit_forbidden
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "patch relation sensitive policy failed: {upd_rel}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "patch relation sensitive policy failed: {upd_rel}"
+    );
 
     // Non-admin Editor PUT relation link -> 403 FORBIDDEN
     let (st, _, ed_put) = send_json(
@@ -1519,7 +1581,11 @@ async fn t079_field_replace_cycle_rejected_and_sensitive_relation_edit_forbidden
         Some(json!({ "target_record_uids": [vendor_rec] })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "admin mutating sensitive relation failed: {own_put}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "admin mutating sensitive relation failed: {own_put}"
+    );
 
     // Non-admin Editor DELETE (unlink) relation link -> 403 FORBIDDEN
     let (st, _, ed_del) = send_json(

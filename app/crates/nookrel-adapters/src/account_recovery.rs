@@ -162,7 +162,11 @@ pub async fn send_smtp_mail(
     reject_crlf_or_nul("to_addr", to_addr)?;
     reject_crlf_or_nul("subject", &mail.subject)?;
     reject_crlf_or_nul("locale", &mail.locale)?;
-    if cfg.from_addr.contains('>') || cfg.from_addr.contains('<') || to_addr.contains('>') || to_addr.contains('<') {
+    if cfg.from_addr.contains('>')
+        || cfg.from_addr.contains('<')
+        || to_addr.contains('>')
+        || to_addr.contains('<')
+    {
         return Err(RecoveryError::Smtp(
             "angle brackets forbidden in SMTP envelope address".to_owned(),
         ));
@@ -202,10 +206,13 @@ pub async fn send_smtp_mail(
     ) -> Result<String, RecoveryError> {
         loop {
             let mut line = String::new();
-            let n = tokio::time::timeout(std::time::Duration::from_secs(10), reader.read_line(&mut line))
-                .await
-                .map_err(|_| RecoveryError::Smtp("SMTP read timeout".to_owned()))?
-                .map_err(|e| RecoveryError::Smtp(e.to_string()))?;
+            let n = tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                reader.read_line(&mut line),
+            )
+            .await
+            .map_err(|_| RecoveryError::Smtp("SMTP read timeout".to_owned()))?
+            .map_err(|e| RecoveryError::Smtp(e.to_string()))?;
             if n == 0 {
                 return Err(RecoveryError::Smtp(
                     "unexpected EOF from SMTP server".to_owned(),
@@ -262,11 +269,7 @@ pub async fn send_smtp_mail(
     let safe_body = dot_stuff_smtp_body(&mail.body);
     let payload = format!(
         "From: <{}>\r\nTo: <{}>\r\nSubject: {}\r\nContent-Type: text/plain; charset=utf-8\r\nX-Nookrel-Locale: {}\r\n\r\n{}\r\n.\r\n",
-        cfg.from_addr,
-        to_addr,
-        mail.subject,
-        mail.locale,
-        safe_body
+        cfg.from_addr, to_addr, mail.subject, mail.locale, safe_body
     );
     write_half
         .write_all(payload.as_bytes())
@@ -433,7 +436,13 @@ impl AccountRecoveryService {
         now_ms: i64,
     ) -> Result<(), RecoveryError> {
         let authenticated = auth_svc
-            .authenticate(request_id, username_norm, current_password, source_ip, now_ms)
+            .authenticate(
+                request_id,
+                username_norm,
+                current_password,
+                source_ip,
+                now_ms,
+            )
             .await?;
         if authenticated.user_id != user_id {
             return Err(RecoveryError::Forbidden);
@@ -451,7 +460,10 @@ impl AccountRecoveryService {
                 Ok(())
             })
             .await?;
-        let _ = self.sessions.logout_all_devices(authenticated.user_id, now_ms).await?;
+        let _ = self
+            .sessions
+            .logout_all_devices(authenticated.user_id, now_ms)
+            .await?;
         Ok(())
     }
 
@@ -569,7 +581,10 @@ impl AccountRecoveryService {
             .await?;
 
         let mailed = if let Some(ref cfg) = self.smtp {
-            let link = format!("{}/verify-email/{raw_token}", cfg.base_url.trim_end_matches('/'));
+            let link = format!(
+                "{}/verify-email/{raw_token}",
+                cfg.base_url.trim_end_matches('/')
+            );
             let msg = render_bilingual_mail(
                 MailTemplateKind::EmailVerify,
                 Some(&locale),
@@ -665,7 +680,8 @@ impl AccountRecoveryService {
         let recipient_norm = normalize_email(Some(recipient_email))?
             .ok_or_else(|| RecoveryError::Smtp("invalid recipient email".to_owned()))?;
         let link = format!("{}{}", cfg.base_url.trim_end_matches('/'), invite_path);
-        let mail = render_bilingual_mail(MailTemplateKind::Invite, locale_tag, &link, expires_minutes);
+        let mail =
+            render_bilingual_mail(MailTemplateKind::Invite, locale_tag, &link, expires_minutes);
         send_smtp_mail(cfg, &recipient_norm, &mail).await?;
         Ok(mail)
     }
@@ -721,7 +737,10 @@ impl AccountRecoveryService {
 
         let eff_locale = normalize_mail_locale(Some(&locale)).to_owned();
         let mailed = if let Some(ref cfg) = self.smtp {
-            let link = format!("{}/reset-password/{raw_token}", cfg.base_url.trim_end_matches('/'));
+            let link = format!(
+                "{}/reset-password/{raw_token}",
+                cfg.base_url.trim_end_matches('/')
+            );
             let msg = render_bilingual_mail(
                 MailTemplateKind::PasswordReset,
                 Some(&eff_locale),

@@ -171,8 +171,8 @@ async fn t061_text_contact_numeric_currency_precision_rounding_and_cross_currenc
         json!({ f_code.clone(): "line1\nline2" }), // single-line newline rejected
         json!({ f_url.clone(): "javascript:alert(1)" }), // unsafe URL rejected
         json!({ f_email.clone(): "invalid-email" }), // invalid email rejected
-        json!({ f_int.clone(): 1.5 }), // float in integer rejected
-        json!({ f_int.clone(): 9999 }), // exceeds max=1000 rejected
+        json!({ f_int.clone(): 1.5 }),             // float in integer rejected
+        json!({ f_int.clone(): 9999 }),            // exceeds max=1000 rejected
     ];
     for values in bad_cases {
         let (st, _, _) = send_json(

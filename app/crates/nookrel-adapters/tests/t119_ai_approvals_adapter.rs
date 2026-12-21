@@ -167,26 +167,8 @@ async fn t119_approval_lifecycle_locks_conflicts_permissions_and_mine() {
         .expect("create project");
     let puid = proj.project_uid.clone();
 
-    add_project_member(
-        &pool,
-        proj.id,
-        "usr-editor-119",
-        "human",
-        "editor",
-        "",
-        "",
-    )
-    .await;
-    add_project_member(
-        &pool,
-        proj.id,
-        "usr-viewer-119",
-        "human",
-        "viewer",
-        "",
-        "",
-    )
-    .await;
+    add_project_member(&pool, proj.id, "usr-editor-119", "human", "editor", "", "").await;
+    add_project_member(&pool, proj.id, "usr-viewer-119", "human", "viewer", "", "").await;
     add_project_member(
         &pool,
         proj.id,
@@ -283,7 +265,10 @@ async fn t119_approval_lifecycle_locks_conflicts_permissions_and_mine() {
         .await
         .expect("editor mine");
     assert_eq!(editor_mine.counts.pending_approvals, 1);
-    assert_eq!(editor_mine.pending_approvals[0].approval_uid, apr1.approval_uid);
+    assert_eq!(
+        editor_mine.pending_approvals[0].approval_uid,
+        apr1.approval_uid
+    );
 
     let viewer_mine = mine
         .get_workspace(viewer_id, "usr-viewer-119", 7, wall_now_ms())
@@ -330,7 +315,10 @@ async fn t119_approval_lifecycle_locks_conflicts_permissions_and_mine() {
         )
         .await
         .expect_err("agent approve must fail");
-    assert!(matches!(err, AiApprovalError::AgentSelfApprovalForbidden(_)));
+    assert!(matches!(
+        err,
+        AiApprovalError::AgentSelfApprovalForbidden(_)
+    ));
 
     // While pending, another human (admin) CAN acquire edit lease on the target doc (R10/10.3#12b).
     let lease_b = edit_lock
@@ -596,7 +584,13 @@ async fn t119_approval_lifecycle_locks_conflicts_permissions_and_mine() {
 
     // Repreview recalculates $75 and supersedes apr70.
     let plan75 = plans
-        .repreview_plan("usr-editor-119", false, "req-rep75", &puid, &plan70.plan_uid)
+        .repreview_plan(
+            "usr-editor-119",
+            false,
+            "req-rep75",
+            &puid,
+            &plan70.plan_uid,
+        )
         .await
         .expect("repreview $75");
     assert_eq!(plan75.impact_summary.total_amount, 75.0);

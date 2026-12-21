@@ -454,7 +454,10 @@ impl VersioningService {
         res
     }
 
-    pub async fn get_current_content(&self, resource_key: &str) -> Result<(i64, String), VersionError> {
+    pub async fn get_current_content(
+        &self,
+        resource_key: &str,
+    ) -> Result<(i64, String), VersionError> {
         let rk = resource_key.to_owned();
         let row: Option<(i64, String)> = self
             .pool

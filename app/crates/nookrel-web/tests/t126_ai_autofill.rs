@@ -153,7 +153,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -167,7 +171,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -428,7 +435,13 @@ async fn t126_autofill_http_e2e_self_loop_dedup_manual_protection_type_validatio
     // 4. First manual run -> populates empty cells + provenance + states API
     // -------------------------------------------------------------------------
     let (run1_status, run1_body) = h
-        .request_json(Method::POST, &run_uri, &admin_cookie, Some(&admin_csrf), None)
+        .request_json(
+            Method::POST,
+            &run_uri,
+            &admin_cookie,
+            Some(&admin_csrf),
+            None,
+        )
         .await;
     assert_eq!(run1_status, StatusCode::OK, "run1_body={run1_body}");
     assert_eq!(run1_body["run"]["model_calls_made"], 2);
@@ -457,7 +470,10 @@ async fn t126_autofill_http_e2e_self_loop_dedup_manual_protection_type_validatio
         })
         .await
         .expect("query origins");
-    assert_eq!(origin_cnt, 2, "both auto-filled cells must record ai_autofill origin");
+    assert_eq!(
+        origin_cnt, 2,
+        "both auto-filled cells must record ai_autofill origin"
+    );
 
     // Check /states and /status alias both expose cell metadata
     let (states_status, states_body) = h
@@ -662,7 +678,11 @@ async fn t126_autofill_http_e2e_self_loop_dedup_manual_protection_type_validatio
             })),
         )
         .await;
-    assert_eq!(quota_status, StatusCode::TOO_MANY_REQUESTS, "quota_body={quota_body}");
+    assert_eq!(
+        quota_status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "quota_body={quota_body}"
+    );
     assert_eq!(quota_body["code"], "AUTOFILL_QUOTA_EXCEEDED");
     assert_eq!(quota_body["error"]["code"], "AUTOFILL_QUOTA_EXCEEDED");
     assert_eq!(quota_body["daily_used"], 3);

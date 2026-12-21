@@ -87,9 +87,16 @@ async fn raw_req(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
-    let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024).await.unwrap().to_vec();
+    let bytes = to_bytes(resp.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
     (status, bytes, cookies)
 }
 
@@ -188,7 +195,10 @@ async fn t097_bg_jobs_recalc_export_xlsx_pdf_stale_conflict_and_restart_idempote
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let sheet_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let sheet_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, lease_v, _) = json_req(
         &app,
@@ -240,7 +250,10 @@ async fn t097_bg_jobs_recalc_export_xlsx_pdf_stale_conflict_and_restart_idempote
     assert_eq!(st, StatusCode::ACCEPTED, "enqueue recalc: {j1}");
     let j1_id = j1["job"]["job_id"].as_str().unwrap().to_owned();
     let j1_done = wait_job_terminal(&app, &puid, &wb_uid, &j1_id, &cookie).await;
-    assert_eq!(j1_done["status"], "succeeded", "recalc job failed: {j1_done}");
+    assert_eq!(
+        j1_done["status"], "succeeded",
+        "recalc job failed: {j1_done}"
+    );
     assert_eq!(j1_done["published_version"], 3);
 
     // 2. Restart / duplicate idempotency check: re-enqueuing same idempotency_key must return same job_id & NOT create v4!
@@ -341,7 +354,10 @@ async fn t097_bg_jobs_recalc_export_xlsx_pdf_stale_conflict_and_restart_idempote
     assert_eq!(st, StatusCode::ACCEPTED);
     let j_stale_id = j_stale["job"]["job_id"].as_str().unwrap().to_owned();
     let j_stale_done = wait_job_terminal(&app, &puid, &wb_uid, &j_stale_id, &cookie).await;
-    assert_ne!(j_stale_done["status"], "succeeded", "stale job must NOT overwrite");
+    assert_ne!(
+        j_stale_done["status"], "succeeded",
+        "stale job must NOT overwrite"
+    );
     assert!(
         j_stale_done["last_error"]
             .as_str()

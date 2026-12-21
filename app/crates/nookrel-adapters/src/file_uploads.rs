@@ -4,7 +4,9 @@
 use crate::authz::resolve_effective_membership_subject;
 use crate::db::{DbError, DbPool};
 use crate::file_security::{FileBudget, FileSecurityError, inspect_and_sanitize_file};
-use crate::file_store::{FailPoint, FileStore, FileStoreError, StoredFileVersion, validate_safe_name};
+use crate::file_store::{
+    FailPoint, FileStore, FileStoreError, StoredFileVersion, validate_safe_name,
+};
 use crate::limits::{OperationClass, ResourceGovernor, SlotPermit};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};

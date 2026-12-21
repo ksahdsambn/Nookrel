@@ -256,14 +256,20 @@ pub fn parse_markdown(input: &str, fallback_title: &str) -> ParsedDocPreview {
         }
 
         // Task list (- [ ] / - [x])
-        if trimmed.starts_with("- [ ] ") || trimmed.starts_with("- [x] ") || trimmed.starts_with("- [X] ") {
+        if trimmed.starts_with("- [ ] ")
+            || trimmed.starts_with("- [x] ")
+            || trimmed.starts_with("- [X] ")
+        {
             let mut items = Vec::new();
             while i < lines.len() {
                 let t = lines[i].trim();
                 if let Some(rest) = t.strip_prefix("- [ ] ") {
                     items.push(json!({ "text": sanitize_text(rest.trim(), &format!("line:{}", i + 1), &mut issues), "checked": false }));
                     i += 1;
-                } else if let Some(rest) = t.strip_prefix("- [x] ").or_else(|| t.strip_prefix("- [X] ")) {
+                } else if let Some(rest) = t
+                    .strip_prefix("- [x] ")
+                    .or_else(|| t.strip_prefix("- [X] "))
+                {
                     items.push(json!({ "text": sanitize_text(rest.trim(), &format!("line:{}", i + 1), &mut issues), "checked": true }));
                     i += 1;
                 } else {
@@ -285,10 +291,17 @@ pub fn parse_markdown(input: &str, fallback_title: &str) -> ParsedDocPreview {
             while i < lines.len() {
                 let t = lines[i].trim();
                 if let Some(rest) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
-                    if rest.starts_with("[ ] ") || rest.starts_with("[x] ") || rest.starts_with("[X] ") {
+                    if rest.starts_with("[ ] ")
+                        || rest.starts_with("[x] ")
+                        || rest.starts_with("[X] ")
+                    {
                         break;
                     }
-                    items.push(sanitize_text(rest.trim(), &format!("line:{}", i + 1), &mut issues));
+                    items.push(sanitize_text(
+                        rest.trim(),
+                        &format!("line:{}", i + 1),
+                        &mut issues,
+                    ));
                     i += 1;
                 } else {
                     break;
@@ -309,7 +322,11 @@ pub fn parse_markdown(input: &str, fallback_title: &str) -> ParsedDocPreview {
             while i < lines.len() {
                 let t = lines[i].trim();
                 if let Some(rest) = is_ordered_item(t) {
-                    items.push(sanitize_text(rest.trim(), &format!("line:{}", i + 1), &mut issues));
+                    items.push(sanitize_text(
+                        rest.trim(),
+                        &format!("line:{}", i + 1),
+                        &mut issues,
+                    ));
                     i += 1;
                 } else {
                     break;
@@ -337,9 +354,9 @@ pub fn parse_markdown(input: &str, fallback_title: &str) -> ParsedDocPreview {
                     .split('|')
                     .map(|c| sanitize_text(c.trim(), &format!("line:{}", i + 1), &mut issues))
                     .collect();
-                let is_sep = cells
-                    .iter()
-                    .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' '));
+                let is_sep = cells.iter().all(|c| {
+                    !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':' || ch == ' ')
+                });
                 if !is_sep {
                     rows.push(cells);
                 }
@@ -436,7 +453,8 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
             issues.push(ConversionIssue {
                 location: name,
                 kind: "unsupported_layout".to_owned(),
-                detail: "DOCX header/footer preserved in original file; not mapped to body blocks".to_owned(),
+                detail: "DOCX header/footer preserved in original file; not mapped to body blocks"
+                    .to_owned(),
             });
         } else if name.contains("vbaProject") {
             issues.push(ConversionIssue {
@@ -448,7 +466,9 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
             issues.push(ConversionIssue {
                 location: name,
                 kind: "unsupported_layout".to_owned(),
-                detail: "SmartArt diagram not converted to editable blocks; preserved in original file".to_owned(),
+                detail:
+                    "SmartArt diagram not converted to editable blocks; preserved in original file"
+                        .to_owned(),
             });
         }
     }
@@ -507,14 +527,16 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
                         issues.push(ConversionIssue {
                             location: format!("word/document.xml#p{para_idx}"),
                             kind: "unsupported_layout".to_owned(),
-                            detail: "floating textbox (w:txbxContent) preserved in original file".to_owned(),
+                            detail: "floating textbox (w:txbxContent) preserved in original file"
+                                .to_owned(),
                         });
                     }
                     "object" => {
                         issues.push(ConversionIssue {
                             location: format!("word/document.xml#p{para_idx}"),
                             kind: "unsupported_layout".to_owned(),
-                            detail: "embedded OLE object not converted; preserved in original file".to_owned(),
+                            detail: "embedded OLE object not converted; preserved in original file"
+                                .to_owned(),
                         });
                     }
                     "t" => in_t = true,
@@ -540,7 +562,8 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
                     issues.push(ConversionIssue {
                         location: format!("word/document.xml#p{para_idx}"),
                         kind: "unsupported_layout".to_owned(),
-                        detail: "SmartArt reference not converted; preserved in original file".to_owned(),
+                        detail: "SmartArt reference not converted; preserved in original file"
+                            .to_owned(),
                     });
                 } else if (local == "drawing" || local == "pict") && in_para {
                     para_has_drawing = true;
@@ -569,7 +592,8 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
                 match local.as_str() {
                     "t" => in_t = false,
                     "tc" if in_table => {
-                        let clean = sanitize_text(cur_cell.trim(), "word/document.xml#table", &mut issues);
+                        let clean =
+                            sanitize_text(cur_cell.trim(), "word/document.xml#table", &mut issues);
                         cur_row.push(clean);
                         in_cell = false;
                     }
@@ -618,7 +642,8 @@ pub fn parse_docx(bytes: &[u8], fallback_title: &str) -> Result<ParsedDocPreview
                                 // Merge consecutive bullet items into a single bullet_list block.
                                 let merged = if let Some(last) = blocks.last_mut()
                                     && last.block_type == "bullet_list"
-                                    && let Some(arr) = last.attrs.get_mut("items").and_then(Value::as_array_mut)
+                                    && let Some(arr) =
+                                        last.attrs.get_mut("items").and_then(Value::as_array_mut)
                                 {
                                     arr.push(Value::String(clean.clone()));
                                     true
@@ -675,7 +700,8 @@ fn collect_link_export_issues(links: &[DocLinkView]) -> (Vec<String>, Vec<Conver
             issues.push(ConversionIssue {
                 location: format!("link:{}", lnk.link_uid),
                 kind: "unauthorized_link_excluded".to_owned(),
-                detail: "referenced resource excluded from export due to insufficient permission".to_owned(),
+                detail: "referenced resource excluded from export due to insufficient permission"
+                    .to_owned(),
             });
             continue;
         }
@@ -692,7 +718,10 @@ fn collect_link_export_issues(links: &[DocLinkView]) -> (Vec<String>, Vec<Conver
             .filter(|s| !s.is_empty())
             .unwrap_or(&lnk.snapshot_title);
         if !label.is_empty() {
-            allowed_refs.push(format!("- [{}] {} ({})", lnk.target_type, label, lnk.target_uid));
+            allowed_refs.push(format!(
+                "- [{}] {} ({})",
+                lnk.target_type, label, lnk.target_uid
+            ));
         }
     }
     (allowed_refs, issues)
@@ -719,7 +748,13 @@ pub fn export_markdown(doc: &DocDetail, links: &[DocLinkView]) -> ExportedMarkdo
     let safe_name = doc
         .title
         .chars()
-        .map(|c| if c == '/' || c == '\\' || c == ':' { '_' } else { c })
+        .map(|c| {
+            if c == '/' || c == '\\' || c == ':' {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect::<String>();
     ExportedMarkdown {
         file_name: format!("{safe_name}.md"),
@@ -731,7 +766,12 @@ pub fn export_markdown(doc: &DocDetail, links: &[DocLinkView]) -> ExportedMarkdo
 fn render_block_md(b: &DocBlock, out: &mut String) {
     match b.block_type.as_str() {
         "heading" => {
-            let lvl = b.attrs.get("level").and_then(Value::as_u64).unwrap_or(1).clamp(1, 6) as usize;
+            let lvl = b
+                .attrs
+                .get("level")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .clamp(1, 6) as usize;
             out.push_str(&"#".repeat(lvl));
             out.push(' ');
             out.push_str(&b.plain_text);
@@ -741,7 +781,11 @@ fn render_block_md(b: &DocBlock, out: &mut String) {
             out.push_str(&b.plain_text);
         }
         "code_block" => {
-            let lang = b.attrs.get("language").and_then(Value::as_str).unwrap_or("");
+            let lang = b
+                .attrs
+                .get("language")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             out.push_str("```");
             out.push_str(lang);
             out.push('\n');
@@ -806,12 +850,20 @@ fn render_block_md(b: &DocBlock, out: &mut String) {
             }
         }
         "image" => {
-            let alt = b.attrs.get("alt").and_then(Value::as_str).unwrap_or("image");
+            let alt = b
+                .attrs
+                .get("alt")
+                .and_then(Value::as_str)
+                .unwrap_or("image");
             let src = b.attrs.get("src").and_then(Value::as_str).unwrap_or("");
             out.push_str(&format!("![{alt}]({src})"));
         }
         "attachment" => {
-            let name = b.attrs.get("file_name").and_then(Value::as_str).unwrap_or("attachment");
+            let name = b
+                .attrs
+                .get("file_name")
+                .and_then(Value::as_str)
+                .unwrap_or("attachment");
             out.push_str(&format!("[Attachment: {name}]"));
         }
         _ => out.push_str(&b.plain_text),
@@ -834,7 +886,12 @@ pub fn export_docx(doc: &DocDetail, links: &[DocLinkView]) -> Result<ExportedDoc
     for b in &doc.blocks {
         match b.block_type.as_str() {
             "heading" => {
-                let lvl = b.attrs.get("level").and_then(Value::as_i64).unwrap_or(1).clamp(1, 3);
+                let lvl = b
+                    .attrs
+                    .get("level")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(1)
+                    .clamp(1, 3);
                 body_xml.push_str(&format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"Heading{lvl}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
                     xml_escape(&b.plain_text)
@@ -869,7 +926,11 @@ pub fn export_docx(doc: &DocDetail, links: &[DocLinkView]) -> Result<ExportedDoc
                 }
             }
             "image" => {
-                let alt = b.attrs.get("alt").and_then(Value::as_str).unwrap_or("image");
+                let alt = b
+                    .attrs
+                    .get("alt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("image");
                 body_xml.push_str(&format!(
                     "<w:p><w:r><w:drawing/><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
                     xml_escape(alt)
@@ -923,13 +984,20 @@ pub fn export_docx(doc: &DocDetail, links: &[DocLinkView]) -> Result<ExportedDoc
             .map_err(|e| DocError::Compression(e.to_string()))?;
         zip.write_all(document_xml.as_bytes())
             .map_err(|e| DocError::Compression(e.to_string()))?;
-        zip.finish().map_err(|e| DocError::Compression(e.to_string()))?;
+        zip.finish()
+            .map_err(|e| DocError::Compression(e.to_string()))?;
     }
 
     let safe_name = doc
         .title
         .chars()
-        .map(|c| if c == '/' || c == '\\' || c == ':' { '_' } else { c })
+        .map(|c| {
+            if c == '/' || c == '\\' || c == ':' {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect::<String>();
     Ok(ExportedDocx {
         file_name: format!("{safe_name}.docx"),

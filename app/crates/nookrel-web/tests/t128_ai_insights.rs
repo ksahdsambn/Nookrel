@@ -157,7 +157,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -171,7 +175,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -375,7 +382,10 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
     let mut r1 = Map::new();
     r1.insert(title_f.clone(), json!("Enterprise License"));
     r1.insert(kind_f.clone(), json!("income"));
-    r1.insert(amt_f.clone(), json!({ "amount": "500.00", "currency": "USD" }));
+    r1.insert(
+        amt_f.clone(),
+        json!({ "amount": "500.00", "currency": "USD" }),
+    );
     let rec1 = h
         .services
         .tables
@@ -386,7 +396,10 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
     let mut r2 = Map::new();
     r2.insert(title_f.clone(), json!("Cloud Infra"));
     r2.insert(kind_f.clone(), json!("expense"));
-    r2.insert(amt_f.clone(), json!({ "amount": "125.50", "currency": "USD" }));
+    r2.insert(
+        amt_f.clone(),
+        json!({ "amount": "125.50", "currency": "USD" }),
+    );
     let _rec2 = h
         .services
         .tables
@@ -471,7 +484,10 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
         .request_json(Method::GET, &home_uri, &admin_cookie, None, None, None)
         .await;
     assert_eq!(latest_status, StatusCode::OK);
-    assert_eq!(latest_body["summary"]["summary_uid"], home_sum["summary_uid"]);
+    assert_eq!(
+        latest_body["summary"]["summary_uid"],
+        home_sum["summary_uid"]
+    );
 
     let (to_tasks_status, to_tasks_body) = h
         .request_json(
@@ -483,7 +499,11 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
             Some(json!({})),
         )
         .await;
-    assert_eq!(to_tasks_status, StatusCode::CREATED, "to_tasks={to_tasks_body}");
+    assert_eq!(
+        to_tasks_status,
+        StatusCode::CREATED,
+        "to_tasks={to_tasks_body}"
+    );
     assert_eq!(to_tasks_body["summary_uid"], home_sum["summary_uid"]);
     assert!(to_tasks_body["plan"]["plan_uid"].is_string());
 
@@ -571,7 +591,11 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
         "expected partial_failure_notice when simulated"
     );
     assert!(wk["criteria"].is_object());
-    assert!(wk["source_versions"].as_array().is_some_and(|a| !a.is_empty()));
+    assert!(
+        wk["source_versions"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    );
     let wk_str = wk.to_string();
     assert!(
         !wk_str.contains("CANARY_SECRET_TASK_PROJECT_B")
@@ -622,8 +646,14 @@ async fn t128_home_summary_progress_reports_and_full_workspace_planner_http_e2e(
         })
         .await
         .expect("query health and task status");
-    assert_eq!(health_after, "on_track", "risk analysis MUST NOT modify projects.health_status");
-    assert_eq!(task_status_after, "blocked", "risk analysis MUST NOT modify tasks.status");
+    assert_eq!(
+        health_after, "on_track",
+        "risk analysis MUST NOT modify projects.health_status"
+    );
+    assert_eq!(
+        task_status_after, "blocked",
+        "risk analysis MUST NOT modify tasks.status"
+    );
 
     let (rf_status, rf_body) = h
         .request_json(

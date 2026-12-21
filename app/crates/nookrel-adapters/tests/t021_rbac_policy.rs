@@ -44,67 +44,178 @@ fn c01_prd_3_2_full_role_matrix_verification() {
     let non_member = synth_subject(None, false, false);
 
     // Row 1: ViewProject
-    assert_eq!(evaluate_policy(&p_admin, Action::ViewProject), AuthzDecision::Allow);
-    assert_eq!(evaluate_policy(&editor, Action::ViewProject), AuthzDecision::Allow);
-    assert_eq!(evaluate_policy(&viewer, Action::ViewProject), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&agent_default, Action::ViewProject), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&non_member, Action::ViewProject), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::ViewProject),
+        AuthzDecision::Allow
+    );
+    assert_eq!(
+        evaluate_policy(&editor, Action::ViewProject),
+        AuthzDecision::Allow
+    );
+    assert_eq!(
+        evaluate_policy(&viewer, Action::ViewProject),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::ViewProject),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&non_member, Action::ViewProject),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 2: EditContent
-    assert_eq!(evaluate_policy(&p_admin, Action::EditContent), AuthzDecision::Allow);
-    assert_eq!(evaluate_policy(&editor, Action::EditContent), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&viewer, Action::EditContent), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_default, Action::EditContent), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::EditContent),
+        AuthzDecision::Allow
+    );
+    assert_eq!(
+        evaluate_policy(&editor, Action::EditContent),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::EditContent),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::EditContent),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 3: ExportDownload (project policy for editor/viewer, default off for agent)
-    assert_eq!(evaluate_policy(&p_admin, Action::ExportDownload), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&editor, Action::ExportDownload), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::ExportDownload),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&editor, Action::ExportDownload),
+        AuthzDecision::Deny(_)
+    ));
     let mut editor_exp = editor.clone();
     editor_exp.flags.allow_export = true;
-    assert_eq!(evaluate_policy(&editor_exp, Action::ExportDownload), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&viewer, Action::ExportDownload), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_default, Action::ExportDownload), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&editor_exp, Action::ExportDownload),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::ExportDownload),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::ExportDownload),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 4: DeleteOrRestore (own content by policy for editor)
-    assert_eq!(evaluate_policy(&p_admin, Action::DeleteOrRestore), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&editor, Action::DeleteOrRestore), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::DeleteOrRestore),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&editor, Action::DeleteOrRestore),
+        AuthzDecision::Deny(_)
+    ));
     let mut editor_del = editor.clone();
     editor_del.flags.allow_delete_own = true;
     editor_del.flags.is_own_content = true;
-    assert_eq!(evaluate_policy(&editor_del, Action::DeleteOrRestore), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&viewer, Action::DeleteOrRestore), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_default, Action::DeleteOrRestore), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&editor_del, Action::DeleteOrRestore),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::DeleteOrRestore),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::DeleteOrRestore),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 5: EditSharedLayout
-    assert_eq!(evaluate_policy(&p_admin, Action::EditSharedLayout), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&editor, Action::EditSharedLayout), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::EditSharedLayout),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&editor, Action::EditSharedLayout),
+        AuthzDecision::Deny(_)
+    ));
     let mut editor_lay = editor.clone();
     editor_lay.flags.allow_shared_layout = true;
-    assert_eq!(evaluate_policy(&editor_lay, Action::EditSharedLayout), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&viewer, Action::EditSharedLayout), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_default, Action::EditSharedLayout), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&editor_lay, Action::EditSharedLayout),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::EditSharedLayout),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::EditSharedLayout),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 6: ManageMembers
-    assert_eq!(evaluate_policy(&p_admin, Action::ManageMembers), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&editor, Action::ManageMembers), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&viewer, Action::ManageMembers), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_default, Action::ManageMembers), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::ManageMembers),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&editor, Action::ManageMembers),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::ManageMembers),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_default, Action::ManageMembers),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 7: ArchiveDeleteProject (NEVER allowed for Editor, Viewer, or Agent)
-    assert_eq!(evaluate_policy(&p_admin, Action::ArchiveDeleteProject), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&editor, Action::ArchiveDeleteProject), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&viewer, Action::ArchiveDeleteProject), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&p_admin, Action::ArchiveDeleteProject),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&editor, Action::ArchiveDeleteProject),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::ArchiveDeleteProject),
+        AuthzDecision::Deny(_)
+    ));
     let mut agent_escalated = agent_default.clone();
     agent_escalated.project_role = Some(ProjectRole::ProjectAdmin);
     agent_escalated.is_root_admin = true; // must be ignored for agents!
-    assert!(matches!(evaluate_policy(&agent_escalated, Action::ArchiveDeleteProject), AuthzDecision::Deny(_)));
+    assert!(matches!(
+        evaluate_policy(&agent_escalated, Action::ArchiveDeleteProject),
+        AuthzDecision::Deny(_)
+    ));
 
     // Row 8: ConfigureGlobalSecretsBackup (ONLY root team admin, never project_admin or agent)
-    assert_eq!(evaluate_policy(&root_admin, Action::ConfigureGlobalSecretsBackup), AuthzDecision::Allow);
-    assert!(matches!(evaluate_policy(&p_admin, Action::ConfigureGlobalSecretsBackup), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&editor, Action::ConfigureGlobalSecretsBackup), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&viewer, Action::ConfigureGlobalSecretsBackup), AuthzDecision::Deny(_)));
-    assert!(matches!(evaluate_policy(&agent_escalated, Action::ConfigureGlobalSecretsBackup), AuthzDecision::Deny(_)));
+    assert_eq!(
+        evaluate_policy(&root_admin, Action::ConfigureGlobalSecretsBackup),
+        AuthzDecision::Allow
+    );
+    assert!(matches!(
+        evaluate_policy(&p_admin, Action::ConfigureGlobalSecretsBackup),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&editor, Action::ConfigureGlobalSecretsBackup),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&viewer, Action::ConfigureGlobalSecretsBackup),
+        AuthzDecision::Deny(_)
+    ));
+    assert!(matches!(
+        evaluate_policy(&agent_escalated, Action::ConfigureGlobalSecretsBackup),
+        AuthzDecision::Deny(_)
+    ));
 
     // Explicit deny ALWAYS wins even over root_admin!
     let mut root_denied = root_admin.clone();
@@ -187,7 +298,10 @@ async fn c02_independent_team_create_project_and_explicit_deny_in_db() {
         .await
         .unwrap();
     assert_eq!(ctx_p2.project_role, Some(ProjectRole::ProjectAdmin));
-    assert_eq!(evaluate_policy(&ctx_p2, Action::ManageMembers), AuthzDecision::Allow);
+    assert_eq!(
+        evaluate_policy(&ctx_p2, Action::ManageMembers),
+        AuthzDecision::Allow
+    );
 
     // Explicit deny persisted in DB overrides ProjectAdmin!
     svc.set_project_member(

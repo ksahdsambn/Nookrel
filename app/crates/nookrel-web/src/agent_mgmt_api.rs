@@ -28,7 +28,10 @@ pub fn agent_mgmt_routes() -> Router<WebState> {
         .route("/api/v1/agents/wizard", post(create_agent_wizard))
         .route("/api/v1/agents/detailed", get(list_agents_detailed))
         .route("/api/v1/agents/{agent_uid}/detail", get(get_agent_detail))
-        .route("/api/v1/agents/{agent_uid}/config", post(update_agent_config))
+        .route(
+            "/api/v1/agents/{agent_uid}/config",
+            post(update_agent_config),
+        )
         .route(
             "/api/v1/agents/{agent_uid}/project-grants",
             post(set_agent_project_grant),
@@ -37,7 +40,10 @@ pub fn agent_mgmt_routes() -> Router<WebState> {
             "/api/v1/agents/{agent_uid}/test-connection",
             post(test_agent_connection),
         )
-        .route("/api/v1/agents/{agent_uid}/tokens", post(issue_channel_token))
+        .route(
+            "/api/v1/agents/{agent_uid}/tokens",
+            post(issue_channel_token),
+        )
         .route(
             "/api/v1/agents/{agent_uid}/tokens/{token_uid}/rotate",
             post(rotate_agent_token),
@@ -106,13 +112,9 @@ fn map_agent_mgmt_err(err: AgentMgmtError, rid: String) -> Response {
             msg,
             rid,
         ),
-        AgentMgmtError::Conflict(msg) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            msg,
-            rid,
-        ),
+        AgentMgmtError::Conflict(msg) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", msg, rid)
+        }
         AgentMgmtError::Db(msg) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "INTERNAL_ERROR",
@@ -195,13 +197,21 @@ async fn list_agents_detailed(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !is_human_root_admin(&svc, &active).await {
         return map_agent_mgmt_err(
             AgentMgmtError::Forbidden("root_admin privilege required".to_owned()),
@@ -214,9 +224,9 @@ async fn list_agents_detailed(
         .list_agents_detailed(&origin, now_ms())
         .await
     {
-        Ok(agents) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "agents": agents }))).into_response())
-        }
+        Ok(agents) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "agents": agents }))).into_response(),
+        ),
         Err(e) => map_agent_mgmt_err(e, rid),
     }
 }
@@ -233,13 +243,21 @@ async fn get_agent_detail(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !is_human_root_admin(&svc, &active).await {
         return map_agent_mgmt_err(
             AgentMgmtError::Forbidden("root_admin privilege required".to_owned()),
@@ -568,13 +586,21 @@ async fn get_api_management_overview(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if !is_human_root_admin(&svc, &active).await {
         return map_agent_mgmt_err(
             AgentMgmtError::Forbidden("root_admin privilege required".to_owned()),
@@ -604,13 +630,21 @@ async fn list_member_policies(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if let Err(e) = svc
         .agent_management
         .assert_human_project_or_root_admin(&active.user_uid, &project_uid)
@@ -618,7 +652,11 @@ async fn list_member_policies(
     {
         return map_agent_mgmt_err(e, rid);
     }
-    match svc.agent_management.list_member_policies(&project_uid).await {
+    match svc
+        .agent_management
+        .list_member_policies(&project_uid)
+        .await
+    {
         Ok(policies) => with_private_headers(
             (StatusCode::OK, Json(json!({ "policies": policies }))).into_response(),
         ),
@@ -668,13 +706,21 @@ async fn list_member_changes(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     if let Err(e) = svc
         .agent_management
         .assert_human_project_or_root_admin(&active.user_uid, &project_uid)

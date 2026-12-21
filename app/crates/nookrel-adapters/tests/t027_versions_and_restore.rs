@@ -32,9 +32,15 @@ async fn c01_and_c02_immutable_versions_named_snapshots_diff_and_conditional_bat
     svc.save_version("doc:A", "line1\nline2-edit1", "u-alice", None, 1_500)
         .await
         .unwrap(); // v2 (within 5_000ms of v1 -> coalesces with v1)
-    svc.save_version("doc:A", "line1\nline2-milestone", "u-alice", Some("Milestone 1"), 2_000)
-        .await
-        .unwrap(); // v3 (named -> NEVER coalesced!)
+    svc.save_version(
+        "doc:A",
+        "line1\nline2-milestone",
+        "u-alice",
+        Some("Milestone 1"),
+        2_000,
+    )
+    .await
+    .unwrap(); // v3 (named -> NEVER coalesced!)
     svc.save_version("doc:A", "line1\nline2-after", "u-alice", None, 2_500)
         .await
         .unwrap(); // v4 (after named -> separate entry!)
@@ -50,7 +56,10 @@ async fn c01_and_c02_immutable_versions_named_snapshots_diff_and_conditional_bat
     let upd_blocked = pool
         .write(|conn| {
             Ok(conn
-                .execute("UPDATE resource_versions SET content = 'hacked' WHERE version_num = 1", [])
+                .execute(
+                    "UPDATE resource_versions SET content = 'hacked' WHERE version_num = 1",
+                    [],
+                )
                 .is_err())
         })
         .await

@@ -72,7 +72,10 @@ async fn c01_and_c02_agent_tokens_channel_isolation_and_envelope_key_rotation() 
             .await,
         Err(CredentialError::TokenRevoked)
     );
-    agents.set_api_channels(ag.id, true, true, 1_950).await.unwrap();
+    agents
+        .set_api_channels(ag.id, true, true, 1_950)
+        .await
+        .unwrap();
 
     // Channel isolation: REST token works on REST, REJECTED on MCP!
     assert!(
@@ -133,7 +136,10 @@ async fn c01_and_c02_agent_tokens_channel_isolation_and_envelope_key_rotation() 
 
     // Add master key v2, rotate all provider secrets, then remove v1 offline!
     ring.add_key(2, [0x22u8; 32], true);
-    assert_eq!(creds.rotate_provider_secrets(&ring, 5_000).await.unwrap(), 1);
+    assert_eq!(
+        creds.rotate_provider_secrets(&ring, 5_000).await.unwrap(),
+        1
+    );
     ring.remove_key(1);
     assert_eq!(
         creds
@@ -161,11 +167,15 @@ async fn c01_and_c02_agent_tokens_channel_isolation_and_envelope_key_rotation() 
     let needle_secret = provider_api_secret.as_bytes();
     let needle_rest = rest_tok.raw_token_once.as_bytes();
     assert!(
-        !raw_db_bytes.windows(needle_secret.len()).any(|w| w == needle_secret),
+        !raw_db_bytes
+            .windows(needle_secret.len())
+            .any(|w| w == needle_secret),
         "SQLite DB must not contain plaintext provider secret"
     );
     assert!(
-        !raw_db_bytes.windows(needle_rest.len()).any(|w| w == needle_rest),
+        !raw_db_bytes
+            .windows(needle_rest.len())
+            .any(|w| w == needle_rest),
         "SQLite DB must not contain plaintext agent token"
     );
 

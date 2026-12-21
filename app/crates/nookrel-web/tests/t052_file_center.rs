@@ -287,8 +287,14 @@ async fn t052_folders_move_references_versions_impact_and_old_version_authz() {
         .iter()
         .filter_map(|a| a["action"].as_str())
         .collect();
-    assert!(actions.contains(&"file.upload"), "missing file.upload in {actions:?}");
-    assert!(actions.contains(&"file.move"), "missing file.move in {actions:?}");
+    assert!(
+        actions.contains(&"file.upload"),
+        "missing file.upload in {actions:?}"
+    );
+    assert!(
+        actions.contains(&"file.move"),
+        "missing file.move in {actions:?}"
+    );
 
     // Check task & comment attachments after move
     for (ttype, target) in [("task", &tuid), ("comment", &cuid)] {

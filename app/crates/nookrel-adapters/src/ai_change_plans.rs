@@ -621,17 +621,19 @@ pub(crate) fn read_live_resource(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            Ok(row.map(|(version, name, description)| BoundResourceVersion {
-                resource_kind: kind_trimmed.to_owned(),
-                resource_uid: uid_trimmed.to_owned(),
-                version,
-                snapshot: json!({
-                    "name": name,
-                    "description": description,
-                    "schema_version": version,
+            Ok(
+                row.map(|(version, name, description)| BoundResourceVersion {
+                    resource_kind: kind_trimmed.to_owned(),
+                    resource_uid: uid_trimmed.to_owned(),
+                    version,
+                    snapshot: json!({
+                        "name": name,
+                        "description": description,
+                        "schema_version": version,
+                    }),
+                    exists: true,
                 }),
-                exists: true,
-            }))
+            )
         }
         "doc_document" => {
             let row: Option<(i64, String, String)> = conn
@@ -643,17 +645,19 @@ pub(crate) fn read_live_resource(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            Ok(row.map(|(version, title, plain_text)| BoundResourceVersion {
-                resource_kind: kind_trimmed.to_owned(),
-                resource_uid: uid_trimmed.to_owned(),
-                version,
-                snapshot: json!({
-                    "title": title,
-                    "plain_text": plain_text,
-                    "current_version": version,
+            Ok(
+                row.map(|(version, title, plain_text)| BoundResourceVersion {
+                    resource_kind: kind_trimmed.to_owned(),
+                    resource_uid: uid_trimmed.to_owned(),
+                    version,
+                    snapshot: json!({
+                        "title": title,
+                        "plain_text": plain_text,
+                        "current_version": version,
+                    }),
+                    exists: true,
                 }),
-                exists: true,
-            }))
+            )
         }
         "task" => {
             struct TaskSnapshotRow {
@@ -730,17 +734,19 @@ pub(crate) fn read_live_resource(
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )
                 .optional()?;
-            Ok(row.map(|(version, name, current_version_uid)| BoundResourceVersion {
-                resource_kind: kind_trimmed.to_owned(),
-                resource_uid: uid_trimmed.to_owned(),
-                version,
-                snapshot: json!({
-                    "name": name,
-                    "current_version": version,
-                    "current_version_uid": current_version_uid,
-                }),
-                exists: true,
-            }))
+            Ok(row.map(
+                |(version, name, current_version_uid)| BoundResourceVersion {
+                    resource_kind: kind_trimmed.to_owned(),
+                    resource_uid: uid_trimmed.to_owned(),
+                    version,
+                    snapshot: json!({
+                        "name": name,
+                        "current_version": version,
+                        "current_version_uid": current_version_uid,
+                    }),
+                    exists: true,
+                },
+            ))
         }
         _ => Ok(None),
     }
@@ -825,12 +831,7 @@ pub(crate) fn evaluate_live_conflicts(
             if !seen.insert(dedup_key) {
                 continue;
             }
-            let live = read_live_resource(
-                conn,
-                actor,
-                &bound.resource_kind,
-                &bound.resource_uid,
-            )?;
+            let live = read_live_resource(conn, actor, &bound.resource_kind, &bound.resource_uid)?;
             match live {
                 Some(cur) if cur.version == bound.version => {}
                 Some(cur) => {
@@ -1363,10 +1364,7 @@ fn render_diff_csv(items: &[ChangePlanItemRecord], locale: &str) -> String {
             "否"
         };
         let status_label = localized_status(&item.item_status, locale);
-        let amount_str = item
-            .amount_delta
-            .map(|a| a.to_string())
-            .unwrap_or_default();
+        let amount_str = item.amount_delta.map(|a| a.to_string()).unwrap_or_default();
         let tokens_str = item.token_usage_estimate.to_string();
         let ruid = item.resource_uid.as_deref().unwrap_or("");
 
@@ -2102,7 +2100,9 @@ impl AiChangePlanService {
             })
             .await?;
 
-        plan.ok_or_else(|| AiChangePlanError::NotFound(format!("change plan not found: {plan_uid}")))
+        plan.ok_or_else(|| {
+            AiChangePlanError::NotFound(format!("change plan not found: {plan_uid}"))
+        })
     }
 
     /// Filter and paginate itemized diffs for a change plan. Strictly read-only.
@@ -2146,11 +2146,8 @@ impl AiChangePlanService {
         );
         let total = filtered.len();
         let offset = (page - 1).saturating_mul(limit);
-        let page_items: Vec<ChangePlanItemRecord> = filtered
-            .into_iter()
-            .skip(offset)
-            .take(limit)
-            .collect();
+        let page_items: Vec<ChangePlanItemRecord> =
+            filtered.into_iter().skip(offset).take(limit).collect();
         let has_more = offset.saturating_add(page_items.len()) < total;
 
         Ok(ChangePlanItemsPage {

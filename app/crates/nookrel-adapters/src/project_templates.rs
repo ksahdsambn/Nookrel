@@ -228,10 +228,7 @@ fn localized_starter_labels(tpl: &BuiltinProjectTemplate, is_en: bool) -> Locali
         ),
         "web_ops" => (
             vec!["Content Schedule".to_owned()],
-            vec![
-                "This Week".to_owned(),
-                "Audits & Optimization".to_owned(),
-            ],
+            vec!["This Week".to_owned(), "Audits & Optimization".to_owned()],
             "Web Operations Playbook".to_owned(),
         ),
         "finance_records" => (
@@ -301,8 +298,8 @@ impl ProjectTemplateService {
                 name_zh: "软件研发".to_owned(),
                 name_en: "Software Development".to_owned(),
                 description_zh: "需求与缺陷跟踪表、研发规范文档、迭代任务清单".to_owned(),
-                description_en: "Requirements & bug tracker, engineering spec doc, sprint task lists"
-                    .to_owned(),
+                description_en:
+                    "Requirements & bug tracker, engineering spec doc, sprint task lists".to_owned(),
                 tables: vec!["需求与缺陷".to_owned()],
                 task_lists: vec![
                     "待开发".to_owned(),
@@ -353,8 +350,8 @@ impl ProjectTemplateService {
                 name_zh: "个人待办".to_owned(),
                 name_en: "Personal Todo".to_owned(),
                 description_zh: "轻量化日常待办表、今日/本周任务列表与随手记文档".to_owned(),
-                description_en: "Lightweight personal task table, Today/This Week lists, quick notes"
-                    .to_owned(),
+                description_en:
+                    "Lightweight personal task table, Today/This Week lists, quick notes".to_owned(),
                 tables: vec!["个人事项".to_owned()],
                 task_lists: vec!["今日待办".to_owned(), "本周计划".to_owned()],
                 starter_doc: "随手记".to_owned(),
@@ -2540,7 +2537,13 @@ fn check_can_create_project_tx(
         )
         .optional()?;
     let Some((team_role, can_create, kind)) = perm else {
-        record_denied_audit(tx, request_id, actor_uid, action, "inactive or missing user")?;
+        record_denied_audit(
+            tx,
+            request_id,
+            actor_uid,
+            action,
+            "inactive or missing user",
+        )?;
         return Ok(Err(TemplateError::Forbidden(
             "lacks permission to create project".to_owned(),
         )));

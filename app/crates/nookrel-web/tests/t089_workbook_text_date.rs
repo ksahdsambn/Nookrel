@@ -155,7 +155,10 @@ async fn t089_ref_03_1900_and_ref_04_1904_text_date_http_roundtrip() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb3_uid = wb3["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s3_uid = wb3["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s3_uid = wb3["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let v3 = wb3["workbook"]["current_version"].as_i64().unwrap();
     let (st, l3, _) = json_req(
         &app,
@@ -232,7 +235,10 @@ async fn t089_ref_03_1900_and_ref_04_1904_text_date_http_roundtrip() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb4_uid = wb4["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s4_uid = wb4["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s4_uid = wb4["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let v4 = wb4["workbook"]["current_version"].as_i64().unwrap();
     let (st, l4, _) = json_req(
         &app,

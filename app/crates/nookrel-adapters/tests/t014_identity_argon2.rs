@@ -23,7 +23,10 @@ fn temp_dir(label: &str) -> PathBuf {
 #[tokio::test]
 async fn c01_username_email_normalization_uniqueness_and_password_bounds() {
     // 1. Normalization & email-formatted username rejection
-    assert_eq!(normalize_username("  Alice.Dev_01 ").unwrap(), "alice.dev_01");
+    assert_eq!(
+        normalize_username("  Alice.Dev_01 ").unwrap(),
+        "alice.dev_01"
+    );
     assert_eq!(
         normalize_username("alice@example.com"),
         Err(IdentityError::EmailFormattedUsername)
@@ -139,17 +142,24 @@ async fn c02_argon2id_random_salt_long_password_single_core_limit_and_nonblockin
     let long_pwd = format!("correct-horse-battery-staple-{}", "Z9!".repeat(60));
     let h1 = hasher.hash_password(&long_pwd).await.unwrap();
     let h2 = hasher.hash_password(&long_pwd).await.unwrap();
-    assert_ne!(h1, h2, "independent random salt must produce different hashes");
-    let expected_prefix = format!(
-        "$argon2id$v=19$m={ARGON2_M_COST_KIB},t={ARGON2_T_COST},p={ARGON2_P_COST}$"
+    assert_ne!(
+        h1, h2,
+        "independent random salt must produce different hashes"
     );
+    let expected_prefix =
+        format!("$argon2id$v=19$m={ARGON2_M_COST_KIB},t={ARGON2_T_COST},p={ARGON2_P_COST}$");
     assert!(h1.starts_with(&expected_prefix));
     assert!(h2.starts_with(&expected_prefix));
 
     // 2. Correct vs wrong password verification
     assert!(hasher.verify_password(&long_pwd, &h1).await.unwrap());
     assert!(hasher.verify_password(&long_pwd, &h2).await.unwrap());
-    assert!(!hasher.verify_password("wrong-password-123", &h1).await.unwrap());
+    assert!(
+        !hasher
+            .verify_password("wrong-password-123", &h1)
+            .await
+            .unwrap()
+    );
 
     // 3. Concurrency = 1 with max_waiting = 3: fire 6 concurrent verifications + async ticker
     let ticks = Arc::new(AtomicUsize::new(0));
@@ -166,7 +176,9 @@ async fn c02_argon2id_random_salt_long_password_single_core_limit_and_nonblockin
         let hh = hasher.clone();
         let p = long_pwd.clone();
         let stored = h1.clone();
-        handles.push(tokio::spawn(async move { hh.verify_password(&p, &stored).await }));
+        handles.push(tokio::spawn(async move {
+            hh.verify_password(&p, &stored).await
+        }));
     }
 
     let mut ok_count = 0usize;
@@ -181,9 +193,15 @@ async fn c02_argon2id_random_salt_long_password_single_core_limit_and_nonblockin
     ticker.await.unwrap();
 
     let m = hasher.metrics();
-    assert_eq!(m.peak_concurrent, 1, "single-core must cap Argon2id concurrency to 1");
+    assert_eq!(
+        m.peak_concurrent, 1,
+        "single-core must cap Argon2id concurrency to 1"
+    );
     assert!(ok_count >= 1);
-    assert!(rate_limited >= 1, "excess concurrency must trigger rate limit");
+    assert!(
+        rate_limited >= 1,
+        "excess concurrency must trigger rate limit"
+    );
     assert!(m.rejected_rate_limit >= 1);
     assert!(
         ticks.load(Ordering::SeqCst) == 15,

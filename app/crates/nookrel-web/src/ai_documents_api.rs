@@ -62,9 +62,13 @@ pub(crate) fn map_doc_ai_err(err: AiDocumentError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiDocumentError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiDocumentError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiDocumentError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -72,13 +76,9 @@ pub(crate) fn map_doc_ai_err(err: AiDocumentError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiDocumentError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiDocumentError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiDocumentError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiDocumentError::Db(e) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -133,7 +133,14 @@ async fn preview_selection_edit(
 
     match services
         .ai_documents
-        .preview_selection_edit(&active.user_uid, is_root, &rid, &project_uid, &doc_uid, body)
+        .preview_selection_edit(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &doc_uid,
+            body,
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::CREATED, Json(res)).into_response()),
@@ -225,9 +232,9 @@ async fn run_data_check(
         .run_data_check(&active.user_uid, is_root, &project_uid, &doc_uid, input)
         .await
     {
-        Ok(report) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "check": report }))).into_response(),
-        ),
+        Ok(report) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "check": report }))).into_response())
+        }
         Err(e) => map_doc_ai_err(e, rid),
     }
 }
@@ -314,7 +321,14 @@ async fn preview_refresh_report(
 
     match services
         .ai_documents
-        .preview_refresh_report(&active.user_uid, is_root, &rid, &project_uid, &doc_uid, input)
+        .preview_refresh_report(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &doc_uid,
+            input,
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::CREATED, Json(res)).into_response()),

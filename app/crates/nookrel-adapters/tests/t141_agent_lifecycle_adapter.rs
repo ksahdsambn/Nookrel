@@ -374,7 +374,11 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .poll_pending_dispatches(&agent_a, None, Some(&pmain), Some(20), now + 600_100)
         .await
         .expect("poll while paused");
-    assert!(!polled_while_paused.iter().any(|d| d.task_uid == t1.task_uid));
+    assert!(
+        !polled_while_paused
+            .iter()
+            .any(|d| d.task_uid == t1.task_uid)
+    );
 
     // Old lease holder rejected on progress!
     assert!(matches!(
@@ -477,7 +481,12 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
 
     // Fresh MCP claim + MCP progress succeeds!
     let mcp_caller = mcp
-        .authenticate_mcp_bearer(&agent_a_mcp_tok, Some("en"), "req-mcp-auth", Some(now + 600_600))
+        .authenticate_mcp_bearer(
+            &agent_a_mcp_tok,
+            Some("en"),
+            "req-mcp-auth",
+            Some(now + 600_600),
+        )
         .await
         .expect("auth mcp");
     let mcp_claim = mcp
@@ -548,7 +557,17 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t2");
     let c2 = dispatch
-        .claim_dispatch(&agent_a, None, "mcp", &pmain, &t2.task_uid, None, Some(30), "req-c2", now + 700_010)
+        .claim_dispatch(
+            &agent_a,
+            None,
+            "mcp",
+            &pmain,
+            &t2.task_uid,
+            None,
+            Some(30),
+            "req-c2",
+            now + 700_010,
+        )
         .await
         .expect("c2");
     let _ = mcp
@@ -629,7 +648,17 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t3");
     let c3 = dispatch
-        .claim_dispatch(&agent_a, None, "mcp", &pmain, &t3.task_uid, None, Some(30), "req-c3", now + 800_010)
+        .claim_dispatch(
+            &agent_a,
+            None,
+            "mcp",
+            &pmain,
+            &t3.task_uid,
+            None,
+            Some(30),
+            "req-c3",
+            now + 800_010,
+        )
         .await
         .expect("c3");
     let blk = mcp
@@ -655,10 +684,25 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
     assert_eq!(blk.structured_content["data"]["execution_state"], "blocked");
     assert_eq!(blk.structured_content["data"]["task_status"], "blocked");
     // Old lease rejected after block!
-    assert!(dispatch
-        .report_progress(&agent_a, None, "mcp", &pmain, &t3.task_uid, &c3.lease_token, c3.lease_generation, 50, "nope", None, "req-blk-stale", now + 800_030)
-        .await
-        .is_err());
+    assert!(
+        dispatch
+            .report_progress(
+                &agent_a,
+                None,
+                "mcp",
+                &pmain,
+                &t3.task_uid,
+                &c3.lease_token,
+                c3.lease_generation,
+                50,
+                "nope",
+                None,
+                "req-blk-stale",
+                now + 800_030
+            )
+            .await
+            .is_err()
+    );
 
     // -------------------------------------------------------------------------
     // 4. Reassign (to Agent B & to Human), Cancel, Archive, Emergency Revoke Cutoffs
@@ -686,11 +730,30 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t4");
     let c4 = dispatch
-        .claim_dispatch(&agent_a, None, "rest", &pmain, &t4.task_uid, None, Some(60), "req-c4", now + 900_010)
+        .claim_dispatch(
+            &agent_a,
+            None,
+            "rest",
+            &pmain,
+            &t4.task_uid,
+            None,
+            Some(60),
+            "req-c4",
+            now + 900_010,
+        )
         .await
         .expect("c4");
     let re_b = dispatch
-        .reassign_dispatch("usr-root-141", &pmain, &t4.task_uid, &agent_b, "agent", "hand over to B", "req-re-b", now + 900_020)
+        .reassign_dispatch(
+            "usr-root-141",
+            &pmain,
+            &t4.task_uid,
+            &agent_b,
+            "agent",
+            "hand over to B",
+            "req-re-b",
+            now + 900_020,
+        )
         .await
         .expect("reassign to B");
     assert_eq!(re_b.agent_uid, agent_b);
@@ -698,13 +761,35 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
     // Old agent A rejected!
     assert!(matches!(
         dispatch
-            .report_progress(&agent_a, None, "rest", &pmain, &t4.task_uid, &c4.lease_token, c4.lease_generation, 50, "old A", None, "req-old-a", now + 900_030)
+            .report_progress(
+                &agent_a,
+                None,
+                "rest",
+                &pmain,
+                &t4.task_uid,
+                &c4.lease_token,
+                c4.lease_generation,
+                50,
+                "old A",
+                None,
+                "req-old-a",
+                now + 900_030
+            )
             .await,
         Err(AgentDispatchError::Forbidden(_))
     ));
     // Reassign to human -> execution_state == reassigned
     let re_h = dispatch
-        .reassign_dispatch("usr-root-141", &pmain, &t4.task_uid, "usr-human-141", "human", "human takeover", "req-re-h", now + 900_040)
+        .reassign_dispatch(
+            "usr-root-141",
+            &pmain,
+            &t4.task_uid,
+            "usr-human-141",
+            "human",
+            "human takeover",
+            "req-re-h",
+            now + 900_040,
+        )
         .await
         .expect("reassign to human");
     assert_eq!(re_h.execution_state, "reassigned");
@@ -733,20 +818,53 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t5");
     let c5 = dispatch
-        .claim_dispatch(&agent_a, None, "rest", &pmain, &t5.task_uid, None, Some(60), "req-c5", now + 950_010)
+        .claim_dispatch(
+            &agent_a,
+            None,
+            "rest",
+            &pmain,
+            &t5.task_uid,
+            None,
+            Some(60),
+            "req-c5",
+            now + 950_010,
+        )
         .await
         .expect("c5");
     let cancelled = dispatch
-        .cancel_dispatch("usr-root-141", &pmain, &t5.task_uid, "no longer needed", "req-can-t5", now + 950_020)
+        .cancel_dispatch(
+            "usr-root-141",
+            &pmain,
+            &t5.task_uid,
+            "no longer needed",
+            "req-can-t5",
+            now + 950_020,
+        )
         .await
         .expect("cancel t5");
     assert_eq!(cancelled.execution_state, "cancelled");
     assert!(cancelled.is_cancelled);
     assert!(matches!(
         dispatch
-            .report_progress(&agent_a, None, "rest", &pmain, &t5.task_uid, &c5.lease_token, c5.lease_generation, 20, "after cancel", None, "req-can-stale", now + 950_030)
+            .report_progress(
+                &agent_a,
+                None,
+                "rest",
+                &pmain,
+                &t5.task_uid,
+                &c5.lease_token,
+                c5.lease_generation,
+                20,
+                "after cancel",
+                None,
+                "req-can-stale",
+                now + 950_030
+            )
             .await,
-        Err(AgentDispatchError::CodedConflict { code: "TASK_CANCELLED", .. })
+        Err(AgentDispatchError::CodedConflict {
+            code: "TASK_CANCELLED",
+            ..
+        })
     ));
 
     // Archive project cutoff
@@ -773,7 +891,17 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t6");
     let c6 = dispatch
-        .claim_dispatch(&agent_a, None, "rest", &parch, &t6.task_uid, None, Some(60), "req-c6", now + 960_010)
+        .claim_dispatch(
+            &agent_a,
+            None,
+            "rest",
+            &parch,
+            &t6.task_uid,
+            None,
+            Some(60),
+            "req-c6",
+            now + 960_010,
+        )
         .await
         .expect("c6");
     projects
@@ -782,9 +910,25 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .expect("archive project");
     assert!(matches!(
         dispatch
-            .report_progress(&agent_a, None, "rest", &parch, &t6.task_uid, &c6.lease_token, c6.lease_generation, 30, "after archive", None, "req-arch-stale", now + 960_030)
+            .report_progress(
+                &agent_a,
+                None,
+                "rest",
+                &parch,
+                &t6.task_uid,
+                &c6.lease_token,
+                c6.lease_generation,
+                30,
+                "after archive",
+                None,
+                "req-arch-stale",
+                now + 960_030
+            )
             .await,
-        Err(AgentDispatchError::CodedConflict { code: "PROJECT_ARCHIVED", .. })
+        Err(AgentDispatchError::CodedConflict {
+            code: "PROJECT_ARCHIVED",
+            ..
+        })
     ));
 
     // Emergency revoke cutoff
@@ -811,7 +955,17 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .await
         .expect("t7");
     let c7 = dispatch
-        .claim_dispatch(&agent_b, None, "rest", &pmain, &t7.task_uid, None, Some(60), "req-c7", now + 970_010)
+        .claim_dispatch(
+            &agent_b,
+            None,
+            "rest",
+            &pmain,
+            &t7.task_uid,
+            None,
+            Some(60),
+            "req-c7",
+            now + 970_010,
+        )
         .await
         .expect("c7");
     mgmt.emergency_revoke_agent("usr-root-141", &agent_b, "req-emg-b", now + 970_020)
@@ -819,7 +973,20 @@ async fn t141_full_lifecycle_progress_block_approval_pause_cancel_reassign_archi
         .expect("revoke B");
     assert!(matches!(
         dispatch
-            .report_progress(&agent_b, None, "rest", &pmain, &t7.task_uid, &c7.lease_token, c7.lease_generation, 90, "after revoke", None, "req-rev-stale", now + 970_030)
+            .report_progress(
+                &agent_b,
+                None,
+                "rest",
+                &pmain,
+                &t7.task_uid,
+                &c7.lease_token,
+                c7.lease_generation,
+                90,
+                "after revoke",
+                None,
+                "req-rev-stale",
+                now + 970_030
+            )
             .await,
         Err(AgentDispatchError::Forbidden(_))
     ));

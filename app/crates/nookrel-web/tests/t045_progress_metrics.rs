@@ -198,24 +198,25 @@ async fn t045_weighted_progress_zero_tasks_cancel_reopen_subtasks_due_window_and
     // - T3: cancelled (MUST be excluded from counts!)
     // - T4: done then reopened -> open, due 2026-12-20 (due within 7 days of Dec 14, NOT within 3 days!)
     // - Sub1: child of T2 (MUST be counted in subtask_total, NOT total_top_tasks!)
-    let create_t = async |puid: &str, title: &str, due: Option<&str>, parent: Option<&str>| -> String {
-        let (_, tb, _) = json_resp(
-            &app,
-            post_json(
-                &format!("/api/v1/projects/{puid}/tasks"),
-                Some(&cookie),
-                Some(&csrf),
-                json!({
-                    "title": title,
-                    "assignee_uid": alice_uid,
-                    "due_date": due,
-                    "parent_task_uid": parent
-                }),
-            ),
-        )
-        .await;
-        tb["task_uid"].as_str().unwrap().to_owned()
-    };
+    let create_t =
+        async |puid: &str, title: &str, due: Option<&str>, parent: Option<&str>| -> String {
+            let (_, tb, _) = json_resp(
+                &app,
+                post_json(
+                    &format!("/api/v1/projects/{puid}/tasks"),
+                    Some(&cookie),
+                    Some(&csrf),
+                    json!({
+                        "title": title,
+                        "assignee_uid": alice_uid,
+                        "due_date": due,
+                        "parent_task_uid": parent
+                    }),
+                ),
+            )
+            .await;
+            tb["task_uid"].as_str().unwrap().to_owned()
+        };
 
     let t1 = create_t(&p1_uid, "P1 Done", None, None).await;
     let t2 = create_t(&p1_uid, "P1 Overdue SH", Some("2026-12-14"), None).await;

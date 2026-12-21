@@ -112,14 +112,14 @@ impl TypesetCoordinator {
         if cancel_flag.load(Ordering::Acquire) {
             return Err(DocError::InvalidInput("typeset job cancelled".to_owned()));
         }
-        let _heavy_permit = if let Some(ref gov) = self.governor {
-            Some(
-                gov.check_heavy_job_admission(0, 0)
-                    .map_err(|e| DocError::InvalidInput(format!("typeset admission rejected: {e}")))?,
-            )
-        } else {
-            None
-        };
+        let _heavy_permit =
+            if let Some(ref gov) = self.governor {
+                Some(gov.check_heavy_job_admission(0, 0).map_err(|e| {
+                    DocError::InvalidInput(format!("typeset admission rejected: {e}"))
+                })?)
+            } else {
+                None
+            };
         let doc_owned = doc.clone();
         let links_owned = links.to_vec();
         let cancel_snapshot = Arc::new(AtomicBool::new(cancel_flag.load(Ordering::Acquire)));
@@ -189,7 +189,9 @@ pub fn paginate_document(
             issues.push(ConversionIssue {
                 location: format!("link:{}", lnk.link_uid),
                 kind: "unauthorized_link_excluded".to_owned(),
-                detail: "referenced resource excluded from preview/PDF due to insufficient permission".to_owned(),
+                detail:
+                    "referenced resource excluded from preview/PDF due to insufficient permission"
+                        .to_owned(),
             });
             continue;
         }
@@ -246,7 +248,16 @@ pub fn paginate_document(
 
     // Document title header
     for l in wrap_text(&doc.title, 18.0, USABLE_WIDTH_PT) {
-        push_line(&mut pages, &mut cur_lines, &mut cursor_y, "title", l, 18.0, 0.0, None);
+        push_line(
+            &mut pages,
+            &mut cur_lines,
+            &mut cursor_y,
+            "title",
+            l,
+            18.0,
+            0.0,
+            None,
+        );
     }
     cursor_y -= 8.0;
 
@@ -267,7 +278,16 @@ pub fn paginate_document(
                 };
                 cursor_y -= 4.0;
                 for l in wrap_text(&b.plain_text, sz, USABLE_WIDTH_PT) {
-                    push_line(&mut pages, &mut cur_lines, &mut cursor_y, "heading", l, sz, 0.0, buid.clone());
+                    push_line(
+                        &mut pages,
+                        &mut cur_lines,
+                        &mut cursor_y,
+                        "heading",
+                        l,
+                        sz,
+                        0.0,
+                        buid.clone(),
+                    );
                 }
             }
             "bullet_list" | "ordered_list" => {
@@ -279,7 +299,16 @@ pub fn paginate_document(
                             "• ".to_owned()
                         };
                         for l in wrap_text(&format!("{prefix}{it}"), 10.5, USABLE_WIDTH_PT - 14.0) {
-                            push_line(&mut pages, &mut cur_lines, &mut cursor_y, "list", l, 10.5, 14.0, buid.clone());
+                            push_line(
+                                &mut pages,
+                                &mut cur_lines,
+                                &mut cursor_y,
+                                "list",
+                                l,
+                                10.5,
+                                14.0,
+                                buid.clone(),
+                            );
                         }
                     }
                 }
@@ -294,7 +323,16 @@ pub fn paginate_document(
                         };
                         let txt = it.get("text").and_then(Value::as_str).unwrap_or("");
                         for l in wrap_text(&format!("{chk}{txt}"), 10.5, USABLE_WIDTH_PT - 14.0) {
-                            push_line(&mut pages, &mut cur_lines, &mut cursor_y, "list", l, 10.5, 14.0, buid.clone());
+                            push_line(
+                                &mut pages,
+                                &mut cur_lines,
+                                &mut cursor_y,
+                                "list",
+                                l,
+                                10.5,
+                                14.0,
+                                buid.clone(),
+                            );
                         }
                     }
                 }
@@ -309,14 +347,27 @@ pub fn paginate_document(
                                 .collect::<Vec<_>>()
                                 .join("  |  ");
                             for l in wrap_text(&line_txt, 10.0, USABLE_WIDTH_PT - 8.0) {
-                                push_line(&mut pages, &mut cur_lines, &mut cursor_y, "table", l, 10.0, 4.0, buid.clone());
+                                push_line(
+                                    &mut pages,
+                                    &mut cur_lines,
+                                    &mut cursor_y,
+                                    "table",
+                                    l,
+                                    10.0,
+                                    4.0,
+                                    buid.clone(),
+                                );
                             }
                         }
                     }
                 }
             }
             "image" => {
-                let alt = b.attrs.get("alt").and_then(Value::as_str).unwrap_or("Image");
+                let alt = b
+                    .attrs
+                    .get("alt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Image");
                 push_line(
                     &mut pages,
                     &mut cur_lines,
@@ -331,20 +382,56 @@ pub fn paginate_document(
             }
             "blockquote" => {
                 for l in wrap_text(&b.plain_text, 10.5, USABLE_WIDTH_PT - 18.0) {
-                    push_line(&mut pages, &mut cur_lines, &mut cursor_y, "quote", l, 10.5, 18.0, buid.clone());
+                    push_line(
+                        &mut pages,
+                        &mut cur_lines,
+                        &mut cursor_y,
+                        "quote",
+                        l,
+                        10.5,
+                        18.0,
+                        buid.clone(),
+                    );
                 }
             }
             "code_block" => {
                 for l in wrap_text(&b.plain_text, 9.5, USABLE_WIDTH_PT - 12.0) {
-                    push_line(&mut pages, &mut cur_lines, &mut cursor_y, "code", l, 9.5, 12.0, buid.clone());
+                    push_line(
+                        &mut pages,
+                        &mut cur_lines,
+                        &mut cursor_y,
+                        "code",
+                        l,
+                        9.5,
+                        12.0,
+                        buid.clone(),
+                    );
                 }
             }
             "horizontal_rule" => {
-                push_line(&mut pages, &mut cur_lines, &mut cursor_y, "paragraph", "────────".to_owned(), 10.0, 0.0, buid);
+                push_line(
+                    &mut pages,
+                    &mut cur_lines,
+                    &mut cursor_y,
+                    "paragraph",
+                    "────────".to_owned(),
+                    10.0,
+                    0.0,
+                    buid,
+                );
             }
             _ => {
                 for l in wrap_text(&b.plain_text, 10.5, USABLE_WIDTH_PT) {
-                    push_line(&mut pages, &mut cur_lines, &mut cursor_y, "paragraph", l, 10.5, 0.0, buid.clone());
+                    push_line(
+                        &mut pages,
+                        &mut cur_lines,
+                        &mut cursor_y,
+                        "paragraph",
+                        l,
+                        10.5,
+                        0.0,
+                        buid.clone(),
+                    );
                 }
             }
         }
@@ -352,7 +439,16 @@ pub fn paginate_document(
     }
 
     for r in allowed_refs {
-        push_line(&mut pages, &mut cur_lines, &mut cursor_y, "reference", r, 9.5, 0.0, None);
+        push_line(
+            &mut pages,
+            &mut cur_lines,
+            &mut cursor_y,
+            "reference",
+            r,
+            9.5,
+            0.0,
+            None,
+        );
     }
 
     if !cur_lines.is_empty() || pages.is_empty() {
@@ -461,9 +557,8 @@ pub fn build_pdf_bytes(
         .join(" ");
 
     objects.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
-    objects.push(
-        format!("<< /Type /Pages /Count {page_count} /Kids [ {kids_str} ] >>").into_bytes(),
-    );
+    objects
+        .push(format!("<< /Type /Pages /Count {page_count} /Kids [ {kids_str} ] >>").into_bytes());
     objects.push(
         format!(
             "<< /Type /Font /Subtype /Type0 /BaseFont /{} /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 6 0 R >>",
@@ -485,14 +580,7 @@ pub fn build_pdf_bytes(
         )
         .into_bytes(),
     );
-    objects.push(
-        format!(
-            "<< /Length {} >>\nstream\n{}endstream",
-            cmap.len(),
-            cmap
-        )
-        .into_bytes(),
-    );
+    objects.push(format!("<< /Length {} >>\nstream\n{}endstream", cmap.len(), cmap).into_bytes());
 
     for (idx, page) in layout.pages.iter().enumerate() {
         if let Some(cf) = cancel_flag
@@ -550,7 +638,9 @@ pub fn build_pdf_bytes(
         pdf.extend_from_slice(b"\nendobj\n");
     }
     let xref_pos = pdf.len();
-    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    pdf.extend_from_slice(
+        format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+    );
     for &off in &offsets[1..] {
         pdf.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
     }

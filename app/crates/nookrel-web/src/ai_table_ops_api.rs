@@ -64,9 +64,13 @@ pub(crate) fn map_table_ops_err(err: AiTableOpsError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiTableOpsError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiTableOpsError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiTableOpsError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -74,13 +78,9 @@ pub(crate) fn map_table_ops_err(err: AiTableOpsError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiTableOpsError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiTableOpsError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiTableOpsError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiTableOpsError::Table(e) => api_err(
             StatusCode::BAD_REQUEST,
@@ -97,16 +97,16 @@ pub(crate) fn map_table_ops_err(err: AiTableOpsError, rid: String) -> Response {
                 m,
                 rid,
             ),
-            TableViewError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
-            TableViewError::Conflict(m) => api_err(
-                StatusCode::CONFLICT,
-                "CONFLICT",
-                "ui.state.error",
+            TableViewError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
                 m,
                 rid,
             ),
+            TableViewError::Conflict(m) => {
+                api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+            }
             TableViewError::ArchivedReadOnly => api_err(
                 StatusCode::FORBIDDEN,
                 "PROJECT_ARCHIVED",
@@ -287,7 +287,13 @@ async fn get_ai_batch(
 
     match services
         .ai_table_ops
-        .get_ai_batch(&active.user_uid, is_root, &project_uid, &table_uid, &batch_uid)
+        .get_ai_batch(
+            &active.user_uid,
+            is_root,
+            &project_uid,
+            &table_uid,
+            &batch_uid,
+        )
         .await
     {
         Ok(batch) => {
@@ -454,7 +460,13 @@ async fn export_ai_batch_errors_csv(
 
     match services
         .ai_table_ops
-        .export_ai_batch_errors_csv(&active.user_uid, is_root, &project_uid, &table_uid, &batch_uid)
+        .export_ai_batch_errors_csv(
+            &active.user_uid,
+            is_root,
+            &project_uid,
+            &table_uid,
+            &batch_uid,
+        )
         .await
     {
         Ok(csv) => {

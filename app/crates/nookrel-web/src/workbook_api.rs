@@ -396,8 +396,8 @@ fn map_lease_err(err: EditLockError, rid: &str) -> Response {
         EditLockError::AlreadyLocked {
             holder_uid,
             expires_at_ms,
-        } => {
-            with_private_headers((
+        } => with_private_headers(
+            (
                 StatusCode::LOCKED,
                 Json(json!({
                     "error": {
@@ -410,8 +410,8 @@ fn map_lease_err(err: EditLockError, rid: &str) -> Response {
                     }
                 })),
             )
-                .into_response())
-        }
+                .into_response(),
+        ),
         EditLockError::LeaseInvalidOrExpired => api_err(
             StatusCode::LOCKED,
             "LEASE_EXPIRED",
@@ -489,16 +489,30 @@ async fn list_workbooks(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -562,34 +576,42 @@ async fn create_workbook(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let now = now_ms();
     match services
         .workbooks
-        .create_workbook(
-            project_uid,
-            body.name,
-            body.date_system,
-            sess.user_uid,
-            now,
-        )
+        .create_workbook(project_uid, body.name, body.date_system, sess.user_uid, now)
         .await
     {
-        Ok(wb) => {
-            with_private_headers((StatusCode::CREATED, Json(json!({ "workbook": wb }))).into_response())
-        }
+        Ok(wb) => with_private_headers(
+            (StatusCode::CREATED, Json(json!({ "workbook": wb }))).into_response(),
+        ),
         Err(e) => map_wb_err(e, &rid),
     }
 }
@@ -606,16 +628,30 @@ async fn get_workbook(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -658,11 +694,13 @@ async fn get_workbook(
                     "is_self": l.holder_uid == sess.user_uid
                 })
             });
-            with_private_headers((
-                StatusCode::OK,
-                Json(json!({ "workbook": wb, "lease": lease_json })),
+            with_private_headers(
+                (
+                    StatusCode::OK,
+                    Json(json!({ "workbook": wb, "lease": lease_json })),
+                )
+                    .into_response(),
             )
-                .into_response())
         }
         Err(e) => map_wb_err(e, &rid),
     }
@@ -681,16 +719,30 @@ async fn get_workbook_chunks(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -716,9 +768,9 @@ async fn get_workbook_chunks(
         .get_chunks(project_uid, workbook_uid, q.sheet_uid)
         .await
     {
-        Ok(chunks) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "chunks": chunks }))).into_response())
-        }
+        Ok(chunks) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "chunks": chunks }))).into_response(),
+        ),
         Err(e) => map_wb_err(e, &rid),
     }
 }
@@ -735,16 +787,30 @@ async fn acquire_workbook_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -778,7 +844,12 @@ async fn acquire_workbook_lease(
         && existing.holder_uid == sess.user_uid
         && let Ok(new_exp) = services
             .edit_lock
-            .renew_lease(&res_key, &existing.lease_token, DEFAULT_WB_LEASE_TTL_MS, now)
+            .renew_lease(
+                &res_key,
+                &existing.lease_token,
+                DEFAULT_WB_LEASE_TTL_MS,
+                now,
+            )
             .await
     {
         return with_private_headers(
@@ -803,11 +874,17 @@ async fn acquire_workbook_lease(
     };
     match services
         .edit_lock
-        .acquire_lease(&res_key, &sess.user_uid, holder_kind, DEFAULT_WB_LEASE_TTL_MS, now)
+        .acquire_lease(
+            &res_key,
+            &sess.user_uid,
+            holder_kind,
+            DEFAULT_WB_LEASE_TTL_MS,
+            now,
+        )
         .await
     {
-        Ok(lease) => {
-            with_private_headers((
+        Ok(lease) => with_private_headers(
+            (
                 StatusCode::OK,
                 Json(json!({
                     "lease": {
@@ -818,8 +895,8 @@ async fn acquire_workbook_lease(
                     }
                 })),
             )
-                .into_response())
-        }
+                .into_response(),
+        ),
         Err(e) => map_lease_err(e, &rid),
     }
 }
@@ -837,16 +914,30 @@ async fn renew_workbook_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -877,13 +968,21 @@ async fn renew_workbook_lease(
     let res_key = workbook_resource_key(&workbook_uid);
     match services
         .edit_lock
-        .renew_lease(&res_key, &body.lease_token, DEFAULT_WB_LEASE_TTL_MS, now_ms())
+        .renew_lease(
+            &res_key,
+            &body.lease_token,
+            DEFAULT_WB_LEASE_TTL_MS,
+            now_ms(),
+        )
         .await
     {
-        Ok(expires_at_ms) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "expires_at_ms": expires_at_ms })))
-                .into_response())
-        }
+        Ok(expires_at_ms) => with_private_headers(
+            (
+                StatusCode::OK,
+                Json(json!({ "expires_at_ms": expires_at_ms })),
+            )
+                .into_response(),
+        ),
         Err(e) => map_lease_err(e, &rid),
     }
 }
@@ -901,16 +1000,30 @@ async fn release_workbook_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -944,9 +1057,9 @@ async fn release_workbook_lease(
         .release_lease(&res_key, &body.lease_token)
         .await
     {
-        Ok(()) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "released": true }))).into_response())
-        }
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "released": true }))).into_response(),
+        ),
         Err(e) => map_lease_err(e, &rid),
     }
 }
@@ -964,16 +1077,30 @@ async fn takeover_workbook_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1034,8 +1161,8 @@ async fn takeover_workbook_lease(
         )
         .await
     {
-        Ok(receipt) => {
-            with_private_headers((
+        Ok(receipt) => with_private_headers(
+            (
                 StatusCode::OK,
                 Json(json!({
                     "previous_holder_uid": receipt.previous_holder_uid,
@@ -1047,8 +1174,8 @@ async fn takeover_workbook_lease(
                     }
                 })),
             )
-                .into_response())
-        }
+                .into_response(),
+        ),
         Err(e) => map_lease_err(e, &rid),
     }
 }
@@ -1066,16 +1193,30 @@ async fn patch_workbook_cells(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1130,16 +1271,30 @@ async fn list_workbook_versions(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1165,9 +1320,9 @@ async fn list_workbook_versions(
         .list_versions(project_uid, workbook_uid)
         .await
     {
-        Ok(versions) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "versions": versions }))).into_response())
-        }
+        Ok(versions) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "versions": versions }))).into_response(),
+        ),
         Err(e) => map_wb_err(e, &rid),
     }
 }
@@ -1185,16 +1340,30 @@ async fn restore_workbook_version(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1234,7 +1403,6 @@ async fn restore_workbook_version(
         Err(e) => map_wb_err(e, &rid),
     }
 }
-
 
 #[derive(Debug, Deserialize)]
 struct AddSheetReq {
@@ -1307,9 +1475,15 @@ async fn add_workbook_sheet(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1345,7 +1519,11 @@ async fn add_workbook_sheet(
         .await
     {
         Ok((wb, sheet)) => with_private_headers(
-            (StatusCode::CREATED, Json(json!({ "workbook": wb, "sheet": sheet }))).into_response(),
+            (
+                StatusCode::CREATED,
+                Json(json!({ "workbook": wb, "sheet": sheet })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -1379,9 +1557,15 @@ async fn duplicate_workbook_sheet(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1417,7 +1601,11 @@ async fn duplicate_workbook_sheet(
         .await
     {
         Ok((wb, sheet)) => with_private_headers(
-            (StatusCode::CREATED, Json(json!({ "workbook": wb, "sheet": sheet }))).into_response(),
+            (
+                StatusCode::CREATED,
+                Json(json!({ "workbook": wb, "sheet": sheet })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -1451,9 +1639,15 @@ async fn update_workbook_sheet(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1497,7 +1691,6 @@ async fn update_workbook_sheet(
     }
 }
 
-
 async fn reorder_workbook_sheets(
     State(state): State<WebState>,
     Path((project_uid, workbook_uid)): Path<(String, String)>,
@@ -1526,9 +1719,15 @@ async fn reorder_workbook_sheets(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1569,7 +1768,6 @@ async fn reorder_workbook_sheets(
     }
 }
 
-
 async fn preview_delete_workbook_sheet(
     State(state): State<WebState>,
     Path((project_uid, workbook_uid, sheet_uid)): Path<(String, String, String)>,
@@ -1597,9 +1795,15 @@ async fn preview_delete_workbook_sheet(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1660,9 +1864,15 @@ async fn delete_workbook_sheet(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1702,7 +1912,6 @@ async fn delete_workbook_sheet(
         Err(e) => map_wb_err(e, &rid),
     }
 }
-
 
 #[derive(Debug, Deserialize)]
 struct EditOpReq {
@@ -1746,9 +1955,15 @@ async fn run_workbook_edit_op(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1817,9 +2032,15 @@ async fn undo_workbook_op(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1888,9 +2109,15 @@ async fn redo_workbook_op(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1971,9 +2198,15 @@ async fn update_workbook_sheet_meta(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2079,9 +2312,15 @@ async fn list_named_ranges(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2142,9 +2381,15 @@ async fn upsert_named_range(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2220,9 +2465,15 @@ async fn delete_named_range(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2296,9 +2547,15 @@ async fn set_structured_tables(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2367,9 +2624,15 @@ async fn trace_workbook_cell(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2466,9 +2729,15 @@ async fn list_workbook_charts(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2489,7 +2758,11 @@ async fn list_workbook_charts(
     {
         return r;
     }
-    match services.workbooks.list_charts(project_uid, workbook_uid).await {
+    match services
+        .workbooks
+        .list_charts(project_uid, workbook_uid)
+        .await
+    {
         Ok(charts) => with_private_headers(
             (StatusCode::OK, Json(json!({ "charts": charts }))).into_response(),
         ),
@@ -2525,9 +2798,15 @@ async fn upsert_workbook_chart(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2571,7 +2850,11 @@ async fn upsert_workbook_chart(
         .await
     {
         Ok((wb, charts)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "charts": charts }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "charts": charts })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -2605,9 +2888,15 @@ async fn delete_workbook_chart(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2643,7 +2932,11 @@ async fn delete_workbook_chart(
         .await
     {
         Ok((wb, charts)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "charts": charts }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "charts": charts })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -2676,9 +2969,15 @@ async fn list_workbook_images(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2699,7 +2998,11 @@ async fn list_workbook_images(
     {
         return r;
     }
-    match services.workbooks.list_images(project_uid, workbook_uid).await {
+    match services
+        .workbooks
+        .list_images(project_uid, workbook_uid)
+        .await
+    {
         Ok(images) => with_private_headers(
             (StatusCode::OK, Json(json!({ "images": images }))).into_response(),
         ),
@@ -2735,9 +3038,15 @@ async fn upsert_workbook_image(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2782,7 +3091,11 @@ async fn upsert_workbook_image(
         .await
     {
         Ok((wb, images)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "images": images }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "images": images })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -2816,9 +3129,15 @@ async fn delete_workbook_image(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2854,7 +3173,11 @@ async fn delete_workbook_image(
         .await
     {
         Ok((wb, images)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "images": images }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "images": images })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -2901,9 +3224,15 @@ async fn list_workbook_pivots(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2924,7 +3253,11 @@ async fn list_workbook_pivots(
     {
         return r;
     }
-    match services.workbooks.list_pivots(project_uid, workbook_uid).await {
+    match services
+        .workbooks
+        .list_pivots(project_uid, workbook_uid)
+        .await
+    {
         Ok(pivots) => with_private_headers(
             (StatusCode::OK, Json(json!({ "pivots": pivots }))).into_response(),
         ),
@@ -2960,9 +3293,15 @@ async fn upsert_workbook_pivot(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3006,7 +3345,11 @@ async fn upsert_workbook_pivot(
         .await
     {
         Ok((wb, pivots)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "pivots": pivots }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "pivots": pivots })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -3040,9 +3383,15 @@ async fn delete_workbook_pivot(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3078,7 +3427,11 @@ async fn delete_workbook_pivot(
         .await
     {
         Ok((wb, pivots)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "pivots": pivots }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "pivots": pivots })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -3164,9 +3517,15 @@ async fn workbook_print_preview(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3231,9 +3590,15 @@ async fn workbook_export_pdf(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3269,7 +3634,10 @@ async fn workbook_export_pdf(
             let resp = (
                 StatusCode::OK,
                 [
-                    (axum::http::header::CONTENT_TYPE, "application/pdf".to_owned()),
+                    (
+                        axum::http::header::CONTENT_TYPE,
+                        "application/pdf".to_owned(),
+                    ),
                     (
                         axum::http::header::CONTENT_DISPOSITION,
                         format!("attachment; filename=\"{workbook_uid}.pdf\""),
@@ -3319,9 +3687,15 @@ async fn list_workbook_task_links(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3378,9 +3752,15 @@ async fn add_workbook_task_link(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3474,7 +3854,14 @@ async fn list_workbook_doc_refs(
         false
     };
     let viewer_allowed = can_read && is_active && derivation_ok;
-    match workbook_print::list_doc_range_refs(&services.pool, project_uid, workbook_uid, viewer_allowed).await {
+    match workbook_print::list_doc_range_refs(
+        &services.pool,
+        project_uid,
+        workbook_uid,
+        viewer_allowed,
+    )
+    .await
+    {
         Ok(refs) => {
             let export_blocked = refs.iter().any(|r| r.blocked);
             with_private_headers(
@@ -3517,9 +3904,15 @@ async fn create_workbook_doc_ref(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3590,9 +3983,15 @@ async fn list_workbook_range_comments(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3613,8 +4012,13 @@ async fn list_workbook_range_comments(
     {
         return r;
     }
-    match workbook_print::list_range_comments(&services.pool, project_uid, workbook_uid, q.sheet_uid)
-        .await
+    match workbook_print::list_range_comments(
+        &services.pool,
+        project_uid,
+        workbook_uid,
+        q.sheet_uid,
+    )
+    .await
     {
         Ok(comments) => with_private_headers(
             (StatusCode::OK, Json(json!({ "range_comments": comments }))).into_response(),
@@ -3651,9 +4055,15 @@ async fn add_workbook_range_comment(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3689,7 +4099,11 @@ async fn add_workbook_range_comment(
     .await
     {
         Ok(comments) => with_private_headers(
-            (StatusCode::CREATED, Json(json!({ "range_comments": comments }))).into_response(),
+            (
+                StatusCode::CREATED,
+                Json(json!({ "range_comments": comments })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -3774,9 +4188,15 @@ async fn preview_workbook_csv(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3837,9 +4257,15 @@ async fn import_workbook_csv(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3861,7 +4287,10 @@ async fn import_workbook_csv(
         return r;
     }
     let Some(sheet_uid) = body.sheet_uid.clone().filter(|s| !s.trim().is_empty()) else {
-        return map_wb_err(WorkbookError::Validation("sheet_uid required".to_owned()), &rid);
+        return map_wb_err(
+            WorkbookError::Validation("sheet_uid required".to_owned()),
+            &rid,
+        );
     };
     let bytes = match decode_csv_body_bytes(&body) {
         Ok(b) => b,
@@ -3886,7 +4315,11 @@ async fn import_workbook_csv(
     .await
     {
         Ok((wb, summary)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "workbook": wb, "summary": summary }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "workbook": wb, "summary": summary })),
+            )
+                .into_response(),
         ),
         Err(e) => map_wb_err(e, &rid),
     }
@@ -3920,9 +4353,15 @@ async fn export_workbook_csv(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -3984,7 +4423,6 @@ async fn export_workbook_csv(
     }
 }
 
-
 #[derive(Deserialize)]
 struct XlsxInspectBody {
     xlsx_base64: String,
@@ -4022,9 +4460,15 @@ async fn inspect_workbook_xlsx(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4053,7 +4497,6 @@ async fn inspect_workbook_xlsx(
         Err(e) => map_wb_err(e, &rid),
     }
 }
-
 
 #[derive(Deserialize)]
 struct XlsxImportBody {
@@ -4090,9 +4533,15 @@ async fn import_workbook_xlsx(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4154,9 +4603,15 @@ async fn export_workbook_xlsx(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4206,7 +4661,6 @@ async fn export_workbook_xlsx(
         Err(e) => map_wb_err(e, &rid),
     }
 }
-
 
 #[derive(Deserialize)]
 struct EnqueueWorkbookJobBody {
@@ -4302,7 +4756,9 @@ async fn enqueue_workbook_job(
         .enqueue_job(payload, body.delay_ms.unwrap_or(0))
         .await
     {
-        Ok(job) => with_private_headers((StatusCode::ACCEPTED, Json(json!({ "job": job }))).into_response()),
+        Ok(job) => with_private_headers(
+            (StatusCode::ACCEPTED, Json(json!({ "job": job }))).into_response(),
+        ),
         Err(e) => map_wb_err(e, &rid),
     }
 }
@@ -4334,9 +4790,15 @@ async fn get_workbook_job(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4357,8 +4819,14 @@ async fn get_workbook_job(
     {
         return r;
     }
-    match services.workbook_jobs.get_job_status(&workbook_uid, &job_id).await {
-        Ok(job) => with_private_headers((StatusCode::OK, Json(json!({ "job": job }))).into_response()),
+    match services
+        .workbook_jobs
+        .get_job_status(&workbook_uid, &job_id)
+        .await
+    {
+        Ok(job) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "job": job }))).into_response())
+        }
         Err(e) => map_wb_err(e, &rid),
     }
 }
@@ -4390,9 +4858,15 @@ async fn download_workbook_job_artifact(
         Ok(v) => v,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }

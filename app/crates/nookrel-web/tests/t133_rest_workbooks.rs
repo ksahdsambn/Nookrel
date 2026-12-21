@@ -296,9 +296,7 @@ async fn t133_rest_workbooks_headless_full_lifecycle_conflicts_recalc_and_xlsx_e
     // -------------------------------------------------------------------------
     // 2. Deny matrix: missing grant 403, unapproved 403 APPROVAL_REQUIRED, unauthorized 404
     // -------------------------------------------------------------------------
-    let (s_no_grant, b_no_grant) = h
-        .ext_json(Method::GET, &wbs_uri, &tok_no_wb, None)
-        .await;
+    let (s_no_grant, b_no_grant) = h.ext_json(Method::GET, &wbs_uri, &tok_no_wb, None).await;
     assert_eq!(s_no_grant, StatusCode::FORBIDDEN);
     assert_eq!(b_no_grant["code"], "FORBIDDEN");
 
@@ -340,7 +338,14 @@ async fn t133_rest_workbooks_headless_full_lifecycle_conflicts_recalc_and_xlsx_e
                     '[\"rest\"]', '[\"workbooks\"]', 50, 200,
                     3600, 'active', ?4, ?5, ?6, ?6
                  )",
-                (pid, pre_puid, pre_bot, pre_owner, now_ms + 3_600_000, now_ms),
+                (
+                    pid,
+                    pre_puid,
+                    pre_bot,
+                    pre_owner,
+                    now_ms + 3_600_000,
+                    now_ms,
+                ),
             )?;
             Ok(())
         })
@@ -559,11 +564,7 @@ async fn t133_rest_workbooks_headless_full_lifecycle_conflicts_recalc_and_xlsx_e
         .ext_json(Method::GET, &format!("{wb_uri}/versions"), &tok_full, None)
         .await;
     assert_eq!(s_lv, StatusCode::OK);
-    assert!(
-        b_lv["versions"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-    );
+    assert!(b_lv["versions"].as_array().is_some_and(|a| !a.is_empty()));
 
     // -------------------------------------------------------------------------
     // 4. Export gate (403 for allow_export=0) + Editable XLSX & PDF Export
@@ -617,5 +618,8 @@ async fn t133_rest_workbooks_headless_full_lifecycle_conflicts_recalc_and_xlsx_e
         .read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM sessions", (), |r| r.get(0))?))
         .await
         .expect("query sessions count");
-    assert_eq!(sess_cnt, 0, "entire T133 lifecycle MUST run with ZERO web sessions");
+    assert_eq!(
+        sess_cnt, 0,
+        "entire T133 lifecycle MUST run with ZERO web sessions"
+    );
 }

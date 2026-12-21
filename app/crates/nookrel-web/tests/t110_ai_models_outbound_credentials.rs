@@ -145,7 +145,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -388,7 +391,10 @@ async fn t110_outbound_policy_models_credentials_routing_and_ssrf_redirect() {
     assert_eq!(st, StatusCode::CREATED);
     assert!(!m1_raw.contains(raw_secret));
     let model1_uid = m1_val["model"]["model_uid"].as_str().unwrap().to_owned();
-    let fp1 = m1_val["model"]["key_fingerprint"].as_str().unwrap().to_owned();
+    let fp1 = m1_val["model"]["key_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(m1_val["model"]["key_version"], 1);
 
     let (st, m2_val, _) = h
@@ -466,7 +472,10 @@ async fn t110_outbound_policy_models_credentials_routing_and_ssrf_redirect() {
     assert_eq!(st, StatusCode::OK);
     assert!(!rot_raw.contains(rotated_secret));
     assert_eq!(rot_val["model"]["key_version"], 2);
-    let fp2 = rot_val["model"]["key_fingerprint"].as_str().unwrap().to_owned();
+    let fp2 = rot_val["model"]["key_fingerprint"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_ne!(fp1, fp2);
 
     // 4. Member filtering + Purpose routing + Project override
@@ -559,7 +568,10 @@ async fn t110_outbound_policy_models_credentials_routing_and_ssrf_redirect() {
     let (st, res_bob, _) = h
         .request_json(
             Method::GET,
-            &format!("/api/v1/ai/routing/resolve?purpose=chat&project_uid={}", proj.project_uid),
+            &format!(
+                "/api/v1/ai/routing/resolve?purpose=chat&project_uid={}",
+                proj.project_uid
+            ),
             &proj_admin_cookie,
             None,
             None,

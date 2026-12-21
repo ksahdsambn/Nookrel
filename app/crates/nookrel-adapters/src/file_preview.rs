@@ -132,7 +132,10 @@ fn extract_pdf_pages(bytes: &[u8]) -> Vec<Option<String>> {
     let mut rest = raw.as_ref();
     while let Some(s_pos) = rest.find("stream") {
         let after = &rest[s_pos + 6..];
-        let after = after.strip_prefix("\r\n").or_else(|| after.strip_prefix('\n')).unwrap_or(after);
+        let after = after
+            .strip_prefix("\r\n")
+            .or_else(|| after.strip_prefix('\n'))
+            .unwrap_or(after);
         let Some(e_pos) = after.find("endstream") else {
             break;
         };
@@ -148,7 +151,10 @@ fn extract_pdf_pages(bytes: &[u8]) -> Vec<Option<String>> {
 
     // Also count explicit /Type /Page declarations if no streams matched
     if page_texts.is_empty() {
-        let page_decl = raw.matches("/Type /Page").count().saturating_sub(raw.matches("/Type /Pages").count());
+        let page_decl = raw
+            .matches("/Type /Page")
+            .count()
+            .saturating_sub(raw.matches("/Type /Pages").count());
         let count = page_decl.max(1);
         for _ in 0..count {
             page_texts.push(None);

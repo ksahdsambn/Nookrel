@@ -169,7 +169,8 @@ fn resolve_doc(
     let Some((doc_id, project_uid)) = row else {
         return Err(DocError::NotFound);
     };
-    let (project_id, user_uid, _) = check_project_access(conn, &project_uid, user_id, require_write)?;
+    let (project_id, user_uid, _) =
+        check_project_access(conn, &project_uid, user_id, require_write)?;
     Ok((doc_id, project_id, project_uid, user_uid))
 }
 
@@ -368,7 +369,10 @@ impl DocOrgService {
         new_title: Option<String>,
         now_ms: i64,
     ) -> Result<DocDetail, DocError> {
-        let src = self.docs.get_document(source_doc_uid, user_id, now_ms).await?;
+        let src = self
+            .docs
+            .get_document(source_doc_uid, user_id, now_ms)
+            .await?;
         let title = match new_title {
             Some(t) if !t.trim().is_empty() => t.trim().to_owned(),
             _ => format!("{} (Copy)", src.title),
@@ -384,7 +388,14 @@ impl DocOrgService {
             })
             .collect();
         self.docs
-            .create_document(&src.project_uid, user_id, actor_uid, &title, fresh_blocks, now_ms)
+            .create_document(
+                &src.project_uid,
+                user_id,
+                actor_uid,
+                &title,
+                fresh_blocks,
+                now_ms,
+            )
             .await
     }
 
@@ -483,11 +494,18 @@ impl DocOrgService {
         ref_mode: &str,
         now_ms: i64,
     ) -> Result<DocLinkView, DocError> {
-        if !matches!(target_type, "document" | "task" | "record" | "view" | "workbook_range") {
-            return Err(DocError::InvalidInput(format!("invalid target_type: {target_type}")));
+        if !matches!(
+            target_type,
+            "document" | "task" | "record" | "view" | "workbook_range"
+        ) {
+            return Err(DocError::InvalidInput(format!(
+                "invalid target_type: {target_type}"
+            )));
         }
         if !matches!(ref_mode, "live" | "snapshot") {
-            return Err(DocError::InvalidInput(format!("invalid ref_mode: {ref_mode}")));
+            return Err(DocError::InvalidInput(format!(
+                "invalid ref_mode: {ref_mode}"
+            )));
         }
         let luid = new_uid("dlnk")?;
         let sduid = source_doc_uid.to_owned();
@@ -982,8 +1000,8 @@ impl DocOrgService {
         let tuid = task_uid.to_owned();
         let parsed: serde_json::Value = serde_json::from_str(rich_json)
             .map_err(|e| DocError::InvalidInput(format!("invalid rich_json: {e}")))?;
-        let canonical = serde_json::to_string(&parsed)
-            .map_err(|e| DocError::InvalidInput(e.to_string()))?;
+        let canonical =
+            serde_json::to_string(&parsed).map_err(|e| DocError::InvalidInput(e.to_string()))?;
         let _hash = blake3_hex(canonical.as_bytes());
 
         let res: Result<String, DocError> = self

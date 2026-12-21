@@ -603,7 +603,9 @@ impl WorkbookService {
         now_ms: i64,
     ) -> Result<PatchCellsResult, WorkbookError> {
         if patches.is_empty() {
-            return Err(WorkbookError::Validation("patches cannot be empty".to_owned()));
+            return Err(WorkbookError::Validation(
+                "patches cannot be empty".to_owned(),
+            ));
         }
         // Verify single-workbook edit lease atomically inside the write transaction below.
         let res_key = workbook_resource_key(&workbook_uid);
@@ -1229,8 +1231,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, SheetSummary), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let new_sheet_uid = random_uid("wbs");
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
@@ -1296,8 +1304,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, SheetSummary), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let copy_sheet_uid = random_uid("wbs");
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
@@ -1426,8 +1440,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<WorkbookDetail, WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
 
@@ -1527,8 +1547,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<WorkbookDetail, WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
 
@@ -1654,8 +1680,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<WorkbookDetail, WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
 
@@ -1726,8 +1758,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<WorkbookDetail, WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
 
@@ -1860,13 +1898,23 @@ impl WorkbookService {
                 .chars()
                 .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
         {
-            return Err(WorkbookError::Validation("invalid named range name".to_owned()));
+            return Err(WorkbookError::Validation(
+                "invalid named range name".to_owned(),
+            ));
         }
         if trimmed_expr.is_empty() {
-            return Err(WorkbookError::Validation("ref_expr cannot be empty".to_owned()));
+            return Err(WorkbookError::Validation(
+                "ref_expr cannot be empty".to_owned(),
+            ));
         }
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
         let proj_ret2 = project_uid.clone();
@@ -1979,8 +2027,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, Vec<NamedRangeDto>), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
         let proj_ret2 = project_uid.clone();
@@ -2029,8 +2083,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<WorkbookDetail, WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let proj_ret = project_uid.clone();
         let wb_ret = workbook_uid.clone();
 
@@ -2230,8 +2290,14 @@ impl WorkbookService {
         if chart.chart_uid.trim().is_empty() {
             chart.chart_uid = random_uid("ch");
         }
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2295,8 +2361,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, Vec<WorkbookChartEvaluated>), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2387,15 +2459,22 @@ impl WorkbookService {
                 || url.starts_with("data:image/webp;base64,");
             if !safe || url.len() > 512 * 1024 {
                 return Err(WorkbookError::Validation(
-                    "invalid or oversized image data_url (only png/jpeg/webp <= 512KiB allowed)".to_owned(),
+                    "invalid or oversized image data_url (only png/jpeg/webp <= 512KiB allowed)"
+                        .to_owned(),
                 ));
             }
         }
         if img.image_uid.trim().is_empty() {
             img.image_uid = random_uid("img");
         }
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2459,8 +2538,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, Vec<WorkbookImageDef>), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2568,8 +2653,14 @@ impl WorkbookService {
         if pivot.pivot_uid.trim().is_empty() {
             pivot.pivot_uid = random_uid("pv");
         }
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2633,8 +2724,14 @@ impl WorkbookService {
         lease_token: Option<String>,
         now_ms: i64,
     ) -> Result<(WorkbookDetail, Vec<WorkbookPivotEvaluated>), WorkbookError> {
-        verify_wb_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms)
-            .await?;
+        verify_wb_lease(
+            edit_lock,
+            &workbook_uid,
+            &actor_uid,
+            lease_token.as_deref(),
+            now_ms,
+        )
+        .await?;
         let p1 = project_uid.clone();
         let w1 = workbook_uid.clone();
         let p2 = project_uid.clone();
@@ -2919,7 +3016,17 @@ fn rewrite_sheet_refs_in_chunks_tx(
                     (workbook_id, sheet_uid, chunk_row, chunk_col, version, cells_json,
                      non_empty_count, content_hash, created_at_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![wb_id, suid, cr, cc, next_ver, new_json, cells.len() as i64, hash, now_ms],
+                params![
+                    wb_id,
+                    suid,
+                    cr,
+                    cc,
+                    next_ver,
+                    new_json,
+                    cells.len() as i64,
+                    hash,
+                    now_ms
+                ],
             )?;
             let cid = tx.last_insert_rowid();
             tx.execute(
@@ -3092,7 +3199,17 @@ pub(crate) fn recalc_all_chunks_tx(
                     (workbook_id, sheet_uid, chunk_row, chunk_col, version, cells_json,
                      non_empty_count, content_hash, created_at_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![wb_id, suid, cr, cc, next_ver, json_str, map.len() as i64, hash, now_ms],
+                params![
+                    wb_id,
+                    suid,
+                    cr,
+                    cc,
+                    next_ver,
+                    json_str,
+                    map.len() as i64,
+                    hash,
+                    now_ms
+                ],
             )?;
             tx.last_insert_rowid()
         };
@@ -3209,7 +3326,8 @@ fn load_sheets_sync(conn: &rusqlite::Connection, wb_id: i64) -> Result<Vec<Sheet
                 tab_color: r.get(4)?,
                 frozen_rows: r.get(5)?,
                 frozen_cols: r.get(6)?,
-                grid_meta: serde_json::from_str(&meta_raw).unwrap_or_else(|_| serde_json::json!({})),
+                grid_meta: serde_json::from_str(&meta_raw)
+                    .unwrap_or_else(|_| serde_json::json!({})),
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -3408,7 +3526,10 @@ fn evaluate_pivot(def: WorkbookPivotDef, cells_by_sheet: &SheetCellsMap) -> Work
     let mut grand_total = vec![serde_json::json!("Grand Total")];
     for (vf, col_opt) in def.value_fields.iter().zip(val_cols.iter()) {
         let vals: Vec<Option<&StoredCell>> = match col_opt {
-            Some(col) => all_data_rows.iter().map(|r| smap.get(&(*r, *col))).collect(),
+            Some(col) => all_data_rows
+                .iter()
+                .map(|r| smap.get(&(*r, *col)))
+                .collect(),
             None => vec![],
         };
         grand_total.push(agg_pivot_cells(&vals, &vf.agg));
@@ -3511,7 +3632,10 @@ fn evaluate_chart_points(
                 _ => c.display_text.trim().parse::<f64>().ok(),
             })
             .unwrap_or(0.0);
-        points.push(ChartDataPoint { category: cat, value: val });
+        points.push(ChartDataPoint {
+            category: cat,
+            value: val,
+        });
     }
     points
 }

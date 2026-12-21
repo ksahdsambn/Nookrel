@@ -31,9 +31,13 @@ pub fn ai_embeddings_routes() -> Router<WebState> {
 
 fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
     match err {
-        AiEmbeddingError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiEmbeddingError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiEmbeddingError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -70,9 +74,13 @@ fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
             rid,
         ),
         AiEmbeddingError::Model(e) => match e {
-            AiModelError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            AiModelError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             AiModelError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",
@@ -103,9 +111,13 @@ fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
             ),
         },
         AiEmbeddingError::Context(e) => match e {
-            AiContextError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            AiContextError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             AiContextError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",

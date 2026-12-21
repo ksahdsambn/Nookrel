@@ -18,9 +18,7 @@
 //! - Session-to-document preview enforces private session ownership and creates
 //!   ZERO team documents until explicitly approved & executed (`R10/10.2#2b/#2c`).
 
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, AuthorizedProjectActor, ChangePlanDetail,
     ChangePlanItemRecord, CreateChangePlanInput, CreateChangePlanItemInput,
@@ -258,7 +256,10 @@ fn round_amount(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
-fn extract_numeric_with_currency(val: &Value, default_currency: Option<&str>) -> Option<(f64, String)> {
+fn extract_numeric_with_currency(
+    val: &Value,
+    default_currency: Option<&str>,
+) -> Option<(f64, String)> {
     match val {
         Value::Number(n) => n
             .as_f64()
@@ -509,10 +510,9 @@ fn pick_amount_field<'a>(
         return Some(f);
     }
     for prio in AMOUNT_FIELD_PRIORITY {
-        if let Some(f) = fields
-            .iter()
-            .find(|f| f.name.trim().eq_ignore_ascii_case(prio) || f.field_uid.eq_ignore_ascii_case(prio))
-        {
+        if let Some(f) = fields.iter().find(|f| {
+            f.name.trim().eq_ignore_ascii_case(prio) || f.field_uid.eq_ignore_ascii_case(prio)
+        }) {
             return Some(f);
         }
     }
@@ -557,7 +557,10 @@ fn load_table_report_snapshot(
     };
 
     let amount_field = pick_amount_field(&fields, amount_field_hint);
-    let primary_field = fields.iter().find(|f| f.is_primary).or_else(|| fields.first());
+    let primary_field = fields
+        .iter()
+        .find(|f| f.is_primary)
+        .or_else(|| fields.first());
     let default_currency = amount_field.and_then(|f| {
         f.config
             .get("currency")
@@ -586,7 +589,8 @@ fn load_table_report_snapshot(
             Ok(Value::Object(m)) => m,
             _ => Map::new(),
         };
-        let _ = redact_record_for_channel(&fields, &mut values_map, &access_ctx, RedactionMode::Omit);
+        let _ =
+            redact_record_for_channel(&fields, &mut values_map, &access_ctx, RedactionMode::Omit);
         for f in &fields {
             let ai_send_denied = f.config.get("ai_send").and_then(Value::as_bool) == Some(false);
             if ai_send_denied || !can_access_field(f, &access_ctx) {
@@ -596,7 +600,11 @@ fn load_table_report_snapshot(
         }
 
         let label = primary_field
-            .and_then(|pf| values_map.get(&pf.field_uid).or_else(|| values_map.get(&pf.name)))
+            .and_then(|pf| {
+                values_map
+                    .get(&pf.field_uid)
+                    .or_else(|| values_map.get(&pf.name))
+            })
             .and_then(|v| match v {
                 Value::String(s) => Some(s.clone()),
                 Value::Number(n) => Some(n.to_string()),
@@ -702,7 +710,8 @@ fn load_latest_report_binding(
         criteria_text: r.criteria_text,
         bound_sources: serde_json::from_str(&r.bound_sources_json).unwrap_or_default(),
         unconfirmed_inferences: serde_json::from_str(&r.unconfirmed_json).unwrap_or_default(),
-        computed_totals: serde_json::from_str(&r.computed_totals_json).unwrap_or_else(|_| json!({})),
+        computed_totals: serde_json::from_str(&r.computed_totals_json)
+            .unwrap_or_else(|_| json!({})),
         last_refreshed_at_ms: r.last_refreshed_at_ms,
     }))
 }
@@ -776,8 +785,7 @@ fn evaluate_bound_sources_freshness(
             })?
             .collect::<Result<Vec<_>, _>>()?;
         for (ruid, ver) in live_recs {
-            if !bound_ruids.contains(&ruid)
-                && seen.insert(("tbl_record".to_owned(), ruid.clone()))
+            if !bound_ruids.contains(&ruid) && seen.insert(("tbl_record".to_owned(), ruid.clone()))
             {
                 stale.push(StaleSourceEntry {
                     resource_kind: "tbl_record".to_owned(),
@@ -859,9 +867,8 @@ fn build_report_blocks_and_text(
     }));
     lines.push(heading_text);
 
-    let meta_text = format!(
-        "Generated at (ms): {generated_at_ms} | Statistical Criteria: {criteria_text}"
-    );
+    let meta_text =
+        format!("Generated at (ms): {generated_at_ms} | Statistical Criteria: {criteria_text}");
     blocks.push(json!({
         "block_uid": "blk-report-meta",
         "block_type": "paragraph",
@@ -937,7 +944,12 @@ fn build_report_blocks_and_text(
     if !bound_sources.is_empty() {
         let refs_summary: Vec<String> = bound_sources
             .iter()
-            .map(|s| format!("{}:{}@v{}", s.resource_kind, s.resource_uid, s.bound_version))
+            .map(|s| {
+                format!(
+                    "{}:{}@v{}",
+                    s.resource_kind, s.resource_uid, s.bound_version
+                )
+            })
             .collect();
         let src_line = format!("Bound Sources: {}", refs_summary.join(", "));
         blocks.push(json!({
@@ -1030,55 +1042,57 @@ impl AiDocumentService {
         let duid_r = duid.clone();
         let ctx = self
             .pool
-            .read(move |conn| -> Result<Result<DocSelectionContext, AiDocumentError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "write permission required for AI document selection edit".to_owned(),
-                    )));
-                }
-                let doc_row: Option<(i64, String, i64)> = conn
-                    .query_row(
-                        "SELECT id, title, current_version
+            .read(
+                move |conn| -> Result<Result<DocSelectionContext, AiDocumentError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "write permission required for AI document selection edit".to_owned(),
+                        )));
+                    }
+                    let doc_row: Option<(i64, String, i64)> = conn
+                        .query_row(
+                            "SELECT id, title, current_version
                          FROM doc_documents
                          WHERE project_id = ?1 AND doc_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &duid_r],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .optional()?;
-                let Some((doc_id, doc_title, doc_version)) = doc_row else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "document not found: {duid_r}"
-                    ))));
-                };
+                            params![project_id, &duid_r],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        )
+                        .optional()?;
+                    let Some((doc_id, doc_title, doc_version)) = doc_row else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "document not found: {duid_r}"
+                        ))));
+                    };
 
-                let mut stmt = conn.prepare(
-                    "SELECT block_uid, block_type, plain_text
+                    let mut stmt = conn.prepare(
+                        "SELECT block_uid, block_type, plain_text
                      FROM doc_blocks
                      WHERE doc_id = ?1 AND deleted_at_version IS NULL
                      ORDER BY position ASC, id ASC",
-                )?;
-                let all_blocks: Vec<(String, String, String)> = stmt
-                    .query_map(params![doc_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(DocSelectionContext {
-                    doc_title,
-                    doc_version,
-                    all_blocks,
-                }))
-            })
+                    )?;
+                    let all_blocks: Vec<(String, String, String)> = stmt
+                        .query_map(params![doc_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(DocSelectionContext {
+                        doc_title,
+                        doc_version,
+                        all_blocks,
+                    }))
+                },
+            )
             .await??;
 
         let block_map: HashMap<&str, (&str, &str)> = ctx
@@ -1124,11 +1138,10 @@ impl AiDocumentService {
         let instr_opt = input.instruction.as_deref();
         for buid in &selected_ordered {
             let (btype, orig_text) = block_map[buid.as_str()];
-            let new_text = input
-                .proposed_texts
-                .get(buid)
-                .cloned()
-                .unwrap_or_else(|| transform_selected_text(orig_text, &op, instr_opt, actor_is_en));
+            let new_text =
+                input.proposed_texts.get(buid).cloned().unwrap_or_else(|| {
+                    transform_selected_text(orig_text, &op, instr_opt, actor_is_en)
+                });
             before_blocks.push(json!({
                 "block_uid": buid,
                 "block_type": btype,
@@ -1283,122 +1296,125 @@ impl AiDocumentService {
         let amount_hint_r = amount_field_hint.clone();
         let loaded = self
             .pool
-            .read(move |conn| -> Result<Result<LoadedGenSources, AiDocumentError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "write permission required to generate AI document/report".to_owned(),
-                    )));
-                }
-                let Some(auth_actor) =
-                    build_authorized_actor(conn, project_id, &actor_r, is_root_admin)?
-                else {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "project membership required".to_owned(),
-                    )));
-                };
-
-                let mut bound_sources = Vec::new();
-                let mut source_inputs = Vec::new();
-                let mut seen_inputs: BTreeSet<(String, String)> = BTreeSet::new();
-
-                let table_snap = if let Some(ref tuid) = table_uid_r {
-                    let Some(snap) = load_table_report_snapshot(
-                        conn,
-                        &auth_actor,
-                        tuid,
-                        amount_hint_r.as_deref(),
-                    )?
-                    else {
+            .read(
+                move |conn| -> Result<Result<LoadedGenSources, AiDocumentError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
                         return Ok(Err(AiDocumentError::NotFound(format!(
-                            "table not found: {tuid}"
+                            "project not found: {puid_r}"
                         ))));
                     };
-                    if seen_inputs.insert(("tbl_table".to_owned(), tuid.clone())) {
-                        source_inputs.push(SourceInputRef {
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "write permission required to generate AI document/report".to_owned(),
+                        )));
+                    }
+                    let Some(auth_actor) =
+                        build_authorized_actor(conn, project_id, &actor_r, is_root_admin)?
+                    else {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "project membership required".to_owned(),
+                        )));
+                    };
+
+                    let mut bound_sources = Vec::new();
+                    let mut source_inputs = Vec::new();
+                    let mut seen_inputs: BTreeSet<(String, String)> = BTreeSet::new();
+
+                    let table_snap = if let Some(ref tuid) = table_uid_r {
+                        let Some(snap) = load_table_report_snapshot(
+                            conn,
+                            &auth_actor,
+                            tuid,
+                            amount_hint_r.as_deref(),
+                        )?
+                        else {
+                            return Ok(Err(AiDocumentError::NotFound(format!(
+                                "table not found: {tuid}"
+                            ))));
+                        };
+                        if seen_inputs.insert(("tbl_table".to_owned(), tuid.clone())) {
+                            source_inputs.push(SourceInputRef {
+                                resource_kind: "tbl_table".to_owned(),
+                                resource_uid: tuid.clone(),
+                            });
+                        }
+                        bound_sources.push(BoundSourceMeta {
                             resource_kind: "tbl_table".to_owned(),
                             resource_uid: tuid.clone(),
-                        });
-                    }
-                    bound_sources.push(BoundSourceMeta {
-                        resource_kind: "tbl_table".to_owned(),
-                        resource_uid: tuid.clone(),
-                        bound_version: snap.table_schema_version,
-                        label: Some(snap.table_name.clone()),
-                        table_uid: Some(tuid.clone()),
-                        amount: None,
-                        currency: None,
-                    });
-                    for rec in &snap.records {
-                        if seen_inputs.insert(("tbl_record".to_owned(), rec.record_uid.clone())) {
-                            source_inputs.push(SourceInputRef {
-                                resource_kind: "tbl_record".to_owned(),
-                                resource_uid: rec.record_uid.clone(),
-                            });
-                        }
-                        bound_sources.push(BoundSourceMeta {
-                            resource_kind: "tbl_record".to_owned(),
-                            resource_uid: rec.record_uid.clone(),
-                            bound_version: rec.version,
-                            label: Some(rec.label.clone()),
+                            bound_version: snap.table_schema_version,
+                            label: Some(snap.table_name.clone()),
                             table_uid: Some(tuid.clone()),
-                            amount: rec.amount,
-                            currency: rec.currency.clone(),
-                        });
-                    }
-                    Some(snap)
-                } else {
-                    None
-                };
-
-                for sref in &extra_refs {
-                    let ckind = canonical_resource_kind(&sref.resource_kind).to_owned();
-                    let ruid = sref.resource_uid.trim().to_owned();
-                    if ruid.is_empty() {
-                        continue;
-                    }
-                    if let Some(live) = read_live_resource(conn, &auth_actor, &ckind, &ruid)? {
-                        if seen_inputs.insert((ckind.clone(), ruid.clone())) {
-                            source_inputs.push(SourceInputRef {
-                                resource_kind: ckind.clone(),
-                                resource_uid: ruid.clone(),
-                            });
-                        }
-                        bound_sources.push(BoundSourceMeta {
-                            resource_kind: ckind,
-                            resource_uid: ruid,
-                            bound_version: live.version,
-                            label: live
-                                .snapshot
-                                .get("title")
-                                .or_else(|| live.snapshot.get("name"))
-                                .and_then(Value::as_str)
-                                .map(str::to_owned),
-                            table_uid: None,
                             amount: None,
                             currency: None,
                         });
-                    }
-                }
+                        for rec in &snap.records {
+                            if seen_inputs.insert(("tbl_record".to_owned(), rec.record_uid.clone()))
+                            {
+                                source_inputs.push(SourceInputRef {
+                                    resource_kind: "tbl_record".to_owned(),
+                                    resource_uid: rec.record_uid.clone(),
+                                });
+                            }
+                            bound_sources.push(BoundSourceMeta {
+                                resource_kind: "tbl_record".to_owned(),
+                                resource_uid: rec.record_uid.clone(),
+                                bound_version: rec.version,
+                                label: Some(rec.label.clone()),
+                                table_uid: Some(tuid.clone()),
+                                amount: rec.amount,
+                                currency: rec.currency.clone(),
+                            });
+                        }
+                        Some(snap)
+                    } else {
+                        None
+                    };
 
-                Ok(Ok(LoadedGenSources {
-                    table_snap,
-                    bound_sources,
-                    source_inputs,
-                }))
-            })
+                    for sref in &extra_refs {
+                        let ckind = canonical_resource_kind(&sref.resource_kind).to_owned();
+                        let ruid = sref.resource_uid.trim().to_owned();
+                        if ruid.is_empty() {
+                            continue;
+                        }
+                        if let Some(live) = read_live_resource(conn, &auth_actor, &ckind, &ruid)? {
+                            if seen_inputs.insert((ckind.clone(), ruid.clone())) {
+                                source_inputs.push(SourceInputRef {
+                                    resource_kind: ckind.clone(),
+                                    resource_uid: ruid.clone(),
+                                });
+                            }
+                            bound_sources.push(BoundSourceMeta {
+                                resource_kind: ckind,
+                                resource_uid: ruid,
+                                bound_version: live.version,
+                                label: live
+                                    .snapshot
+                                    .get("title")
+                                    .or_else(|| live.snapshot.get("name"))
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
+                                table_uid: None,
+                                amount: None,
+                                currency: None,
+                            });
+                        }
+                    }
+
+                    Ok(Ok(LoadedGenSources {
+                        table_snap,
+                        bound_sources,
+                        source_inputs,
+                    }))
+                },
+            )
             .await??;
 
         let criteria_text = input
@@ -1480,7 +1496,11 @@ impl AiDocumentService {
             "unconfirmed_inferences": unconfirmed_inferences,
             "report_binding": report_binding,
         });
-        if let Some(fuid) = input.folder_uid.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        if let Some(fuid) = input
+            .folder_uid
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             && let Value::Object(ref mut m) = after_obj
         {
             m.insert("folder_uid".to_owned(), json!(fuid));
@@ -1810,75 +1830,86 @@ impl AiDocumentService {
         let duid = doc_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<SourceFreshnessReport, AiDocumentError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let Some(auth_actor) =
-                    build_authorized_actor(conn, project_id, &actor, is_root_admin)?
-                else {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "project membership required to check report freshness".to_owned(),
-                    )));
-                };
-                let doc_exists: Option<i64> = conn
-                    .query_row(
-                        "SELECT id FROM doc_documents
+            .read(
+                move |conn| -> Result<Result<SourceFreshnessReport, AiDocumentError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let Some(auth_actor) =
+                        build_authorized_actor(conn, project_id, &actor, is_root_admin)?
+                    else {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "project membership required to check report freshness".to_owned(),
+                        )));
+                    };
+                    let doc_exists: Option<i64> = conn
+                        .query_row(
+                            "SELECT id FROM doc_documents
                          WHERE project_id = ?1 AND doc_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &duid],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                if doc_exists.is_none() {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "document not found: {duid}"
-                    ))));
-                }
+                            params![project_id, &duid],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    if doc_exists.is_none() {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "document not found: {duid}"
+                        ))));
+                    }
 
-                let binding_opt = load_latest_report_binding(conn, project_id, &duid)?;
-                let (
-                    has_binding,
-                    binding_uid,
-                    generated_at_ms,
-                    last_refreshed_at_ms,
-                    criteria_text,
-                    bound_sources,
-                    unconfirmed_inferences,
-                    computed_totals,
-                ) = match binding_opt {
-                    Some(b) => (
-                        true,
-                        Some(b.binding_uid),
-                        Some(b.generated_at_ms),
-                        Some(b.last_refreshed_at_ms),
-                        Some(b.criteria_text),
-                        b.bound_sources,
-                        b.unconfirmed_inferences,
-                        b.computed_totals,
-                    ),
-                    None => (false, None, None, None, None, Vec::new(), Vec::new(), json!({})),
-                };
+                    let binding_opt = load_latest_report_binding(conn, project_id, &duid)?;
+                    let (
+                        has_binding,
+                        binding_uid,
+                        generated_at_ms,
+                        last_refreshed_at_ms,
+                        criteria_text,
+                        bound_sources,
+                        unconfirmed_inferences,
+                        computed_totals,
+                    ) = match binding_opt {
+                        Some(b) => (
+                            true,
+                            Some(b.binding_uid),
+                            Some(b.generated_at_ms),
+                            Some(b.last_refreshed_at_ms),
+                            Some(b.criteria_text),
+                            b.bound_sources,
+                            b.unconfirmed_inferences,
+                            b.computed_totals,
+                        ),
+                        None => (
+                            false,
+                            None,
+                            None,
+                            None,
+                            None,
+                            Vec::new(),
+                            Vec::new(),
+                            json!({}),
+                        ),
+                    };
 
-                let stale_sources =
-                    evaluate_bound_sources_freshness(conn, &auth_actor, &bound_sources, &duid)?;
-                let source_updated = !stale_sources.is_empty();
+                    let stale_sources =
+                        evaluate_bound_sources_freshness(conn, &auth_actor, &bound_sources, &duid)?;
+                    let source_updated = !stale_sources.is_empty();
 
-                Ok(Ok(SourceFreshnessReport {
-                    doc_uid: duid,
-                    has_binding,
-                    binding_uid,
-                    source_updated,
-                    generated_at_ms,
-                    last_refreshed_at_ms,
-                    criteria_text,
-                    stale_sources,
-                    bound_sources,
-                    unconfirmed_inferences,
-                    computed_totals,
-                }))
-            })
+                    Ok(Ok(SourceFreshnessReport {
+                        doc_uid: duid,
+                        has_binding,
+                        binding_uid,
+                        source_updated,
+                        generated_at_ms,
+                        last_refreshed_at_ms,
+                        criteria_text,
+                        stale_sources,
+                        bound_sources,
+                        unconfirmed_inferences,
+                        computed_totals,
+                    }))
+                },
+            )
             .await?
     }
 
@@ -1921,173 +1952,186 @@ impl AiDocumentService {
 
         let ctx = self
             .pool
-            .read(move |conn| -> Result<Result<RefreshContext, AiDocumentError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "write permission required to refresh report document".to_owned(),
-                    )));
-                }
-                let Some(auth_actor) =
-                    build_authorized_actor(conn, project_id, &actor_r, is_root_admin)?
-                else {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "project membership required".to_owned(),
-                    )));
-                };
+            .read(
+                move |conn| -> Result<Result<RefreshContext, AiDocumentError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "write permission required to refresh report document".to_owned(),
+                        )));
+                    }
+                    let Some(auth_actor) =
+                        build_authorized_actor(conn, project_id, &actor_r, is_root_admin)?
+                    else {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "project membership required".to_owned(),
+                        )));
+                    };
 
-                let doc_row: Option<(String, i64, String)> = conn
-                    .query_row(
-                        "SELECT title, current_version, plain_text
+                    let doc_row: Option<(String, i64, String)> = conn
+                        .query_row(
+                            "SELECT title, current_version, plain_text
                          FROM doc_documents
                          WHERE project_id = ?1 AND doc_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &duid_r],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .optional()?;
-                let Some((doc_title, doc_version, doc_plain_text)) = doc_row else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "document not found: {duid_r}"
-                    ))));
-                };
+                            params![project_id, &duid_r],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        )
+                        .optional()?;
+                    let Some((doc_title, doc_version, doc_plain_text)) = doc_row else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "document not found: {duid_r}"
+                        ))));
+                    };
 
-                let Some(binding) = load_latest_report_binding(conn, project_id, &duid_r)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "document '{duid_r}' has no report source binding to refresh"
-                    ))));
-                };
+                    let Some(binding) = load_latest_report_binding(conn, project_id, &duid_r)?
+                    else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "document '{duid_r}' has no report source binding to refresh"
+                        ))));
+                    };
 
-                let stale_sources = evaluate_bound_sources_freshness(
-                    conn,
-                    &auth_actor,
-                    &binding.bound_sources,
-                    &duid_r,
-                )?;
+                    let stale_sources = evaluate_bound_sources_freshness(
+                        conn,
+                        &auth_actor,
+                        &binding.bound_sources,
+                        &duid_r,
+                    )?;
 
-                let table_uid = binding
-                    .computed_totals
-                    .get("table_uid")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-                    .or_else(|| binding.bound_sources.iter().find_map(|s| s.table_uid.clone()));
-                let amount_hint = amount_override.or_else(|| {
-                    binding
+                    let table_uid = binding
                         .computed_totals
-                        .get("amount_field_uid")
+                        .get("table_uid")
                         .and_then(Value::as_str)
                         .map(str::to_owned)
-                });
-
-                let mut fresh_bound_sources = Vec::new();
-                let mut source_inputs = vec![SourceInputRef {
-                    resource_kind: "doc".to_owned(),
-                    resource_uid: duid_r.clone(),
-                }];
-                let mut seen_inputs: BTreeSet<(String, String)> = BTreeSet::new();
-                seen_inputs.insert(("doc_document".to_owned(), duid_r.clone()));
-
-                let table_snap = if let Some(ref tuid) = table_uid {
-                    if let Some(snap) =
-                        load_table_report_snapshot(conn, &auth_actor, tuid, amount_hint.as_deref())?
-                    {
-                        if seen_inputs.insert(("tbl_table".to_owned(), tuid.clone())) {
-                            source_inputs.push(SourceInputRef {
-                                resource_kind: "tbl_table".to_owned(),
-                                resource_uid: tuid.clone(),
-                            });
-                        }
-                        fresh_bound_sources.push(BoundSourceMeta {
-                            resource_kind: "tbl_table".to_owned(),
-                            resource_uid: tuid.clone(),
-                            bound_version: snap.table_schema_version,
-                            label: Some(snap.table_name.clone()),
-                            table_uid: Some(tuid.clone()),
-                            amount: None,
-                            currency: None,
+                        .or_else(|| {
+                            binding
+                                .bound_sources
+                                .iter()
+                                .find_map(|s| s.table_uid.clone())
                         });
-                        for rec in &snap.records {
-                            if seen_inputs.insert(("tbl_record".to_owned(), rec.record_uid.clone())) {
+                    let amount_hint = amount_override.or_else(|| {
+                        binding
+                            .computed_totals
+                            .get("amount_field_uid")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    });
+
+                    let mut fresh_bound_sources = Vec::new();
+                    let mut source_inputs = vec![SourceInputRef {
+                        resource_kind: "doc".to_owned(),
+                        resource_uid: duid_r.clone(),
+                    }];
+                    let mut seen_inputs: BTreeSet<(String, String)> = BTreeSet::new();
+                    seen_inputs.insert(("doc_document".to_owned(), duid_r.clone()));
+
+                    let table_snap = if let Some(ref tuid) = table_uid {
+                        if let Some(snap) = load_table_report_snapshot(
+                            conn,
+                            &auth_actor,
+                            tuid,
+                            amount_hint.as_deref(),
+                        )? {
+                            if seen_inputs.insert(("tbl_table".to_owned(), tuid.clone())) {
                                 source_inputs.push(SourceInputRef {
-                                    resource_kind: "tbl_record".to_owned(),
-                                    resource_uid: rec.record_uid.clone(),
+                                    resource_kind: "tbl_table".to_owned(),
+                                    resource_uid: tuid.clone(),
                                 });
                             }
                             fresh_bound_sources.push(BoundSourceMeta {
-                                resource_kind: "tbl_record".to_owned(),
-                                resource_uid: rec.record_uid.clone(),
-                                bound_version: rec.version,
-                                label: Some(rec.label.clone()),
+                                resource_kind: "tbl_table".to_owned(),
+                                resource_uid: tuid.clone(),
+                                bound_version: snap.table_schema_version,
+                                label: Some(snap.table_name.clone()),
                                 table_uid: Some(tuid.clone()),
-                                amount: rec.amount,
-                                currency: rec.currency.clone(),
+                                amount: None,
+                                currency: None,
                             });
+                            for rec in &snap.records {
+                                if seen_inputs
+                                    .insert(("tbl_record".to_owned(), rec.record_uid.clone()))
+                                {
+                                    source_inputs.push(SourceInputRef {
+                                        resource_kind: "tbl_record".to_owned(),
+                                        resource_uid: rec.record_uid.clone(),
+                                    });
+                                }
+                                fresh_bound_sources.push(BoundSourceMeta {
+                                    resource_kind: "tbl_record".to_owned(),
+                                    resource_uid: rec.record_uid.clone(),
+                                    bound_version: rec.version,
+                                    label: Some(rec.label.clone()),
+                                    table_uid: Some(tuid.clone()),
+                                    amount: rec.amount,
+                                    currency: rec.currency.clone(),
+                                });
+                            }
+                            Some(snap)
+                        } else {
+                            None
                         }
-                        Some(snap)
                     } else {
                         None
-                    }
-                } else {
-                    None
-                };
+                    };
 
-                // Re-bind any non-table sources that are still alive.
-                for orig in &binding.bound_sources {
-                    let ckind = canonical_resource_kind(&orig.resource_kind).to_owned();
-                    if seen_inputs.contains(&(ckind.clone(), orig.resource_uid.clone())) {
-                        continue;
+                    // Re-bind any non-table sources that are still alive.
+                    for orig in &binding.bound_sources {
+                        let ckind = canonical_resource_kind(&orig.resource_kind).to_owned();
+                        if seen_inputs.contains(&(ckind.clone(), orig.resource_uid.clone())) {
+                            continue;
+                        }
+                        if let Some(live) =
+                            read_live_resource(conn, &auth_actor, &ckind, &orig.resource_uid)?
+                        {
+                            seen_inputs.insert((ckind.clone(), orig.resource_uid.clone()));
+                            source_inputs.push(SourceInputRef {
+                                resource_kind: ckind.clone(),
+                                resource_uid: orig.resource_uid.clone(),
+                            });
+                            fresh_bound_sources.push(BoundSourceMeta {
+                                resource_kind: ckind,
+                                resource_uid: orig.resource_uid.clone(),
+                                bound_version: live.version,
+                                label: orig.label.clone(),
+                                table_uid: orig.table_uid.clone(),
+                                amount: orig.amount,
+                                currency: orig.currency.clone(),
+                            });
+                        }
                     }
-                    if let Some(live) =
-                        read_live_resource(conn, &auth_actor, &ckind, &orig.resource_uid)?
-                    {
-                        seen_inputs.insert((ckind.clone(), orig.resource_uid.clone()));
-                        source_inputs.push(SourceInputRef {
-                            resource_kind: ckind.clone(),
-                            resource_uid: orig.resource_uid.clone(),
-                        });
-                        fresh_bound_sources.push(BoundSourceMeta {
-                            resource_kind: ckind,
-                            resource_uid: orig.resource_uid.clone(),
-                            bound_version: live.version,
-                            label: orig.label.clone(),
-                            table_uid: orig.table_uid.clone(),
-                            amount: orig.amount,
-                            currency: orig.currency.clone(),
-                        });
-                    }
-                }
 
-                let criteria_text = criteria_override
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .unwrap_or(binding.criteria_text);
+                    let criteria_text = criteria_override
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .unwrap_or(binding.criteria_text);
 
-                Ok(Ok(RefreshContext {
-                    doc_title,
-                    doc_version,
-                    doc_plain_text,
-                    criteria_text,
-                    unconfirmed_inferences: binding.unconfirmed_inferences,
-                    stale_sources,
-                    table_snap,
-                    fresh_bound_sources,
-                    source_inputs,
-                    table_uid,
-                }))
-            })
+                    Ok(Ok(RefreshContext {
+                        doc_title,
+                        doc_version,
+                        doc_plain_text,
+                        criteria_text,
+                        unconfirmed_inferences: binding.unconfirmed_inferences,
+                        stale_sources,
+                        table_snap,
+                        fresh_bound_sources,
+                        source_inputs,
+                        table_uid,
+                    }))
+                },
+            )
             .await??;
 
         let (blocks, plain_text) = build_report_blocks_and_text(
@@ -2106,7 +2150,11 @@ impl AiDocumentService {
             .as_ref()
             .map(|s| s.currency_totals.clone())
             .unwrap_or_default();
-        let record_count = ctx.table_snap.as_ref().map(|s| s.records.len()).unwrap_or(0);
+        let record_count = ctx
+            .table_snap
+            .as_ref()
+            .map(|s| s.records.len())
+            .unwrap_or(0);
 
         let computed_totals = json!({
             "total_amount": total_amount,
@@ -2262,74 +2310,77 @@ impl AiDocumentService {
         let suid_r = suid.clone();
         let loaded = self
             .pool
-            .read(move |conn| -> Result<Result<LoadedSessionDocSource, AiDocumentError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "write permission required to publish AI session to document".to_owned(),
-                    )));
-                }
-                let ses_row: Option<(String, String, String)> = conn
-                    .query_row(
-                        "SELECT owner_uid, title, visibility
+            .read(
+                move |conn| -> Result<Result<LoadedSessionDocSource, AiDocumentError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "write permission required to publish AI session to document"
+                                .to_owned(),
+                        )));
+                    }
+                    let ses_row: Option<(String, String, String)> = conn
+                        .query_row(
+                            "SELECT owner_uid, title, visibility
                          FROM ai_sessions
                          WHERE session_uid = ?1 AND project_uid = ?2
                          LIMIT 1",
-                        params![&suid_r, &puid_r],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
-                    .optional()?;
-                let Some((owner_uid, session_title, visibility)) = ses_row else {
-                    return Ok(Err(AiDocumentError::NotFound(format!(
-                        "AI session not found: {suid_r}"
-                    ))));
-                };
-                if owner_uid != actor_r && !access.is_root_admin {
-                    return Ok(Err(AiDocumentError::Forbidden(
-                        "cannot publish another user's private AI session".to_owned(),
-                    )));
-                }
+                            params![&suid_r, &puid_r],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        )
+                        .optional()?;
+                    let Some((owner_uid, session_title, visibility)) = ses_row else {
+                        return Ok(Err(AiDocumentError::NotFound(format!(
+                            "AI session not found: {suid_r}"
+                        ))));
+                    };
+                    if owner_uid != actor_r && !access.is_root_admin {
+                        return Ok(Err(AiDocumentError::Forbidden(
+                            "cannot publish another user's private AI session".to_owned(),
+                        )));
+                    }
 
-                let mut stmt = conn.prepare(
-                    "SELECT message_uid, role, content
+                    let mut stmt = conn.prepare(
+                        "SELECT message_uid, role, content
                      FROM ai_messages
                      WHERE session_uid = ?1 AND role IN ('user', 'assistant')
                      ORDER BY id ASC",
-                )?;
-                let messages: Vec<(String, String, String)> = stmt
-                    .query_map(params![&suid_r], |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, String>(1)?,
-                            r.get::<_, String>(2)?,
-                        ))
-                    })?
-                    .collect::<Result<Vec<(String, String, String)>, _>>()?
-                    .into_iter()
-                    .filter(|(muid, _, content)| {
-                        !content.trim().is_empty()
-                            && (filter_msgs.is_empty() || filter_msgs.contains(muid))
-                    })
-                    .collect();
+                    )?;
+                    let messages: Vec<(String, String, String)> = stmt
+                        .query_map(params![&suid_r], |r| {
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, String>(1)?,
+                                r.get::<_, String>(2)?,
+                            ))
+                        })?
+                        .collect::<Result<Vec<(String, String, String)>, _>>()?
+                        .into_iter()
+                        .filter(|(muid, _, content)| {
+                            !content.trim().is_empty()
+                                && (filter_msgs.is_empty() || filter_msgs.contains(muid))
+                        })
+                        .collect();
 
-                Ok(Ok(LoadedSessionDocSource {
-                    session_title,
-                    visibility,
-                    messages,
-                }))
-            })
+                    Ok(Ok(LoadedSessionDocSource {
+                        session_title,
+                        visibility,
+                        messages,
+                    }))
+                },
+            )
             .await??;
 
         let doc_title = input
@@ -2355,7 +2406,12 @@ impl AiDocumentService {
         })];
         let mut lines: Vec<String> = vec![doc_title.clone()];
 
-        if let Some(instr) = input.instruction.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(instr) = input
+            .instruction
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let note = format!("Publish note: {instr}");
             blocks.push(json!({
                 "block_uid": "blk-session-note",
@@ -2404,7 +2460,11 @@ impl AiDocumentService {
             "source_session_uid": suid,
             "published_from_private_session": true,
         });
-        if let Some(fuid) = input.folder_uid.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        if let Some(fuid) = input
+            .folder_uid
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             && let Value::Object(ref mut m) = after_obj
         {
             m.insert("folder_uid".to_owned(), json!(fuid));

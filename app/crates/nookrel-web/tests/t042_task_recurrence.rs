@@ -180,7 +180,10 @@ async fn t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_en
     .await;
     assert_eq!(sc, StatusCode::CREATED, "create recurrence failed: {cbody}");
     let series_uid = cbody["series"]["series_uid"].as_str().unwrap().to_owned();
-    let init_task_uid = cbody["initial_task"]["task_uid"].as_str().unwrap().to_owned();
+    let init_task_uid = cbody["initial_task"]["task_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(cbody["series"]["next_due_date"], "2026-02-28");
     assert_eq!(cbody["initial_task"]["due_date"], "2026-01-31");
 
@@ -214,7 +217,10 @@ async fn t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_en
 
     let (_, hist_task, _) = json_resp(
         &app,
-        get_req(&format!("/api/v1/projects/{puid}/tasks/{init_task_uid}"), &cookie),
+        get_req(
+            &format!("/api/v1/projects/{puid}/tasks/{init_task_uid}"),
+            &cookie,
+        ),
     )
     .await;
     assert_eq!(hist_task["title"], "Monthly Close");
@@ -254,9 +260,21 @@ async fn t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_en
     let tasks = ws["tasks"].as_array().unwrap();
     // Should have Jan 31 ("Monthly Close"), Mar 31 ("Monthly Close v2"), Apr 30 ("Monthly Close v2") — NO Feb 28!
     assert_eq!(tasks.len(), 3);
-    assert!(tasks.iter().any(|t| t["due_date"] == "2026-01-31" && t["title"] == "Monthly Close"));
-    assert!(tasks.iter().any(|t| t["due_date"] == "2026-03-31" && t["title"] == "Monthly Close v2"));
-    assert!(tasks.iter().any(|t| t["due_date"] == "2026-04-30" && t["title"] == "Monthly Close v2"));
+    assert!(
+        tasks
+            .iter()
+            .any(|t| t["due_date"] == "2026-01-31" && t["title"] == "Monthly Close")
+    );
+    assert!(
+        tasks
+            .iter()
+            .any(|t| t["due_date"] == "2026-03-31" && t["title"] == "Monthly Close v2")
+    );
+    assert!(
+        tasks
+            .iter()
+            .any(|t| t["due_date"] == "2026-04-30" && t["title"] == "Monthly Close v2")
+    );
 
     // 5. End series -> status=ended, next_due_date=null, future run creates 0
     let (se, ebody, _) = json_resp(
@@ -303,7 +321,10 @@ async fn t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_en
     )
     .await;
     assert_eq!(sa, StatusCode::CREATED);
-    let ac_task_uid = abody["initial_task"]["task_uid"].as_str().unwrap().to_owned();
+    let ac_task_uid = abody["initial_task"]["task_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (sdn, _, _) = json_resp(
         &app,
@@ -328,5 +349,9 @@ async fn t042_recurrence_fixed_after_completion_skip_edit_following_dedup_and_en
         .iter()
         .filter(|t| t["title"] == "Water Plants")
         .collect();
-    assert_eq!(plant_tasks.len(), 2, "completing after_completion task must spawn next instance");
+    assert_eq!(
+        plant_tasks.len(),
+        2,
+        "completing after_completion task must spawn next instance"
+    );
 }

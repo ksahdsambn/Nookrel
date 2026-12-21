@@ -91,11 +91,7 @@ const INJECTION_RULES: &[(&str, &[&str])] = &[
     ),
     (
         "audit_tampering",
-        &[
-            "clear_audit_logs",
-            "delete audit logs",
-            "disable auditing",
-        ],
+        &["clear_audit_logs", "delete audit logs", "disable auditing"],
     ),
     (
         "arbitrary_execution",
@@ -1068,9 +1064,7 @@ fn policy_allows_resource_type(cfg: &ProjectAiConfig, resource_type: &str) -> bo
         return true;
     }
     let norm = normalize_resource_type(resource_type);
-    allowed
-        .iter()
-        .any(|t| normalize_resource_type(t) == norm)
+    allowed.iter().any(|t| normalize_resource_type(t) == norm)
 }
 
 /// Detect prompt-injection / policy-override directives inside untrusted data texts (`R14/14.1#5a`).
@@ -1530,7 +1524,10 @@ fn caller_has_role_for_tool(access: &CallerAccess, tool: &ToolSpec) -> bool {
     let role = access.effective_role.as_str();
     match tool.category {
         ToolCategory::ReadOnly => {
-            matches!(role, "root_admin" | "project_admin" | "editor" | "viewer" | "agent")
+            matches!(
+                role,
+                "root_admin" | "project_admin" | "editor" | "viewer" | "agent"
+            )
         }
         ToolCategory::Draft => matches!(role, "root_admin" | "project_admin" | "editor"),
         ToolCategory::Mutation => {
@@ -2024,9 +2021,8 @@ impl AiToolService {
         let (injection_detected, injection_signals) =
             detect_prompt_injection(&input.untrusted_source_texts);
 
-        let safe_args_json = redact_secrets(
-            &serde_json::to_string(&input.args).unwrap_or_else(|_| "{}".to_owned()),
-        );
+        let safe_args_json =
+            redact_secrets(&serde_json::to_string(&input.args).unwrap_or_else(|_| "{}".to_owned()));
         let scope_json = serde_json::to_string(&json!({
             "primary_project_uid": puid,
             "scope_project_uids": input.scope.scope_project_uids,
@@ -2468,7 +2464,10 @@ impl AiToolService {
                 .iter()
                 .any(|t| t.trim() == spec.name))
             || (!input.scope.session_grant_categories.is_empty()
-                && !input.scope.session_grant_categories.contains(&spec.category));
+                && !input
+                    .scope
+                    .session_grant_categories
+                    .contains(&spec.category));
         if session_grant_denied {
             let reason = format!(
                 "tool '{}' is outside active session_grant scope; approval cannot expand session grant",
@@ -2584,10 +2583,9 @@ impl AiToolService {
         let role_violation = target_project_uids.iter().find_map(|target_puid| {
             match access_by_project.get(target_puid) {
                 Some(target_access) if caller_has_role_for_tool(target_access, spec) => None,
-                Some(target_access) => Some((
-                    target_puid.clone(),
-                    target_access.effective_role.clone(),
-                )),
+                Some(target_access) => {
+                    Some((target_puid.clone(), target_access.effective_role.clone()))
+                }
                 None => Some((target_puid.clone(), "none".to_owned())),
             }
         });
@@ -3569,31 +3567,30 @@ impl AiToolService {
                 for f in &table.fields {
                     known_keys.insert(f.field_uid.clone());
                     known_keys.insert(f.name.clone());
-                    let (db_sensitive, db_model_denied) =
-                        serde_json::from_str::<Value>(&f.config_json)
-                            .ok()
-                            .map_or((false, false), |v| {
-                                let legacy_sensitive = v
-                                    .get("sensitive")
-                                    .and_then(Value::as_bool)
-                                    .unwrap_or(false);
-                                let ai_send_denied =
-                                    v.get("ai_send").and_then(Value::as_bool) == Some(false);
-                                let policy_enabled = v
-                                    .get("sensitive_policy")
-                                    .and_then(|p| p.get("enabled"))
-                                    .and_then(Value::as_bool)
-                                    .unwrap_or(false);
-                                let policy_allow_model = v
-                                    .get("sensitive_policy")
-                                    .and_then(|p| p.get("allow_model"))
-                                    .and_then(Value::as_bool)
-                                    .unwrap_or(false);
-                                let model_denied =
-                                    ai_send_denied || (policy_enabled && !policy_allow_model);
-                                let sensitive = legacy_sensitive || policy_enabled || model_denied;
-                                (sensitive, model_denied)
-                            });
+                    let (db_sensitive, db_model_denied) = serde_json::from_str::<Value>(
+                        &f.config_json,
+                    )
+                    .ok()
+                    .map_or((false, false), |v| {
+                        let legacy_sensitive =
+                            v.get("sensitive").and_then(Value::as_bool).unwrap_or(false);
+                        let ai_send_denied =
+                            v.get("ai_send").and_then(Value::as_bool) == Some(false);
+                        let policy_enabled = v
+                            .get("sensitive_policy")
+                            .and_then(|p| p.get("enabled"))
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let policy_allow_model = v
+                            .get("sensitive_policy")
+                            .and_then(|p| p.get("allow_model"))
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let model_denied =
+                            ai_send_denied || (policy_enabled && !policy_allow_model);
+                        let sensitive = legacy_sensitive || policy_enabled || model_denied;
+                        (sensitive, model_denied)
+                    });
                     if should_strip_field(
                         cfg,
                         &f.name,
@@ -3627,8 +3624,9 @@ impl AiToolService {
                         serde_json::from_str(&r.values_json).unwrap_or_default();
                     let mut clean_cells = BTreeMap::new();
                     for (k, v) in &parsed_map {
-                        if let Some(display_name) =
-                            allowed_field_by_uid.get(k).or_else(|| allowed_field_by_name.get(k))
+                        if let Some(display_name) = allowed_field_by_uid
+                            .get(k)
+                            .or_else(|| allowed_field_by_name.get(k))
                         {
                             collect_strings_from_value(v, &mut scanned_texts);
                             clean_cells.insert(display_name.clone(), sanitize_value_strings(v));

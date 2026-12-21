@@ -455,11 +455,18 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "kanban default query failed: {board_default}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "kanban default query failed: {board_default}"
+    );
     assert_eq!(board_default["table_uid"], tuid);
     assert_eq!(board_default["group_by_field_uid"], f_status);
     assert_eq!(board_default["can_drag"], true);
-    assert_eq!(card_uids(find_column(&board_default, "todo")), vec![r1.as_str(), r2.as_str()]);
+    assert_eq!(
+        card_uids(find_column(&board_default, "todo")),
+        vec![r1.as_str(), r2.as_str()]
+    );
     assert_eq!(find_column(&board_default, "todo")["count"], 2);
     assert_eq!(find_column(&board_default, "doing")["count"], 0);
     assert_eq!(find_column(&board_default, "done")["count"], 0);
@@ -469,16 +476,13 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
     );
 
     // Also verify completely empty body works on kanban/query
-    let (st, _, board_empty_body) = send_json(
-        &app,
-        "POST",
-        &kanban_query_uri,
-        Some(&own_c),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK, "kanban empty-body query failed: {board_empty_body}");
+    let (st, _, board_empty_body) =
+        send_json(&app, "POST", &kanban_query_uri, Some(&own_c), None, None).await;
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "kanban empty-body query failed: {board_empty_body}"
+    );
     assert_eq!(board_empty_body["group_by_field_uid"], f_status);
 
     // 4. Query Kanban grouped by `single_select` (`Priority`) including uncategorized card r2
@@ -491,7 +495,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "group_by_field_uid": f_priority })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "kanban single_select query failed: {board_prio}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "kanban single_select query failed: {board_prio}"
+    );
     assert_eq!(board_prio["group_by_field_uid"], f_priority);
     assert_eq!(board_prio["can_drag"], true);
     assert_eq!(card_uids(find_column(&board_prio, "p0")), vec![r1.as_str()]);
@@ -511,7 +519,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "group_by_field_uid": f_title })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 for text group field: {bad_group}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "expected 400 for text group field: {bad_group}"
+    );
     assert_eq!(bad_group["message_id"], "table.kanban.invalid_group_field");
 
     // 6. Move 1 card (`r1`: `todo` -> `doing`) as editor:
@@ -530,7 +542,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "expected CSRF 403 on kanban move: {no_csrf}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "expected CSRF 403 on kanban move: {no_csrf}"
+    );
 
     //    - Valid move by editor
     let (st, _, move_resp) = send_json(
@@ -642,7 +658,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CONFLICT, "expected 409 stale version: {stale_res}");
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "expected 409 stale version: {stale_res}"
+    );
     assert_eq!(stale_res["code"], "RECORD_VERSION_CONFLICT");
     assert_eq!(stale_res["current_version"], 2);
 
@@ -661,7 +681,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 invalid option: {bad_opt}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "expected 400 invalid option: {bad_opt}"
+    );
     assert_eq!(bad_opt["message_id"], "table.kanban.invalid_option");
 
     //    - Active record lease held by owner blocks editor move with 423 ALREADY_LOCKED
@@ -674,8 +698,15 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "ttl_ms": 60_000 })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "acquire record lease failed: {lease_res}");
-    let lease_token = lease_res["lease"]["lease_token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "acquire record lease failed: {lease_res}"
+    );
+    let lease_token = lease_res["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, locked_res) = send_json(
         &app,
@@ -691,7 +722,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::LOCKED, "expected 423 locked move: {locked_res}");
+    assert_eq!(
+        st,
+        StatusCode::LOCKED,
+        "expected 423 locked move: {locked_res}"
+    );
     assert_eq!(locked_res["code"], "ALREADY_LOCKED");
 
     //    - Lease holder WITH valid lease_token succeeds (r1 -> done, v3)
@@ -710,7 +745,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "move with valid lease_token failed: {leased_move}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "move with valid lease_token failed: {leased_move}"
+    );
     assert_eq!(leased_move["record"]["version"], 3);
     assert_eq!(leased_move["record"]["values"][&f_status], "done");
 
@@ -790,7 +829,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer move should be 403: {vw_move}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer move should be 403: {vw_move}"
+    );
 
     //    - Sensitive group_by_field WITHOUT view access -> 403 (both viewer and editor)
     for (label, cookie, csrf) in [("viewer", &vw_c, &vw_csrf), ("editor", &ed_c, &ed_csrf)] {
@@ -822,7 +865,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "group_by_field_uid": f_locked_stage })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor view-only sensitive group query failed: {ed_locked_board}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor view-only sensitive group query failed: {ed_locked_board}"
+    );
     assert_eq!(ed_locked_board["can_drag"], false);
     assert_eq!(find_column(&ed_locked_board, "open")["count"], 2);
     assert_eq!(find_column(&ed_locked_board, "closed")["count"], 1);
@@ -872,8 +919,15 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create secret_tbl failed: {secret_tbl}");
-    let s_tuid = secret_tbl["table"]["table_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create secret_tbl failed: {secret_tbl}"
+    );
+    let s_tuid = secret_tbl["table"]["table_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let s_fields = secret_tbl["table"]["fields"].as_array().unwrap();
     let sf_primary = s_fields[0]["field_uid"].as_str().unwrap().to_owned();
     let sf_stage = s_fields[1]["field_uid"].as_str().unwrap().to_owned();
@@ -966,7 +1020,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create shared kanban view failed: {shared_kb}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create shared kanban view failed: {shared_kb}"
+    );
     let shared_kb_uid = shared_kb["view"]["view_uid"].as_str().unwrap().to_owned();
     assert_eq!(shared_kb["view"]["view_type"], "kanban");
     assert_eq!(shared_kb["view"]["scope"], "shared");
@@ -996,7 +1054,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create personal kanban view failed: {personal_kb}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create personal kanban view failed: {personal_kb}"
+    );
     let personal_kb_uid = personal_kb["view"]["view_uid"].as_str().unwrap().to_owned();
 
     // Query Kanban using editor's personal view_uid -> uses saved group_by_field_uid & filter
@@ -1009,10 +1071,17 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "view_uid": personal_kb_uid })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "query personal kanban view failed: {personal_board}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "query personal kanban view failed: {personal_board}"
+    );
     assert_eq!(personal_board["view_uid"], personal_kb_uid);
     assert_eq!(personal_board["group_by_field_uid"], f_priority);
-    assert_eq!(card_uids(find_column(&personal_board, "p0")), vec![r1.as_str()]);
+    assert_eq!(
+        card_uids(find_column(&personal_board, "p0")),
+        vec![r1.as_str()]
+    );
     assert_eq!(find_column(&personal_board, "p1")["count"], 0);
 
     // Owner/viewer querying editor's personal kanban view_uid -> 404 isolation
@@ -1025,7 +1094,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "view_uid": personal_kb_uid })),
     )
     .await;
-    assert_eq!(st, StatusCode::NOT_FOUND, "personal kanban view leaked across users: {iso_err}");
+    assert_eq!(
+        st,
+        StatusCode::NOT_FOUND,
+        "personal kanban view leaked across users: {iso_err}"
+    );
 
     // Rename shared kanban view (as owner)
     let (st, _, renamed) = send_json(
@@ -1051,7 +1124,11 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "name": "Team Delivery Kanban Copy", "scope": "shared" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "duplicate shared kanban failed: {dup}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "duplicate shared kanban failed: {dup}"
+    );
     let dup_kb_uid = dup["view"]["view_uid"].as_str().unwrap().to_owned();
     assert_eq!(dup["view"]["view_type"], "kanban");
     assert_eq!(dup["view"]["name"], "Team Delivery Kanban Copy");
@@ -1134,6 +1211,10 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "owner delete duplicated kanban failed: {del_ok}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "owner delete duplicated kanban failed: {del_ok}"
+    );
     assert_eq!(del_ok["deleted"], true);
 }

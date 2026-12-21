@@ -18,11 +18,11 @@ use tower::ServiceExt;
 
 /// Minimal valid 1x1 transparent PNG image (67 bytes).
 const TINY_PNG: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
-    0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
-    0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00,
-    0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
-    0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+    0x42, 0x60, 0x82,
 ];
 
 struct TempDirGuard(PathBuf);
@@ -632,7 +632,10 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(page2["cards"].as_array().unwrap().len(), 1);
     assert_eq!(page2["has_more"], false);
-    assert_ne!(page1["cards"][0]["record_uid"], page2["cards"][0]["record_uid"]);
+    assert_ne!(
+        page1["cards"][0]["record_uid"],
+        page2["cards"][0]["record_uid"]
+    );
 
     // Sensitive primary field redaction on Gallery card.title
     let (st, _, vault_tbl) = send_json(
@@ -675,7 +678,10 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let vault_ruid = vault_rec["record"]["record_uid"].as_str().unwrap().to_owned();
+    let vault_ruid = vault_rec["record"]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, raw_vw_vault, vw_vault) = send_json_raw(
         &app,
@@ -1167,7 +1173,10 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
     assert_eq!(st, StatusCode::OK, "record detail failed: {detail_res}");
     assert_eq!(detail_res["record"]["record_uid"], form_rec_uid);
     assert_eq!(detail_res["deep_link"], expected_deep_link);
-    assert_eq!(detail_res["record"]["values"][&f_title], "Form Created Launch");
+    assert_eq!(
+        detail_res["record"]["values"][&f_title],
+        "Form Created Launch"
+    );
     let history = detail_res["history"].as_array().unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["version"], 1);
@@ -1196,7 +1205,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create personal gallery failed: {personal_gal}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create personal gallery failed: {personal_gal}"
+    );
     let personal_gal_uid = personal_gal["view"]["view_uid"]
         .as_str()
         .unwrap()
@@ -1226,7 +1239,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::NOT_FOUND, "personal gallery must be 404 for others");
+    assert_eq!(
+        st,
+        StatusCode::NOT_FOUND,
+        "personal gallery must be 404 for others"
+    );
 
     let (st, _, personal_form) = send_json(
         &app,
@@ -1246,7 +1263,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create personal form failed: {personal_form}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create personal form failed: {personal_form}"
+    );
     let personal_form_uid = personal_form["view"]["view_uid"]
         .as_str()
         .unwrap()
@@ -1262,7 +1283,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::NOT_FOUND, "personal form schema must be 404 for others");
+    assert_eq!(
+        st,
+        StatusCode::NOT_FOUND,
+        "personal form schema must be 404 for others"
+    );
 
     let (st, _, _) = send_json(
         &app,
@@ -1276,7 +1301,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::NOT_FOUND, "personal form submit must be 404 for others");
+    assert_eq!(
+        st,
+        StatusCode::NOT_FOUND,
+        "personal form submit must be 404 for others"
+    );
 
     // Rename, duplicate, favorite, set default, RBAC 403, and delete on BOTH shared gallery AND shared form views
     for (kind, shared_uid, new_name, copy_name) in [
@@ -1317,7 +1346,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
             Some(json!({ "name": copy_name, "scope": "shared" })),
         )
         .await;
-        assert_eq!(st, StatusCode::CREATED, "duplicate shared {kind} failed: {dup}");
+        assert_eq!(
+            st,
+            StatusCode::CREATED,
+            "duplicate shared {kind} failed: {dup}"
+        );
         let dup_uid = dup["view"]["view_uid"].as_str().unwrap().to_owned();
         assert_eq!(dup["view"]["view_type"], kind);
         assert_eq!(dup["view"]["name"], copy_name);
@@ -1345,7 +1378,11 @@ async fn t074_gallery_form_idempotency_cross_5_views_and_t071_lifecycle() {
             Some(json!({ "shared_default": true })),
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "set default shared {kind} failed: {def}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "set default shared {kind} failed: {def}"
+        );
         assert_eq!(def["view"]["is_default"], true);
 
         // Verify persistence via GET /views

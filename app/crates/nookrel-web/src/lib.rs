@@ -62,7 +62,10 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing::{any, get}};
+use axum::{
+    Json, Router,
+    routing::{any, get},
+};
 use axum_extra::extract::cookie::CookieJar;
 use nookrel_adapters::sqlite_version;
 use nookrel_contracts::{HealthSnapshot, Locale};
@@ -180,12 +183,11 @@ pub fn resolve_forwarded_proto(
 #[derive(Clone, Copy, Debug)]
 pub struct PeerAddr(pub SocketAddr);
 
-impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, tokio::net::TcpListener>>
+impl
+    axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, tokio::net::TcpListener>>
     for PeerAddr
 {
-    fn connect_info(
-        target: axum::serve::IncomingStream<'_, tokio::net::TcpListener>,
-    ) -> Self {
+    fn connect_info(target: axum::serve::IncomingStream<'_, tokio::net::TcpListener>) -> Self {
         Self(*target.remote_addr())
     }
 }
@@ -562,14 +564,20 @@ async fn ops_telemetry_and_degraded_gate(
             dur_ms,
             None,
             "storage_readonly_guard",
-            &format!("write rejected ({code}): {} {} ({detail})", method.as_str(), path),
+            &format!(
+                "write rejected ({code}): {} {} ({detail})",
+                method.as_str(),
+                path
+            ),
             auth_api::now_ms(),
         );
         let mut resp = auth_api::api_err(
             StatusCode::SERVICE_UNAVAILABLE,
             code,
             "settings.status.error.storage_readonly",
-            format!("storage headroom protected ({detail}); login, reads, cleanup, and recovery remain available"),
+            format!(
+                "storage headroom protected ({detail}); login, reads, cleanup, and recovery remain available"
+            ),
             rid.clone(),
         );
         resp.headers_mut()
@@ -593,7 +601,11 @@ async fn ops_telemetry_and_degraded_gate(
             dur_ms,
             None,
             "degraded_compute_guard",
-            &format!("heavy compute paused ({code}): {} {} ({detail})", method.as_str(), path),
+            &format!(
+                "heavy compute paused ({code}): {} {} ({detail})",
+                method.as_str(),
+                path
+            ),
             auth_api::now_ms(),
         );
         let (msg_id, retry_after, msg) = if code == "MEMORY_PRESSURE_PAUSED" {
@@ -778,10 +790,17 @@ pub struct TlsStream {
 }
 
 impl TlsStream {
-    pub fn new(io: tokio::net::TcpStream, config: Arc<rustls::ServerConfig>) -> Result<Self, std::io::Error> {
+    pub fn new(
+        io: tokio::net::TcpStream,
+        config: Arc<rustls::ServerConfig>,
+    ) -> Result<Self, std::io::Error> {
         let conn = rustls::ServerConnection::new(config)
             .map_err(|e| std::io::Error::other(format!("tls init failed: {e}")))?;
-        Ok(Self { io, conn, eof: false })
+        Ok(Self {
+            io,
+            conn,
+            eof: false,
+        })
     }
 }
 
@@ -823,7 +842,10 @@ impl std::io::Write for PollWriteAdapter<'_, '_> {
 }
 
 impl TlsStream {
-    fn drain_write(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn drain_write(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
         while self.conn.wants_write() {
             let mut writer = PollWriteAdapter {
                 io: std::pin::Pin::new(&mut self.io),

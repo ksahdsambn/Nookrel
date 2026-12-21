@@ -71,13 +71,9 @@ fn map_automation_err(err: AutomationError, rid: String) -> Response {
             msg,
             rid,
         ),
-        AutomationError::Conflict(msg) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            msg,
-            rid,
-        ),
+        AutomationError::Conflict(msg) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", msg, rid)
+        }
         AutomationError::Db(msg) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "INTERNAL_ERROR",
@@ -173,13 +169,21 @@ async fn list_automations(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .automations
         .list_rules(&active.user_uid, q.project_uid.as_deref())
@@ -355,13 +359,21 @@ async fn list_runs(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .automations
         .list_runs(&active.user_uid, &rule_uid, q.limit)
@@ -420,15 +432,22 @@ async fn list_templates(
         Ok(s) => s,
         Err(r) => return r,
     };
-    if let Err(r) =
-        require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await
+    if let Err(r) = require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let templates = list_builtin_templates();
-    with_private_headers(
-        (StatusCode::OK, Json(json!({ "templates": templates }))).into_response(),
-    )
+    with_private_headers((StatusCode::OK, Json(json!({ "templates": templates }))).into_response())
 }
 
 async fn create_automation_from_template(

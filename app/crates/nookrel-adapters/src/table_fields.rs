@@ -97,7 +97,9 @@ pub struct FixedDecimal {
 
 fn pow10_i128(exp: u32) -> Result<i128, TableError> {
     if exp > 38 {
-        return Err(TableError::Validation("table.field.number_overflow".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.number_overflow".to_owned(),
+        ));
     }
     10i128
         .checked_pow(exp)
@@ -117,7 +119,9 @@ impl FixedDecimal {
     pub fn parse(raw: &str) -> Result<Self, TableError> {
         let s = raw.trim();
         if s.is_empty() {
-            return Err(TableError::Validation("table.field.number_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            ));
         }
 
         // Split optional scientific exponent
@@ -127,7 +131,9 @@ impl FixedDecimal {
                 .parse()
                 .map_err(|_| TableError::Validation("table.field.number_invalid".to_owned()))?;
             if !(-24..=24).contains(&exp_val) {
-                return Err(TableError::Validation("table.field.number_overflow".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.number_overflow".to_owned(),
+                ));
             }
             (base, exp_val)
         } else {
@@ -143,23 +149,31 @@ impl FixedDecimal {
         };
 
         if unsigned.is_empty() {
-            return Err(TableError::Validation("table.field.number_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            ));
         }
 
         let mut parts = unsigned.split('.');
         let int_str = parts.next().unwrap_or("");
         let frac_str = parts.next();
         if parts.next().is_some() {
-            return Err(TableError::Validation("table.field.number_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            ));
         }
         let frac_part = frac_str.unwrap_or("");
         if int_str.is_empty() && frac_part.is_empty() {
-            return Err(TableError::Validation("table.field.number_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            ));
         }
         if !int_str.bytes().all(|b| b.is_ascii_digit())
             || !frac_part.bytes().all(|b| b.is_ascii_digit())
         {
-            return Err(TableError::Validation("table.field.number_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            ));
         }
 
         let mut acc: i128 = 0;
@@ -185,7 +199,9 @@ impl FixedDecimal {
                 .ok_or_else(|| TableError::Validation("table.field.number_overflow".to_owned()))?;
             Ok(Self { mantissa, scale: 0 })
         } else if raw_scale > 24 {
-            Err(TableError::Validation("table.field.number_precision_exceeded".to_owned()))
+            Err(TableError::Validation(
+                "table.field.number_precision_exceeded".to_owned(),
+            ))
         } else {
             Ok(Self {
                 mantissa: signed,
@@ -198,7 +214,9 @@ impl FixedDecimal {
         match val {
             Value::String(s) => Self::parse(s),
             Value::Number(n) => Self::parse(&n.to_string()),
-            _ => Err(TableError::Validation("table.field.number_invalid".to_owned())),
+            _ => Err(TableError::Validation(
+                "table.field.number_invalid".to_owned(),
+            )),
         }
     }
 
@@ -260,10 +278,18 @@ impl FixedDecimal {
                 }
             }
             RoundingMode::Floor => {
-                if neg { -1 } else { 0 }
+                if neg {
+                    -1
+                } else {
+                    0
+                }
             }
             RoundingMode::Ceil => {
-                if !neg { 1 } else { 0 }
+                if !neg {
+                    1
+                } else {
+                    0
+                }
             }
         };
 
@@ -385,7 +411,9 @@ pub fn validate_currency_code(code: &str) -> Result<String, TableError> {
     if clean.len() == 3 && clean.bytes().all(|b| b.is_ascii_uppercase()) {
         Ok(clean)
     } else {
-        Err(TableError::Validation("table.currency.invalid_code".to_owned()))
+        Err(TableError::Validation(
+            "table.currency.invalid_code".to_owned(),
+        ))
     }
 }
 
@@ -462,7 +490,9 @@ pub fn aggregate_currency_values(
             if let Some(rate_val) = fx.get(&key) {
                 let rate = FixedDecimal::from_json_value(rate_val)?;
                 if rate.mantissa <= 0 {
-                    return Err(TableError::Validation("table.currency.invalid_fx_rate".to_owned()));
+                    return Err(TableError::Validation(
+                        "table.currency.invalid_fx_rate".to_owned(),
+                    ));
                 }
                 let converted = amount.checked_mul_rescaled(rate, scale, rounding)?;
                 combined = combined.checked_add(converted)?;
@@ -507,9 +537,9 @@ fn parse_currency_cell(val: &Value, config: &Value) -> Result<CurrencyValue, Tab
 
     let (raw_dec, raw_ccy) = match val {
         Value::Object(obj) => {
-            let amt_val = obj
-                .get("amount")
-                .ok_or_else(|| TableError::Validation("table.currency.amount_required".to_owned()))?;
+            let amt_val = obj.get("amount").ok_or_else(|| {
+                TableError::Validation("table.currency.amount_required".to_owned())
+            })?;
             let dec = FixedDecimal::from_json_value(amt_val)?;
             let ccy = obj
                 .get("currency")
@@ -531,7 +561,9 @@ fn parse_currency_cell(val: &Value, config: &Value) -> Result<CurrencyValue, Tab
             .filter_map(Value::as_str)
             .any(|a| a.eq_ignore_ascii_case(&ccy));
         if !ok {
-            return Err(TableError::Validation("table.currency.not_allowed".to_owned()));
+            return Err(TableError::Validation(
+                "table.currency.not_allowed".to_owned(),
+            ));
         }
     }
 
@@ -616,7 +648,9 @@ pub fn normalize_select_config(field_type: &str, config: &mut Value) -> Result<(
             .map_err(|_| TableError::Validation("table.field.option_invalid".to_owned()))?;
         opt.label = opt.label.trim().to_owned();
         if opt.label.is_empty() || opt.label.chars().count() > 100 {
-            return Err(TableError::Validation("table.field.option_label_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.option_label_invalid".to_owned(),
+            ));
         }
         if opt.id.trim().is_empty() {
             opt.id = new_uid("opt");
@@ -624,7 +658,9 @@ pub fn normalize_select_config(field_type: &str, config: &mut Value) -> Result<(
             opt.id = opt.id.trim().to_owned();
         }
         if !seen_ids.insert(opt.id.clone()) {
-            return Err(TableError::Validation("table.field.option_id_duplicate".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.option_id_duplicate".to_owned(),
+            ));
         }
         if opt.color.trim().is_empty() {
             opt.color = default_option_color();
@@ -658,11 +694,15 @@ pub fn extract_select_options(config: &Value) -> Vec<SelectOption> {
 pub fn validate_pure_date(raw: &str) -> Result<String, TableError> {
     let s = raw.trim();
     if s.len() != 10 {
-        return Err(TableError::Validation("table.field.date_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.date_invalid".to_owned(),
+        ));
     }
     let bytes = s.as_bytes();
     if bytes[4] != b'-' || bytes[7] != b'-' {
-        return Err(TableError::Validation("table.field.date_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.date_invalid".to_owned(),
+        ));
     }
     let year: i32 = s[0..4]
         .parse()
@@ -674,7 +714,9 @@ pub fn validate_pure_date(raw: &str) -> Result<String, TableError> {
         .parse()
         .map_err(|_| TableError::Validation("table.field.date_invalid".to_owned()))?;
     if !(1..=9999).contains(&year) {
-        return Err(TableError::Validation("table.field.date_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.date_invalid".to_owned(),
+        ));
     }
     let month = Month::try_from(month_num)
         .map_err(|_| TableError::Validation("table.field.date_invalid".to_owned()))?;
@@ -692,7 +734,9 @@ pub fn format_pure_date_for_timezone<'a>(canonical_date: &'a str, _viewer_tz: &s
 pub fn validate_datetime_rfc3339(raw: &str) -> Result<(String, i64), TableError> {
     let s = raw.trim();
     if !s.contains('T') && !s.contains('t') {
-        return Err(TableError::Validation("table.field.datetime_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.datetime_invalid".to_owned(),
+        ));
     }
     let normalized = s.replace('t', "T").replace('z', "Z");
     let dt = OffsetDateTime::parse(&normalized, &Rfc3339)
@@ -710,38 +754,48 @@ pub fn parse_duration_seconds(val: &Value) -> Result<i64, TableError> {
                 .as_i64()
                 .ok_or_else(|| TableError::Validation("table.field.duration_invalid".to_owned()))?;
             if secs < 0 {
-                return Err(TableError::Validation("table.field.duration_negative".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.duration_negative".to_owned(),
+                ));
             }
             Ok(secs)
         }
         Value::String(raw) => {
             let s = raw.trim();
             if s.is_empty() {
-                return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.duration_invalid".to_owned(),
+                ));
             }
             if s.starts_with('-') {
-                return Err(TableError::Validation("table.field.duration_negative".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.duration_negative".to_owned(),
+                ));
             }
             // Plain integer string
             if s.bytes().all(|b| b.is_ascii_digit()) {
-                return s
-                    .parse::<i64>()
-                    .map_err(|_| TableError::Validation("table.field.duration_invalid".to_owned()));
+                return s.parse::<i64>().map_err(|_| {
+                    TableError::Validation("table.field.duration_invalid".to_owned())
+                });
             }
             // Colon format HH:MM:SS or MM:SS
             if s.contains(':') {
                 let parts: Vec<&str> = s.split(':').collect();
                 if parts.len() != 2 && parts.len() != 3 {
-                    return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                    return Err(TableError::Validation(
+                        "table.field.duration_invalid".to_owned(),
+                    ));
                 }
                 let mut nums = Vec::with_capacity(parts.len());
                 for p in parts {
                     if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
-                        return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                        return Err(TableError::Validation(
+                            "table.field.duration_invalid".to_owned(),
+                        ));
                     }
-                    let v: i64 = p
-                        .parse()
-                        .map_err(|_| TableError::Validation("table.field.duration_invalid".to_owned()))?;
+                    let v: i64 = p.parse().map_err(|_| {
+                        TableError::Validation("table.field.duration_invalid".to_owned())
+                    })?;
                     nums.push(v);
                 }
                 let (h, m, sec) = if nums.len() == 3 {
@@ -750,13 +804,17 @@ pub fn parse_duration_seconds(val: &Value) -> Result<i64, TableError> {
                     (0, nums[0], nums[1])
                 };
                 if m >= 60 || sec >= 60 {
-                    return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                    return Err(TableError::Validation(
+                        "table.field.duration_invalid".to_owned(),
+                    ));
                 }
                 return h
                     .checked_mul(3600)
                     .and_then(|v| v.checked_add(m * 60))
                     .and_then(|v| v.checked_add(sec))
-                    .ok_or_else(|| TableError::Validation("table.field.number_overflow".to_owned()));
+                    .ok_or_else(|| {
+                        TableError::Validation("table.field.number_overflow".to_owned())
+                    });
             }
             // Unit format e.g. 1h30m15s
             let mut total: i64 = 0;
@@ -769,32 +827,44 @@ pub fn parse_duration_seconds(val: &Value) -> Result<i64, TableError> {
                     continue;
                 } else {
                     if cur_digits.is_empty() {
-                        return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                        return Err(TableError::Validation(
+                            "table.field.duration_invalid".to_owned(),
+                        ));
                     }
-                    let n: i64 = cur_digits
-                        .parse()
-                        .map_err(|_| TableError::Validation("table.field.duration_invalid".to_owned()))?;
+                    let n: i64 = cur_digits.parse().map_err(|_| {
+                        TableError::Validation("table.field.duration_invalid".to_owned())
+                    })?;
                     cur_digits.clear();
                     let mult = match ch.to_ascii_lowercase() {
                         'h' => 3600,
                         'm' => 60,
                         's' => 1,
-                        _ => return Err(TableError::Validation("table.field.duration_invalid".to_owned())),
+                        _ => {
+                            return Err(TableError::Validation(
+                                "table.field.duration_invalid".to_owned(),
+                            ));
+                        }
                     };
                     total = total
                         .checked_add(n.checked_mul(mult).ok_or_else(|| {
                             TableError::Validation("table.field.number_overflow".to_owned())
                         })?)
-                        .ok_or_else(|| TableError::Validation("table.field.number_overflow".to_owned()))?;
+                        .ok_or_else(|| {
+                            TableError::Validation("table.field.number_overflow".to_owned())
+                        })?;
                     matched_any = true;
                 }
             }
             if !matched_any || !cur_digits.is_empty() {
-                return Err(TableError::Validation("table.field.duration_invalid".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.duration_invalid".to_owned(),
+                ));
             }
             Ok(total)
         }
-        _ => Err(TableError::Validation("table.field.duration_invalid".to_owned())),
+        _ => Err(TableError::Validation(
+            "table.field.duration_invalid".to_owned(),
+        )),
     }
 }
 
@@ -819,7 +889,9 @@ pub fn rename_select_option_in_tx(
 ) -> Result<OptionMutationResult, TableError> {
     let label = new_label.trim();
     if label.is_empty() || label.chars().count() > 100 {
-        return Err(TableError::Validation("table.field.option_label_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.option_label_invalid".to_owned(),
+        ));
     }
     let (field_id, field_type, cfg_str): (i64, String, String) = conn
         .query_row(
@@ -831,8 +903,13 @@ pub fn rename_select_option_in_tx(
         .optional()?
         .ok_or_else(|| TableError::NotFound("table.field.not_found".to_owned()))?;
 
-    if !matches!(field_type.as_str(), "status" | "single_select" | "multi_select") {
-        return Err(TableError::Validation("table.field.not_select_type".to_owned()));
+    if !matches!(
+        field_type.as_str(),
+        "status" | "single_select" | "multi_select"
+    ) {
+        return Err(TableError::Validation(
+            "table.field.not_select_type".to_owned(),
+        ));
     }
     let mut cfg: Value = serde_json::from_str(&cfg_str).unwrap_or_else(|_| json!({}));
     let mut options = extract_select_options(&cfg);
@@ -848,14 +925,17 @@ pub fn rename_select_option_in_tx(
         }
     }
     if !found {
-        return Err(TableError::NotFound("table.field.option_not_found".to_owned()));
+        return Err(TableError::NotFound(
+            "table.field.option_not_found".to_owned(),
+        ));
     }
     if !cfg.is_object() {
         cfg = json!({});
     }
-    cfg.as_object_mut()
-        .unwrap()
-        .insert("options".to_owned(), serde_json::to_value(&options).unwrap());
+    cfg.as_object_mut().unwrap().insert(
+        "options".to_owned(),
+        serde_json::to_value(&options).unwrap(),
+    );
     let next_cfg = serde_json::to_string(&cfg).unwrap_or_else(|_| "{}".to_owned());
 
     conn.execute(
@@ -895,8 +975,13 @@ pub fn preview_select_option_impact(
         )
         .optional()?
         .ok_or_else(|| TableError::NotFound("table.field.not_found".to_owned()))?;
-    if !matches!(field_type.as_str(), "status" | "single_select" | "multi_select") {
-        return Err(TableError::Validation("table.field.not_select_type".to_owned()));
+    if !matches!(
+        field_type.as_str(),
+        "status" | "single_select" | "multi_select"
+    ) {
+        return Err(TableError::Validation(
+            "table.field.not_select_type".to_owned(),
+        ));
     }
     let cfg: Value = serde_json::from_str(&cfg_str).unwrap_or_else(|_| json!({}));
     let options = extract_select_options(&cfg);
@@ -910,7 +995,9 @@ pub fn preview_select_option_impact(
     )?;
     let mut count = 0i64;
     let mut samples = Vec::new();
-    let rows = stmt.query_map([table_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let rows = stmt.query_map([table_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
     for row in rows {
         let (ruid, raw) = row?;
         if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&raw)
@@ -956,7 +1043,9 @@ pub fn delete_or_merge_select_option_in_tx(
     if let Some(target_id) = merge_into_option_id
         && target_id == source_option_id
     {
-        return Err(TableError::Validation("table.field.option_merge_same".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.option_merge_same".to_owned(),
+        ));
     }
     let (field_id, field_type, cfg_str): (i64, String, String) = conn
         .query_row(
@@ -967,18 +1056,27 @@ pub fn delete_or_merge_select_option_in_tx(
         )
         .optional()?
         .ok_or_else(|| TableError::NotFound("table.field.not_found".to_owned()))?;
-    if !matches!(field_type.as_str(), "status" | "single_select" | "multi_select") {
-        return Err(TableError::Validation("table.field.not_select_type".to_owned()));
+    if !matches!(
+        field_type.as_str(),
+        "status" | "single_select" | "multi_select"
+    ) {
+        return Err(TableError::Validation(
+            "table.field.not_select_type".to_owned(),
+        ));
     }
     let mut cfg: Value = serde_json::from_str(&cfg_str).unwrap_or_else(|_| json!({}));
     let mut options = extract_select_options(&cfg);
     if !options.iter().any(|o| o.id == source_option_id) {
-        return Err(TableError::NotFound("table.field.option_not_found".to_owned()));
+        return Err(TableError::NotFound(
+            "table.field.option_not_found".to_owned(),
+        ));
     }
     if let Some(target_id) = merge_into_option_id
         && !options.iter().any(|o| o.id == target_id)
     {
-        return Err(TableError::NotFound("table.field.option_target_not_found".to_owned()));
+        return Err(TableError::NotFound(
+            "table.field.option_target_not_found".to_owned(),
+        ));
     }
 
     let mut stmt = conn.prepare(
@@ -1034,7 +1132,8 @@ pub fn delete_or_merge_select_option_in_tx(
             }
             _ => {}
         }
-        let next_json = serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".to_owned());
+        let next_json =
+            serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".to_owned());
         conn.execute(
             "UPDATE tbl_records SET values_json = ?1, version = version + 1, updated_by_uid = ?2, updated_at_ms = ?3 WHERE id = ?4",
             params![next_json, actor_uid, now_ms, rec_id],
@@ -1046,9 +1145,10 @@ pub fn delete_or_merge_select_option_in_tx(
     if !cfg.is_object() {
         cfg = json!({});
     }
-    cfg.as_object_mut()
-        .unwrap()
-        .insert("options".to_owned(), serde_json::to_value(&options).unwrap());
+    cfg.as_object_mut().unwrap().insert(
+        "options".to_owned(),
+        serde_json::to_value(&options).unwrap(),
+    );
     let next_cfg = serde_json::to_string(&cfg).unwrap_or_else(|_| "{}".to_owned());
 
     conn.execute(
@@ -1080,7 +1180,14 @@ pub fn delete_or_merge_select_option_in_tx(
 pub fn is_system_readonly_field(field_type: &str) -> bool {
     matches!(
         field_type,
-        "auto_number" | "created_at" | "created_by" | "updated_at" | "updated_by" | "lookup" | "rollup" | "formula"
+        "auto_number"
+            | "created_at"
+            | "created_by"
+            | "updated_at"
+            | "updated_by"
+            | "lookup"
+            | "rollup"
+            | "formula"
     )
 }
 
@@ -1100,7 +1207,9 @@ pub fn validate_authorized_reference(
 ) -> Result<(), TableError> {
     let uid = ref_uid.trim();
     if uid.is_empty() {
-        return Err(TableError::Validation("table.field.reference_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.reference_invalid".to_owned(),
+        ));
     }
     let authorized: bool = match field_type {
         "member" => {
@@ -1162,7 +1271,11 @@ pub fn validate_authorized_reference(
             )?;
             cnt > 0
         }
-        _ => return Err(TableError::Validation("table.field.invalid_type".to_owned())),
+        _ => {
+            return Err(TableError::Validation(
+                "table.field.invalid_type".to_owned(),
+            ));
+        }
     };
 
     if authorized {
@@ -1281,7 +1394,10 @@ pub fn allocate_auto_number_in_tx(
     if prefix.is_empty() && pad_width == 0 {
         Ok(Value::Number(seq.into()))
     } else {
-        Ok(Value::String(format!("{prefix}{seq:0width$}", width = pad_width)))
+        Ok(Value::String(format!(
+            "{prefix}{seq:0width$}",
+            width = pad_width
+        )))
     }
 }
 
@@ -1301,26 +1417,42 @@ pub fn hydrate_record_values_for_read(
     for f in fields {
         match f.field_type.as_str() {
             "created_at" => {
-                values.insert(f.field_uid.clone(), Value::String(format_ms_rfc3339(created_at_ms)));
+                values.insert(
+                    f.field_uid.clone(),
+                    Value::String(format_ms_rfc3339(created_at_ms)),
+                );
             }
             "created_by" => {
-                values.insert(f.field_uid.clone(), Value::String(created_by_uid.to_owned()));
+                values.insert(
+                    f.field_uid.clone(),
+                    Value::String(created_by_uid.to_owned()),
+                );
             }
             "updated_at" => {
-                values.insert(f.field_uid.clone(), Value::String(format_ms_rfc3339(updated_at_ms)));
+                values.insert(
+                    f.field_uid.clone(),
+                    Value::String(format_ms_rfc3339(updated_at_ms)),
+                );
             }
             "updated_by" => {
-                values.insert(f.field_uid.clone(), Value::String(updated_by_uid.to_owned()));
+                values.insert(
+                    f.field_uid.clone(),
+                    Value::String(updated_by_uid.to_owned()),
+                );
             }
             ft if is_reference_field(ft) => {
                 if let Some(raw) = values.get(&f.field_uid).cloned() {
                     let resolved = match raw {
-                        Value::String(uid) => resolve_reference_for_read(conn, project_id, ft, &uid)?,
+                        Value::String(uid) => {
+                            resolve_reference_for_read(conn, project_id, ft, &uid)?
+                        }
                         Value::Array(arr) => {
                             let mut out = Vec::with_capacity(arr.len());
                             for item in arr {
                                 if let Some(uid) = item.as_str() {
-                                    out.push(resolve_reference_for_read(conn, project_id, ft, uid)?);
+                                    out.push(resolve_reference_for_read(
+                                        conn, project_id, ft, uid,
+                                    )?);
                                 }
                             }
                             Value::Array(out)
@@ -1354,13 +1486,19 @@ fn config_u32(cfg: &Value, key: &str, default: u32) -> u32 {
         .unwrap_or(default)
 }
 
-fn check_decimal_bounds(dec: FixedDecimal, cfg: &Value, err_prefix: &str) -> Result<(), TableError> {
+fn check_decimal_bounds(
+    dec: FixedDecimal,
+    cfg: &Value,
+    err_prefix: &str,
+) -> Result<(), TableError> {
     let allow_neg = cfg
         .get("allow_negative")
         .and_then(Value::as_bool)
         .unwrap_or(true);
     if !allow_neg && dec.is_negative() {
-        return Err(TableError::Validation(format!("{err_prefix}.negative_not_allowed")));
+        return Err(TableError::Validation(format!(
+            "{err_prefix}.negative_not_allowed"
+        )));
     }
     if let Some(min_v) = cfg.get("min")
         && !min_v.is_null()
@@ -1392,7 +1530,9 @@ fn validate_url(raw: &str) -> Result<String, TableError> {
     } else if lower.starts_with("http://") {
         ("http://", &s[7..])
     } else {
-        return Err(TableError::Validation("table.field.url_scheme_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.url_scheme_invalid".to_owned(),
+        ));
     };
     let host_port = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host = host_port.split(':').next().unwrap_or("");
@@ -1405,7 +1545,9 @@ fn validate_url(raw: &str) -> Result<String, TableError> {
 fn validate_email(raw: &str) -> Result<String, TableError> {
     let s = raw.trim();
     if s.is_empty() || s.len() > 320 || s.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(TableError::Validation("table.field.email_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.email_invalid".to_owned(),
+        ));
     }
     let mut parts = s.split('@');
     let local = parts.next().unwrap_or("");
@@ -1420,16 +1562,22 @@ fn validate_email(raw: &str) -> Result<String, TableError> {
         || domain.len() > 255
         || !domain.contains('.')
     {
-        return Err(TableError::Validation("table.field.email_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.email_invalid".to_owned(),
+        ));
     }
     for label in domain.split('.') {
         if label.is_empty()
             || label.len() > 63
             || label.starts_with('-')
             || label.ends_with('-')
-            || !label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
-            return Err(TableError::Validation("table.field.email_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.email_invalid".to_owned(),
+            ));
         }
     }
     Ok(format!("{local}@{}", domain.to_ascii_lowercase()))
@@ -1438,7 +1586,9 @@ fn validate_email(raw: &str) -> Result<String, TableError> {
 fn validate_phone(raw: &str) -> Result<String, TableError> {
     let s = raw.trim();
     if s.is_empty() || s.len() > 40 {
-        return Err(TableError::Validation("table.field.phone_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.phone_invalid".to_owned(),
+        ));
     }
     let mut digits = 0usize;
     for (idx, ch) in s.chars().enumerate() {
@@ -1446,14 +1596,20 @@ fn validate_phone(raw: &str) -> Result<String, TableError> {
             digits += 1;
         } else if ch == '+' {
             if idx != 0 {
-                return Err(TableError::Validation("table.field.phone_invalid".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.phone_invalid".to_owned(),
+                ));
             }
         } else if !matches!(ch, ' ' | '-' | '(' | ')' | '.') {
-            return Err(TableError::Validation("table.field.phone_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.phone_invalid".to_owned(),
+            ));
         }
     }
     if !(5..=20).contains(&digits) {
-        return Err(TableError::Validation("table.field.phone_invalid".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.phone_invalid".to_owned(),
+        ));
     }
     // Preserve raw formatted string including leading zeros and country prefix
     Ok(s.to_owned())
@@ -1469,7 +1625,9 @@ fn extract_ref_uid(val: &Value) -> Result<String, TableError> {
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
             .ok_or_else(|| TableError::Validation("table.field.reference_invalid".to_owned())),
-        _ => Err(TableError::Validation("table.field.reference_invalid".to_owned())),
+        _ => Err(TableError::Validation(
+            "table.field.reference_invalid".to_owned(),
+        )),
     }
 }
 
@@ -1490,7 +1648,11 @@ pub fn validate_and_canonicalize_value(
             let s = match raw {
                 Value::String(s) => s.clone(),
                 Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
-                _ => return Err(TableError::Validation("table.field.text_invalid".to_owned())),
+                _ => {
+                    return Err(TableError::Validation(
+                        "table.field.text_invalid".to_owned(),
+                    ));
+                }
             };
             if s.is_empty() {
                 return Ok(None);
@@ -1501,7 +1663,9 @@ pub fn validate_and_canonicalize_value(
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             if !multiline && (s.contains('\n') || s.contains('\r')) {
-                return Err(TableError::Validation("table.field.text_single_line_only".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.text_single_line_only".to_owned(),
+                ));
             }
             let max_len = field
                 .config
@@ -1511,7 +1675,9 @@ pub fn validate_and_canonicalize_value(
                 .unwrap_or(MAX_TEXT_CHARS)
                 .min(MAX_TEXT_CHARS);
             if s.chars().count() > max_len {
-                return Err(TableError::Validation("table.field.text_too_long".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.text_too_long".to_owned(),
+                ));
             }
             // Exact preservation: keeps leading zeros & long numeric IDs intact
             Ok(Some(Value::String(s)))
@@ -1545,19 +1711,23 @@ pub fn validate_and_canonicalize_value(
         }
         "integer" => {
             let n: i64 = match raw {
-                Value::Number(num) => num
-                    .as_i64()
-                    .ok_or_else(|| TableError::Validation("table.field.integer_invalid".to_owned()))?,
+                Value::Number(num) => num.as_i64().ok_or_else(|| {
+                    TableError::Validation("table.field.integer_invalid".to_owned())
+                })?,
                 Value::String(s) => {
                     let trimmed = s.trim();
                     if trimmed.is_empty() {
                         return Ok(None);
                     }
-                    trimmed
-                        .parse::<i64>()
-                        .map_err(|_| TableError::Validation("table.field.integer_invalid".to_owned()))?
+                    trimmed.parse::<i64>().map_err(|_| {
+                        TableError::Validation("table.field.integer_invalid".to_owned())
+                    })?
                 }
-                _ => return Err(TableError::Validation("table.field.integer_invalid".to_owned())),
+                _ => {
+                    return Err(TableError::Validation(
+                        "table.field.integer_invalid".to_owned(),
+                    ));
+                }
             };
             let allow_neg = field
                 .config
@@ -1565,17 +1735,23 @@ pub fn validate_and_canonicalize_value(
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
             if !allow_neg && n < 0 {
-                return Err(TableError::Validation("table.field.integer_negative_not_allowed".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.integer_negative_not_allowed".to_owned(),
+                ));
             }
             if let Some(min_v) = field.config.get("min").and_then(Value::as_i64)
                 && n < min_v
             {
-                return Err(TableError::Validation("table.field.integer_below_min".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.integer_below_min".to_owned(),
+                ));
             }
             if let Some(max_v) = field.config.get("max").and_then(Value::as_i64)
                 && n > max_v
             {
-                return Err(TableError::Validation("table.field.integer_above_max".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.integer_above_max".to_owned(),
+                ));
             }
             Ok(Some(Value::Number(n.into())))
         }
@@ -1661,13 +1837,15 @@ pub fn validate_and_canonicalize_value(
             if options.iter().any(|o| o.id == s) {
                 Ok(Some(Value::String(s.to_owned())))
             } else {
-                Err(TableError::Validation("table.field.option_not_found".to_owned()))
+                Err(TableError::Validation(
+                    "table.field.option_not_found".to_owned(),
+                ))
             }
         }
         "multi_select" => {
-            let arr = raw
-                .as_array()
-                .ok_or_else(|| TableError::Validation("table.field.multi_select_invalid".to_owned()))?;
+            let arr = raw.as_array().ok_or_else(|| {
+                TableError::Validation("table.field.multi_select_invalid".to_owned())
+            })?;
             if arr.is_empty() {
                 return Ok(None);
             }
@@ -1680,9 +1858,13 @@ pub fn validate_and_canonicalize_value(
                     .as_str()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .ok_or_else(|| TableError::Validation("table.field.option_invalid".to_owned()))?;
+                    .ok_or_else(|| {
+                        TableError::Validation("table.field.option_invalid".to_owned())
+                    })?;
                 if !valid_ids.contains(id) {
-                    return Err(TableError::Validation("table.field.option_not_found".to_owned()));
+                    return Err(TableError::Validation(
+                        "table.field.option_not_found".to_owned(),
+                    ));
                 }
                 if seen.insert(id.to_owned()) {
                     out.push(Value::String(id.to_owned()));
@@ -1692,7 +1874,9 @@ pub fn validate_and_canonicalize_value(
         }
         "checkbox" => match raw {
             Value::Bool(b) => Ok(Some(Value::Bool(*b))),
-            _ => Err(TableError::Validation("table.field.checkbox_invalid".to_owned())),
+            _ => Err(TableError::Validation(
+                "table.field.checkbox_invalid".to_owned(),
+            )),
         },
         ft if is_reference_field(ft) => {
             let allow_multiple = field
@@ -1852,7 +2036,10 @@ pub fn extract_typed_index_and_unique_key(
             (Some(key.clone()), num, None, Some(key))
         }
         "decimal" | "percent" => {
-            let s = val.as_str().map(str::to_owned).unwrap_or_else(|| val.to_string());
+            let s = val
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| val.to_string());
             let num = s.parse::<f64>().ok();
             (Some(s.clone()), num, None, Some(s))
         }
@@ -1864,7 +2051,12 @@ pub fn extract_typed_index_and_unique_key(
         "datetime" => {
             let s = val.as_str().unwrap_or("").to_owned();
             let ts = validate_datetime_rfc3339(&s).ok().map(|(_, ms)| ms);
-            (Some(s.clone()), ts.map(|v| v as f64), ts, ts.map(|v| v.to_string()).or(Some(s)))
+            (
+                Some(s.clone()),
+                ts.map(|v| v as f64),
+                ts,
+                ts.map(|v| v.to_string()).or(Some(s)),
+            )
         }
         "checkbox" => {
             let b = val.as_bool().unwrap_or(false);
@@ -1923,7 +2115,9 @@ pub fn sync_record_typed_indexes_v2(
             "INSERT INTO tbl_typed_indexes
              (table_id, field_id, record_id, text_val, num_val, int_val, unique_key)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![table_id, field_id, record_id, text_v, num_v, int_v, unique_key],
+            params![
+                table_id, field_id, record_id, text_v, num_v, int_v, unique_key
+            ],
         );
         if let Err(err) = res {
             if is_sqlite_unique_violation(&err) {
@@ -1974,7 +2168,9 @@ pub fn rebuild_field_typed_index_v2(
                 "INSERT INTO tbl_typed_indexes
                  (table_id, field_id, record_id, text_val, num_val, int_val, unique_key)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![table_id, field_id, record_id, text_v, num_v, int_v, unique_key],
+                params![
+                    table_id, field_id, record_id, text_v, num_v, int_v, unique_key
+                ],
             );
             if let Err(err) = res {
                 if is_sqlite_unique_violation(&err) {
@@ -2039,7 +2235,9 @@ pub fn set_primary_field_in_tx(
         return Err(TableError::NotFound("table.field.not_found".to_owned()));
     };
     if !is_primary_eligible_field_type(&ft) {
-        return Err(TableError::Validation("table.field.primary_ineligible".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.primary_ineligible".to_owned(),
+        ));
     }
 
     conn.execute(
@@ -2161,19 +2359,37 @@ pub fn convert_cell_value(
                     Some("newlines_flattened".to_owned()),
                 );
             }
-            return (Some(Value::String(text_str)), ConversionCellStatus::Ok, None);
+            return (
+                Some(Value::String(text_str)),
+                ConversionCellStatus::Ok,
+                None,
+            );
         }
         // decimal / percent -> integer (lossy if fractional digits != 0)
         ("decimal" | "percent" | "text", "integer") => {
             let Ok(dec) = FixedDecimal::from_json_value(val) else {
-                return (None, ConversionCellStatus::Failed, Some("not_a_number".to_owned()));
+                return (
+                    None,
+                    ConversionCellStatus::Failed,
+                    Some("not_a_number".to_owned()),
+                );
             };
             let rounded = match dec.rescale(0, RoundingMode::HalfUp) {
                 Ok(r) => r,
-                Err(_) => return (None, ConversionCellStatus::Failed, Some("number_overflow".to_owned())),
+                Err(_) => {
+                    return (
+                        None,
+                        ConversionCellStatus::Failed,
+                        Some("number_overflow".to_owned()),
+                    );
+                }
             };
             let Ok(as_i64) = i64::try_from(rounded.mantissa) else {
-                return (None, ConversionCellStatus::Failed, Some("integer_overflow".to_owned()));
+                return (
+                    None,
+                    ConversionCellStatus::Failed,
+                    Some("integer_overflow".to_owned()),
+                );
             };
             let cand = Value::Number(as_i64.into());
             match validate_and_canonicalize_value(to_field, &cand, None) {
@@ -2189,7 +2405,10 @@ pub fn convert_cell_value(
                     }
                     if let Some(s) = val.as_str().map(str::trim) {
                         let unsigned = s.strip_prefix(['+', '-']).unwrap_or(s);
-                        if unsigned.len() > 1 && unsigned.starts_with('0') && !unsigned.starts_with("0.") {
+                        if unsigned.len() > 1
+                            && unsigned.starts_with('0')
+                            && !unsigned.starts_with("0.")
+                        {
                             return (
                                 Some(canon),
                                 ConversionCellStatus::Lossy,
@@ -2199,13 +2418,23 @@ pub fn convert_cell_value(
                     }
                     return (Some(canon), ConversionCellStatus::Ok, None);
                 }
-                _ => return (None, ConversionCellStatus::Failed, Some("out_of_range".to_owned())),
+                _ => {
+                    return (
+                        None,
+                        ConversionCellStatus::Failed,
+                        Some("out_of_range".to_owned()),
+                    );
+                }
             }
         }
         // currency -> decimal (lossy: currency code dropped)
         ("currency", "decimal") => {
             let Some(amt) = val.get("amount") else {
-                return (None, ConversionCellStatus::Failed, Some("invalid_currency".to_owned()));
+                return (
+                    None,
+                    ConversionCellStatus::Failed,
+                    Some("invalid_currency".to_owned()),
+                );
             };
             match validate_and_canonicalize_value(to_field, amt, None) {
                 Ok(Some(canon)) => {
@@ -2215,7 +2444,13 @@ pub fn convert_cell_value(
                         Some("currency_code_dropped".to_owned()),
                     );
                 }
-                _ => return (None, ConversionCellStatus::Failed, Some("decimal_invalid".to_owned())),
+                _ => {
+                    return (
+                        None,
+                        ConversionCellStatus::Failed,
+                        Some("decimal_invalid".to_owned()),
+                    );
+                }
             }
         }
         // datetime -> date (lossy: time and timezone dropped)
@@ -2230,7 +2465,11 @@ pub fn convert_cell_value(
                     Some("time_and_timezone_dropped".to_owned()),
                 );
             }
-            return (None, ConversionCellStatus::Failed, Some("date_invalid".to_owned()));
+            return (
+                None,
+                ConversionCellStatus::Failed,
+                Some("date_invalid".to_owned()),
+            );
         }
         // single_select / status -> multi_select
         ("single_select" | "status", "multi_select") => {
@@ -2240,7 +2479,11 @@ pub fn convert_cell_value(
                     return (Some(canon), ConversionCellStatus::Ok, None);
                 }
             }
-            return (None, ConversionCellStatus::Failed, Some("option_not_found".to_owned()));
+            return (
+                None,
+                ConversionCellStatus::Failed,
+                Some("option_not_found".to_owned()),
+            );
         }
         // multi_select -> single_select / status (lossy if >1 option selected)
         ("multi_select", "single_select" | "status") => {
@@ -2257,7 +2500,11 @@ pub fn convert_cell_value(
                 }
                 return (Some(canon), ConversionCellStatus::Ok, None);
             }
-            return (None, ConversionCellStatus::Failed, Some("option_not_found".to_owned()));
+            return (
+                None,
+                ConversionCellStatus::Failed,
+                Some("option_not_found".to_owned()),
+            );
         }
         _ => {}
     }
@@ -2278,7 +2525,9 @@ pub fn preview_field_type_conversion(
     to_config: Option<Value>,
 ) -> Result<TypeConversionPreview, TableError> {
     if is_system_readonly_field(&field.field_type) || is_system_readonly_field(to_type) {
-        return Err(TableError::Validation("table.field.convert_system_forbidden".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.convert_system_forbidden".to_owned(),
+        ));
     }
     let mut target_field = field.clone();
     let saved_sensitive_policy = target_field.config.get("sensitive_policy").cloned();
@@ -2299,7 +2548,9 @@ pub fn preview_field_type_conversion(
     let mut stmt = conn.prepare(
         "SELECT record_uid, values_json FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL ORDER BY id ASC",
     )?;
-    let rows = stmt.query_map([table_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let rows = stmt.query_map([table_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
 
     let mut total_records = 0usize;
     let mut non_empty_count = 0usize;
@@ -2321,7 +2572,8 @@ pub fn preview_field_type_conversion(
             continue;
         }
         non_empty_count += 1;
-        let (new_val, status, reason) = convert_cell_value(old_val, &field.field_type, &target_field);
+        let (new_val, status, reason) =
+            convert_cell_value(old_val, &field.field_type, &target_field);
         match status {
             ConversionCellStatus::Ok => success_count += 1,
             ConversionCellStatus::Lossy => lossy_count += 1,
@@ -2367,7 +2619,9 @@ pub fn commit_field_type_conversion_in_tx(
     now_ms: i64,
 ) -> Result<TypeConversionCommitResult, TableError> {
     if is_system_readonly_field(&field.field_type) || is_system_readonly_field(to_type) {
-        return Err(TableError::Validation("table.field.convert_system_forbidden".to_owned()));
+        return Err(TableError::Validation(
+            "table.field.convert_system_forbidden".to_owned(),
+        ));
     }
     let mut target_field = field.clone();
     let saved_sensitive_policy = target_field.config.get("sensitive_policy").cloned();
@@ -2416,7 +2670,8 @@ pub fn commit_field_type_conversion_in_tx(
                     converted_count += 1;
                     pending_updates.push((
                         rec_id,
-                        serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".to_owned()),
+                        serde_json::to_string(&Value::Object(map))
+                            .unwrap_or_else(|_| "{}".to_owned()),
                     ));
                 }
             }
@@ -2427,7 +2682,8 @@ pub fn commit_field_type_conversion_in_tx(
                     converted_count += 1;
                     pending_updates.push((
                         rec_id,
-                        serde_json::to_string(&Value::Object(map)).unwrap_or_else(|_| "{}".to_owned()),
+                        serde_json::to_string(&Value::Object(map))
+                            .unwrap_or_else(|_| "{}".to_owned()),
                     ));
                 }
             }
@@ -2691,7 +2947,9 @@ pub fn delete_field_in_tx(
         return Err(TableError::NotFound("table.field.not_found".to_owned()));
     };
     if is_primary {
-        return Err(TableError::Conflict("table.field.cannot_delete_primary".to_owned()));
+        return Err(TableError::Conflict(
+            "table.field.cannot_delete_primary".to_owned(),
+        ));
     }
 
     let deps = list_field_dependencies(conn, table_id, field_uid)?;
@@ -2705,11 +2963,18 @@ pub fn delete_field_in_tx(
     )?;
 
     if !deps.is_empty() {
-        let Some(rep_uid) = replacement_field_uid.map(str::trim).filter(|s| !s.is_empty()) else {
-            return Err(TableError::Conflict("table.field.has_dependencies".to_owned()));
+        let Some(rep_uid) = replacement_field_uid
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Err(TableError::Conflict(
+                "table.field.has_dependencies".to_owned(),
+            ));
         };
         if rep_uid == field_uid {
-            return Err(TableError::Validation("table.field.replacement_same".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.replacement_same".to_owned(),
+            ));
         }
         let rep_field_id: Option<i64> = conn
             .query_row(
@@ -2720,7 +2985,9 @@ pub fn delete_field_in_tx(
             )
             .optional()?;
         let Some(rep_field_id) = rep_field_id else {
-            return Err(TableError::NotFound("table.field.replacement_not_found".to_owned()));
+            return Err(TableError::NotFound(
+                "table.field.replacement_not_found".to_owned(),
+            ));
         };
 
         let mut formula_consumers: HashSet<String> = HashSet::new();
@@ -2792,7 +3059,8 @@ pub fn delete_field_in_tx(
                 )
                 .optional()?;
             if let Some((view_id, view_name, cfg_json)) = vrow
-                && let Ok(mut cfg) = serde_json::from_str::<crate::table_views::ViewConfig>(&cfg_json)
+                && let Ok(mut cfg) =
+                    serde_json::from_str::<crate::table_views::ViewConfig>(&cfg_json)
             {
                 if crate::table_views::replace_field_in_view_config(&mut cfg, field_uid, rep_uid) {
                     let next_json = serde_json::to_string(&cfg).unwrap_or(cfg_json);
@@ -2831,7 +3099,10 @@ pub fn delete_field_in_tx(
                 let mut cfg_changed = false;
                 if let Some(obj) = cfg_val.as_object_mut() {
                     if obj.get("target_field_uid").and_then(Value::as_str) == Some(field_uid) {
-                        obj.insert("target_field_uid".to_owned(), Value::String(rep_uid.to_owned()));
+                        obj.insert(
+                            "target_field_uid".to_owned(),
+                            Value::String(rep_uid.to_owned()),
+                        );
                         cfg_changed = true;
                     }
                     if obj.get("relation_field_uid").and_then(Value::as_str) == Some(field_uid) {
@@ -2848,7 +3119,8 @@ pub fn delete_field_in_tx(
                         "UPDATE tbl_fields SET config_json = ?1, updated_at_ms = ?2 WHERE id = ?3",
                         params![next_cfg_json, now_ms, consumer_field_id],
                     )?;
-                    if consumer_table_id != table_id && bumped_remote_tables.insert(consumer_table_id)
+                    if consumer_table_id != table_id
+                        && bumped_remote_tables.insert(consumer_table_id)
                     {
                         conn.execute(
                             "UPDATE tbl_tables
@@ -3063,15 +3335,13 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         }
         // If invoked on behalf of a human subject, they must also be authorized to view the column.
         if ctx.subject_kind == SubjectKind::Human {
-            let can_human_view = subject_matches_lists(
-                ctx,
-                &policy.allow_view_roles,
-                &policy.allow_view_subjects,
-            ) || subject_matches_lists(
-                ctx,
-                &policy.allow_edit_roles,
-                &policy.allow_edit_subjects,
-            );
+            let can_human_view =
+                subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
+                    || subject_matches_lists(
+                        ctx,
+                        &policy.allow_edit_roles,
+                        &policy.allow_edit_subjects,
+                    );
             return can_human_view;
         }
         return true;
@@ -3088,15 +3358,13 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         }
         // If invoked on behalf of a human subject, they must also be authorized to view the column.
         if ctx.subject_kind == SubjectKind::Human {
-            let can_human_view = subject_matches_lists(
-                ctx,
-                &policy.allow_view_roles,
-                &policy.allow_view_subjects,
-            ) || subject_matches_lists(
-                ctx,
-                &policy.allow_edit_roles,
-                &policy.allow_edit_subjects,
-            );
+            let can_human_view =
+                subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
+                    || subject_matches_lists(
+                        ctx,
+                        &policy.allow_edit_roles,
+                        &policy.allow_edit_subjects,
+                    );
             return can_human_view;
         }
         return true;
@@ -3110,9 +3378,11 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         FieldAccessChannel::Edit => {
             subject_matches_lists(ctx, &policy.allow_edit_roles, &policy.allow_edit_subjects)
         }
-        FieldAccessChannel::Export => {
-            subject_matches_lists(ctx, &policy.allow_export_roles, &policy.allow_export_subjects)
-        }
+        FieldAccessChannel::Export => subject_matches_lists(
+            ctx,
+            &policy.allow_export_roles,
+            &policy.allow_export_subjects,
+        ),
         FieldAccessChannel::Outbound => {
             policy.allow_outbound
                 && subject_matches_lists(
@@ -3237,7 +3507,9 @@ mod tests {
                 .unwrap(),
             json!("https://example.com/path?a=1")
         );
-        assert!(validate_and_canonicalize_value(&furl, &json!("javascript:alert(1)"), None).is_err());
+        assert!(
+            validate_and_canonicalize_value(&furl, &json!("javascript:alert(1)"), None).is_err()
+        );
 
         let fmail = make_field("f_mail", "email", json!({}));
         assert_eq!(
@@ -3262,33 +3534,61 @@ mod tests {
     fn t061_fixed_decimal_rounding_modes_and_bounds() {
         // HalfUp
         assert_eq!(
-            FixedDecimal::parse("2.5").unwrap().rescale(0, RoundingMode::HalfUp).unwrap().to_canonical_string(),
+            FixedDecimal::parse("2.5")
+                .unwrap()
+                .rescale(0, RoundingMode::HalfUp)
+                .unwrap()
+                .to_canonical_string(),
             "3"
         );
         assert_eq!(
-            FixedDecimal::parse("-2.5").unwrap().rescale(0, RoundingMode::HalfUp).unwrap().to_canonical_string(),
+            FixedDecimal::parse("-2.5")
+                .unwrap()
+                .rescale(0, RoundingMode::HalfUp)
+                .unwrap()
+                .to_canonical_string(),
             "-3"
         );
         // HalfEven
         assert_eq!(
-            FixedDecimal::parse("2.5").unwrap().rescale(0, RoundingMode::HalfEven).unwrap().to_canonical_string(),
+            FixedDecimal::parse("2.5")
+                .unwrap()
+                .rescale(0, RoundingMode::HalfEven)
+                .unwrap()
+                .to_canonical_string(),
             "2"
         );
         assert_eq!(
-            FixedDecimal::parse("3.5").unwrap().rescale(0, RoundingMode::HalfEven).unwrap().to_canonical_string(),
+            FixedDecimal::parse("3.5")
+                .unwrap()
+                .rescale(0, RoundingMode::HalfEven)
+                .unwrap()
+                .to_canonical_string(),
             "4"
         );
         assert_eq!(
-            FixedDecimal::parse("-2.5").unwrap().rescale(0, RoundingMode::HalfEven).unwrap().to_canonical_string(),
+            FixedDecimal::parse("-2.5")
+                .unwrap()
+                .rescale(0, RoundingMode::HalfEven)
+                .unwrap()
+                .to_canonical_string(),
             "-2"
         );
         // Floor & Ceil on negative
         assert_eq!(
-            FixedDecimal::parse("-1.2").unwrap().rescale(0, RoundingMode::Floor).unwrap().to_canonical_string(),
+            FixedDecimal::parse("-1.2")
+                .unwrap()
+                .rescale(0, RoundingMode::Floor)
+                .unwrap()
+                .to_canonical_string(),
             "-2"
         );
         assert_eq!(
-            FixedDecimal::parse("-1.2").unwrap().rescale(0, RoundingMode::Ceil).unwrap().to_canonical_string(),
+            FixedDecimal::parse("-1.2")
+                .unwrap()
+                .rescale(0, RoundingMode::Ceil)
+                .unwrap()
+                .to_canonical_string(),
             "-1"
         );
         // Classic IEEE-754 trap: 0.1 + 0.2 == 0.30 exact
@@ -3317,8 +3617,14 @@ mod tests {
         let grouped = aggregate_currency_values(&vals, &cfg, None, false).unwrap();
         assert!(grouped.mixed_currencies);
         assert_eq!(grouped.grand_total, None);
-        assert_eq!(grouped.sums_by_currency.get("CNY").map(String::as_str), Some("300.30"));
-        assert_eq!(grouped.sums_by_currency.get("USD").map(String::as_str), Some("30.00"));
+        assert_eq!(
+            grouped.sums_by_currency.get("CNY").map(String::as_str),
+            Some("300.30")
+        );
+        assert_eq!(
+            grouped.sums_by_currency.get("USD").map(String::as_str),
+            Some("30.00")
+        );
         assert_eq!(
             grouped.error_code.as_deref(),
             Some("table.currency.mixed_currency_sum_forbidden")
@@ -3344,8 +3650,14 @@ mod tests {
     fn t062_pure_date_timezone_invariant_datetime_and_duration() {
         let d = validate_pure_date("2024-02-29").unwrap();
         assert_eq!(format_pure_date_for_timezone(&d, "UTC"), "2024-02-29");
-        assert_eq!(format_pure_date_for_timezone(&d, "Asia/Shanghai"), "2024-02-29");
-        assert_eq!(format_pure_date_for_timezone(&d, "America/New_York"), "2024-02-29");
+        assert_eq!(
+            format_pure_date_for_timezone(&d, "Asia/Shanghai"),
+            "2024-02-29"
+        );
+        assert_eq!(
+            format_pure_date_for_timezone(&d, "America/New_York"),
+            "2024-02-29"
+        );
         assert!(validate_pure_date("2025-02-29").is_err());
         assert!(validate_pure_date("2026-05-01T00:00:00Z").is_err());
 
@@ -3360,7 +3672,10 @@ mod tests {
         assert!(parse_duration_seconds(&json!(-10)).is_err());
 
         let fchk = make_field("f_chk", "checkbox", json!({}));
-        assert_eq!(validate_and_canonicalize_value(&fchk, &json!(true), None).unwrap(), Some(json!(true)));
+        assert_eq!(
+            validate_and_canonicalize_value(&fchk, &json!(true), None).unwrap(),
+            Some(json!(true))
+        );
         assert!(validate_and_canonicalize_value(&fchk, &json!("true"), None).is_err());
     }
 
@@ -3435,7 +3750,10 @@ mod tests {
 
         // Redaction omits raw value cleanly
         let mut rec = Map::new();
-        rec.insert("fld_salary".to_owned(), json!({"amount": "50000.00", "currency": "CNY"}));
+        rec.insert(
+            "fld_salary".to_owned(),
+            json!({"amount": "50000.00", "currency": "CNY"}),
+        );
         rec.insert("fld_name".to_owned(), json!("Alice"));
         let redacted = redact_record_for_channel(&[f], &mut rec, &agent_ctx, RedactionMode::Omit);
         assert_eq!(redacted, vec!["fld_salary".to_owned()]);
@@ -3469,8 +3787,10 @@ mod tests {
         let tid: i64 = conn.last_insert_rowid();
 
         // Auto-number monotonic uniqueness
-        let n1 = allocate_auto_number_in_tx(&conn, tid, &json!({"prefix": "AST-", "pad_width": 4})).unwrap();
-        let n2 = allocate_auto_number_in_tx(&conn, tid, &json!({"prefix": "AST-", "pad_width": 4})).unwrap();
+        let n1 = allocate_auto_number_in_tx(&conn, tid, &json!({"prefix": "AST-", "pad_width": 4}))
+            .unwrap();
+        let n2 = allocate_auto_number_in_tx(&conn, tid, &json!({"prefix": "AST-", "pad_width": 4}))
+            .unwrap();
         assert_eq!(n1, json!("AST-0001"));
         assert_eq!(n2, json!("AST-0002"));
 
@@ -3483,14 +3803,25 @@ mod tests {
             [tid],
         )
         .unwrap();
-        register_field_dependency(&conn, tid, "fld_old", "formula", "fld_total", "Total Formula", &json!({}), 1000).unwrap();
+        register_field_dependency(
+            &conn,
+            tid,
+            "fld_old",
+            "formula",
+            "fld_total",
+            "Total Formula",
+            &json!({}),
+            1000,
+        )
+        .unwrap();
 
         // Unconfirmed delete rejected
         assert!(delete_field_in_tx(&conn, tid, "fld_old", false, None, "usr_1", 2000).is_err());
         // Confirmed delete without replacement blocked by dependency
         assert!(delete_field_in_tx(&conn, tid, "fld_old", true, None, "usr_1", 2000).is_err());
         // Confirmed delete with replacement succeeds and rebinds dependency
-        let del = delete_field_in_tx(&conn, tid, "fld_old", true, Some("fld_new"), "usr_1", 2000).unwrap();
+        let del = delete_field_in_tx(&conn, tid, "fld_old", true, Some("fld_new"), "usr_1", 2000)
+            .unwrap();
         assert_eq!(del.rebound_dependency_count, 1);
         let rebound_deps = list_field_dependencies(&conn, tid, "fld_new").unwrap();
         assert_eq!(rebound_deps.len(), 1);
@@ -3527,8 +3858,11 @@ mod tests {
         assert_eq!(active["label"], json!("Top Secret Merger Plan"));
 
         // Soft-delete task -> stale redaction MUST NOT leak title
-        conn.execute("UPDATE tasks SET deleted_at_ms = 2000 WHERE task_uid = 'tsk_secret'", [])
-            .unwrap();
+        conn.execute(
+            "UPDATE tasks SET deleted_at_ms = 2000 WHERE task_uid = 'tsk_secret'",
+            [],
+        )
+        .unwrap();
         let stale = resolve_reference_for_read(&conn, pid, "task", "tsk_secret").unwrap();
         assert_eq!(stale, json!({ "ref_uid": "tsk_secret", "stale": true }));
         assert!(!stale.to_string().contains("Top Secret"));
@@ -3576,15 +3910,28 @@ mod tests {
             [tid],
         )
         .unwrap();
-        let r1: i64 = conn.query_row("SELECT id FROM tbl_records WHERE record_uid = 'rec_1'", [], |r| r.get(0)).unwrap();
-        let r2: i64 = conn.query_row("SELECT id FROM tbl_records WHERE record_uid = 'rec_2'", [], |r| r.get(0)).unwrap();
+        let r1: i64 = conn
+            .query_row(
+                "SELECT id FROM tbl_records WHERE record_uid = 'rec_1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let r2: i64 = conn
+            .query_row(
+                "SELECT id FROM tbl_records WHERE record_uid = 'rec_2'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
 
         let mut fids = HashMap::new();
         fids.insert("fld_sku".to_owned(), fid);
         let mut v1 = Map::new();
         v1.insert("fld_sku".to_owned(), json!("00100"));
         sync_record_typed_indexes_v2(&conn, tid, r1, std::slice::from_ref(&f), &fids, &v1).unwrap();
-        let dup = sync_record_typed_indexes_v2(&conn, tid, r2, std::slice::from_ref(&f), &fids, &v1);
+        let dup =
+            sync_record_typed_indexes_v2(&conn, tid, r2, std::slice::from_ref(&f), &fids, &v1);
         assert!(matches!(dup, Err(TableError::Conflict(_))));
 
         // Conversion preview detects leading-zero loss & failure, and AbortOnFailure preserves old values
@@ -3609,7 +3956,11 @@ mod tests {
         );
         assert!(err.is_err());
         let preserved: String = conn
-            .query_row("SELECT values_json FROM tbl_records WHERE record_uid = 'rec_2'", [], |r| r.get(0))
+            .query_row(
+                "SELECT values_json FROM tbl_records WHERE record_uid = 'rec_2'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert!(preserved.contains("not-a-num"));
     }

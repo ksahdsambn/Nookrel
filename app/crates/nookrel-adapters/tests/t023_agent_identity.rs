@@ -1,9 +1,9 @@
 use nookrel_adapters::agent_identity::{AgentError, AgentIdentityService};
 use nookrel_adapters::auth::{AuthService, LoginRateLimiter, RateLimitConfig};
 use nookrel_adapters::authz::{
-    Action, AuthzDecision, ProjectAuthzService, ProjectRole,
-    agent_membership_allows_project_view, evaluate_policy,
-    resolve_effective_membership_subject, resolve_effective_membership_subject_by_user_id,
+    Action, AuthzDecision, ProjectAuthzService, ProjectRole, agent_membership_allows_project_view,
+    evaluate_policy, resolve_effective_membership_subject,
+    resolve_effective_membership_subject_by_user_id,
 };
 use nookrel_adapters::bootstrap::{BootstrapService, InitRequest};
 use nookrel_adapters::db::DbPool;
@@ -159,7 +159,13 @@ async fn c01_and_c02_agent_default_web_disabled_dedicated_login_and_no_root_admi
         .unwrap();
     // Ungranted agent row on p_ungranted (empty granted_actions)
     authz
-        .set_project_member(p_ungranted.id, &ag.agent_uid, "agent", ProjectRole::Agent, &[])
+        .set_project_member(
+            p_ungranted.id,
+            &ag.agent_uid,
+            "agent",
+            ProjectRole::Agent,
+            &[],
+        )
         .await
         .unwrap();
 
@@ -182,10 +188,18 @@ async fn c01_and_c02_agent_default_web_disabled_dedicated_login_and_no_root_admi
     .unwrap();
 
     // Verify helper view-grant alignment with agents/wizard & explicit deny
-    assert!(agent_membership_allows_project_view("editor", "", "docs,tasks"));
+    assert!(agent_membership_allows_project_view(
+        "editor",
+        "",
+        "docs,tasks"
+    ));
     assert!(agent_membership_allows_project_view("viewer", "", ""));
     assert!(agent_membership_allows_project_view("agent", "", "read"));
-    assert!(!agent_membership_allows_project_view("editor", "view_project", "docs,tasks"));
+    assert!(!agent_membership_allows_project_view(
+        "editor",
+        "view_project",
+        "docs,tasks"
+    ));
     assert!(!agent_membership_allows_project_view("agent", "", ""));
 
     // Verify load_human_context resolves authorized membership and blocks unauthorized/denied/ungranted
@@ -195,7 +209,10 @@ async fn c01_and_c02_agent_default_web_disabled_dedicated_login_and_no_root_admi
         .unwrap();
     assert!(ctx_auth.is_agent);
     assert!(ctx_auth.project_role.is_some());
-    assert_eq!(evaluate_policy(&ctx_auth, Action::ViewProject), AuthzDecision::Allow);
+    assert_eq!(
+        evaluate_policy(&ctx_auth, Action::ViewProject),
+        AuthzDecision::Allow
+    );
     assert!(matches!(
         evaluate_policy(&ctx_auth, Action::ArchiveDeleteProject),
         AuthzDecision::Deny(_)

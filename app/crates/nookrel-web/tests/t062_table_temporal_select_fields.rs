@@ -317,7 +317,10 @@ async fn t062_temporal_checkbox_and_select_option_lifecycle() {
     // Pure date is timezone-invariant across UTC, Asia/Shanghai, America/New_York
     let stored_date = r1["record"]["values"][&f_date].as_str().unwrap();
     assert_eq!(stored_date, "2024-02-29");
-    assert_eq!(format_pure_date_for_timezone(stored_date, "UTC"), "2024-02-29");
+    assert_eq!(
+        format_pure_date_for_timezone(stored_date, "UTC"),
+        "2024-02-29"
+    );
     assert_eq!(
         format_pure_date_for_timezone(stored_date, "Asia/Shanghai"),
         "2024-02-29"
@@ -458,7 +461,9 @@ async fn t062_temporal_checkbox_and_select_option_lifecycle() {
     let (st, _, impact_status) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}/options/{status_a}/impact"),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}/options/{status_a}/impact"
+        ),
         Some(&cookie),
         None,
         None,
@@ -492,7 +497,9 @@ async fn t062_temporal_checkbox_and_select_option_lifecycle() {
     let (st, _, merge_status) = send_json(
         &app,
         "POST",
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}/options/{status_a}/delete"),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}/options/{status_a}/delete"
+        ),
         Some(&cookie),
         Some(&csrf),
         Some(json!({ "merge_into_option_id": status_b })),
@@ -588,7 +595,9 @@ async fn t062_temporal_checkbox_and_select_option_lifecycle() {
     let (st, _, del_single_a) = send_json(
         &app,
         "POST",
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_single}/options/{single_a}/delete"),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/fields/{f_single}/options/{single_a}/delete"
+        ),
         Some(&cookie),
         Some(&csrf),
         Some(json!({})),
@@ -601,7 +610,9 @@ async fn t062_temporal_checkbox_and_select_option_lifecycle() {
     let (st, _, del_single_c) = send_json(
         &app,
         "POST",
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_single}/options/{single_c}/delete"),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/fields/{f_single}/options/{single_c}/delete"
+        ),
         Some(&cookie),
         Some(&csrf),
         Some(json!({})),

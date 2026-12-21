@@ -110,9 +110,8 @@ async fn json_req(
     body: Option<Value>,
 ) -> (StatusCode, Value, Vec<String>) {
     let (s, bytes, cookies) = raw_req(app, method, uri, cookie, csrf, body).await;
-    let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-        json!({ "_raw": String::from_utf8_lossy(&bytes).to_string() })
-    });
+    let val = serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| json!({ "_raw": String::from_utf8_lossy(&bytes).to_string() }));
     (s, val, cookies)
 }
 
@@ -367,8 +366,14 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
     .await;
     assert_eq!(s, StatusCode::OK, "archive-only: {arch}");
     assert_eq!(arch["sha256_hex"].as_str(), Some(orig_sha256.as_str()));
-    assert_eq!(arch["policy"]["original_access"].as_str(), Some("uploader_and_admin"));
-    assert_eq!(arch["policy"]["preview_access"].as_str(), Some("uploader_and_admin"));
+    assert_eq!(
+        arch["policy"]["original_access"].as_str(),
+        Some("uploader_and_admin")
+    );
+    assert_eq!(
+        arch["policy"]["preview_access"].as_str(),
+        Some("uploader_and_admin")
+    );
     assert_eq!(
         arch["policy"]["unsanitized_copy_access"].as_str(),
         Some("uploader_and_admin")
@@ -384,7 +389,11 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
         None,
     )
     .await;
-    assert_eq!(s_dl, StatusCode::FORBIDDEN, "editor must not download restricted original");
+    assert_eq!(
+        s_dl,
+        StatusCode::FORBIDDEN,
+        "editor must not download restricted original"
+    );
 
     let (s_prev, _, _) = raw_req(
         &app,
@@ -395,7 +404,11 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
         None,
     )
     .await;
-    assert_eq!(s_prev, StatusCode::FORBIDDEN, "editor must not preview restricted original");
+    assert_eq!(
+        s_prev,
+        StatusCode::FORBIDDEN,
+        "editor must not preview restricted original"
+    );
 
     let (s_pol, _, _) = raw_req(
         &app,
@@ -419,7 +432,10 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
     )
     .await;
     assert_eq!(s, StatusCode::CREATED, "open-workbook: {wb_res}");
-    let wb_uid = wb_res["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wb_res["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let sheet_uid = wb_res["workbook"]["sheets"][0]["sheet_uid"]
         .as_str()
         .unwrap()
@@ -497,7 +513,11 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
         None,
     )
     .await;
-    assert_eq!(s_wb_ok, StatusCode::OK, "editor can now read shared workbook copy");
+    assert_eq!(
+        s_wb_ok,
+        StatusCode::OK,
+        "editor can now read shared workbook copy"
+    );
 
     let (s_orig_still_deny, _, _) = raw_req(
         &app,
@@ -543,10 +563,17 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
         })),
     )
     .await;
-    assert_eq!(s_sess, StatusCode::CREATED, "create import session: {sess_v}");
+    assert_eq!(
+        s_sess,
+        StatusCode::CREATED,
+        "create import session: {sess_v}"
+    );
     let session_uid = sess_v["session_uid"].as_str().unwrap().to_owned();
     assert_eq!(sess_v["status"].as_str(), Some("draft"));
-    assert_eq!(sess_v["source_version_uid"].as_str(), Some(version_uid.as_str()));
+    assert_eq!(
+        sess_v["source_version_uid"].as_str(),
+        Some(version_uid.as_str())
+    );
     assert_eq!(sess_v["source_sha256"].as_str(), Some(orig_sha256.as_str()));
 
     // Verify ZERO structured tables created
@@ -624,5 +651,8 @@ async fn t098_archive_workbook_import_session_and_separate_authz() {
     assert_eq!(s_lin, StatusCode::OK, "lineage: {lin_v}");
     let drvs = lin_v["derivations"].as_array().unwrap();
     assert_eq!(drvs.len(), 3);
-    assert!(drvs.iter().all(|d| d["source_sha256"].as_str() == Some(orig_sha256.as_str())));
+    assert!(
+        drvs.iter()
+            .all(|d| d["source_sha256"].as_str() == Some(orig_sha256.as_str()))
+    );
 }

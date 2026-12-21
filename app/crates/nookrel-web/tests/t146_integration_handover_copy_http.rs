@@ -152,8 +152,10 @@ async fn t146_http_cross_module_chain_handover_reconfirm_settings_and_project_co
         .read({
             let u = alice_uid.clone();
             move |conn| {
-                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| r.get(0))
-                    .map_err(Into::into)
+                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| {
+                    r.get(0)
+                })
+                .map_err(Into::into)
             }
         })
         .await
@@ -187,8 +189,10 @@ async fn t146_http_cross_module_chain_handover_reconfirm_settings_and_project_co
         .read({
             let u = bob_uid.clone();
             move |conn| {
-                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| r.get(0))
-                    .map_err(Into::into)
+                conn.query_row("SELECT id FROM users WHERE user_uid = ?1", [u], |r| {
+                    r.get(0)
+                })
+                .map_err(Into::into)
             }
         })
         .await
@@ -721,10 +725,7 @@ async fn t146_http_cross_module_chain_handover_reconfirm_settings_and_project_co
         .expect("bypass status");
     assert_eq!(bypass.status().as_u16(), 409);
     let bypass_json = resp_json(bypass).await;
-    assert_eq!(
-        bypass_json["code"],
-        "SERVICE_IDENTITY_RECONFIRM_REQUIRED"
-    );
+    assert_eq!(bypass_json["code"], "SERVICE_IDENTITY_RECONFIRM_REQUIRED");
 
     // Explicit reconfirm-service-identity -> 200 OK, status="active", REST token works again!
     let reconf = resp_json(
@@ -789,7 +790,9 @@ async fn t146_http_cross_module_chain_handover_reconfirm_settings_and_project_co
     // Verify copied automation rule is disabled (enabled == false)!
     let copied_rules = resp_json(
         client
-            .get(format!("{origin}/api/v1/automations?project_uid={new_puid}"))
+            .get(format!(
+                "{origin}/api/v1/automations?project_uid={new_puid}"
+            ))
             .header("Cookie", &root_cookie)
             .send()
             .await
@@ -818,7 +821,9 @@ async fn t146_http_cross_module_chain_handover_reconfirm_settings_and_project_co
     );
     let copied_sessions = resp_json(
         client
-            .get(format!("{origin}/api/v1/ai/sessions?project_uid={new_puid}"))
+            .get(format!(
+                "{origin}/api/v1/ai/sessions?project_uid={new_puid}"
+            ))
             .header("Cookie", &root_cookie)
             .send()
             .await

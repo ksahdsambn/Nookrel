@@ -3,11 +3,11 @@
 //! and range comments with stale anchor retention (T093).
 
 use crate::db::{DbError, DbPool};
-use crate::doc_pdf::{FontSubsetSummary, LayoutLine, PaginatedDocument, PaginatedPage, build_pdf_bytes};
-use crate::edit_lock::EditLockService;
-use crate::workbooks::{
-    StoredCell, WorkbookError, parse_a1_range_simple, workbook_resource_key,
+use crate::doc_pdf::{
+    FontSubsetSummary, LayoutLine, PaginatedDocument, PaginatedPage, build_pdf_bytes,
 };
+use crate::edit_lock::EditLockService;
+use crate::workbooks::{StoredCell, WorkbookError, parse_a1_range_simple, workbook_resource_key};
 use nookrel_domain::workbook_calc::{col_index_to_letters, format_cell_address};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -431,7 +431,14 @@ pub async fn add_task_link(
     lease_token: Option<String>,
     now_ms: i64,
 ) -> Result<Vec<WorkbookTaskLink>, WorkbookError> {
-    verify_lease_local(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms).await?;
+    verify_lease_local(
+        edit_lock,
+        &workbook_uid,
+        &actor_uid,
+        lease_token.as_deref(),
+        now_ms,
+    )
+    .await?;
     pool.write(move |conn| {
         let tx = conn.transaction()?;
         let row: Option<(i64, i64, String)> = tx
@@ -532,7 +539,14 @@ pub async fn create_doc_range_ref(
     };
     let (r1, c1, r2, c2) = parse_a1_range_simple(&range_a1)
         .ok_or_else(|| WorkbookError::Validation("invalid range_a1".to_owned()))?;
-    verify_lease_local(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms).await?;
+    verify_lease_local(
+        edit_lock,
+        &workbook_uid,
+        &actor_uid,
+        lease_token.as_deref(),
+        now_ms,
+    )
+    .await?;
 
     pool.write(move |conn| {
         let tx = conn.transaction()?;
@@ -688,11 +702,20 @@ pub async fn add_range_comment(
 ) -> Result<Vec<WorkbookRangeComment>, WorkbookError> {
     let trimmed = body.trim().to_owned();
     if trimmed.is_empty() {
-        return Err(WorkbookError::Validation("comment body cannot be empty".to_owned()));
+        return Err(WorkbookError::Validation(
+            "comment body cannot be empty".to_owned(),
+        ));
     }
     let (r1, c1, r2, c2) = parse_a1_range_simple(&range_a1)
         .ok_or_else(|| WorkbookError::Validation("invalid range_a1".to_owned()))?;
-    verify_lease_local(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms).await?;
+    verify_lease_local(
+        edit_lock,
+        &workbook_uid,
+        &actor_uid,
+        lease_token.as_deref(),
+        now_ms,
+    )
+    .await?;
 
     pool.write(move |conn| {
         let tx = conn.transaction()?;

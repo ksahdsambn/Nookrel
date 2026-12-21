@@ -41,10 +41,11 @@ async fn req_json(
     } else {
         b.body(Body::empty()).unwrap()
     };
-    r.extensions_mut().insert(ConnectInfo(PeerAddr(SocketAddr::new(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        45682,
-    ))));
+    r.extensions_mut()
+        .insert(ConnectInfo(PeerAddr(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            45682,
+        ))));
     let resp = app.clone().oneshot(r).await.unwrap();
     let st = resp.status();
     let hdrs = resp.headers().clone();
@@ -265,8 +266,16 @@ async fn t035_two_users_independent_star_and_sort_without_counting_unauthorized(
     assert_eq!(st, StatusCode::NOT_FOUND);
 
     // Verify member_two sees count=2, Beta first (starred=true, visited), Alpha second (starred=false)
-    let (_, _, mlist) =
-        req_json(&app, "GET", "/api/v1/projects", Some(&m_cookie), None, None, None).await;
+    let (_, _, mlist) = req_json(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&m_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     let mp = mlist["projects"].as_array().unwrap();
     assert_eq!(mp.len(), 2);
     assert_eq!(mp[0]["project_uid"], uid_b);
@@ -276,8 +285,16 @@ async fn t035_two_users_independent_star_and_sort_without_counting_unauthorized(
     assert_eq!(mp[1]["starred"], false);
 
     // Verify Admin's order & stars are untouched (Alpha starred=true, Beta starred=false)
-    let (_, _, alist) =
-        req_json(&app, "GET", "/api/v1/projects", Some(&admin_cookie), None, None, None).await;
+    let (_, _, alist) = req_json(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&admin_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     let ap = alist["projects"].as_array().unwrap();
     assert_eq!(ap.len(), 3);
     let a_alpha = ap.iter().find(|p| p["project_uid"] == uid_a).unwrap();

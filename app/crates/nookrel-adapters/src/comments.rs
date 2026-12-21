@@ -145,8 +145,7 @@ fn resolve_access(
     if deleted_at_ms.is_some() {
         return Err(CommentError::NotFound);
     }
-    let (effective_uid, _) =
-        crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
+    let (effective_uid, _) = crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
     let role: Option<String> = conn
         .query_row(
             "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
@@ -226,7 +225,10 @@ fn validate_mentions(
         let Some(kind) = kind else {
             return Err(CommentError::CrossProjectMention);
         };
-        resolved.push((uid.to_owned(), if kind == "agent" { "agent" } else { "human" }.to_owned()));
+        resolved.push((
+            uid.to_owned(),
+            if kind == "agent" { "agent" } else { "human" }.to_owned(),
+        ));
     }
 
     // 2. Validate `@username` mentions in body: if username matches any known user, they MUST belong to this project!
@@ -378,8 +380,11 @@ fn load_comments_for_resource(
     };
 
     let raw_rows: Vec<(i64, CommentRecord)> = if let Some(cuid) = only_comment_uid {
-        stmt.query_map(params![project_id, resource_type, resource_uid, cuid], map_row)?
-            .collect::<Result<Vec<_>, _>>()?
+        stmt.query_map(
+            params![project_id, resource_type, resource_uid, cuid],
+            map_row,
+        )?
+        .collect::<Result<Vec<_>, _>>()?
     } else {
         stmt.query_map(params![project_id, resource_type, resource_uid], map_row)?
             .collect::<Result<Vec<_>, _>>()?
@@ -476,15 +481,21 @@ impl CommentService {
         let rtype = normalize_resource_type(&input.resource_type)?;
         let ruid = input.resource_uid.trim().to_owned();
         if ruid.is_empty() {
-            return Err(CommentError::InvalidInput("resource_uid required".to_owned()));
+            return Err(CommentError::InvalidInput(
+                "resource_uid required".to_owned(),
+            ));
         }
         let body = input.body.trim().to_owned();
         if body.is_empty() || body.chars().count() > MAX_COMMENT_BODY_LEN {
-            return Err(CommentError::InvalidInput("comment body must be 1..=10000 chars".to_owned()));
+            return Err(CommentError::InvalidInput(
+                "comment body must be 1..=10000 chars".to_owned(),
+            ));
         }
         let quote = input.anchor_quote.trim().to_owned();
         if quote.chars().count() > MAX_ANCHOR_QUOTE_LEN {
-            return Err(CommentError::InvalidInput("anchor_quote too long".to_owned()));
+            return Err(CommentError::InvalidInput(
+                "anchor_quote too long".to_owned(),
+            ));
         }
 
         self.pool
@@ -589,7 +600,9 @@ impl CommentService {
         let comment_uid = comment_uid.to_owned();
         let body = new_body.trim().to_owned();
         if body.is_empty() || body.chars().count() > MAX_COMMENT_BODY_LEN {
-            return Err(CommentError::InvalidInput("comment body must be 1..=10000 chars".to_owned()));
+            return Err(CommentError::InvalidInput(
+                "comment body must be 1..=10000 chars".to_owned(),
+            ));
         }
         self.pool
             .write(move |conn| {

@@ -19,9 +19,7 @@
 //! - Partial row failures leave valid rows committed, export formula-injection-safe
 //!   per-row `errors.csv`, and retry strictly ONLY `failed` rows (`R07/7.1#6c`).
 
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, ChangePlanDetail, ChangePlanItemRecord,
     CreateChangePlanInput, CreateChangePlanItemInput, ListChangePlanItemsFilter,
@@ -29,9 +27,8 @@ use crate::ai_change_plans::{
 use crate::authz::resolve_effective_membership_subject;
 use crate::db::{DbError, DbPool};
 use crate::table_fields::{
-    CurrencyValue, FieldAccessChannel, FieldAccessContext, SubjectKind,
-    aggregate_currency_values, check_sensitive_edit_permissions, prepare_record_values_in_tx,
-    sync_record_typed_indexes_v2,
+    CurrencyValue, FieldAccessChannel, FieldAccessContext, SubjectKind, aggregate_currency_values,
+    check_sensitive_edit_permissions, prepare_record_values_in_tx, sync_record_typed_indexes_v2,
 };
 use crate::table_formula::recalc_downstream_formulas_in_tx;
 use crate::table_views::{
@@ -376,7 +373,10 @@ fn load_batch_rows(
     Ok(rows)
 }
 
-fn hydrate_batch_detail(header: StoredBatchHeader, rows: Vec<StoredBatchRow>) -> AiTableBatchDetail {
+fn hydrate_batch_detail(
+    header: StoredBatchHeader,
+    rows: Vec<StoredBatchRow>,
+) -> AiTableBatchDetail {
     let mut pending_count = 0usize;
     let mut succeeded_count = 0usize;
     let mut failed_count = 0usize;
@@ -491,9 +491,8 @@ fn execute_single_batch_row_in_conn(
             effective_patch.insert(k.clone(), v.clone());
         }
     }
-    let effective_patch_json =
-        serde_json::to_string(&Value::Object(effective_patch.clone()))
-            .unwrap_or_else(|_| "{}".to_owned());
+    let effective_patch_json = serde_json::to_string(&Value::Object(effective_patch.clone()))
+        .unwrap_or_else(|_| "{}".to_owned());
 
     let tx = conn.transaction()?;
 
@@ -542,8 +541,7 @@ fn execute_single_batch_row_in_conn(
         }
     }
     protected_uids.sort();
-    let protected_json =
-        serde_json::to_string(&protected_uids).unwrap_or_else(|_| "[]".to_owned());
+    let protected_json = serde_json::to_string(&protected_uids).unwrap_or_else(|_| "[]".to_owned());
 
     if protect_manual_values && writable_patch.is_empty() {
         tx.execute(
@@ -773,20 +771,22 @@ impl AiTableOpsService {
         let actor_clean = actor_uid.trim().to_owned();
         let puid_clean = project_uid.trim().to_owned();
         self.pool
-            .read(move |conn| -> Result<Result<(), AiTableOpsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_clean)? else {
-                    return Ok(Err(AiTableOpsError::NotFound(format!(
-                        "project not found: {puid_clean}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_clean)?;
-                if !access.is_root_admin && access.project_role.is_none() {
-                    return Ok(Err(AiTableOpsError::Forbidden(
-                        "project membership required for AI table query".to_owned(),
-                    )));
-                }
-                Ok(Ok(()))
-            })
+            .read(
+                move |conn| -> Result<Result<(), AiTableOpsError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_clean)? else {
+                        return Ok(Err(AiTableOpsError::NotFound(format!(
+                            "project not found: {puid_clean}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_clean)?;
+                    if !access.is_root_admin && access.project_role.is_none() {
+                        return Ok(Err(AiTableOpsError::Forbidden(
+                            "project membership required for AI table query".to_owned(),
+                        )));
+                    }
+                    Ok(Ok(()))
+                },
+            )
             .await??;
 
         let actor_ctx = ActorContext {
@@ -1240,8 +1240,8 @@ impl AiTableOpsService {
 
         let batch_uid = new_uid("aib")?;
         let now = now_ms();
-        let field_patches_json =
-            serde_json::to_string(&Value::Object(input.field_patches)).unwrap_or_else(|_| "{}".to_owned());
+        let field_patches_json = serde_json::to_string(&Value::Object(input.field_patches))
+            .unwrap_or_else(|_| "{}".to_owned());
 
         struct PreparedBatchRow {
             row_uid: String,
@@ -1284,58 +1284,60 @@ impl AiTableOpsService {
 
         let batch = self
             .pool
-            .write(move |conn| -> Result<Result<AiTableBatchDetail, AiTableOpsError>, DbError> {
-                let tx = conn.transaction()?;
-                tx.execute(
-                    "INSERT INTO ai_table_batches (
+            .write(
+                move |conn| -> Result<Result<AiTableBatchDetail, AiTableOpsError>, DbError> {
+                    let tx = conn.transaction()?;
+                    tx.execute(
+                        "INSERT INTO ai_table_batches (
                         batch_uid, plan_uid, project_id, project_uid, table_id, table_uid,
                         initiator_uid, scope, protect_manual_values, field_patches_json,
                         idempotency_key, status, created_at_ms, updated_at_ms
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'preview', ?12, ?12)",
-                    params![
-                        &buid_w,
-                        &pluid_w,
-                        proj_id,
-                        &puid_w,
-                        tbl_id,
-                        &tuid_w,
-                        &actor_w,
-                        &scope_w,
-                        i64::from(protect_manual),
-                        &field_patches_json,
-                        idem_w.as_deref(),
-                        now,
-                    ],
-                )?;
-                for pr in &prepared_rows {
-                    tx.execute(
-                        "INSERT INTO ai_table_batch_rows (
+                        params![
+                            &buid_w,
+                            &pluid_w,
+                            proj_id,
+                            &puid_w,
+                            tbl_id,
+                            &tuid_w,
+                            &actor_w,
+                            &scope_w,
+                            i64::from(protect_manual),
+                            &field_patches_json,
+                            idem_w.as_deref(),
+                            now,
+                        ],
+                    )?;
+                    for pr in &prepared_rows {
+                        tx.execute(
+                            "INSERT INTO ai_table_batch_rows (
                             row_uid, batch_uid, seq_no, record_id, record_uid, expected_version,
                             applied_version, status, patch_json, protected_field_uids_json,
                             applied_field_uids_json, attempt_count, error_code, error_message,
                             updated_at_ms
                          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, '[]', 0, '', '', ?10)",
-                        params![
-                            &pr.row_uid,
-                            &buid_w,
-                            pr.seq_no,
-                            pr.rec_id,
-                            &pr.rec_uid,
-                            pr.exp_ver,
-                            &pr.status,
-                            &pr.patch_json,
-                            &pr.prot_json,
-                            now,
-                        ],
-                    )?;
-                }
-                tx.commit()?;
+                            params![
+                                &pr.row_uid,
+                                &buid_w,
+                                pr.seq_no,
+                                pr.rec_id,
+                                &pr.rec_uid,
+                                pr.exp_ver,
+                                &pr.status,
+                                &pr.patch_json,
+                                &pr.prot_json,
+                                now,
+                            ],
+                        )?;
+                    }
+                    tx.commit()?;
 
-                let header = load_batch_header(conn, proj_id, &tuid_w, &buid_w)?
-                    .ok_or_else(|| DbError::InvalidConfig("batch header missing".to_owned()))?;
-                let rows = load_batch_rows(conn, &buid_w)?;
-                Ok(Ok(hydrate_batch_detail(header, rows)))
-            })
+                    let header = load_batch_header(conn, proj_id, &tuid_w, &buid_w)?
+                        .ok_or_else(|| DbError::InvalidConfig("batch header missing".to_owned()))?;
+                    let rows = load_batch_rows(conn, &buid_w)?;
+                    Ok(Ok(hydrate_batch_detail(header, rows)))
+                },
+            )
             .await??;
 
         Ok(PreviewAiBatchUpdateResult {
@@ -1359,26 +1361,28 @@ impl AiTableOpsService {
         let buid = batch_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<AiTableBatchDetail, AiTableOpsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiTableOpsError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
-                    return Ok(Err(AiTableOpsError::Forbidden(
-                        "project membership required to read AI batch".to_owned(),
-                    )));
-                }
-                let Some(header) = load_batch_header(conn, project_id, &tuid, &buid)? else {
-                    return Ok(Err(AiTableOpsError::NotFound(format!(
-                        "AI table batch not found: {buid}"
-                    ))));
-                };
-                let rows = load_batch_rows(conn, &buid)?;
-                Ok(Ok(hydrate_batch_detail(header, rows)))
-            })
+            .read(
+                move |conn| -> Result<Result<AiTableBatchDetail, AiTableOpsError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiTableOpsError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !is_root_admin && !access.is_root_admin && access.project_role.is_none() {
+                        return Ok(Err(AiTableOpsError::Forbidden(
+                            "project membership required to read AI batch".to_owned(),
+                        )));
+                    }
+                    let Some(header) = load_batch_header(conn, project_id, &tuid, &buid)? else {
+                        return Ok(Err(AiTableOpsError::NotFound(format!(
+                            "AI table batch not found: {buid}"
+                        ))));
+                    };
+                    let rows = load_batch_rows(conn, &buid)?;
+                    Ok(Ok(hydrate_batch_detail(header, rows)))
+                },
+            )
             .await?
     }
 

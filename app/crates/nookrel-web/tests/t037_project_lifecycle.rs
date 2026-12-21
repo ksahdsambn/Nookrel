@@ -43,10 +43,11 @@ async fn req_json(
     } else {
         b.body(Body::empty()).unwrap()
     };
-    r.extensions_mut().insert(ConnectInfo(PeerAddr(SocketAddr::new(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        45684,
-    ))));
+    r.extensions_mut()
+        .insert(ConnectInfo(PeerAddr(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            45684,
+        ))));
     let resp = app.clone().oneshot(r).await.unwrap();
     let st = resp.status();
     let hdrs = resp.headers().clone();
@@ -170,8 +171,16 @@ async fn t037_archive_blocks_writes_and_jobs_restore_keeps_jobs_paused_and_purge
     assert_eq!(arch["paused_jobs"], 1);
 
     // Hidden from default active list, visible with include_archived=true, readable via GET, export auth unchanged!
-    let (_, _, active_list) =
-        req_json(&app, "GET", "/api/v1/projects", Some(&admin_cookie), None, None, None).await;
+    let (_, _, active_list) = req_json(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&admin_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(active_list["projects"].as_array().unwrap().len(), 0);
 
     let (_, _, all_list) = req_json(

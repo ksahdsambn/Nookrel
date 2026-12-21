@@ -78,7 +78,11 @@ async fn req_json(
     } else {
         Body::empty()
     };
-    let resp = app.clone().oneshot(b.body(body_bytes).unwrap()).await.unwrap();
+    let resp = app
+        .clone()
+        .oneshot(b.body(body_bytes).unwrap())
+        .await
+        .unwrap();
     let status = resp.status();
     let set_cookies: Vec<String> = resp
         .headers()
@@ -154,8 +158,14 @@ async fn t084_edit_ops_paste_special_fill_find_replace_and_undo_redo() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let wb_uid = wval["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wval["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, lres) = req_json(
         &app,
@@ -398,5 +408,8 @@ async fn t084_edit_ops_paste_special_fill_find_replace_and_undo_redo() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(ch_fr["chunks"][0]["cells"]["0,2"]["display_text"], "Beta-Item");
+    assert_eq!(
+        ch_fr["chunks"][0]["cells"]["0,2"]["display_text"],
+        "Beta-Item"
+    );
 }

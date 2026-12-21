@@ -364,7 +364,11 @@ async fn t151_runtime_status_12_metrics_alerts_sanitized_logs_and_audit_query() 
         .await
         .expect("query audit by rid");
     assert_eq!(aud_by_rid.items.len(), 1);
-    assert!(!aud_by_rid.items[0].detail_json.contains("sk-test-secret-canary-9999"));
+    assert!(
+        !aud_by_rid.items[0]
+            .detail_json
+            .contains("sk-test-secret-canary-9999")
+    );
     assert!(aud_by_rid.items[0].detail_json.contains("[REDACTED]"));
 
     // Multi-dimensional audit filter by agent_id + project_uid (also verifying RFC3339 parsing!)
@@ -384,12 +388,21 @@ async fn t151_runtime_status_12_metrics_alerts_sanitized_logs_and_audit_query() 
     assert_eq!(aud_agent.items.len(), 1);
     assert_eq!(aud_agent.items[0].actor_type, "agent");
     assert!(aud_agent.items[0].created_at_ms > 0);
-    assert!(!aud_agent.items[0].detail_json.contains("nk_secret_agent_999"));
+    assert!(
+        !aud_agent.items[0]
+            .detail_json
+            .contains("nk_secret_agent_999")
+    );
 
     // 4. Ack alert & exit degraded mode
-    ops.ack_alert("usr-root-151", "alert-storage-critical", "req-ack", now_ms + 5_000)
-        .await
-        .expect("ack alert");
+    ops.ack_alert(
+        "usr-root-151",
+        "alert-storage-critical",
+        "req-ack",
+        now_ms + 5_000,
+    )
+    .await
+    .expect("ack alert");
     let st_acked = ops
         .get_runtime_status("usr-root-151", "req-st-ack", now_ms + 5_100)
         .await

@@ -198,7 +198,13 @@ async fn require_mcp_agent(
     let expected_audience = format!("{origin}/mcp");
     let caller = match services
         .mcp_server
-        .authenticate_mcp_token(&raw_token, &expected_audience, req_lang.as_deref(), &rid, None)
+        .authenticate_mcp_token(
+            &raw_token,
+            &expected_audience,
+            req_lang.as_deref(),
+            &rid,
+            None,
+        )
         .await
     {
         Ok(c) => c,
@@ -356,9 +362,7 @@ async fn mcp_post(
         let ptok = progress_token.unwrap_or(Value::Null);
         let tx_progress = tx.clone();
         let rpc_id_cancel = body.get("id").cloned().unwrap_or(Value::Null);
-        let sess_key_cancel = sid_task
-            .clone()
-            .unwrap_or_else(|| caller.agent_uid.clone());
+        let sess_key_cancel = sid_task.clone().unwrap_or_else(|| caller.agent_uid.clone());
         let mcp_svc_cancel = mcp_svc.clone();
 
         tokio::spawn(async move {
@@ -468,12 +472,7 @@ async fn mcp_post(
         }
         McpHttpDispatch::BadRequest(err_payload) => {
             let resp = (StatusCode::BAD_REQUEST, Json(err_payload)).into_response();
-            attach_standard_ext_headers(
-                resp,
-                &auth.request_id,
-                resp_locale,
-                Some(auth.rate_limit),
-            )
+            attach_standard_ext_headers(resp, &auth.request_id, resp_locale, Some(auth.rate_limit))
         }
     }
 }

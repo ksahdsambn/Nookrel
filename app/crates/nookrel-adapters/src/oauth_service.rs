@@ -314,21 +314,48 @@ fn parse_scope_string(raw: Option<&str>) -> Vec<String> {
 fn describe_scope(scope: &str) -> OAuthScopeDescriptor {
     let is_write = scope.ends_with(":write") || scope == "mcp:*";
     let (label_zh, label_en) = match scope {
-        "mcp:read" => ("读取已授权项目与资源（只读）", "Read authorized projects and resources"),
+        "mcp:read" => (
+            "读取已授权项目与资源（只读）",
+            "Read authorized projects and resources",
+        ),
         "mcp:write" => (
             "代表您发起受控写入与变更计划（仍受审批与权限上限约束）",
             "Perform governed writes and change plans (bounded by approvals and your live role)",
         ),
-        "projects:read" => ("读取已授权项目概览、进度与动态", "Read authorized project overview, progress, and activity"),
+        "projects:read" => (
+            "读取已授权项目概览、进度与动态",
+            "Read authorized project overview, progress, and activity",
+        ),
         "tasks:read" => ("读取任务与评论", "Read tasks and comments"),
-        "tasks:write" => ("创建、更新与完成普通任务", "Create, update, and complete normal tasks"),
+        "tasks:write" => (
+            "创建、更新与完成普通任务",
+            "Create, update, and complete normal tasks",
+        ),
         "docs:read" => ("读取文档与版本历史", "Read documents and version history"),
-        "docs:write" => ("创建与局部编辑文档块", "Create and locally edit document blocks"),
-        "tables:read" => ("读取数据表结构与记录（敏感列保持脱敏）", "Read table schemas and records (sensitive columns redacted)"),
-        "tables:write" => ("变更数据表结构与批量写入记录", "Modify table schemas and batch-mutate records"),
-        "workbooks:read" => ("读取工作簿单元格与版本", "Read workbook ranges and versions"),
-        "workbooks:write" => ("编辑工作簿单元格、公式与重算", "Edit workbook cells, formulas, and recalculations"),
-        "files:read" => ("读取文件列表、版本与下载授权文件", "List, inspect, and download authorized files"),
+        "docs:write" => (
+            "创建与局部编辑文档块",
+            "Create and locally edit document blocks",
+        ),
+        "tables:read" => (
+            "读取数据表结构与记录（敏感列保持脱敏）",
+            "Read table schemas and records (sensitive columns redacted)",
+        ),
+        "tables:write" => (
+            "变更数据表结构与批量写入记录",
+            "Modify table schemas and batch-mutate records",
+        ),
+        "workbooks:read" => (
+            "读取工作簿单元格与版本",
+            "Read workbook ranges and versions",
+        ),
+        "workbooks:write" => (
+            "编辑工作簿单元格、公式与重算",
+            "Edit workbook cells, formulas, and recalculations",
+        ),
+        "files:read" => (
+            "读取文件列表、版本与下载授权文件",
+            "List, inspect, and download authorized files",
+        ),
         "files:write" => ("上传文件与新版本", "Upload files and new versions"),
         other => (other, other),
     };
@@ -435,9 +462,7 @@ pub(crate) fn oauth_scopes_allow_category(scopes: &[String], category: &str) -> 
             || s.starts_with("workbooks:")
             || s.starts_with("files:")
     });
-    if !has_specific_resource_scope
-        && scopes.iter().any(|s| s == "mcp:read" || s == "mcp:write")
-    {
+    if !has_specific_resource_scope && scopes.iter().any(|s| s == "mcp:read" || s == "mcp:write") {
         return true;
     }
     let prefixes: &[&str] = match category {
@@ -691,8 +716,7 @@ pub(crate) fn compute_live_delegated_grants(
         let allow_export = (ar.allow_export != 0)
             && user_allow_export
             && oauth_scopes_allow_category(delegation_scopes, "files_download");
-        let allow_delete_own =
-            (ar.allow_delete_own != 0) && user_allow_del && eff_role != "viewer";
+        let allow_delete_own = (ar.allow_delete_own != 0) && user_allow_del && eff_role != "viewer";
 
         effective_grants.push(ExternalProjectGrant {
             project_id: ar.project_id,
@@ -789,12 +813,20 @@ impl OAuthService {
                 "registration_kind must be pre_registered | cimd | dynamic".to_owned(),
             ));
         }
-        let client_id = match input.client_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let client_id = match input
+            .client_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(cid) => cid.to_owned(),
             None => gen_token("oclt", 12)?,
         };
         let allowed_scopes: Vec<String> = if input.allowed_scopes.is_empty() {
-            OAUTH_SUPPORTED_SCOPES.iter().map(|s| (*s).to_owned()).collect()
+            OAUTH_SUPPORTED_SCOPES
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect()
         } else {
             input.allowed_scopes
         };

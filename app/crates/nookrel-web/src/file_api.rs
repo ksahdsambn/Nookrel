@@ -39,10 +39,7 @@ fn build_content_disposition_attachment(name: &str) -> String {
         .take(120)
         .collect();
     let trimmed = ascii_fallback.trim();
-    let stem = trimmed
-        .rsplit_once('.')
-        .map(|(s, _)| s)
-        .unwrap_or(trimmed);
+    let stem = trimmed.rsplit_once('.').map(|(s, _)| s).unwrap_or(trimmed);
     let fallback = if trimmed.is_empty()
         || stem.is_empty()
         || stem.chars().all(|c| matches!(c, '_' | '.' | ' '))
@@ -66,17 +63,7 @@ fn build_content_disposition_attachment(name: &str) -> String {
         if b.is_ascii_alphanumeric()
             || matches!(
                 b,
-                b'!' | b'#'
-                    | b'$'
-                    | b'&'
-                    | b'+'
-                    | b'-'
-                    | b'.'
-                    | b'^'
-                    | b'_'
-                    | b'`'
-                    | b'|'
-                    | b'~'
+                b'!' | b'#' | b'$' | b'&' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
             )
         {
             encoded.push(b as char);
@@ -267,13 +254,21 @@ async fn get_upload_session(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .file_uploads
         .get_session_status(&active.user_uid, &project_uid, &session_uid, now_ms())
@@ -431,7 +426,11 @@ async fn cleanup_expired_uploads(
     }
     match svc.file_uploads.cleanup_expired_sessions(now_ms()).await {
         Ok(cleaned) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "cleaned": cleaned }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "cleaned": cleaned })),
+            )
+                .into_response(),
         ),
         Err(e) => map_upload_err(&e, rid),
     }
@@ -482,13 +481,21 @@ async fn download_file(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
 
     // Per-request live logical-resource authorization
     let (meta, abs_path) = match svc
@@ -658,13 +665,21 @@ async fn list_files(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .file_center
         .list_entries(&active.user_uid, &project_uid, q.folder_uid.as_deref())
@@ -798,20 +813,32 @@ async fn list_file_versions(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .file_center
         .list_versions(&active.user_uid, &project_uid, &file_uid)
         .await
     {
         Ok(versions) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "versions": versions }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "versions": versions })),
+            )
+                .into_response(),
         ),
         Err(e) => map_center_err(&e, rid),
     }
@@ -881,20 +908,37 @@ async fn list_target_attachments(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .file_center
-        .list_target_attachments(&active.user_uid, &project_uid, &q.target_type, &q.target_uid)
+        .list_target_attachments(
+            &active.user_uid,
+            &project_uid,
+            &q.target_type,
+            &q.target_uid,
+        )
         .await
     {
         Ok(items) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "attachments": items }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "attachments": items })),
+            )
+                .into_response(),
         ),
         Err(e) => map_center_err(&e, rid),
     }
@@ -912,13 +956,21 @@ async fn file_delete_impact(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .file_center
         .delete_impact_preview(&active.user_uid, &project_uid, &file_uid)
@@ -999,13 +1051,21 @@ async fn preview_file(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let (meta, abs_path) = match svc
         .file_store
         .resolve_authorized_blob(
@@ -1070,13 +1130,21 @@ async fn thumbnail_file(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let (meta, bytes) = match svc
         .file_store
         .read_authorized_bytes(
@@ -1140,7 +1208,10 @@ pub fn file_routes() -> Router<WebState> {
             "/api/v1/projects/{project_uid}/files/{file_uid}/thumbnail",
             get(thumbnail_file),
         )
-        .route("/api/v1/projects/{project_uid}/folders", post(create_folder))
+        .route(
+            "/api/v1/projects/{project_uid}/folders",
+            post(create_folder),
+        )
         .route(
             "/api/v1/projects/{project_uid}/files/{file_uid}/move",
             post(move_file),

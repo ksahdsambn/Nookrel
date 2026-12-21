@@ -44,9 +44,13 @@ pub fn ai_file_analysis_routes() -> Router<WebState> {
 
 fn map_analysis_err(err: AiFileAnalysisError, rid: String) -> Response {
     match err {
-        AiFileAnalysisError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiFileAnalysisError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiFileAnalysisError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -83,9 +87,13 @@ fn map_analysis_err(err: AiFileAnalysisError, rid: String) -> Response {
             rid,
         ),
         AiFileAnalysisError::Model(e) => match e {
-            AiModelError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            AiModelError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             AiModelError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",
@@ -116,9 +124,13 @@ fn map_analysis_err(err: AiFileAnalysisError, rid: String) -> Response {
             ),
         },
         AiFileAnalysisError::Context(e) => match e {
-            AiContextError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            AiContextError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             AiContextError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",
@@ -208,7 +220,14 @@ async fn analyze_file(
 
     match services
         .ai_file_analysis
-        .analyze_file(&active.user_uid, is_root, &rid, &project_uid, &file_uid, body)
+        .analyze_file(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &file_uid,
+            body,
+        )
         .await
     {
         Ok(analysis) => with_private_headers(
@@ -344,7 +363,14 @@ async fn reevaluate_derivations(
 
     match services
         .ai_file_analysis
-        .reevaluate_derivations(&active.user_uid, is_root, &rid, &project_uid, &file_uid, body)
+        .reevaluate_derivations(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &file_uid,
+            body,
+        )
         .await
     {
         Ok(result) => with_private_headers((StatusCode::OK, Json(result)).into_response()),

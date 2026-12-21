@@ -23,11 +23,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
-const ALLOWED_ADAPTER_KINDS: &[&str] = &[
-    "openai_compatible",
-    "anthropic_native",
-    "gemini_native",
-];
+const ALLOWED_ADAPTER_KINDS: &[&str] = &["openai_compatible", "anthropic_native", "gemini_native"];
 const ALLOWED_PURPOSES: &[&str] = &["chat", "vision", "embedding", "automation"];
 const ALLOWED_MEMBER_MODES: &[&str] = &["all", "restricted"];
 const MAX_REDIRECT_HOPS: usize = 3;
@@ -563,7 +559,9 @@ impl AiModelService {
     ) -> Result<OutboundTargetRecord, AiModelError> {
         let host = normalize_host(&input.host)?;
         if input.port == 0 {
-            return Err(AiModelError::InvalidInput("port must be in 1..=65535".to_owned()));
+            return Err(AiModelError::InvalidInput(
+                "port must be in 1..=65535".to_owned(),
+            ));
         }
         if is_cloud_metadata_host(&host) {
             let rid = request_id.to_owned();
@@ -748,7 +746,9 @@ impl AiModelService {
                 Ok(Some(rec))
             })
             .await?;
-        res.ok_or_else(|| AiModelError::NotFound(format!("outbound target not found: {target_uid}")))
+        res.ok_or_else(|| {
+            AiModelError::NotFound(format!("outbound target not found: {target_uid}"))
+        })
     }
 
     pub async fn load_outbound_policy(&self) -> Result<OutboundPolicy, AiModelError> {
@@ -980,8 +980,8 @@ impl AiModelService {
             .await?;
 
         let capabilities = input.capabilities.unwrap_or_else(|| serde_json::json!({}));
-        let capabilities_json = serde_json::to_string(&capabilities)
-            .unwrap_or_else(|_| "{}".to_owned());
+        let capabilities_json =
+            serde_json::to_string(&capabilities).unwrap_or_else(|_| "{}".to_owned());
         let allowed_uids: Vec<String> = input
             .allowed_member_uids
             .into_iter()
@@ -1187,8 +1187,8 @@ impl AiModelService {
 
         let now = now_ms();
         current.updated_at_ms = now;
-        let capabilities_json = serde_json::to_string(&current.capabilities)
-            .unwrap_or_else(|_| "{}".to_owned());
+        let capabilities_json =
+            serde_json::to_string(&current.capabilities).unwrap_or_else(|_| "{}".to_owned());
         let updated_rec = current.clone();
         let actor = actor_uid.to_owned();
         let rid = request_id.to_owned();
@@ -1661,7 +1661,9 @@ impl AiModelService {
             .to_owned();
 
         let policy = self.load_outbound_policy().await?;
-        let timeout_ms = u64::try_from(model.timeout_ms).unwrap_or(10_000).clamp(1_000, 15_000);
+        let timeout_ms = u64::try_from(model.timeout_ms)
+            .unwrap_or(10_000)
+            .clamp(1_000, 15_000);
         let timeout = Duration::from_millis(timeout_ms);
 
         let mut current_url = start_url;
@@ -1822,7 +1824,8 @@ impl AiModelService {
             timeout_ms,
         };
 
-        let capabilities = match probe_model_capabilities(&model.adapter_kind, &cfg, &policy).await {
+        let capabilities = match probe_model_capabilities(&model.adapter_kind, &cfg, &policy).await
+        {
             Ok(caps) => caps,
             Err(ProviderError::OutboundDenied(msg)) => {
                 self.audit_outbound_denied(actor_uid, request_id, &msg)
@@ -1834,8 +1837,8 @@ impl AiModelService {
             }
         };
 
-        let capabilities_json = serde_json::to_string(&capabilities)
-            .unwrap_or_else(|_| "{}".to_owned());
+        let capabilities_json =
+            serde_json::to_string(&capabilities).unwrap_or_else(|_| "{}".to_owned());
         let now = now_ms();
         let muid = model.model_uid.clone();
         let adapter = model.adapter_kind.clone();

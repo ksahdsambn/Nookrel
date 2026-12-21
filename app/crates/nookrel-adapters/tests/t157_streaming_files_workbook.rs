@@ -90,10 +90,7 @@ fn build_synthetic_xlsx_with_cells(rows: usize, cols: usize) -> Vec<u8> {
                     r * 3
                 ));
             } else {
-                sheet_xml.push_str(&format!(
-                    r#"<c r="{col_ch}{r}"><v>{}</v></c>"#,
-                    r * (c + 1)
-                ));
+                sheet_xml.push_str(&format!(r#"<c r="{col_ch}{r}"><v>{}</v></c>"#, r * (c + 1)));
             }
         }
         sheet_xml.push_str("</row>");
@@ -103,7 +100,8 @@ fn build_synthetic_xlsx_with_cells(rows: usize, cols: usize) -> Vec<u8> {
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut zw = zip::ZipWriter::new(&mut cursor);
-        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let opts =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let entries: &[(&str, &[u8])] = &[
             (
                 "[Content_Types].xml",
@@ -145,8 +143,8 @@ async fn t157_streaming_chunked_upload_and_large_file_security_inspection() {
 
     let store = FileStore::new(pool.clone(), &dir);
     let gov = ResourceGovernor::new(GovernorConfig::default());
-    let uploader = FileUploadService::new(pool.clone(), store.clone(), budget.clone())
-        .with_governor(gov);
+    let uploader =
+        FileUploadService::new(pool.clone(), store.clone(), budget.clone()).with_governor(gov);
 
     // Build a 3 MiB text/CSV payload (> 2 MiB streaming inspection threshold) across 3 x 1 MiB chunks
     let chunk_size: i64 = 1024 * 1024;
@@ -186,7 +184,14 @@ async fn t157_streaming_chunked_upload_and_large_file_security_inspection() {
 
     // Upload chunk 0 and chunk 2 first, check missing_chunks == [1], then upload chunk 1 (resume)
     uploader
-        .put_chunk("usr_t157", "prj_t157", &sess.session_uid, 0, &payload[0..1024 * 1024], now + 1)
+        .put_chunk(
+            "usr_t157",
+            "prj_t157",
+            &sess.session_uid,
+            0,
+            &payload[0..1024 * 1024],
+            now + 1,
+        )
         .await
         .unwrap();
     uploader
@@ -225,7 +230,11 @@ async fn t157_streaming_chunked_upload_and_large_file_security_inspection() {
     assert_eq!(stored.blake3_hex, expected_b3);
     assert_eq!(stored.parse_status, "ok");
     assert_eq!(stored.detected_mime, "text/plain");
-    assert!(store.verify_blob_integrity(&stored.blake3_hex, &stored.sha256_hex).unwrap());
+    assert!(
+        store
+            .verify_blob_integrity(&stored.blake3_hex, &stored.sha256_hex)
+            .unwrap()
+    );
     // Staging session directory must be fully reclaimed
     assert!(!uploader.session_dir(&sess.session_uid).exists());
 
@@ -296,7 +305,14 @@ async fn t157_streaming_csv_import_plan_batched_publish_errors_and_rollback() {
         .await
         .unwrap();
     uploader
-        .put_chunk("usr_t157", "prj_t157", &sess_up.session_uid, 0, &bytes, now + 1)
+        .put_chunk(
+            "usr_t157",
+            "prj_t157",
+            &sess_up.session_uid,
+            0,
+            &bytes,
+            now + 1,
+        )
         .await
         .unwrap();
     let stored = uploader
@@ -384,7 +400,14 @@ async fn t157_streaming_csv_import_plan_batched_publish_errors_and_rollback() {
         delimiter: None,
     };
     exchange
-        .save_import_mapping("usr_t157", "prj_t157", &imp.session_uid, mapping, &store, now + 4)
+        .save_import_mapping(
+            "usr_t157",
+            "prj_t157",
+            &imp.session_uid,
+            mapping,
+            &store,
+            now + 4,
+        )
         .await
         .unwrap();
 
@@ -405,7 +428,10 @@ async fn t157_streaming_csv_import_plan_batched_publish_errors_and_rollback() {
         .await
         .unwrap();
 
-    assert!(plan.streaming_mode, "expected streaming_mode for >2000 rows");
+    assert!(
+        plan.streaming_mode,
+        "expected streaming_mode for >2000 rows"
+    );
     assert!(plan.items_truncated);
     assert_eq!(plan.total_summary.read_count, total_rows);
     assert_eq!(plan.total_summary.create_count, total_rows - 2);
@@ -637,7 +663,13 @@ async fn t157_workbook_100k_cells_10k_formulas_decoupled_recalc_and_ttl() {
         .with_governor(gov);
 
     let wb = wb_svc
-        .create_workbook("prj_t157".to_owned(), "JobTest".to_owned(), DateSystem::Date1900, "usr_t157".to_owned(), now)
+        .create_workbook(
+            "prj_t157".to_owned(),
+            "JobTest".to_owned(),
+            DateSystem::Date1900,
+            "usr_t157".to_owned(),
+            now,
+        )
         .await
         .unwrap();
     let lease = edit_lock
@@ -835,7 +867,14 @@ async fn t157_import_publish_and_rollback_sync_tbl_typed_indexes_for_indexed_que
         .await
         .unwrap();
     uploader
-        .put_chunk("usr_t157", "prj_t157", &up_a.session_uid, 0, &bytes_a, now + 11)
+        .put_chunk(
+            "usr_t157",
+            "prj_t157",
+            &up_a.session_uid,
+            0,
+            &bytes_a,
+            now + 11,
+        )
         .await
         .unwrap();
     let stored_a = uploader
@@ -990,7 +1029,10 @@ async fn t157_import_publish_and_rollback_sync_tbl_typed_indexes_for_indexed_que
         .unwrap();
     assert_eq!(q_a.total_matched, 1);
     assert_eq!(q_a.records.len(), 1);
-    assert_eq!(q_a.records[0].values.get(&fuid_amt), Some(&serde_json::json!(420)));
+    assert_eq!(
+        q_a.records[0].values.get(&fuid_amt),
+        Some(&serde_json::json!(420))
+    );
 
     // Indexed DESC sort query
     let sort_a = views
@@ -1083,7 +1125,14 @@ async fn t157_import_publish_and_rollback_sync_tbl_typed_indexes_for_indexed_que
         .await
         .unwrap();
     uploader
-        .put_chunk("usr_t157", "prj_t157", &up_b.session_uid, 0, &bytes_b, now + 21)
+        .put_chunk(
+            "usr_t157",
+            "prj_t157",
+            &up_b.session_uid,
+            0,
+            &bytes_b,
+            now + 21,
+        )
         .await
         .unwrap();
     let stored_b = uploader
@@ -1237,7 +1286,10 @@ async fn t157_import_publish_and_rollback_sync_tbl_typed_indexes_for_indexed_que
         .unwrap();
     assert_eq!(q_b.total_matched, 1);
     assert_eq!(q_b.records.len(), 1);
-    assert_eq!(q_b.records[0].values.get(&fuid_amt), Some(&serde_json::json!(2150)));
+    assert_eq!(
+        q_b.records[0].values.get(&fuid_amt),
+        Some(&serde_json::json!(2150))
+    );
 
     let sort_b = views
         .query_records(

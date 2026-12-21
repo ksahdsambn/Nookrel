@@ -6,9 +6,7 @@
 //! (confirming untouched cells/sheets remain verbatim), and Headless
 //! XLSX/PDF Export with OOXML Readback Inspection.
 
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, ChangePlanDetail, ChangePlanItemRecord,
     CreateChangePlanInput, CreateChangePlanItemInput, ListChangePlanItemsFilter,
@@ -343,7 +341,9 @@ pub fn parse_a1_cell(raw: &str) -> Result<(u32, u32), AiWorkbookError> {
             col = col
                 .checked_mul(26)
                 .and_then(|c| c.checked_add(v))
-                .ok_or_else(|| AiWorkbookError::InvalidInput(format!("invalid cell ref '{raw}'")))?;
+                .ok_or_else(|| {
+                    AiWorkbookError::InvalidInput(format!("invalid cell ref '{raw}'"))
+                })?;
             split_idx = idx + ch.len_utf8();
         } else {
             break;
@@ -506,7 +506,10 @@ fn compute_planned_mutations(
                     )));
                 }
                 let (r1, c1, r2, c2) = parse_a1_range(range_a1)?;
-                target_ranges.push(format!("{sheet_uid}!{}", range_a1.trim().to_ascii_uppercase()));
+                target_ranges.push(format!(
+                    "{sheet_uid}!{}",
+                    range_a1.trim().to_ascii_uppercase()
+                ));
                 for item in cells {
                     let (r, c) = parse_a1_cell(&item.cell_ref)?;
                     if r < r1 || r > r2 || c < c1 || c > c2 {
@@ -700,15 +703,17 @@ fn compute_planned_mutations(
                         "style range '{range_a1}' exceeds max {MAX_STYLE_RANGE_CELLS} cells"
                     )));
                 }
-                target_ranges.push(format!("{sheet_uid}!{}", range_a1.trim().to_ascii_uppercase()));
+                target_ranges.push(format!(
+                    "{sheet_uid}!{}",
+                    range_a1.trim().to_ascii_uppercase()
+                ));
                 for r in r1..=r2 {
                     for c in c1..=c2 {
                         let key = (sheet_uid.clone(), r, c);
                         let existing = snap.cells.get(&key);
                         let prev_patch = patch_map.get(&key);
-                        let preserved_input = prev_patch
-                            .and_then(|p| p.input.clone())
-                            .or_else(|| {
+                        let preserved_input =
+                            prev_patch.and_then(|p| p.input.clone()).or_else(|| {
                                 existing.and_then(|e| e.formula.clone().or_else(|| e.raw.clone()))
                             });
                         let nfmt = number_format
@@ -947,35 +952,42 @@ impl AiWorkbookService {
         let actor_r = actor.clone();
         let puid_r = puid.clone();
         let wb_r = wb_uid.clone();
-        let (project_id, snap) = self
-            .pool
-            .read(move |conn| -> Result<Result<(i64, LiveWorkbookSnapshot), AiWorkbookError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiWorkbookError::Forbidden(
-                        "write permission required to preview AI workbook operations".to_owned(),
-                    )));
-                }
-                let Some(snap) = load_live_workbook_snapshot(conn, project_id, &wb_r)? else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "workbook not found: {wb_r}"
-                    ))));
-                };
-                Ok(Ok((project_id, snap)))
-            })
-            .await??;
+        let (project_id, snap) =
+            self.pool
+                .read(
+                    move |conn| -> Result<
+                        Result<(i64, LiveWorkbookSnapshot), AiWorkbookError>,
+                        DbError,
+                    > {
+                        let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                            return Ok(Err(AiWorkbookError::NotFound(format!(
+                                "project not found: {puid_r}"
+                            ))));
+                        };
+                        let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                        let write_req = RequiredPermissionSpec {
+                            requires_write: true,
+                            requires_delete: false,
+                            requires_project_admin: false,
+                            action_kinds: Vec::new(),
+                            executor_registered: false,
+                        };
+                        if !access.satisfies_write_permission(&write_req) {
+                            return Ok(Err(AiWorkbookError::Forbidden(
+                                "write permission required to preview AI workbook operations"
+                                    .to_owned(),
+                            )));
+                        }
+                        let Some(snap) = load_live_workbook_snapshot(conn, project_id, &wb_r)?
+                        else {
+                            return Ok(Err(AiWorkbookError::NotFound(format!(
+                                "workbook not found: {wb_r}"
+                            ))));
+                        };
+                        Ok(Ok((project_id, snap)))
+                    },
+                )
+                .await??;
 
         let planned = compute_planned_mutations(&snap, &ops)?;
         let title = input
@@ -984,7 +996,12 @@ impl AiWorkbookService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("AI Workbook Ops ({} changes)", planned.diffs.len() + planned.new_sheets.len()));
+            .unwrap_or_else(|| {
+                format!(
+                    "AI Workbook Ops ({} changes)",
+                    planned.diffs.len() + planned.new_sheets.len()
+                )
+            });
 
         let plan_item = CreateChangePlanItemInput {
             item_key: "wb-ops-batch".to_owned(),
@@ -1069,23 +1086,25 @@ impl AiWorkbookService {
 
         let op_plan = self
             .pool
-            .write(move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
-                if let Some(ref ik) = idem_w
-                    && let Some(existing_uid) = conn
-                        .query_row(
-                            "SELECT op_plan_uid FROM ai_workbook_op_plans
+            .write(
+                move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
+                    if let Some(ref ik) = idem_w
+                        && let Some(existing_uid) = conn
+                            .query_row(
+                                "SELECT op_plan_uid FROM ai_workbook_op_plans
                              WHERE project_id = ?1 AND workbook_uid = ?2 AND idempotency_key = ?3
                              LIMIT 1",
-                            params![project_id, &wb_w, ik],
-                            |r| r.get::<_, String>(0),
-                        )
-                        .optional()?
-                    && let Some(existing_row) = load_op_plan_row(conn, project_id, &wb_w, &existing_uid)?
-                {
-                    return Ok(Ok(hydrate_op_plan(existing_row, bound_ver)));
-                }
-                conn.execute(
-                    "INSERT INTO ai_workbook_op_plans (
+                                params![project_id, &wb_w, ik],
+                                |r| r.get::<_, String>(0),
+                            )
+                            .optional()?
+                        && let Some(existing_row) =
+                            load_op_plan_row(conn, project_id, &wb_w, &existing_uid)?
+                    {
+                        return Ok(Ok(hydrate_op_plan(existing_row, bound_ver)));
+                    }
+                    conn.execute(
+                        "INSERT INTO ai_workbook_op_plans (
                         op_plan_uid, plan_uid, project_id, project_uid, workbook_uid,
                         initiator_uid, idempotency_key, title, bound_version,
                         ops_json, target_ranges_json, diffs_json, status,
@@ -1095,26 +1114,29 @@ impl AiWorkbookService {
                         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'preview',
                         NULL, NULL, 0, '[]', ?13, ?13
                      )",
-                    params![
-                        &op_uid_w,
-                        &pl_uid_w,
-                        project_id,
-                        &puid_w,
-                        &wb_w,
-                        &actor_w,
-                        idem_w.as_deref(),
-                        &title_w,
-                        bound_ver,
-                        &ops_json,
-                        &ranges_json,
-                        &diffs_json,
-                        now,
-                    ],
-                )?;
-                let row = load_op_plan_row(conn, project_id, &wb_w, &op_uid_w)?
-                    .ok_or_else(|| DbError::InvalidConfig("op plan insert missing".to_owned()))?;
-                Ok(Ok(hydrate_op_plan(row, bound_ver)))
-            })
+                        params![
+                            &op_uid_w,
+                            &pl_uid_w,
+                            project_id,
+                            &puid_w,
+                            &wb_w,
+                            &actor_w,
+                            idem_w.as_deref(),
+                            &title_w,
+                            bound_ver,
+                            &ops_json,
+                            &ranges_json,
+                            &diffs_json,
+                            now,
+                        ],
+                    )?;
+                    let row =
+                        load_op_plan_row(conn, project_id, &wb_w, &op_uid_w)?.ok_or_else(|| {
+                            DbError::InvalidConfig("op plan insert missing".to_owned())
+                        })?;
+                    Ok(Ok(hydrate_op_plan(row, bound_ver)))
+                },
+            )
             .await??;
 
         Ok(PreviewWorkbookOpsResult {
@@ -1138,37 +1160,42 @@ impl AiWorkbookService {
         let op_uid = op_plan_uid.trim().to_owned();
 
         self.pool
-            .read(move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !access.exists
-                    || !access.is_active
-                    || (!is_root_admin && !access.is_root_admin && access.project_role.is_none())
-                {
-                    return Ok(Err(AiWorkbookError::Forbidden(
-                        "active project membership required to read workbook op plan".to_owned(),
-                    )));
-                }
-                let Some(row) = load_op_plan_row(conn, project_id, &wb_uid, &op_uid)? else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "workbook op plan not found: {op_uid}"
-                    ))));
-                };
-                let cur_ver: i64 = conn
-                    .query_row(
-                        "SELECT current_version FROM wb_workbooks
+            .read(
+                move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiWorkbookError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !access.exists
+                        || !access.is_active
+                        || (!is_root_admin
+                            && !access.is_root_admin
+                            && access.project_role.is_none())
+                    {
+                        return Ok(Err(AiWorkbookError::Forbidden(
+                            "active project membership required to read workbook op plan"
+                                .to_owned(),
+                        )));
+                    }
+                    let Some(row) = load_op_plan_row(conn, project_id, &wb_uid, &op_uid)? else {
+                        return Ok(Err(AiWorkbookError::NotFound(format!(
+                            "workbook op plan not found: {op_uid}"
+                        ))));
+                    };
+                    let cur_ver: i64 = conn
+                        .query_row(
+                            "SELECT current_version FROM wb_workbooks
                          WHERE project_id = ?1 AND workbook_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &wb_uid],
-                        |r| r.get(0),
-                    )
-                    .optional()?
-                    .unwrap_or(row.bound_version);
-                Ok(Ok(hydrate_op_plan(row, cur_ver)))
-            })
+                            params![project_id, &wb_uid],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                        .unwrap_or(row.bound_version);
+                    Ok(Ok(hydrate_op_plan(row, cur_ver)))
+                },
+            )
             .await?
     }
 
@@ -1208,49 +1235,53 @@ impl AiWorkbookService {
             let wb_r = wb_uid.clone();
             let op_r = op_uid.clone();
             self.pool
-                .read(move |conn| -> Result<Result<RepreviewPrecheck, AiWorkbookError>, DbError> {
-                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                        return Ok(Err(AiWorkbookError::NotFound(format!(
-                            "project not found: {puid_r}"
-                        ))));
-                    };
-                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                    let write_req = RequiredPermissionSpec {
-                        requires_write: true,
-                        requires_delete: false,
-                        requires_project_admin: false,
-                        action_kinds: Vec::new(),
-                        executor_registered: false,
-                    };
-                    if !access.satisfies_write_permission(&write_req) {
-                        return Ok(Err(AiWorkbookError::Forbidden(
-                            "write permission required to repreview workbook ops".to_owned(),
-                        )));
-                    }
-                    let Some(row) = load_op_plan_row(conn, project_id, &wb_r, &op_r)? else {
-                        return Ok(Err(AiWorkbookError::NotFound(format!(
-                            "workbook op plan not found: {op_r}"
-                        ))));
-                    };
-                    if row.status != "preview" {
-                        return Ok(Err(AiWorkbookError::Conflict(format!(
-                            "cannot repreview op plan with status '{}'",
-                            row.status
-                        ))));
-                    }
-                    let Some(snap) = load_live_workbook_snapshot(conn, project_id, &wb_r)? else {
-                        return Ok(Err(AiWorkbookError::NotFound(format!(
-                            "workbook not found: {wb_r}"
-                        ))));
-                    };
-                    let ops: Vec<AiWorkbookOp> = serde_json::from_str(&row.ops_json).unwrap_or_default();
-                    Ok(Ok(RepreviewPrecheck {
-                        project_id,
-                        plan_uid_opt: row.plan_uid,
-                        ops,
-                        snap,
-                    }))
-                })
+                .read(
+                    move |conn| -> Result<Result<RepreviewPrecheck, AiWorkbookError>, DbError> {
+                        let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                            return Ok(Err(AiWorkbookError::NotFound(format!(
+                                "project not found: {puid_r}"
+                            ))));
+                        };
+                        let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                        let write_req = RequiredPermissionSpec {
+                            requires_write: true,
+                            requires_delete: false,
+                            requires_project_admin: false,
+                            action_kinds: Vec::new(),
+                            executor_registered: false,
+                        };
+                        if !access.satisfies_write_permission(&write_req) {
+                            return Ok(Err(AiWorkbookError::Forbidden(
+                                "write permission required to repreview workbook ops".to_owned(),
+                            )));
+                        }
+                        let Some(row) = load_op_plan_row(conn, project_id, &wb_r, &op_r)? else {
+                            return Ok(Err(AiWorkbookError::NotFound(format!(
+                                "workbook op plan not found: {op_r}"
+                            ))));
+                        };
+                        if row.status != "preview" {
+                            return Ok(Err(AiWorkbookError::Conflict(format!(
+                                "cannot repreview op plan with status '{}'",
+                                row.status
+                            ))));
+                        }
+                        let Some(snap) = load_live_workbook_snapshot(conn, project_id, &wb_r)?
+                        else {
+                            return Ok(Err(AiWorkbookError::NotFound(format!(
+                                "workbook not found: {wb_r}"
+                            ))));
+                        };
+                        let ops: Vec<AiWorkbookOp> =
+                            serde_json::from_str(&row.ops_json).unwrap_or_default();
+                        Ok(Ok(RepreviewPrecheck {
+                            project_id,
+                            plan_uid_opt: row.plan_uid,
+                            ops,
+                            snap,
+                        }))
+                    },
+                )
                 .await??
         };
 
@@ -1270,20 +1301,32 @@ impl AiWorkbookService {
         let wb_w = wb_uid.clone();
         let op_w = op_uid.clone();
         self.pool
-            .write(move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
-                conn.execute(
-                    "UPDATE ai_workbook_op_plans
+            .write(
+                move |conn| -> Result<Result<AiWorkbookOpPlanDetail, AiWorkbookError>, DbError> {
+                    conn.execute(
+                        "UPDATE ai_workbook_op_plans
                      SET bound_version = ?1,
                          target_ranges_json = ?2,
                          diffs_json = ?3,
                          updated_at_ms = ?4
                      WHERE project_id = ?5 AND workbook_uid = ?6 AND op_plan_uid = ?7",
-                    params![new_ver, &ranges_json, &diffs_json, now, project_id, &wb_w, &op_w],
-                )?;
-                let row = load_op_plan_row(conn, project_id, &wb_w, &op_w)?
-                    .ok_or_else(|| DbError::InvalidConfig("repreviewed op plan missing".to_owned()))?;
-                Ok(Ok(hydrate_op_plan(row, new_ver)))
-            })
+                        params![
+                            new_ver,
+                            &ranges_json,
+                            &diffs_json,
+                            now,
+                            project_id,
+                            &wb_w,
+                            &op_w
+                        ],
+                    )?;
+                    let row =
+                        load_op_plan_row(conn, project_id, &wb_w, &op_w)?.ok_or_else(|| {
+                            DbError::InvalidConfig("repreviewed op plan missing".to_owned())
+                        })?;
+                    Ok(Ok(hydrate_op_plan(row, new_ver)))
+                },
+            )
             .await?
     }
 
@@ -1543,7 +1586,9 @@ impl AiWorkbookService {
                         .await;
                     if let Ok(job_dto) = enq {
                         let _ = self.jobs.process_next_job("ai-wb-recalc").await;
-                        if let Ok(done_dto) = self.jobs.get_job_status(&wb_uid, &job_dto.job_id).await {
+                        if let Ok(done_dto) =
+                            self.jobs.get_job_status(&wb_uid, &job_dto.job_id).await
+                        {
                             if let Some(pub_ver) = done_dto.published_version {
                                 ver = pub_ver;
                             }
@@ -1630,7 +1675,8 @@ impl AiWorkbookService {
                 }
             }
         }
-        let readback_verified = untouched_verified && all_targets_ok && after_snap.version >= final_version;
+        let readback_verified =
+            untouched_verified && all_targets_ok && after_snap.version >= final_version;
 
         let rb_json = serde_json::to_string(&readback_cells).unwrap_or_else(|_| "[]".to_owned());
         let recalc_id = recalc_job.as_ref().map(|j| j.job_id.clone());
@@ -1737,36 +1783,40 @@ impl AiWorkbookService {
         let wb_r = wb_uid.clone();
         let cur_version = self
             .pool
-            .read(move |conn| -> Result<Result<i64, AiWorkbookError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                if !access.exists
-                    || !access.is_active
-                    || (!is_root_admin && !access.is_root_admin && access.project_role.is_none())
-                {
-                    return Ok(Err(AiWorkbookError::Forbidden(
-                        "active project membership required to export workbook".to_owned(),
-                    )));
-                }
-                let ver: Option<i64> = conn
-                    .query_row(
-                        "SELECT current_version FROM wb_workbooks
+            .read(
+                move |conn| -> Result<Result<i64, AiWorkbookError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiWorkbookError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    if !access.exists
+                        || !access.is_active
+                        || (!is_root_admin
+                            && !access.is_root_admin
+                            && access.project_role.is_none())
+                    {
+                        return Ok(Err(AiWorkbookError::Forbidden(
+                            "active project membership required to export workbook".to_owned(),
+                        )));
+                    }
+                    let ver: Option<i64> = conn
+                        .query_row(
+                            "SELECT current_version FROM wb_workbooks
                          WHERE project_id = ?1 AND workbook_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &wb_r],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(ver) = ver else {
-                    return Ok(Err(AiWorkbookError::NotFound(format!(
-                        "workbook not found: {wb_r}"
-                    ))));
-                };
-                Ok(Ok(ver))
-            })
+                            params![project_id, &wb_r],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(ver) = ver else {
+                        return Ok(Err(AiWorkbookError::NotFound(format!(
+                            "workbook not found: {wb_r}"
+                        ))));
+                    };
+                    Ok(Ok(ver))
+                },
+            )
             .await??;
 
         if format == "xlsx" {
@@ -1777,22 +1827,25 @@ impl AiWorkbookService {
             }
             let sha256_hex = sha256_lower_hex(&bytes);
             let byte_len = bytes.len();
-            let (readback_verified, inspected_sheet_count, inspected_formula_count, inspected_sheets) =
-                if input.verify_readback {
-                    let report = inspect_xlsx_bytes(&bytes, XlsxInspectLimits::default())?;
-                    let formula_count: usize =
-                        report.sheets.iter().map(|s| s.formula_count).sum();
-                    let sheet_names: Vec<String> =
-                        report.sheets.iter().map(|s| s.name.clone()).collect();
-                    (
-                        report.calamine_verified && !report.sheets.is_empty(),
-                        report.sheets.len(),
-                        formula_count,
-                        sheet_names,
-                    )
-                } else {
-                    (false, 0, 0, Vec::new())
-                };
+            let (
+                readback_verified,
+                inspected_sheet_count,
+                inspected_formula_count,
+                inspected_sheets,
+            ) = if input.verify_readback {
+                let report = inspect_xlsx_bytes(&bytes, XlsxInspectLimits::default())?;
+                let formula_count: usize = report.sheets.iter().map(|s| s.formula_count).sum();
+                let sheet_names: Vec<String> =
+                    report.sheets.iter().map(|s| s.name.clone()).collect();
+                (
+                    report.calamine_verified && !report.sheets.is_empty(),
+                    report.sheets.len(),
+                    formula_count,
+                    sheet_names,
+                )
+            } else {
+                (false, 0, 0, Vec::new())
+            };
             Ok(ExportWorkbookAiResult {
                 workbook_uid: wb_uid,
                 version: cur_version,

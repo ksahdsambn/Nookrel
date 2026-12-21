@@ -3,9 +3,7 @@
 
 use crate::auth::AuthService;
 use crate::db::{DbError, DbPool};
-use crate::identity::{
-    BoundedArgon2Hasher, IdentityError, normalize_username, validate_password,
-};
+use crate::identity::{BoundedArgon2Hasher, IdentityError, normalize_username, validate_password};
 use crate::observability::record_denied_audit;
 use crate::session::{SessionError, SessionIssued, SessionService};
 use rusqlite::{OptionalExtension, params};
@@ -69,11 +67,7 @@ pub struct AgentIdentityService {
 }
 
 impl AgentIdentityService {
-    pub fn new(
-        pool: Arc<DbPool>,
-        hasher: BoundedArgon2Hasher,
-        sessions: SessionService,
-    ) -> Self {
+    pub fn new(pool: Arc<DbPool>, hasher: BoundedArgon2Hasher, sessions: SessionService) -> Self {
         Self {
             pool,
             hasher,
@@ -298,11 +292,7 @@ impl AgentIdentityService {
         let Some((agent_uid, status, needs_reconfirm, web_enabled, web_user_id)) = row else {
             return Err(AgentError::NotFound);
         };
-        if status != "active"
-            || needs_reconfirm != 0
-            || web_enabled == 0
-            || web_user_id.is_none()
-        {
+        if status != "active" || needs_reconfirm != 0 || web_enabled == 0 || web_user_id.is_none() {
             let rid = request_id.to_owned();
             let _ = self
                 .pool
@@ -334,8 +324,7 @@ impl AgentIdentityService {
                 3_600_000,
             )
             .await?;
-        if Some(issued.principal.user_id) != web_user_id
-            || issued.principal.account_kind != "agent"
+        if Some(issued.principal.user_id) != web_user_id || issued.principal.account_kind != "agent"
         {
             let _ = self.sessions.logout_single(&issued.raw_token, now_ms).await;
             return Err(AgentError::WebLoginDisabled);

@@ -331,7 +331,14 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
     assert_eq!(asset_samples.total, 3);
 
     let real_assets_before = tables
-        .list_records(&puid, &assets_summary.table_uid, None, None, None, "usr-alice-124")
+        .list_records(
+            &puid,
+            &assets_summary.table_uid,
+            None,
+            None,
+            None,
+            "usr-alice-124",
+        )
         .await
         .expect("list real assets");
     assert_eq!(real_assets_before.records.len(), 0);
@@ -351,7 +358,13 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
     v_vals.insert(v_cat_f.clone(), json!("Cloud"));
     v_vals.insert(v_status_f.clone(), json!("Active"));
     let vendor_rec = tables
-        .create_record(&puid, &vendors_summary.table_uid, v_vals, None, "usr-alice-124")
+        .create_record(
+            &puid,
+            &vendors_summary.table_uid,
+            v_vals,
+            None,
+            "usr-alice-124",
+        )
         .await
         .expect("create real vendor");
 
@@ -373,7 +386,13 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
         a_vals.insert(a_fee_f.clone(), json!({ "amount": fee, "currency": "USD" }));
         a_vals.insert(a_due_f.clone(), json!(due));
         let asset_rec = tables
-            .create_record(&puid, &assets_summary.table_uid, a_vals, None, "usr-alice-124")
+            .create_record(
+                &puid,
+                &assets_summary.table_uid,
+                a_vals,
+                None,
+                "usr-alice-124",
+            )
             .await
             .expect("create real asset");
 
@@ -394,7 +413,14 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
     // Verify Vendor rollup fields evaluate accurately (ONLY real records: $10+$20+$40 = $70 USD, count = 3;
     // sample records MUST NOT leak into real rollups!).
     let vendor_rows = tables
-        .list_records(&puid, &vendors_summary.table_uid, None, None, None, "usr-alice-124")
+        .list_records(
+            &puid,
+            &vendors_summary.table_uid,
+            None,
+            None,
+            None,
+            "usr-alice-124",
+        )
         .await
         .expect("list real vendors");
     assert_eq!(vendor_rows.records.len(), 1);
@@ -496,7 +522,14 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
     );
     assert_eq!(
         tables
-            .list_records(&puid, &vendors_summary.table_uid, None, None, None, "usr-alice-124")
+            .list_records(
+                &puid,
+                &vendors_summary.table_uid,
+                None,
+                None,
+                None,
+                "usr-alice-124"
+            )
             .await
             .expect("list vendors after promote")
             .records
@@ -511,7 +544,14 @@ async fn t124_blueprint_preview_cycle_reject_idempotent_commit_samples_and_rollu
     assert_eq!(cleared, 3);
     assert_eq!(
         tables
-            .list_records(&puid, &assets_summary.table_uid, None, None, None, "usr-alice-124")
+            .list_records(
+                &puid,
+                &assets_summary.table_uid,
+                None,
+                None,
+                None,
+                "usr-alice-124"
+            )
             .await
             .expect("real assets untouched after clearing samples")
             .records

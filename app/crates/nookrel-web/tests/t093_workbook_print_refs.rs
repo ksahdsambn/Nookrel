@@ -82,7 +82,10 @@ async fn raw_req(
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let hdrs = resp.headers().clone();
-    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap().to_vec();
+    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
     (status, hdrs, bytes)
 }
 
@@ -208,7 +211,10 @@ async fn t093_print_area_bilingual_pdf_task_links_doc_refs_and_stale_comments() 
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let ver = wbv["workbook"]["current_version"].as_i64().unwrap();
 
     let (st, lv, _) = json_req(
@@ -230,8 +236,11 @@ async fn t093_print_area_bilingual_pdf_task_links_doc_refs_and_stale_comments() 
         json!({ "sheet_uid": s1_uid, "row": 0, "col": 3, "input": "SECRET_OUTSIDE_AREA" }),
     ];
     for r in 1..=6u32 {
-        patches.push(json!({ "sheet_uid": s1_uid, "row": r, "col": 0, "input": format!("条目-{r}") }));
-        patches.push(json!({ "sheet_uid": s1_uid, "row": r, "col": 1, "input": format!("{}", r * 100) }));
+        patches
+            .push(json!({ "sheet_uid": s1_uid, "row": r, "col": 0, "input": format!("条目-{r}") }));
+        patches.push(
+            json!({ "sheet_uid": s1_uid, "row": r, "col": 1, "input": format!("{}", r * 100) }),
+        );
     }
     let (st, pv, _) = json_req(
         &app,
@@ -260,7 +269,10 @@ async fn t093_print_area_bilingual_pdf_task_links_doc_refs_and_stale_comments() 
     let prev_str = prev_zh.to_string();
     assert!(prev_str.contains("工作簿打印"));
     assert!(prev_str.contains("条目-1"));
-    assert!(!prev_str.contains("SECRET_OUTSIDE_AREA"), "outside print area must be excluded");
+    assert!(
+        !prev_str.contains("SECRET_OUTSIDE_AREA"),
+        "outside print area must be excluded"
+    );
 
     let (st, pdf_hdrs, pdf_bytes) = raw_req(
         &app,

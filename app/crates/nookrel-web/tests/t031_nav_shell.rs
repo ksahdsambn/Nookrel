@@ -40,10 +40,11 @@ async fn req_json(
     } else {
         b.body(Body::empty()).unwrap()
     };
-    r.extensions_mut().insert(ConnectInfo(PeerAddr(SocketAddr::new(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        45679,
-    ))));
+    r.extensions_mut()
+        .insert(ConnectInfo(PeerAddr(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            45679,
+        ))));
     let resp = app.clone().oneshot(r).await.unwrap();
     let st = resp.status();
     let hdrs = resp.headers().clone();
@@ -126,8 +127,16 @@ async fn t031_default_home_preferences_persistence_and_guards() {
     let csrf = login["csrf_token"].as_str().unwrap().to_owned();
 
     // Default home is "projects"
-    let (st, _, prefs) =
-        req_json(&app, "GET", "/api/v1/preferences", Some(&cookie), None, None, None).await;
+    let (st, _, prefs) = req_json(
+        &app,
+        "GET",
+        "/api/v1/preferences",
+        Some(&cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(prefs["default_home"], "projects");
 
@@ -171,8 +180,16 @@ async fn t031_default_home_preferences_persistence_and_guards() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(updated["default_home"], "mine");
 
-    let (st, _, reread) =
-        req_json(&app, "GET", "/api/v1/preferences", Some(&cookie), None, None, None).await;
+    let (st, _, reread) = req_json(
+        &app,
+        "GET",
+        "/api/v1/preferences",
+        Some(&cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(reread["default_home"], "mine");
 

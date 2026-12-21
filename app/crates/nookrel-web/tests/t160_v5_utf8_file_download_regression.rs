@@ -172,7 +172,10 @@ async fn t160_v5_chinese_and_special_filename_download_rfc5987_no_panic() {
     )
     .await;
     assert_eq!(st_p, StatusCode::CREATED);
-    let puid = proj_v["project"]["project_uid"].as_str().unwrap().to_owned();
+    let puid = proj_v["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // 1. Upload pure-Chinese filename with .md extension
     let zh_bytes = "星云微服务网关熔断策略与季度预算核销规范文档A12中文验收内容".as_bytes();

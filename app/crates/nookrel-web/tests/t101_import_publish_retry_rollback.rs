@@ -158,7 +158,10 @@ async fn upload_csv(
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .body(Body::from(data.to_vec()))
         .unwrap();
-    assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::OK
+    );
     let (s, done, _) = json_req(
         app,
         "POST",
@@ -218,13 +221,7 @@ async fn t101_publish_partial_retry_rollback_bilingual_and_workbook_range() {
     let project_uid = proj["project"]["project_uid"].as_str().unwrap().to_owned();
 
     // 1. Upload CSV with 2 valid rows and 1 bad row (non-integer Count)
-    let csv = [
-        "Code,Count",
-        "00101,10",
-        "00102,20",
-        "00103,NOT_A_NUM",
-    ]
-    .join("\n");
+    let csv = ["Code,Count", "00101,10", "00102,20", "00103,NOT_A_NUM"].join("\n");
     let file_uid = upload_csv(&app, &project_uid, &cookie, &csrf, "mixed.csv", &csv).await;
 
     let (s, sess, _) = json_req(
@@ -289,7 +286,11 @@ async fn t101_publish_partial_retry_rollback_bilingual_and_workbook_range() {
         Some(json!({ "allow_partial_valid": false, "locale": "en" })),
     )
     .await;
-    assert_eq!(s_def, StatusCode::CONFLICT, "default publish must block bad rows: {def_v}");
+    assert_eq!(
+        s_def,
+        StatusCode::CONFLICT,
+        "default publish must block bad rows: {def_v}"
+    );
     let (s_t0, t0, _) = json_req(
         &app,
         "GET",
@@ -425,7 +426,10 @@ async fn t101_publish_partial_retry_rollback_bilingual_and_workbook_range() {
     assert_eq!(rb_v["reverted_count"], json!(2));
     assert_eq!(rb_v["conflict_count"], json!(1));
     assert_eq!(rb_v["conflicts"][0]["record_uid"], json!(rec1_uid));
-    assert_eq!(rb_v["conflicts"][0]["reason"], json!("modified_after_import"));
+    assert_eq!(
+        rb_v["conflicts"][0]["reason"],
+        json!("modified_after_import")
+    );
 
     // Verify ONLY manually edited record remains with Count == 999
     let (s_recs, recs_v, _) = json_req(
@@ -454,7 +458,10 @@ async fn t101_publish_partial_retry_rollback_bilingual_and_workbook_range() {
     )
     .await;
     assert_eq!(s_wb, StatusCode::CREATED);
-    let wb_uid = wb_v["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wb_v["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let sh_uid = wb_v["workbook"]["sheets"][0]["sheet_uid"]
         .as_str()
         .unwrap()
@@ -558,10 +565,20 @@ async fn t101_publish_partial_retry_rollback_bilingual_and_workbook_range() {
     )
     .await;
     assert_eq!(s_wpub, StatusCode::OK, "wb publish: {wpub_v}");
-    assert_eq!(wpub_v["report"]["report_title"], json!("数据表导入完成报告"));
-    assert_eq!(wpub_v["report"]["created_count"], json!(2), "wpub: {wpub_v}");
     assert_eq!(
-        wpub_v["report"]["source_row_mappings"].as_array().unwrap().len(),
+        wpub_v["report"]["report_title"],
+        json!("数据表导入完成报告")
+    );
+    assert_eq!(
+        wpub_v["report"]["created_count"],
+        json!(2),
+        "wpub: {wpub_v}"
+    );
+    assert_eq!(
+        wpub_v["report"]["source_row_mappings"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
 }

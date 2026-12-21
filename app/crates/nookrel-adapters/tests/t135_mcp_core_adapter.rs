@@ -187,39 +187,74 @@ async fn t135_mcp_protocol_auth_discovery_bilingual_pagination_progress_and_canc
 
     // 1. Cross-channel tokens (REST token, model key) MUST fail 403 CHANNEL_MISMATCH!
     let wrong_rest = mcp
-        .authenticate_mcp_bearer(&rest_tok_wrong.raw_token_once, Some("en"), "req-w1", Some(now))
+        .authenticate_mcp_bearer(
+            &rest_tok_wrong.raw_token_once,
+            Some("en"),
+            "req-w1",
+            Some(now),
+        )
         .await;
-    assert!(matches!(wrong_rest, Err(ExternalOpsError::ChannelMismatch { .. })));
+    assert!(matches!(
+        wrong_rest,
+        Err(ExternalOpsError::ChannelMismatch { .. })
+    ));
 
     let wrong_model = mcp
         .authenticate_mcp_bearer("sk-live-secret-model-key", Some("en"), "req-w2", Some(now))
         .await;
-    assert!(matches!(wrong_model, Err(ExternalOpsError::ChannelMismatch { .. })));
+    assert!(matches!(
+        wrong_model,
+        Err(ExternalOpsError::ChannelMismatch { .. })
+    ));
 
     // Authenticate valid MCP callers in zh-CN and en
     let full_zh = mcp
-        .authenticate_mcp_bearer(&mcp_tok_full.raw_token_once, Some("zh-CN"), "req-a1", Some(now))
+        .authenticate_mcp_bearer(
+            &mcp_tok_full.raw_token_once,
+            Some("zh-CN"),
+            "req-a1",
+            Some(now),
+        )
         .await
         .expect("auth full zh-CN");
     let full_en = mcp
-        .authenticate_mcp_bearer(&mcp_tok_full.raw_token_once, Some("en"), "req-a2", Some(now))
+        .authenticate_mcp_bearer(
+            &mcp_tok_full.raw_token_once,
+            Some("en"),
+            "req-a2",
+            Some(now),
+        )
         .await
         .expect("auth full en");
     let limited_en = mcp
-        .authenticate_mcp_bearer(&mcp_tok_limited.raw_token_once, Some("en"), "req-a3", Some(now))
+        .authenticate_mcp_bearer(
+            &mcp_tok_limited.raw_token_once,
+            Some("en"),
+            "req-a3",
+            Some(now),
+        )
         .await
         .expect("auth limited en");
 
     // 2. Bilingual tools/list + cursor pagination (limit=2 across all authorized tools!)
-    let page1_zh = mcp.list_tools(&full_zh, None, Some(2)).await.expect("page1 zh");
+    let page1_zh = mcp
+        .list_tools(&full_zh, None, Some(2))
+        .await
+        .expect("page1 zh");
     assert_eq!(page1_zh.tools.len(), 2);
     assert!(page1_zh.next_cursor.is_some());
 
-    let page1_en = mcp.list_tools(&full_en, None, Some(2)).await.expect("page1 en");
+    let page1_en = mcp
+        .list_tools(&full_en, None, Some(2))
+        .await
+        .expect("page1 en");
     assert_eq!(page1_en.tools.len(), 2);
     // Stable tool names & schemas; localized descriptions differ!
     assert_eq!(page1_zh.tools[0].name, page1_en.tools[0].name);
-    assert_eq!(page1_zh.tools[0].input_schema, page1_en.tools[0].input_schema);
+    assert_eq!(
+        page1_zh.tools[0].input_schema,
+        page1_en.tools[0].input_schema
+    );
     assert_ne!(page1_zh.tools[0].description, page1_en.tools[0].description);
 
     let mut seen_names = std::collections::BTreeSet::new();
@@ -235,7 +270,10 @@ async fn t135_mcp_protocol_auth_discovery_bilingual_pagination_progress_and_canc
             .expect("next page");
         assert!(!p.tools.is_empty() && p.tools.len() <= 2);
         for t in &p.tools {
-            assert!(seen_names.insert(t.name.clone()), "duplicate tool across pages");
+            assert!(
+                seen_names.insert(t.name.clone()),
+                "duplicate tool across pages"
+            );
         }
         cur = p.next_cursor;
         pages += 1;
@@ -245,7 +283,10 @@ async fn t135_mcp_protocol_auth_discovery_bilingual_pagination_progress_and_canc
     assert!(seen_names.len() >= 6);
 
     // 3. Dynamic discovery hides unauthorized tools; direct call to hidden tool is DENIED + audited!
-    let lim_tools = mcp.list_tools(&limited_en, None, Some(20)).await.expect("limited tools");
+    let lim_tools = mcp
+        .list_tools(&limited_en, None, Some(20))
+        .await
+        .expect("limited tools");
     let lim_names: Vec<&str> = lim_tools.tools.iter().map(|t| t.name.as_str()).collect();
     assert!(lim_names.contains(&"nookrel.diag.progress_probe"));
     assert!(lim_names.contains(&"nookrel.diag.tasks_probe"));

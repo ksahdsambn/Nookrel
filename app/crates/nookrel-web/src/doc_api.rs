@@ -12,9 +12,7 @@ use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
 use base64::Engine;
 use nookrel_adapters::activity::RecordActivityInput;
-use nookrel_adapters::doc_exchange::{
-    export_docx, export_markdown, parse_docx, parse_markdown,
-};
+use nookrel_adapters::doc_exchange::{export_docx, export_markdown, parse_docx, parse_markdown};
 use nookrel_adapters::doc_pdf::paginate_document;
 use nookrel_adapters::doc_table_refs::{
     CreateDocTableRefInput, DocRefMode, DocRefTargetKind, DocRefViewer, ExportPreflightResult,
@@ -172,20 +170,31 @@ async fn list_project_docs(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .list_documents(&project_uid, active.user_id)
         .await
     {
         Ok(docs) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "documents": docs })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "documents": docs })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -205,13 +214,21 @@ async fn create_project_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let now = now_ms();
     match services
         .documents
@@ -228,25 +245,27 @@ async fn create_project_doc(
         Ok(doc) => {
             let _ = services
                 .activity
-                .record(
-                    RecordActivityInput {
-                        project_uid,
-                        actor_uid: active.user_uid.clone(),
-                        actor_kind: "human".to_owned(),
-                        channel: "web".to_owned(),
-                        action: "document.create".to_owned(),
-                        resource_type: "document".to_owned(),
-                        resource_uid: doc.doc_uid.clone(),
-                        resource_version: 1,
-                        summary: format!("created document {}", doc.title),
-                        batch_uid: None,
-                        batch_success_count: 1,
-                        batch_failed_count: 0,
-                        batch_items: Vec::new(),
-                    })
+                .record(RecordActivityInput {
+                    project_uid,
+                    actor_uid: active.user_uid.clone(),
+                    actor_kind: "human".to_owned(),
+                    channel: "web".to_owned(),
+                    action: "document.create".to_owned(),
+                    resource_type: "document".to_owned(),
+                    resource_uid: doc.doc_uid.clone(),
+                    resource_version: 1,
+                    summary: format!("created document {}", doc.title),
+                    batch_uid: None,
+                    batch_success_count: 1,
+                    batch_failed_count: 0,
+                    batch_items: Vec::new(),
+                })
                 .await;
             with_private_headers(
-                (StatusCode::CREATED, Json(serde_json::json!({ "ok": true, "document": doc })))
+                (
+                    StatusCode::CREATED,
+                    Json(serde_json::json!({ "ok": true, "document": doc })),
+                )
                     .into_response(),
             )
         }
@@ -266,20 +285,31 @@ async fn get_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .get_document(&doc_uid, active.user_id, now_ms())
         .await
     {
         Ok(doc) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "document": doc })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "document": doc })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -299,13 +329,21 @@ async fn acquire_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let ttl = body
         .and_then(|b| b.0.ttl_ms)
         .unwrap_or(DEFAULT_DOC_LEASE_TTL_MS);
@@ -354,13 +392,21 @@ async fn renew_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let ttl = body.ttl_ms.unwrap_or(DEFAULT_DOC_LEASE_TTL_MS);
     match services
         .documents
@@ -391,13 +437,21 @@ async fn release_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (_active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (_active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .release_doc_lease(&doc_uid, &body.lease_token)
@@ -423,13 +477,21 @@ async fn takeover_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let ttl = body.ttl_ms.unwrap_or(DEFAULT_DOC_LEASE_TTL_MS);
     match services
         .documents
@@ -479,13 +541,21 @@ async fn save_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let now = now_ms();
     match services
         .documents
@@ -511,26 +581,28 @@ async fn save_doc(
             {
                 let _ = services
                     .activity
-                    .record(
-                        RecordActivityInput {
-                            project_uid: doc.project_uid,
-                            actor_uid: active.user_uid.clone(),
-                            actor_kind: "human".to_owned(),
-                            channel: "web".to_owned(),
-                            action: "document.save".to_owned(),
-                            resource_type: "document".to_owned(),
-                            resource_uid: doc_uid.clone(),
-                            resource_version: receipt.version_no,
-                            summary: format!("saved v{} ({})", receipt.version_no, receipt.save_kind),
-                            batch_uid: None,
-                            batch_success_count: 1,
-                            batch_failed_count: 0,
-                            batch_items: Vec::new(),
-                        })
+                    .record(RecordActivityInput {
+                        project_uid: doc.project_uid,
+                        actor_uid: active.user_uid.clone(),
+                        actor_kind: "human".to_owned(),
+                        channel: "web".to_owned(),
+                        action: "document.save".to_owned(),
+                        resource_type: "document".to_owned(),
+                        resource_uid: doc_uid.clone(),
+                        resource_version: receipt.version_no,
+                        summary: format!("saved v{} ({})", receipt.version_no, receipt.save_kind),
+                        batch_uid: None,
+                        batch_success_count: 1,
+                        batch_failed_count: 0,
+                        batch_items: Vec::new(),
+                    })
                     .await;
             }
             with_private_headers(
-                (StatusCode::OK, Json(serde_json::json!({ "ok": true, "receipt": receipt })))
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "ok": true, "receipt": receipt })),
+                )
                     .into_response(),
             )
         }
@@ -550,20 +622,31 @@ async fn list_versions(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .list_versions(&doc_uid, active.user_id)
         .await
     {
         Ok(versions) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "versions": versions })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "versions": versions })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -582,20 +665,31 @@ async fn replay_version(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .replay_version(&doc_uid, active.user_id, version_no)
         .await
     {
         Ok(replayed) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "replayed": replayed })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "replayed": replayed })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -615,20 +709,31 @@ async fn diff_versions(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .diff_versions(&doc_uid, active.user_id, q.from, q.to)
         .await
     {
         Ok(diff) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "diff": diff })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "diff": diff })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -648,13 +753,21 @@ async fn restore_version(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .documents
         .restore_version(
@@ -669,7 +782,10 @@ async fn restore_version(
         .await
     {
         Ok(receipt) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "receipt": receipt })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "receipt": receipt })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -749,13 +865,21 @@ async fn create_doc_folder(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .create_folder(
@@ -768,7 +892,10 @@ async fn create_doc_folder(
         .await
     {
         Ok(folder) => with_private_headers(
-            (StatusCode::CREATED, Json(serde_json::json!({ "ok": true, "folder": folder })))
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({ "ok": true, "folder": folder })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -787,20 +914,31 @@ async fn list_doc_folders(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .list_folders(&project_uid, active.user_id)
         .await
     {
         Ok(folders) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "folders": folders })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "folders": folders })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -820,13 +958,21 @@ async fn update_doc_meta(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .update_doc_meta(
@@ -861,13 +1007,21 @@ async fn copy_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let title = body.and_then(|b| b.0.title);
     match services
         .doc_org
@@ -875,7 +1029,10 @@ async fn copy_doc(
         .await
     {
         Ok(doc) => with_private_headers(
-            (StatusCode::CREATED, Json(serde_json::json!({ "ok": true, "document": doc })))
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({ "ok": true, "document": doc })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -894,13 +1051,21 @@ async fn delete_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .soft_delete_document(&doc_uid, active.user_id, now_ms())
@@ -926,20 +1091,31 @@ async fn set_doc_favorite(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .set_favorite(&doc_uid, active.user_id, body.favorited, now_ms())
         .await
     {
         Ok(fav) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "favorited": fav })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "favorited": fav })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -957,16 +1133,27 @@ async fn list_doc_favorites(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services.doc_org.list_favorites(active.user_id).await {
         Ok(doc_uids) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "doc_uids": doc_uids })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "doc_uids": doc_uids })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -986,13 +1173,21 @@ async fn create_doc_link(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .create_link(
@@ -1007,7 +1202,10 @@ async fn create_doc_link(
         .await
     {
         Ok(link) => with_private_headers(
-            (StatusCode::CREATED, Json(serde_json::json!({ "ok": true, "link": link })))
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({ "ok": true, "link": link })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1026,20 +1224,31 @@ async fn list_doc_links(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .list_doc_links(&doc_uid, active.user_id)
         .await
     {
         Ok(links) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "links": links })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "links": links })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1058,20 +1267,31 @@ async fn list_backlinks(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .list_backlinks(&q.target_type, &q.target_uid, active.user_id)
         .await
     {
         Ok(backlinks) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "backlinks": backlinks })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "backlinks": backlinks })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1091,20 +1311,37 @@ async fn add_block_comment(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
-        .add_block_comment(&doc_uid, active.user_id, &body.block_uid, &body.body, now_ms())
+        .add_block_comment(
+            &doc_uid,
+            active.user_id,
+            &body.block_uid,
+            &body.body,
+            now_ms(),
+        )
         .await
     {
         Ok(comment) => with_private_headers(
-            (StatusCode::CREATED, Json(serde_json::json!({ "ok": true, "comment": comment })))
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({ "ok": true, "comment": comment })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1123,20 +1360,31 @@ async fn list_block_comments(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .list_block_comments(&doc_uid, active.user_id)
         .await
     {
         Ok(comments) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "comments": comments })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "comments": comments })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1156,20 +1404,31 @@ async fn set_block_comment_status(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .set_comment_status(&comment_uid, active.user_id, body.resolved, now_ms())
         .await
     {
         Ok(comment) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "comment": comment })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "comment": comment })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1189,20 +1448,31 @@ async fn set_task_rich_desc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .set_task_rich_description(&task_uid, active.user_id, &body.rich_json, now_ms())
         .await
     {
         Ok(rich_json) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "rich_json": rich_json })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "rich_json": rich_json })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1221,20 +1491,31 @@ async fn get_task_rich_desc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match services
         .doc_org
         .get_task_rich_description(&task_uid, active.user_id)
         .await
     {
         Ok(rich_json) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "rich_json": rich_json })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "rich_json": rich_json })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1264,13 +1545,21 @@ async fn preview_import_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     // Verify project read/write access via list_documents before parsing.
     if let Err(e) = services
         .documents
@@ -1301,11 +1590,16 @@ async fn preview_import_doc(
             };
             parse_docx(&raw, fallback)
         }
-        other => Err(DocError::InvalidInput(format!("unsupported format: {other}"))),
+        other => Err(DocError::InvalidInput(format!(
+            "unsupported format: {other}"
+        ))),
     };
     match parsed {
         Ok(preview) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "preview": preview })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "preview": preview })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1325,13 +1619,21 @@ async fn commit_import_doc(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let fallback = body
         .title
         .as_deref()
@@ -1729,13 +2031,21 @@ async fn export_doc_markdown(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let doc = match services
         .documents
         .get_document(&doc_uid, active.user_id, now_ms())
@@ -1772,7 +2082,10 @@ async fn export_doc_markdown(
         .unwrap_or_default();
     let exported = export_markdown(&doc_for_export, &links);
     with_private_headers(
-        (StatusCode::OK, Json(serde_json::json!({ "ok": true, "export": exported })))
+        (
+            StatusCode::OK,
+            Json(serde_json::json!({ "ok": true, "export": exported })),
+        )
             .into_response(),
     )
 }
@@ -1789,13 +2102,21 @@ async fn export_doc_docx(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let doc = match services
         .documents
         .get_document(&doc_uid, active.user_id, now_ms())
@@ -1842,10 +2163,7 @@ async fn export_doc_docx(
                     header::CONTENT_DISPOSITION,
                     format!("attachment; filename=\"{}.docx\"", doc.doc_uid),
                 )
-                .header(
-                    "x-nookrel-export-issues",
-                    exported.issues.len().to_string(),
-                )
+                .header("x-nookrel-export-issues", exported.issues.len().to_string())
                 .body(Body::from(exported.bytes))
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
             resp.headers_mut().insert(
@@ -1870,13 +2188,21 @@ async fn preview_doc_pages(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let doc = match services
         .documents
         .get_document(&doc_uid, active.user_id, now_ms())
@@ -1899,7 +2225,10 @@ async fn preview_doc_pages(
         .unwrap_or_default();
     match paginate_document(&doc_for_preview, &links, None) {
         Ok(layout) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "layout": layout })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "layout": layout })),
+            )
                 .into_response(),
         ),
         Err(e) => map_doc_err(&e, rid),
@@ -1918,13 +2247,21 @@ async fn export_doc_pdf(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     // 1. Pre-read authorization & table-ref export preflight check
     let doc = match services
         .documents
@@ -1962,7 +2299,11 @@ async fn export_doc_pdf(
         .unwrap_or_default();
 
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    let rendered = match services.typeset.render_pdf(&doc_for_export, &links, &cancel).await {
+    let rendered = match services
+        .typeset
+        .render_pdf(&doc_for_export, &links, &cancel)
+        .await
+    {
         Ok(r) => r,
         Err(e) => return map_doc_err(&e, rid),
     };
@@ -1994,7 +2335,10 @@ async fn export_doc_pdf(
             header::CONTENT_DISPOSITION,
             format!("attachment; filename=\"{}.pdf\"", doc.doc_uid),
         )
-        .header("x-nookrel-pdf-pages", rendered.layout.page_count.to_string())
+        .header(
+            "x-nookrel-pdf-pages",
+            rendered.layout.page_count.to_string(),
+        )
         .header(
             "x-nookrel-font-subset-glyphs",
             rendered.layout.font_subset.unique_glyph_count.to_string(),
@@ -2033,7 +2377,10 @@ pub fn doc_routes() -> Router<WebState> {
         .route("/api/v1/docs/favorites", get(list_doc_favorites))
         .route("/api/v1/docs/backlinks", get(list_backlinks))
         .route("/api/v1/docs/{doc_uid}", get(get_doc))
-        .route("/api/v1/docs/{doc_uid}/preview-pages", get(preview_doc_pages))
+        .route(
+            "/api/v1/docs/{doc_uid}/preview-pages",
+            get(preview_doc_pages),
+        )
         .route(
             "/api/v1/docs/{doc_uid}/export/markdown",
             get(export_doc_markdown),

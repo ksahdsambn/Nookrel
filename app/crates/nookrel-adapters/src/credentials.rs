@@ -147,7 +147,11 @@ fn random_bytes(len: usize) -> Result<Vec<u8>, CredentialError> {
     Ok(buf)
 }
 
-fn aead_seal(key_bytes: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result<String, CredentialError> {
+fn aead_seal(
+    key_bytes: &[u8; 32],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> Result<String, CredentialError> {
     let unbound = UnboundKey::new(&AES_256_GCM, key_bytes)
         .map_err(|_| CredentialError::Crypto("invalid key".to_owned()))?;
     let key = LessSafeKey::new(unbound);
@@ -176,7 +180,11 @@ fn aead_open(key_bytes: &[u8; 32], aad: &[u8], hex_blob: &str) -> Result<Vec<u8>
         .map_err(|_| CredentialError::Crypto("invalid key".to_owned()))?;
     let key = LessSafeKey::new(unbound);
     let plain = key
-        .open_in_place(Nonce::assume_unique_for_key(nonce_bytes), Aad::from(aad), &mut ct)
+        .open_in_place(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(aad),
+            &mut ct,
+        )
         .map_err(|_| CredentialError::Crypto("decrypt failed".to_owned()))?;
     Ok(plain.to_vec())
 }
@@ -214,7 +222,11 @@ impl CredentialService {
         now_ms: i64,
     ) -> Result<IssuedAgentToken, CredentialError> {
         let token_uid = format!("atok-{}", encode_hex(&random_bytes(10)?));
-        let raw_token = format!("nka_{}_{}", channel.as_str(), encode_hex(&random_bytes(24)?));
+        let raw_token = format!(
+            "nka_{}_{}",
+            channel.as_str(),
+            encode_hex(&random_bytes(24)?)
+        );
         let token_hash = sha256_b64url(raw_token.as_bytes());
         let fp = fingerprint_of(&raw_token);
         let expires_at_ms = now_ms + ttl_ms.max(1_000);
@@ -230,7 +242,16 @@ impl CredentialService {
                         token_uid, agent_id, channel, project_uid, token_fingerprint,
                         token_hash, expires_at_ms, revoked_at_ms, created_at_ms
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8)",
-                    params![tuid, agent_id, ch, puid, fp_db, token_hash, expires_at_ms, now_ms],
+                    params![
+                        tuid,
+                        agent_id,
+                        ch,
+                        puid,
+                        fp_db,
+                        token_hash,
+                        expires_at_ms,
+                        now_ms
+                    ],
                 )?;
                 Ok(())
             })
@@ -477,7 +498,15 @@ impl CredentialService {
                         secret_uid, provider_name, key_version, wrapped_dek_hex,
                         ciphertext_hex, fingerprint, created_at_ms, updated_at_ms
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                    params![suid, pname, i64::from(version), wrapped_dek, ciphertext, fp_db, now_ms],
+                    params![
+                        suid,
+                        pname,
+                        i64::from(version),
+                        wrapped_dek,
+                        ciphertext,
+                        fp_db,
+                        now_ms
+                    ],
                 )?;
                 Ok(())
             })

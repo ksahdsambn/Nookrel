@@ -352,7 +352,12 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
 }
 
 /// Convert calendar (year, month, day) to Excel date serial for 1900 or 1904 date system.
-pub fn ymd_to_serial(year: i32, month: i32, day: i32, system: DateSystem) -> Result<i64, CalcError> {
+pub fn ymd_to_serial(
+    year: i32,
+    month: i32,
+    day: i32,
+    system: DateSystem,
+) -> Result<i64, CalcError> {
     let y_adj = if (0..1900).contains(&year) {
         year + 1900
     } else {
@@ -930,7 +935,11 @@ impl Parser {
         }
     }
 
-    fn parse_ref_from_ident(&mut self, sheet: Option<String>, ident: &str) -> Result<Expr, CalcError> {
+    fn parse_ref_from_ident(
+        &mut self,
+        sheet: Option<String>,
+        ident: &str,
+    ) -> Result<Expr, CalcError> {
         if sheet.is_none()
             && let Some(Token::StructSpec(spec)) = self.peek().cloned()
         {
@@ -996,7 +1005,11 @@ struct EngineState {
 }
 
 impl EngineState {
-    fn resolve_named_range(&self, scope_sheet: Option<&str>, name: &str) -> Option<(String, String)> {
+    fn resolve_named_range(
+        &self,
+        scope_sheet: Option<&str>,
+        name: &str,
+    ) -> Option<(String, String)> {
         if let Some(sh) = scope_sheet
             && let Some(nr) = self.named_ranges.iter().find(|n| {
                 n.name.eq_ignore_ascii_case(name)
@@ -1030,7 +1043,10 @@ impl EngineState {
             table.r1
         };
         let find_col = |col_name: &str| -> Result<u32, CalcError> {
-            let trimmed = col_name.trim().trim_start_matches('[').trim_end_matches(']');
+            let trimmed = col_name
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']');
             table
                 .columns
                 .iter()
@@ -1137,35 +1153,36 @@ impl EngineState {
         }
 
         // Fast path without heap clones or visiting-set churn for empty / non-formula cells
-        let parsed_formula_or_val: Result<Expr, CellValue> = match self.sheet_cells[sid].get(&(row, col)) {
-            None => {
-                return self
-                    .spill_values
-                    .get(&key)
-                    .map(|(sv, _)| sv.clone())
-                    .unwrap_or(CellValue::Empty);
-            }
-            Some(c) => {
-                if let Some(formula) = c.formula.as_deref() {
-                    let trimmed = formula.trim();
-                    let body = trimmed.strip_prefix('=').unwrap_or(trimmed);
-                    match parse_formula_expr(body) {
-                        Ok(expr) => Ok(expr),
-                        Err(e) => Err(CellValue::Error(e)),
-                    }
-                } else {
-                    let val = if let Some(ref v) = c.value {
-                        v.clone()
-                    } else if let Some(raw) = c.raw.as_deref() {
-                        parse_literal_raw(raw)
-                    } else {
-                        CellValue::Empty
-                    };
-                    self.cache.insert(key, val.clone());
-                    return val;
+        let parsed_formula_or_val: Result<Expr, CellValue> =
+            match self.sheet_cells[sid].get(&(row, col)) {
+                None => {
+                    return self
+                        .spill_values
+                        .get(&key)
+                        .map(|(sv, _)| sv.clone())
+                        .unwrap_or(CellValue::Empty);
                 }
-            }
-        };
+                Some(c) => {
+                    if let Some(formula) = c.formula.as_deref() {
+                        let trimmed = formula.trim();
+                        let body = trimmed.strip_prefix('=').unwrap_or(trimmed);
+                        match parse_formula_expr(body) {
+                            Ok(expr) => Ok(expr),
+                            Err(e) => Err(CellValue::Error(e)),
+                        }
+                    } else {
+                        let val = if let Some(ref v) = c.value {
+                            v.clone()
+                        } else if let Some(raw) = c.raw.as_deref() {
+                            parse_literal_raw(raw)
+                        } else {
+                            CellValue::Empty
+                        };
+                        self.cache.insert(key, val.clone());
+                        return val;
+                    }
+                }
+            };
 
         if !self.visiting.insert(key) {
             let cyc = format!("{}!{}", sheet, format_cell_address(row, col));
@@ -1406,8 +1423,16 @@ impl EngineState {
                 c2,
             } => {
                 let target = sheet.as_deref().unwrap_or(current_sheet);
-                let hidden = self.sheet_hidden_rows.get(target).cloned().unwrap_or_default();
-                let filtered = self.sheet_filtered_rows.get(target).cloned().unwrap_or_default();
+                let hidden = self
+                    .sheet_hidden_rows
+                    .get(target)
+                    .cloned()
+                    .unwrap_or_default();
+                let filtered = self
+                    .sheet_filtered_rows
+                    .get(target)
+                    .cloned()
+                    .unwrap_or_default();
                 for r in *r1..=*r2 {
                     if filtered.contains(&r) || (ignore_hidden && hidden.contains(&r)) {
                         continue;
@@ -1440,7 +1465,9 @@ impl EngineState {
                         return;
                     }
                 }
-                if let Some((eval_sh, ref_expr)) = self.resolve_named_range(Some(current_sheet), name) {
+                if let Some((eval_sh, ref_expr)) =
+                    self.resolve_named_range(Some(current_sheet), name)
+                {
                     let norm_key = format!("NAME:{key}");
                     if !self.visiting_names.insert(norm_key.clone()) {
                         if !self.cycles.contains(&norm_key) {
@@ -1450,7 +1477,11 @@ impl EngineState {
                         return;
                     }
                     let body = ref_expr.trim().strip_prefix('=').unwrap_or(ref_expr.trim());
-                    let sh = if eval_sh.is_empty() { current_sheet } else { eval_sh.as_str() };
+                    let sh = if eval_sh.is_empty() {
+                        current_sheet
+                    } else {
+                        eval_sh.as_str()
+                    };
                     if let Ok(parsed) = parse_formula_expr(body) {
                         self.collect_subtotal_values(sh, &parsed, ignore_hidden, out);
                     }
@@ -1493,7 +1524,8 @@ impl EngineState {
                         return Ok(arr.clone());
                     }
                 }
-                let Some((eval_sh, ref_expr)) = self.resolve_named_range(Some(current_sheet), name) else {
+                let Some((eval_sh, ref_expr)) = self.resolve_named_range(Some(current_sheet), name)
+                else {
                     return Err(CalcError::Name);
                 };
                 let norm_key = format!("NAME:{key}");
@@ -1504,13 +1536,20 @@ impl EngineState {
                     return Err(CalcError::Ref);
                 }
                 let body = ref_expr.trim().strip_prefix('=').unwrap_or(ref_expr.trim());
-                let sh = if eval_sh.is_empty() { current_sheet } else { eval_sh.as_str() };
-                let res = parse_formula_expr(body).and_then(|parsed| self.eval_to_array(sh, &parsed));
+                let sh = if eval_sh.is_empty() {
+                    current_sheet
+                } else {
+                    eval_sh.as_str()
+                };
+                let res =
+                    parse_formula_expr(body).and_then(|parsed| self.eval_to_array(sh, &parsed));
                 self.visiting_names.remove(&norm_key);
                 res
             }
             Expr::SheetNameRef { sheet, name } => {
-                let Some((eval_sh, ref_expr)) = self.resolve_named_range(Some(sheet.as_str()), name) else {
+                let Some((eval_sh, ref_expr)) =
+                    self.resolve_named_range(Some(sheet.as_str()), name)
+                else {
                     return Err(CalcError::Name);
                 };
                 let norm_key = format!("NAME:{}", name.to_ascii_uppercase());
@@ -1521,8 +1560,13 @@ impl EngineState {
                     return Err(CalcError::Ref);
                 }
                 let body = ref_expr.trim().strip_prefix('=').unwrap_or(ref_expr.trim());
-                let sh = if eval_sh.is_empty() { sheet.as_str() } else { eval_sh.as_str() };
-                let res = parse_formula_expr(body).and_then(|parsed| self.eval_to_array(sh, &parsed));
+                let sh = if eval_sh.is_empty() {
+                    sheet.as_str()
+                } else {
+                    eval_sh.as_str()
+                };
+                let res =
+                    parse_formula_expr(body).and_then(|parsed| self.eval_to_array(sh, &parsed));
                 self.visiting_names.remove(&norm_key);
                 res
             }
@@ -1625,7 +1669,11 @@ impl EngineState {
         };
 
         let vertical = lookup_arr.rows >= lookup_arr.cols;
-        let len = if vertical { lookup_arr.rows } else { lookup_arr.cols };
+        let len = if vertical {
+            lookup_arr.rows
+        } else {
+            lookup_arr.cols
+        };
         if (vertical && return_arr.rows != len) || (!vertical && return_arr.cols != len) {
             return Err(CalcError::Value);
         }
@@ -1673,7 +1721,8 @@ impl EngineState {
                     if best.is_none_or(|(_, bv)| compare_cell_values(cand, bv) > 0) {
                         best = Some((idx, cand));
                     }
-                } else if match_mode == 1 && cmp > 0
+                } else if match_mode == 1
+                    && cmp > 0
                     && best.is_none_or(|(_, bv)| compare_cell_values(cand, bv) < 0)
                 {
                     best = Some((idx, cand));
@@ -1755,7 +1804,8 @@ impl EngineState {
         if !approx {
             for r in 0..table.rows {
                 let key = &table.data[r * table.cols];
-                if !matches!(key, CellValue::Error(_)) && compare_cell_values(key, &lookup_val) == 0 {
+                if !matches!(key, CellValue::Error(_)) && compare_cell_values(key, &lookup_val) == 0
+                {
                     return table.data[r * table.cols + col_u].clone();
                 }
             }
@@ -2087,7 +2137,13 @@ impl EngineState {
         };
         let row_key = |row: &[CellValue]| -> String {
             row.iter()
-                .map(|v| format!("{}:{}", v.value_type_str(), v.display_string().to_lowercase()))
+                .map(|v| {
+                    format!(
+                        "{}:{}",
+                        v.value_type_str(),
+                        v.display_string().to_lowercase()
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\x1f")
         };
@@ -2124,7 +2180,11 @@ impl EngineState {
             })
         } else {
             let cols_vec: Vec<Vec<CellValue>> = (0..arr.cols)
-                .map(|c| (0..arr.rows).map(|r| arr.data[r * arr.cols + c].clone()).collect())
+                .map(|c| {
+                    (0..arr.rows)
+                        .map(|r| arr.data[r * arr.cols + c].clone())
+                        .collect()
+                })
                 .collect();
             let mut counts: HashMap<String, usize> = HashMap::new();
             for c in &cols_vec {
@@ -2230,11 +2290,7 @@ impl EngineState {
         match v {
             CellValue::Number(n) => {
                 let s = n.floor() as i64;
-                if s < 0 {
-                    Err(CalcError::Num)
-                } else {
-                    Ok(s)
-                }
+                if s < 0 { Err(CalcError::Num) } else { Ok(s) }
             }
             CellValue::String(ref s) => parse_iso_date_to_serial(s, self.date_system),
             CellValue::Empty => Ok(0),
@@ -3025,9 +3081,7 @@ impl EngineState {
                     return CellValue::Error(CalcError::Value);
                 }
                 match self.eval_expr(current_sheet, &args[0]).to_text() {
-                    Ok(s) => CellValue::String(
-                        s.split_whitespace().collect::<Vec<_>>().join(" "),
-                    ),
+                    Ok(s) => CellValue::String(s.split_whitespace().collect::<Vec<_>>().join(" ")),
                     Err(e) => CellValue::Error(e),
                 }
             }
@@ -3248,7 +3302,11 @@ impl EngineState {
                 }
                 let scaled = val * factor;
                 let res = if name == "ROUNDUP" {
-                    if scaled >= 0.0 { scaled.ceil() } else { scaled.floor() }
+                    if scaled >= 0.0 {
+                        scaled.ceil()
+                    } else {
+                        scaled.floor()
+                    }
                 } else {
                     scaled.trunc()
                 };
@@ -3280,7 +3338,13 @@ impl EngineState {
                 };
                 let pay_type = if args.len() == 5 {
                     match self.eval_expr(current_sheet, &args[4]).to_number() {
-                        Ok(n) => if n != 0.0 { 1.0 } else { 0.0 },
+                        Ok(n) => {
+                            if n != 0.0 {
+                                1.0
+                            } else {
+                                0.0
+                            }
+                        }
                         Err(e) => return CellValue::Error(e),
                     }
                 } else {
@@ -3596,7 +3660,13 @@ fn days_in_month(y: i32, m: u32) -> u32 {
     match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if is_leap_year(y) { 29 } else { 28 },
+        2 => {
+            if is_leap_year(y) {
+                29
+            } else {
+                28
+            }
+        }
         _ => 30,
     }
 }
@@ -3908,12 +3978,22 @@ pub fn translate_formula_refs(formula: &str, d_row: i32, d_col: i32) -> String {
             if !matches!(next_ch, Some('(' | '!' | '['))
                 && let Some((r, c, abs_r, abs_c)) = parse_cell_address_flags(&word)
             {
-                let nr = if abs_r { r as i64 } else { r as i64 + i64::from(d_row) };
-                let nc = if abs_c { c as i64 } else { c as i64 + i64::from(d_col) };
+                let nr = if abs_r {
+                    r as i64
+                } else {
+                    r as i64 + i64::from(d_row)
+                };
+                let nc = if abs_c {
+                    c as i64
+                } else {
+                    c as i64 + i64::from(d_col)
+                };
                 if nr < 0 || nc < 0 {
                     out.push_str("#REF!");
                 } else {
-                    out.push_str(&format_cell_address_flags(nr as u32, nc as u32, abs_r, abs_c));
+                    out.push_str(&format_cell_address_flags(
+                        nr as u32, nc as u32, abs_r, abs_c,
+                    ));
                 }
             } else {
                 out.push_str(&word);
@@ -4190,10 +4270,7 @@ fn try_rewrite_ref_at(
         return Some((j - start, w1));
     }
     match apply_shift_single(r1, c1, op) {
-        Some((nr, nc)) => Some((
-            j - start,
-            format_cell_address_flags(nr, nc, abs_r1, abs_c1),
-        )),
+        Some((nr, nc)) => Some((j - start, format_cell_address_flags(nr, nc, abs_r1, abs_c1))),
         None => Some((j - start, "#REF!".to_owned())),
     }
 }
@@ -4314,7 +4391,11 @@ fn collect_expr_precedents(
             }
         }
         Expr::SheetNameRef { sheet, name } => {
-            let key = format!("{}!{}", sheet.to_ascii_uppercase(), name.to_ascii_uppercase());
+            let key = format!(
+                "{}!{}",
+                sheet.to_ascii_uppercase(),
+                name.to_ascii_uppercase()
+            );
             if visited_names.insert(key.clone()) {
                 if let Some((eval_sh, ref_expr)) =
                     state.resolve_named_range(Some(sheet.as_str()), name)
@@ -4359,11 +4440,15 @@ pub fn trace_cell_deps(
     target_row: u32,
     target_col: u32,
 ) -> CellTraceResult {
-    let target_key = format!("{target_sheet}!{}", format_cell_address(target_row, target_col));
+    let target_key = format!(
+        "{target_sheet}!{}",
+        format_cell_address(target_row, target_col)
+    );
     let eval_resp = evaluate_workbook(req);
 
     let mut sheet_ids: HashMap<String, usize> = HashMap::with_capacity(req.sheets.len());
-    let mut sheet_cells: Vec<HashMap<(u32, u32), CalcCellInput>> = Vec::with_capacity(req.sheets.len());
+    let mut sheet_cells: Vec<HashMap<(u32, u32), CalcCellInput>> =
+        Vec::with_capacity(req.sheets.len());
     let mut hidden_map: HashMap<String, HashSet<u32>> = HashMap::new();
     let mut filtered_map: HashMap<String, HashSet<u32>> = HashMap::new();
     for s in &req.sheets {
@@ -4439,7 +4524,8 @@ pub fn trace_cell_deps(
 /// Evaluate all cells in a workbook request deterministically.
 pub fn evaluate_workbook(req: &WorkbookCalcRequest) -> WorkbookCalcResponse {
     let mut sheet_ids: HashMap<String, usize> = HashMap::with_capacity(req.sheets.len());
-    let mut sheet_cells: Vec<HashMap<(u32, u32), CalcCellInput>> = Vec::with_capacity(req.sheets.len());
+    let mut sheet_cells: Vec<HashMap<(u32, u32), CalcCellInput>> =
+        Vec::with_capacity(req.sheets.len());
     let mut hidden_map: HashMap<String, HashSet<u32>> = HashMap::new();
     let mut filtered_map: HashMap<String, HashSet<u32>> = HashMap::new();
     let total_input_cells: usize = req.sheets.iter().map(|s| s.cells.len()).sum();
@@ -4517,12 +4603,15 @@ pub fn evaluate_workbook(req: &WorkbookCalcRequest) -> WorkbookCalcResponse {
                                 }
                                 let tr = *row + dr as u32;
                                 let tc = *col + dc as u32;
-                                let occupied_input = state.sheet_cells[*sid]
-                                    .get(&(tr, tc))
-                                    .is_some_and(|c| {
+                                let occupied_input =
+                                    state.sheet_cells[*sid].get(&(tr, tc)).is_some_and(|c| {
                                         c.formula.is_some()
-                                            || c.raw.as_deref().is_some_and(|s| !s.trim().is_empty())
-                                            || c.value.as_ref().is_some_and(|v| !matches!(v, CellValue::Empty))
+                                            || c.raw
+                                                .as_deref()
+                                                .is_some_and(|s| !s.trim().is_empty())
+                                            || c.value
+                                                .as_ref()
+                                                .is_some_and(|v| !matches!(v, CellValue::Empty))
                                     });
                                 let occupied_spill =
                                     state.spill_values.contains_key(&(*sid, tr, tc));
@@ -4690,14 +4779,62 @@ mod tests {
                 hidden_rows: vec![],
                 filtered_rows: vec![],
                 cells: vec![
-                    CalcCellInput { row: 0, col: 0, raw: Some("10".into()), formula: None, value: None },
-                    CalcCellInput { row: 0, col: 1, raw: Some("20.5".into()), formula: None, value: None },
-                    CalcCellInput { row: 0, col: 2, raw: None, formula: Some("=A1+B1*2".into()), value: None },
-                    CalcCellInput { row: 0, col: 3, raw: None, formula: Some("=10/0".into()), value: None },
-                    CalcCellInput { row: 0, col: 4, raw: None, formula: Some("=IFERROR(D1,99)".into()), value: None },
-                    CalcCellInput { row: 0, col: 5, raw: None, formula: Some("=\"abc\"+1".into()), value: None },
-                    CalcCellInput { row: 0, col: 6, raw: None, formula: Some("=DATE(2026,12,15)".into()), value: None },
-                    CalcCellInput { row: 0, col: 7, raw: None, formula: Some("=ROUND(0.1+0.2,2)".into()), value: None },
+                    CalcCellInput {
+                        row: 0,
+                        col: 0,
+                        raw: Some("10".into()),
+                        formula: None,
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 1,
+                        raw: Some("20.5".into()),
+                        formula: None,
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 2,
+                        raw: None,
+                        formula: Some("=A1+B1*2".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 3,
+                        raw: None,
+                        formula: Some("=10/0".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 4,
+                        raw: None,
+                        formula: Some("=IFERROR(D1,99)".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 5,
+                        raw: None,
+                        formula: Some("=\"abc\"+1".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 6,
+                        raw: None,
+                        formula: Some("=DATE(2026,12,15)".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 7,
+                        raw: None,
+                        formula: Some("=ROUND(0.1+0.2,2)".into()),
+                        value: None,
+                    },
                 ],
             }],
         };
@@ -4714,10 +4851,22 @@ mod tests {
 
     #[test]
     fn date_1904_system_matches_excel_reference() {
-        assert_eq!(ymd_to_serial(2026, 12, 15, DateSystem::Date1900).unwrap(), 46371);
-        assert_eq!(ymd_to_serial(2026, 12, 15, DateSystem::Date1904).unwrap(), 44909);
-        assert_eq!(serial_to_ymd(46371, DateSystem::Date1900).unwrap(), (2026, 12, 15));
-        assert_eq!(serial_to_ymd(44909, DateSystem::Date1904).unwrap(), (2026, 12, 15));
+        assert_eq!(
+            ymd_to_serial(2026, 12, 15, DateSystem::Date1900).unwrap(),
+            46371
+        );
+        assert_eq!(
+            ymd_to_serial(2026, 12, 15, DateSystem::Date1904).unwrap(),
+            44909
+        );
+        assert_eq!(
+            serial_to_ymd(46371, DateSystem::Date1900).unwrap(),
+            (2026, 12, 15)
+        );
+        assert_eq!(
+            serial_to_ymd(44909, DateSystem::Date1904).unwrap(),
+            (2026, 12, 15)
+        );
     }
 
     #[test]
@@ -4732,8 +4881,20 @@ mod tests {
                 hidden_rows: vec![],
                 filtered_rows: vec![],
                 cells: vec![
-                    CalcCellInput { row: 0, col: 0, raw: None, formula: Some("=B1+1".into()), value: None },
-                    CalcCellInput { row: 0, col: 1, raw: None, formula: Some("=A1+1".into()), value: None },
+                    CalcCellInput {
+                        row: 0,
+                        col: 0,
+                        raw: None,
+                        formula: Some("=B1+1".into()),
+                        value: None,
+                    },
+                    CalcCellInput {
+                        row: 0,
+                        col: 1,
+                        raw: None,
+                        formula: Some("=A1+1".into()),
+                        value: None,
+                    },
                 ],
             }],
         };
@@ -4745,19 +4906,35 @@ mod tests {
     #[test]
     fn named_ranges_structured_refs_relocation_and_tracing() {
         // Test relative / absolute / mixed reference translation
-        assert_eq!(translate_formula_refs("=A1+$B$2+C$3+$D4", 2, 1), "=B3+$B$2+D$3+$D6");
+        assert_eq!(
+            translate_formula_refs("=A1+$B$2+C$3+$D4", 2, 1),
+            "=B3+$B$2+D$3+$D6"
+        );
         assert_eq!(translate_formula_refs("=A1", -1, 0), "=#REF!");
 
         // Test insert/delete row/col ref shifting (shifts both relative & absolute)
         assert_eq!(
-            shift_formula_refs_for_edit("=SUM($A$2:A5)+Sheet2!B2", "Sheet1", "Sheet1", RefShiftOp::InsertRows { at: 1, count: 2 }),
+            shift_formula_refs_for_edit(
+                "=SUM($A$2:A5)+Sheet2!B2",
+                "Sheet1",
+                "Sheet1",
+                RefShiftOp::InsertRows { at: 1, count: 2 }
+            ),
             "=SUM($A$4:A7)+Sheet2!B2"
         );
         assert_eq!(
-            shift_formula_refs_for_edit("=Sheet1!$B$2+1", "Summary", "Sheet1", RefShiftOp::DeleteRows { at: 1, count: 1 }),
+            shift_formula_refs_for_edit(
+                "=Sheet1!$B$2+1",
+                "Summary",
+                "Sheet1",
+                RefShiftOp::DeleteRows { at: 1, count: 1 }
+            ),
             "=#REF!+1"
         );
-        assert_eq!(rewrite_formula_name_ref("=SUM(Prices)*TaxRate", "Prices", "UnitPrices"), "=SUM(UnitPrices)*TaxRate");
+        assert_eq!(
+            rewrite_formula_name_ref("=SUM(Prices)*TaxRate", "Prices", "UnitPrices"),
+            "=SUM(UnitPrices)*TaxRate"
+        );
 
         // Test named ranges + structured table refs + cross-sheet tracing
         let req = WorkbookCalcRequest {
@@ -4803,15 +4980,69 @@ mod tests {
                     hidden_rows: vec![],
                     filtered_rows: vec![],
                     cells: vec![
-                        CalcCellInput { row: 0, col: 0, raw: Some("Item".into()), formula: None, value: None },
-                        CalcCellInput { row: 0, col: 1, raw: Some("Amount".into()), formula: None, value: None },
-                        CalcCellInput { row: 0, col: 2, raw: Some("WithTax".into()), formula: None, value: None },
-                        CalcCellInput { row: 1, col: 0, raw: Some("CPU".into()), formula: None, value: None },
-                        CalcCellInput { row: 1, col: 1, raw: Some("100".into()), formula: None, value: None },
-                        CalcCellInput { row: 1, col: 2, raw: None, formula: Some("=Orders[@Amount]*(1+TaxRate)".into()), value: None },
-                        CalcCellInput { row: 2, col: 0, raw: Some("RAM".into()), formula: None, value: None },
-                        CalcCellInput { row: 2, col: 1, raw: Some("200".into()), formula: None, value: None },
-                        CalcCellInput { row: 2, col: 2, raw: None, formula: Some("=Orders[@Amount]*(1+TaxRate)".into()), value: None },
+                        CalcCellInput {
+                            row: 0,
+                            col: 0,
+                            raw: Some("Item".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 0,
+                            col: 1,
+                            raw: Some("Amount".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 0,
+                            col: 2,
+                            raw: Some("WithTax".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 1,
+                            col: 0,
+                            raw: Some("CPU".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 1,
+                            col: 1,
+                            raw: Some("100".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 1,
+                            col: 2,
+                            raw: None,
+                            formula: Some("=Orders[@Amount]*(1+TaxRate)".into()),
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 2,
+                            col: 0,
+                            raw: Some("RAM".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 2,
+                            col: 1,
+                            raw: Some("200".into()),
+                            formula: None,
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 2,
+                            col: 2,
+                            raw: None,
+                            formula: Some("=Orders[@Amount]*(1+TaxRate)".into()),
+                            value: None,
+                        },
                     ],
                 },
                 CalcSheetInput {
@@ -4819,8 +5050,20 @@ mod tests {
                     hidden_rows: vec![],
                     filtered_rows: vec![],
                     cells: vec![
-                        CalcCellInput { row: 0, col: 0, raw: None, formula: Some("=SUM(Amounts)".into()), value: None },
-                        CalcCellInput { row: 0, col: 1, raw: None, formula: Some("=SUM(Orders[WithTax])".into()), value: None },
+                        CalcCellInput {
+                            row: 0,
+                            col: 0,
+                            raw: None,
+                            formula: Some("=SUM(Amounts)".into()),
+                            value: None,
+                        },
+                        CalcCellInput {
+                            row: 0,
+                            col: 1,
+                            raw: None,
+                            formula: Some("=SUM(Orders[WithTax])".into()),
+                            value: None,
+                        },
                     ],
                 },
             ],
@@ -4910,9 +5153,21 @@ mod tests {
             cell_raw(6, 3, "60"),
             cell_raw(6, 4, "TRUE"),
             // H2..H21 (col 7, rows 1..=20)
-            cell_f(1, 7, "=IF(C2>=90,\"A\",IF(C2>=75,\"B\",IF(C2>=60,\"C\",\"D\")))"),
-            cell_f(2, 7, "=IF(C6>=90,\"A\",IF(C6>=75,\"B\",IF(C6>=60,\"C\",\"D\")))"),
-            cell_f(3, 7, "=IFS(C3>=90,\"A\",C3>=75,\"B\",C3>=60,\"C\",TRUE,\"D\")"),
+            cell_f(
+                1,
+                7,
+                "=IF(C2>=90,\"A\",IF(C2>=75,\"B\",IF(C2>=60,\"C\",\"D\")))",
+            ),
+            cell_f(
+                2,
+                7,
+                "=IF(C6>=90,\"A\",IF(C6>=75,\"B\",IF(C6>=60,\"C\",\"D\")))",
+            ),
+            cell_f(
+                3,
+                7,
+                "=IFS(C3>=90,\"A\",C3>=75,\"B\",C3>=60,\"C\",TRUE,\"D\")",
+            ),
             cell_f(4, 7, "=AND(A2=\"Eng\",C2>80,E2)"),
             cell_f(5, 7, "=OR(A4=\"Eng\",D4>=200)"),
             cell_f(6, 7, "=AND(A4=\"Ops\",E4)"),
@@ -4946,7 +5201,12 @@ mod tests {
         };
         let pre = evaluate_workbook(&req_pre);
         let get = |resp: &WorkbookCalcResponse, addr: &str| {
-            resp.cells.iter().find(|c| c.address == addr).unwrap().value.clone()
+            resp.cells
+                .iter()
+                .find(|c| c.address == addr)
+                .unwrap()
+                .value
+                .clone()
         };
         let assert_num = |resp: &WorkbookCalcResponse, addr: &str, exp: f64| match get(resp, addr) {
             CellValue::Number(n) => assert!((n - exp).abs() < 1e-9, "{addr}: got {n}, exp {exp}"),
@@ -4976,9 +5236,15 @@ mod tests {
 
         // Mutate: D2 -> 250.5, C6 -> 82, E4 -> TRUE, Row 4 unhidden
         for c in &mut cells {
-            if (c.row, c.col) == (1, 3) { c.raw = Some("250.5".into()); }
-            if (c.row, c.col) == (5, 2) { c.raw = Some("82".into()); }
-            if (c.row, c.col) == (3, 4) { c.raw = Some("TRUE".into()); }
+            if (c.row, c.col) == (1, 3) {
+                c.raw = Some("250.5".into());
+            }
+            if (c.row, c.col) == (5, 2) {
+                c.raw = Some("82".into());
+            }
+            if (c.row, c.col) == (3, 4) {
+                c.raw = Some("TRUE".into());
+            }
         }
         let req_post = WorkbookCalcRequest {
             date_system: DateSystem::Date1900,
@@ -5023,16 +5289,30 @@ mod tests {
             value: None,
         };
         let mut catalog = vec![
-            raw(1, 0, "A100"), raw(1, 1, "服务器节点"), raw(1, 2, "120"),
-            raw(2, 0, "B200"), raw(2, 1, "对象存储"), raw(2, 2, "45.5"),
-            raw(3, 0, "C300"), raw(3, 1, "带宽包"), raw(3, 2, "88"),
-            raw(4, 0, "D400"), raw(4, 1, "对象存储"), raw(4, 2, "45.5"),
-            raw(5, 0, "E500"), raw(5, 1, "备份空间"), raw(5, 2, "30"),
+            raw(1, 0, "A100"),
+            raw(1, 1, "服务器节点"),
+            raw(1, 2, "120"),
+            raw(2, 0, "B200"),
+            raw(2, 1, "对象存储"),
+            raw(2, 2, "45.5"),
+            raw(3, 0, "C300"),
+            raw(3, 1, "带宽包"),
+            raw(3, 2, "88"),
+            raw(4, 0, "D400"),
+            raw(4, 1, "对象存储"),
+            raw(4, 2, "45.5"),
+            raw(5, 0, "E500"),
+            raw(5, 1, "备份空间"),
+            raw(5, 2, "30"),
         ];
         let mut lookup_dyn = vec![
             fm(1, 1, "=XLOOKUP(\"C300\",SkuCodes,SkuPrices,\"MISSING\")"),
             fm(2, 1, "=XLOOKUP(\"Z999\",SkuCodes,SkuPrices,\"MISSING\")"),
-            fm(3, 1, "=XLOOKUP(\"对象存储\",SkuNames,SkuCodes,\"NONE\",0,-1)"),
+            fm(
+                3,
+                1,
+                "=XLOOKUP(\"对象存储\",SkuNames,SkuCodes,\"NONE\",0,-1)",
+            ),
             fm(4, 1, "=VLOOKUP(\"B200\",CatalogTable,3,FALSE)"),
             fm(5, 1, "=VLOOKUP(\"Z999\",CatalogTable,3,FALSE)"),
             fm(6, 1, "=INDEX(SkuNames,MATCH(\"E500\",SkuCodes,0))"),
@@ -5045,10 +5325,26 @@ mod tests {
             raw(2, 12, "BLOCKER"), // M3 blocks M2!
         ];
         let named_ranges = vec![
-            CalcNamedRange { name: "SkuCodes".into(), scope_sheet: None, ref_expr: "=Catalog!$A$2:$A$6".into() },
-            CalcNamedRange { name: "SkuNames".into(), scope_sheet: None, ref_expr: "=Catalog!$B$2:$B$6".into() },
-            CalcNamedRange { name: "SkuPrices".into(), scope_sheet: None, ref_expr: "=Catalog!$C$2:$C$6".into() },
-            CalcNamedRange { name: "CatalogTable".into(), scope_sheet: None, ref_expr: "=Catalog!$A$2:$C$6".into() },
+            CalcNamedRange {
+                name: "SkuCodes".into(),
+                scope_sheet: None,
+                ref_expr: "=Catalog!$A$2:$A$6".into(),
+            },
+            CalcNamedRange {
+                name: "SkuNames".into(),
+                scope_sheet: None,
+                ref_expr: "=Catalog!$B$2:$B$6".into(),
+            },
+            CalcNamedRange {
+                name: "SkuPrices".into(),
+                scope_sheet: None,
+                ref_expr: "=Catalog!$C$2:$C$6".into(),
+            },
+            CalcNamedRange {
+                name: "CatalogTable".into(),
+                scope_sheet: None,
+                ref_expr: "=Catalog!$A$2:$C$6".into(),
+            },
         ];
         let req_pre = WorkbookCalcRequest {
             date_system: DateSystem::Date1900,
@@ -5056,8 +5352,18 @@ mod tests {
             named_ranges: named_ranges.clone(),
             tables: vec![],
             sheets: vec![
-                CalcSheetInput { name: "Catalog".into(), cells: catalog.clone(), hidden_rows: vec![], filtered_rows: vec![] },
-                CalcSheetInput { name: "LookupDyn".into(), cells: lookup_dyn.clone(), hidden_rows: vec![], filtered_rows: vec![] },
+                CalcSheetInput {
+                    name: "Catalog".into(),
+                    cells: catalog.clone(),
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
+                CalcSheetInput {
+                    name: "LookupDyn".into(),
+                    cells: lookup_dyn.clone(),
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
             ],
         };
         let pre = evaluate_workbook(&req_pre);
@@ -5090,7 +5396,9 @@ mod tests {
 
         // Post mutation: Catalog!C5 (D400 price) -> 99, remove M3 BLOCKER
         for c in &mut catalog {
-            if (c.row, c.col) == (4, 2) { c.raw = Some("99".into()); }
+            if (c.row, c.col) == (4, 2) {
+                c.raw = Some("99".into());
+            }
         }
         lookup_dyn.retain(|c| !(c.row == 2 && c.col == 12));
         let req_post = WorkbookCalcRequest {
@@ -5099,8 +5407,18 @@ mod tests {
             named_ranges,
             tables: vec![],
             sheets: vec![
-                CalcSheetInput { name: "Catalog".into(), cells: catalog, hidden_rows: vec![], filtered_rows: vec![] },
-                CalcSheetInput { name: "LookupDyn".into(), cells: lookup_dyn, hidden_rows: vec![], filtered_rows: vec![] },
+                CalcSheetInput {
+                    name: "Catalog".into(),
+                    cells: catalog,
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
+                CalcSheetInput {
+                    name: "LookupDyn".into(),
+                    cells: lookup_dyn,
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
             ],
         };
         let post = evaluate_workbook(&req_post);
@@ -5155,10 +5473,20 @@ mod tests {
             fixed_clock_serial: None,
             named_ranges: vec![],
             tables: vec![],
-            sheets: vec![CalcSheetInput { name: "TextDate1900".into(), cells: cells3.clone(), hidden_rows: vec![], filtered_rows: vec![] }],
+            sheets: vec![CalcSheetInput {
+                name: "TextDate1900".into(),
+                cells: cells3.clone(),
+                hidden_rows: vec![],
+                filtered_rows: vec![],
+            }],
         });
         let g = |resp: &WorkbookCalcResponse, addr: &str| {
-            resp.cells.iter().find(|c| c.address == addr).unwrap().value.clone()
+            resp.cells
+                .iter()
+                .find(|c| c.address == addr)
+                .unwrap()
+                .value
+                .clone()
         };
         assert_eq!(g(&pre3, "E2"), CellValue::String("$1,234.50".into()));
         assert_eq!(g(&pre3, "E3"), CellValue::String("2025-12-31".into()));
@@ -5174,21 +5502,38 @@ mod tests {
 
         // Mutate ref_03: B4 -> 9876.54, B6 -> "深圳", B2 -> =DATE(2026,2,28)
         for c in &mut cells3 {
-            if (c.row, c.col) == (3, 1) { c.raw = Some("9876.54".into()); }
-            if (c.row, c.col) == (5, 1) { c.raw = Some("深圳".into()); }
-            if (c.row, c.col) == (1, 1) { c.formula = Some("=DATE(2026,2,28)".into()); }
+            if (c.row, c.col) == (3, 1) {
+                c.raw = Some("9876.54".into());
+            }
+            if (c.row, c.col) == (5, 1) {
+                c.raw = Some("深圳".into());
+            }
+            if (c.row, c.col) == (1, 1) {
+                c.formula = Some("=DATE(2026,2,28)".into());
+            }
         }
         let post3 = evaluate_workbook(&WorkbookCalcRequest {
             date_system: DateSystem::Date1900,
             fixed_clock_serial: None,
             named_ranges: vec![],
             tables: vec![],
-            sheets: vec![CalcSheetInput { name: "TextDate1900".into(), cells: cells3, hidden_rows: vec![], filtered_rows: vec![] }],
+            sheets: vec![CalcSheetInput {
+                name: "TextDate1900".into(),
+                cells: cells3,
+                hidden_rows: vec![],
+                filtered_rows: vec![],
+            }],
         });
         assert_eq!(g(&post3, "E2"), CellValue::String("$9,876.54".into()));
         assert_eq!(g(&post3, "E3"), CellValue::String("2026-02-28".into()));
-        assert_eq!(g(&post3, "E4"), CellValue::String("北京 / 深圳 / Shanghai".into()));
-        assert_eq!(g(&post3, "E5"), CellValue::String("北京-深圳-Shanghai".into()));
+        assert_eq!(
+            g(&post3, "E4"),
+            CellValue::String("北京 / 深圳 / Shanghai".into())
+        );
+        assert_eq!(
+            g(&post3, "E5"),
+            CellValue::String("北京-深圳-Shanghai".into())
+        );
         assert_eq!(g(&post3, "E6"), CellValue::Number(759.0));
         assert_eq!(g(&post3, "E7"), CellValue::Number(24.0));
         assert_eq!(g(&post3, "E9"), CellValue::Number(46112.0));
@@ -5210,7 +5555,12 @@ mod tests {
             fixed_clock_serial: None,
             named_ranges: vec![],
             tables: vec![],
-            sheets: vec![CalcSheetInput { name: "Date1904".into(), cells: cells4.clone(), hidden_rows: vec![], filtered_rows: vec![] }],
+            sheets: vec![CalcSheetInput {
+                name: "Date1904".into(),
+                cells: cells4.clone(),
+                hidden_rows: vec![],
+                filtered_rows: vec![],
+            }],
         });
         assert_eq!(g(&pre4, "E2"), CellValue::Number(43860.0));
         assert_eq!(g(&pre4, "E3"), CellValue::Number(43889.0));
@@ -5226,7 +5576,12 @@ mod tests {
             fixed_clock_serial: None,
             named_ranges: vec![],
             tables: vec![],
-            sheets: vec![CalcSheetInput { name: "Date1904".into(), cells: cells4, hidden_rows: vec![], filtered_rows: vec![] }],
+            sheets: vec![CalcSheetInput {
+                name: "Date1904".into(),
+                cells: cells4,
+                hidden_rows: vec![],
+                filtered_rows: vec![],
+            }],
         });
         assert_eq!(g(&post4, "E2"), CellValue::Number(44226.0));
         assert_eq!(g(&post4, "E3"), CellValue::Number(44254.0));
@@ -5256,10 +5611,23 @@ mod tests {
             large_range.push(raw(r, 1, &format!("{v}")));
         }
         let mut fin_comp = vec![
-            raw(1, 0, "-10000"), raw(2, 0, "3000"), raw(3, 0, "4200"), raw(4, 0, "6800"), raw(5, 0, "2500"),
-            raw(1, 1, "1000"), raw(2, 1, "2000"), raw(3, 1, "3000"), raw(4, 1, "4000"), raw(5, 1, "5000"),
-            raw(1, 2, "0.08"), raw(2, 2, "12"), raw(3, 2, "100000"),
-            raw(1, 3, "10"), raw(1, 4, "20"), raw(2, 3, "30"), raw(2, 4, "40"),
+            raw(1, 0, "-10000"),
+            raw(2, 0, "3000"),
+            raw(3, 0, "4200"),
+            raw(4, 0, "6800"),
+            raw(5, 0, "2500"),
+            raw(1, 1, "1000"),
+            raw(2, 1, "2000"),
+            raw(3, 1, "3000"),
+            raw(4, 1, "4000"),
+            raw(5, 1, "5000"),
+            raw(1, 2, "0.08"),
+            raw(2, 2, "12"),
+            raw(3, 2, "100000"),
+            raw(1, 3, "10"),
+            raw(1, 4, "20"),
+            raw(2, 3, "30"),
+            raw(2, 4, "40"),
             fm(1, 7, "=ROUND(0.1+0.2,2)"),
             fm(2, 7, "=ROUND(1234.565,2)"),
             fm(3, 7, "=ROUND(1234.56,-2)"),
@@ -5267,11 +5635,19 @@ mod tests {
             fm(5, 7, "=NPV(C2,A3:A6)+A2"),
             fm(6, 7, "=IRR(A2:A6)"),
             fm(7, 7, "=IRR(B2:B6)"),
-            fm(8, 7, "=LET(r,C2/12,n,C3*5,p,PMT(r,n,C4),ROUND(ABS(p)*n-C4,2))"),
+            fm(
+                8,
+                7,
+                "=LET(r,C2/12,n,C3*5,p,PMT(r,n,C4),ROUND(ABS(p)*n-C4,2))",
+            ),
             fm(9, 7, "=$D2+D$2+$D$2"),
             fm(10, 7, "=$D3+E$2+$D$2"),
             fm(11, 7, "=SUM(LargeRange!B2:B201)"),
-            fm(12, 7, "=LET(s,SUM(LargeRange!B2:B201),IF(s>20000,ROUND(s*0.1,2),0))"),
+            fm(
+                12,
+                7,
+                "=LET(s,SUM(LargeRange!B2:B201),IF(s>20000,ROUND(s*0.1,2),0))",
+            ),
         ];
         let pre = evaluate_workbook(&WorkbookCalcRequest {
             date_system: DateSystem::Date1900,
@@ -5279,14 +5655,31 @@ mod tests {
             named_ranges: vec![],
             tables: vec![],
             sheets: vec![
-                CalcSheetInput { name: "FinComp".into(), cells: fin_comp.clone(), hidden_rows: vec![], filtered_rows: vec![] },
-                CalcSheetInput { name: "LargeRange".into(), cells: large_range.clone(), hidden_rows: vec![], filtered_rows: vec![] },
+                CalcSheetInput {
+                    name: "FinComp".into(),
+                    cells: fin_comp.clone(),
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
+                CalcSheetInput {
+                    name: "LargeRange".into(),
+                    cells: large_range.clone(),
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
             ],
         });
         let assert_num = |resp: &WorkbookCalcResponse, addr: &str, exp: f64| {
-            let v = &resp.cells.iter().find(|c| c.sheet == "FinComp" && c.address == addr).unwrap().value;
+            let v = &resp
+                .cells
+                .iter()
+                .find(|c| c.sheet == "FinComp" && c.address == addr)
+                .unwrap()
+                .value;
             match v {
-                CellValue::Number(n) => assert!((n - exp).abs() < 1e-8, "{addr}: got {n}, exp {exp}"),
+                CellValue::Number(n) => {
+                    assert!((n - exp).abs() < 1e-8, "{addr}: got {n}, exp {exp}")
+                }
                 other => panic!("{addr}: expected {exp}, got {other:?}"),
             }
         };
@@ -5297,7 +5690,11 @@ mod tests {
         assert_num(&pre, "H6", 3614.2346939735526);
         assert_num(&pre, "H7", 0.2279812928274545);
         assert_eq!(
-            pre.cells.iter().find(|c| c.sheet == "FinComp" && c.address == "H8").unwrap().value,
+            pre.cells
+                .iter()
+                .find(|c| c.sheet == "FinComp" && c.address == "H8")
+                .unwrap()
+                .value,
             CellValue::Error(CalcError::Num)
         );
         assert_num(&pre, "H9", 21658.37);
@@ -5308,11 +5705,17 @@ mod tests {
 
         // Mutate: C2 -> 0.06, A4 -> 5200, LargeRange!B2 -> 1001.25
         for c in &mut fin_comp {
-            if (c.row, c.col) == (1, 2) { c.raw = Some("0.06".into()); }
-            if (c.row, c.col) == (3, 0) { c.raw = Some("5200".into()); }
+            if (c.row, c.col) == (1, 2) {
+                c.raw = Some("0.06".into());
+            }
+            if (c.row, c.col) == (3, 0) {
+                c.raw = Some("5200".into());
+            }
         }
         for c in &mut large_range {
-            if (c.row, c.col) == (1, 1) { c.raw = Some("1001.25".into()); }
+            if (c.row, c.col) == (1, 1) {
+                c.raw = Some("1001.25".into());
+            }
         }
         let post = evaluate_workbook(&WorkbookCalcRequest {
             date_system: DateSystem::Date1900,
@@ -5320,8 +5723,18 @@ mod tests {
             named_ranges: vec![],
             tables: vec![],
             sheets: vec![
-                CalcSheetInput { name: "FinComp".into(), cells: fin_comp, hidden_rows: vec![], filtered_rows: vec![] },
-                CalcSheetInput { name: "LargeRange".into(), cells: large_range, hidden_rows: vec![], filtered_rows: vec![] },
+                CalcSheetInput {
+                    name: "FinComp".into(),
+                    cells: fin_comp,
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
+                CalcSheetInput {
+                    name: "LargeRange".into(),
+                    cells: large_range,
+                    hidden_rows: vec![],
+                    filtered_rows: vec![],
+                },
             ],
         });
         assert_num(&post, "H5", -1933.2801529427916);

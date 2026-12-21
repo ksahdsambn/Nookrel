@@ -95,8 +95,7 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         notifications,
         activity.clone(),
     );
-    let planning =
-        AiProjectPlanningService::new(pool.clone(), change_plans, activity);
+    let planning = AiProjectPlanningService::new(pool.clone(), change_plans, activity);
     let docs = DocumentService::new(pool.clone());
 
     let creator_id = seed_user(&pool, "usr-creator-122", "creator122", "member", true).await;
@@ -170,7 +169,10 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         .read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM projects", [], |r| r.get(0))?))
         .await
         .expect("count projects");
-    assert_eq!(proj_cnt_before, 0, "preview and rejected commit MUST create 0 projects");
+    assert_eq!(
+        proj_cnt_before, 0,
+        "preview and rejected commit MUST create 0 projects"
+    );
 
     // 3. Full NL preview -> cancel 1 task -> simulated partial failure -> idempotent retry (0 duplicates)!
     let plan = planning
@@ -252,7 +254,10 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         .await
         .expect("retry commit succeeds");
     assert_eq!(committed.status, "committed");
-    assert_eq!(committed.created_project_uid.as_deref(), Some(created_puid.as_str()));
+    assert_eq!(
+        committed.created_project_uid.as_deref(),
+        Some(created_puid.as_str())
+    );
     assert_eq!(committed.created_resources.tasks_by_key.len(), 2);
 
     // Duplicate replay after committed returns identical result & creates zero duplicates!
@@ -289,8 +294,14 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         .expect("verify db counts");
     assert_eq!(proj_cnt, 1, "zero duplicate projects");
     assert_eq!(list_cnt, 2, "zero duplicate task lists");
-    assert_eq!(task_cnt, 2, "only 2 non-canceled tasks created, zero duplicates");
-    assert_eq!(creator_role, "project_admin", "initiator becomes project_admin");
+    assert_eq!(
+        task_cnt, 2,
+        "only 2 non-canceled tasks created, zero duplicates"
+    );
+    assert_eq!(
+        creator_role, "project_admin",
+        "initiator becomes project_admin"
+    );
 
     // 4. Document/Meeting-Minutes -> Tasks preview preserves source refs & writes `doc_links` on commit!
     let doc = docs
@@ -299,16 +310,14 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
             creator_id,
             "usr-creator-122",
             "Weekly Sync Minutes",
-            vec![
-                DocBlockInput {
-                    block_uid: Some("blk-1".to_owned()),
-                    block_type: "paragraph".to_owned(),
-                    attrs: serde_json::json!({}),
-                    content: serde_json::json!([
-                        { "type": "text", "text": "- Prepare launch checklist\n- Verify backup drill" }
-                    ]),
-                },
-            ],
+            vec![DocBlockInput {
+                block_uid: Some("blk-1".to_owned()),
+                block_type: "paragraph".to_owned(),
+                attrs: serde_json::json!({}),
+                content: serde_json::json!([
+                    { "type": "text", "text": "- Prepare launch checklist\n- Verify backup drill" }
+                ]),
+            }],
             wall_now_ms(),
         )
         .await
@@ -326,7 +335,10 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         .await
         .expect("preview doc to tasks");
     assert_eq!(doc_preview.items.len(), 2);
-    assert_eq!(doc_preview.items[0].source_refs[0]["resource_uid"], doc.doc_uid);
+    assert_eq!(
+        doc_preview.items[0].source_refs[0]["resource_uid"],
+        doc.doc_uid
+    );
     assert_eq!(doc_preview.items[0].source_refs[0]["block_uid"], "blk-1");
 
     // Approve & execute doc-to-tasks plan -> creates 2 tasks AND writes 2 `doc_links`!
@@ -380,7 +392,10 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         })
         .await
         .expect("count doc_links");
-    assert_eq!(link_cnt, 2, "doc-to-tasks execution MUST persist doc_links provenance");
+    assert_eq!(
+        link_cnt, 2,
+        "doc-to-tasks execution MUST persist doc_links provenance"
+    );
 
     // 5. Session -> Tasks preview preserves `session_uid` and `message_uid`!
     let now = wall_now_ms();
@@ -415,6 +430,12 @@ async fn t122_project_planning_cancel_assignee_retry_and_extractions() {
         .await
         .expect("preview session to tasks");
     assert_eq!(ses_preview.items.len(), 2);
-    assert_eq!(ses_preview.items[0].source_refs[0]["resource_uid"], "ses-122-1");
-    assert_eq!(ses_preview.items[0].source_refs[0]["message_uid"], "msg-122-1");
+    assert_eq!(
+        ses_preview.items[0].source_refs[0]["resource_uid"],
+        "ses-122-1"
+    );
+    assert_eq!(
+        ses_preview.items[0].source_refs[0]["message_uid"],
+        "msg-122-1"
+    );
 }

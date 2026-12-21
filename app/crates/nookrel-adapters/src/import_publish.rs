@@ -151,8 +151,7 @@ pub fn render_failed_rows_csv(report: &ImportExecutionReport) -> String {
         out.push_str("工作表,源行号,目标表,失败原因,原始值JSON\n");
     }
     for row in &report.failed_rows {
-        let vals_json =
-            serde_json::to_string(&row.raw_values).unwrap_or_else(|_| "{}".to_owned());
+        let vals_json = serde_json::to_string(&row.raw_values).unwrap_or_else(|_| "{}".to_owned());
         out.push_str(&format!(
             "{},{},{},{},{}\n",
             csv_escape(&row.sheet_name),

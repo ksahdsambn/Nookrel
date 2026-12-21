@@ -165,7 +165,14 @@ pub async fn apply_edit_op(
     op: WorkbookEditOp,
     now_ms: i64,
 ) -> Result<WorkbookOpResult, WorkbookError> {
-    verify_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms).await?;
+    verify_lease(
+        edit_lock,
+        &workbook_uid,
+        &actor_uid,
+        lease_token.as_deref(),
+        now_ms,
+    )
+    .await?;
 
     let proj_ret = project_uid.clone();
     let wb_ret = workbook_uid.clone();
@@ -173,7 +180,8 @@ pub async fn apply_edit_op(
     let (replaced_count, matched_addresses, can_undo, can_redo) = pool
         .write(move |conn| {
             let tx = conn.transaction()?;
-            let (wb_id, ds_str, cur_ver, meta_raw) = load_wb_header_tx(&tx, &project_uid, &workbook_uid)?;
+            let (wb_id, ds_str, cur_ver, meta_raw) =
+                load_wb_header_tx(&tx, &project_uid, &workbook_uid)?;
             let date_system = if ds_str == "1904" {
                 DateSystem::Date1904
             } else {
@@ -187,7 +195,11 @@ pub async fn apply_edit_op(
             let mut affected_sheets: BTreeSet<String> = BTreeSet::new();
 
             match &op {
-                WorkbookEditOp::InsertRows { sheet_uid, at_row, count } => {
+                WorkbookEditOp::InsertRows {
+                    sheet_uid,
+                    at_row,
+                    count,
+                } => {
                     if *count == 0 || *count > 1000 {
                         return Err(DbError::InvalidConfig("invalid_count".to_owned()));
                     }
@@ -208,13 +220,20 @@ pub async fn apply_edit_op(
                         wb_id,
                         &sheets,
                         sheet_uid,
-                        RefShiftOp::InsertRows { at: *at_row, count: *count },
+                        RefShiftOp::InsertRows {
+                            at: *at_row,
+                            count: *count,
+                        },
                         &mut all_cells,
                         &mut affected_sheets,
                         now_ms,
                     )?;
                 }
-                WorkbookEditOp::DeleteRows { sheet_uid, at_row, count } => {
+                WorkbookEditOp::DeleteRows {
+                    sheet_uid,
+                    at_row,
+                    count,
+                } => {
                     if *count == 0 || *count > 1000 {
                         return Err(DbError::InvalidConfig("invalid_count".to_owned()));
                     }
@@ -244,13 +263,20 @@ pub async fn apply_edit_op(
                         wb_id,
                         &sheets,
                         sheet_uid,
-                        RefShiftOp::DeleteRows { at: *at_row, count: *count },
+                        RefShiftOp::DeleteRows {
+                            at: *at_row,
+                            count: *count,
+                        },
                         &mut all_cells,
                         &mut affected_sheets,
                         now_ms,
                     )?;
                 }
-                WorkbookEditOp::InsertCols { sheet_uid, at_col, count } => {
+                WorkbookEditOp::InsertCols {
+                    sheet_uid,
+                    at_col,
+                    count,
+                } => {
                     if *count == 0 || *count > 256 {
                         return Err(DbError::InvalidConfig("invalid_count".to_owned()));
                     }
@@ -271,13 +297,20 @@ pub async fn apply_edit_op(
                         wb_id,
                         &sheets,
                         sheet_uid,
-                        RefShiftOp::InsertCols { at: *at_col, count: *count },
+                        RefShiftOp::InsertCols {
+                            at: *at_col,
+                            count: *count,
+                        },
                         &mut all_cells,
                         &mut affected_sheets,
                         now_ms,
                     )?;
                 }
-                WorkbookEditOp::DeleteCols { sheet_uid, at_col, count } => {
+                WorkbookEditOp::DeleteCols {
+                    sheet_uid,
+                    at_col,
+                    count,
+                } => {
                     if *count == 0 || *count > 256 {
                         return Err(DbError::InvalidConfig("invalid_count".to_owned()));
                     }
@@ -307,7 +340,10 @@ pub async fn apply_edit_op(
                         wb_id,
                         &sheets,
                         sheet_uid,
-                        RefShiftOp::DeleteCols { at: *at_col, count: *count },
+                        RefShiftOp::DeleteCols {
+                            at: *at_col,
+                            count: *count,
+                        },
                         &mut all_cells,
                         &mut affected_sheets,
                         now_ms,
@@ -358,7 +394,9 @@ pub async fn apply_edit_op(
                                                 formula: None,
                                                 value: sc.value.clone(),
                                                 display_text: raw_val,
-                                                number_format: existing.as_ref().and_then(|e| e.number_format.clone()),
+                                                number_format: existing
+                                                    .as_ref()
+                                                    .and_then(|e| e.number_format.clone()),
                                                 style: existing.and_then(|e| e.style),
                                                 spilled_from: None,
                                             },
@@ -382,7 +420,9 @@ pub async fn apply_edit_op(
                                                 formula: shifted_f,
                                                 value: sc.value.clone(),
                                                 display_text: sc.display_text.clone(),
-                                                number_format: existing.as_ref().and_then(|e| e.number_format.clone()),
+                                                number_format: existing
+                                                    .as_ref()
+                                                    .and_then(|e| e.number_format.clone()),
                                                 style: existing.and_then(|e| e.style),
                                                 spilled_from: None,
                                             },
@@ -440,7 +480,9 @@ pub async fn apply_edit_op(
                                             formula: None,
                                             value: CellValue::Number(val),
                                             display_text: txt,
-                                            number_format: seeds[0].as_ref().and_then(|s| s.number_format.clone()),
+                                            number_format: seeds[0]
+                                                .as_ref()
+                                                .and_then(|s| s.number_format.clone()),
                                             style: seeds[0].as_ref().and_then(|s| s.style.clone()),
                                             spilled_from: None,
                                         },
@@ -450,7 +492,11 @@ pub async fn apply_edit_op(
                                     let src_r = sr.r1 + idx as u32;
                                     if let Some(mut cell) = seeds[idx].clone() {
                                         if let Some(f) = cell.formula.as_deref() {
-                                            let shifted = translate_formula_refs(f, r as i32 - src_r as i32, 0);
+                                            let shifted = translate_formula_refs(
+                                                f,
+                                                r as i32 - src_r as i32,
+                                                0,
+                                            );
                                             cell.formula = Some(shifted.clone());
                                             cell.raw = Some(shifted);
                                         }
@@ -516,7 +562,8 @@ pub async fn apply_edit_op(
                                     cell.raw.as_deref()
                                 };
                                 if let Some(src_text) = target_str
-                                    && let Some(updated) = replace_text(src_text, find, replace, *match_case)
+                                    && let Some(updated) =
+                                        replace_text(src_text, find, replace, *match_case)
                                 {
                                     if updated.trim().starts_with('=') {
                                         cell.formula = Some(updated.trim().to_owned());
@@ -527,7 +574,8 @@ pub async fn apply_edit_op(
                                     }
                                     replaced_count += 1;
                                     let sname = sname_map.get(&suid).cloned().unwrap_or_default();
-                                    matched_addresses.push(format!("{sname}!{}", format_cell_address(*r, *c)));
+                                    matched_addresses
+                                        .push(format!("{sname}!{}", format_cell_address(*r, *c)));
                                     affected_sheets.insert(suid.clone());
                                 }
                             }
@@ -618,7 +666,12 @@ pub async fn apply_edit_op(
                 now_ms,
             )?;
             tx.commit()?;
-            Ok((replaced_count, matched_addresses, !undo_stack.is_empty(), false))
+            Ok((
+                replaced_count,
+                matched_addresses,
+                !undo_stack.is_empty(),
+                false,
+            ))
         })
         .await
         .map_err(map_op_err)?;
@@ -645,7 +698,14 @@ pub async fn undo_or_redo(
     is_redo: bool,
     now_ms: i64,
 ) -> Result<WorkbookOpResult, WorkbookError> {
-    verify_lease(edit_lock, &workbook_uid, &actor_uid, lease_token.as_deref(), now_ms).await?;
+    verify_lease(
+        edit_lock,
+        &workbook_uid,
+        &actor_uid,
+        lease_token.as_deref(),
+        now_ms,
+    )
+    .await?;
     let proj_ret = project_uid.clone();
     let wb_ret = workbook_uid.clone();
 
@@ -829,7 +889,10 @@ fn load_wb_header_tx(
     .ok_or_else(|| DbError::InvalidConfig("workbook_not_found".to_owned()))
 }
 
-fn load_sheets_tx(tx: &rusqlite::Transaction<'_>, wb_id: i64) -> Result<Vec<SheetSummary>, DbError> {
+fn load_sheets_tx(
+    tx: &rusqlite::Transaction<'_>,
+    wb_id: i64,
+) -> Result<Vec<SheetSummary>, DbError> {
     let mut stmt = tx.prepare(
         "SELECT sheet_uid, name, position, hidden, tab_color, frozen_rows, frozen_cols, grid_meta_json
          FROM wb_sheets WHERE workbook_id = ?1 ORDER BY position ASC, id ASC",
@@ -1075,7 +1138,17 @@ fn persist_sheets_chunks_tx(
                     (workbook_id, sheet_uid, chunk_row, chunk_col, version, cells_json,
                      non_empty_count, content_hash, created_at_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![wb_id, suid, cr, cc, next_ver, json_str, cmap.len() as i64, hash, now_ms],
+                params![
+                    wb_id,
+                    suid,
+                    cr,
+                    cc,
+                    next_ver,
+                    json_str,
+                    cmap.len() as i64,
+                    hash,
+                    now_ms
+                ],
             )?;
             let cid = tx.last_insert_rowid();
             tx.execute(
@@ -1129,7 +1202,15 @@ fn commit_op_version_tx(
             (version_uid, workbook_id, version, label, manifest_json, dataset_hash,
              is_full_snapshot, created_by_uid, created_at_ms)
          VALUES (?1, ?2, ?3, NULL, ?4, ?5, 0, ?6, ?7)",
-        params![ver_uid, wb_id, next_ver, manifest_json, dataset_hash, actor_uid, now_ms],
+        params![
+            ver_uid,
+            wb_id,
+            next_ver,
+            manifest_json,
+            dataset_hash,
+            actor_uid,
+            now_ms
+        ],
     )?;
     tx.execute(
         "INSERT INTO wb_ops
@@ -1174,12 +1255,20 @@ fn compare_stored_cells(a: Option<&StoredCell>, b: Option<&StoredCell>) -> std::
         (Some(_), None) => Ordering::Less,
         (Some(ca), Some(cb)) => match (&ca.value, &cb.value) {
             (CellValue::Number(x), CellValue::Number(y)) => x.total_cmp(y),
-            _ => ca.display_text.to_lowercase().cmp(&cb.display_text.to_lowercase()),
+            _ => ca
+                .display_text
+                .to_lowercase()
+                .cmp(&cb.display_text.to_lowercase()),
         },
     }
 }
 
-fn replace_text(haystack: &str, needle: &str, replacement: &str, match_case: bool) -> Option<String> {
+fn replace_text(
+    haystack: &str,
+    needle: &str,
+    replacement: &str,
+    match_case: bool,
+) -> Option<String> {
     if match_case {
         if haystack.contains(needle) {
             Some(haystack.replace(needle, replacement))

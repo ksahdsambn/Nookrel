@@ -84,12 +84,11 @@ async fn t129_channel_isolation_locale_rate_limit_cursor_idempotency_and_result_
     let agents = AgentIdentityService::new(pool.clone(), hasher, sessions);
     let creds = CredentialService::new(pool.clone());
     let projects = ProjectService::new(pool.clone());
-    let ext = ExternalOpsService::new(pool.clone(), creds.clone()).with_rate_limit(
-        RateLimitConfig {
+    let ext =
+        ExternalOpsService::new(pool.clone(), creds.clone()).with_rate_limit(RateLimitConfig {
             max_requests: 3,
             window_secs: 10,
-        },
-    );
+        });
 
     let now = 1_760_900_000_000i64;
     let owner_id = seed_human_owner(&pool, "usr-owner-129", "owner129").await;
@@ -203,11 +202,19 @@ async fn t129_channel_isolation_locale_rate_limit_cursor_idempotency_and_result_
     assert_eq!(caller_default_pref.effective_locale, Locale::En); // falls back to agent.locale='en'
     assert_eq!(caller_default_pref.last_used_at_ms, now);
     assert_eq!(caller_default_pref.grants.len(), 1);
-    assert_eq!(caller_default_pref.grants[0].project_uid, proj_1.project_uid);
+    assert_eq!(
+        caller_default_pref.grants[0].project_uid,
+        proj_1.project_uid
+    );
 
     // Explicit request lang `zh-CN` overrides agent.locale='en'
     let caller_zh = ext
-        .verify_rest_caller(&rest_tok.raw_token_once, Some("zh-CN"), "req-v2", Some(now + 100))
+        .verify_rest_caller(
+            &rest_tok.raw_token_once,
+            Some("zh-CN"),
+            "req-v2",
+            Some(now + 100),
+        )
         .await
         .expect("caller zh");
     assert_eq!(caller_zh.effective_locale, Locale::ZhCn);
@@ -260,7 +267,12 @@ async fn t129_channel_isolation_locale_rate_limit_cursor_idempotency_and_result_
     ));
 
     let err_model = ext
-        .verify_rest_caller("sk-proj-fake-model-key-129", None, "req-model-key", Some(now))
+        .verify_rest_caller(
+            "sk-proj-fake-model-key-129",
+            None,
+            "req-model-key",
+            Some(now),
+        )
         .await
         .expect_err("model key on rest");
     assert!(matches!(
@@ -280,11 +292,17 @@ async fn t129_channel_isolation_locale_rate_limit_cursor_idempotency_and_result_
     assert_ne!(p_zh.message, p_en.message);
 
     // 3. Sliding-window rate limit (3 req / 10s)
-    let rl1 = ext.check_rate_limit(&caller_default_pref, Some(now)).expect("rl1");
+    let rl1 = ext
+        .check_rate_limit(&caller_default_pref, Some(now))
+        .expect("rl1");
     assert_eq!(rl1.limit, 3);
     assert_eq!(rl1.remaining, 2);
-    let _rl2 = ext.check_rate_limit(&caller_default_pref, Some(now + 100)).expect("rl2");
-    let rl3 = ext.check_rate_limit(&caller_default_pref, Some(now + 200)).expect("rl3");
+    let _rl2 = ext
+        .check_rate_limit(&caller_default_pref, Some(now + 100))
+        .expect("rl2");
+    let rl3 = ext
+        .check_rate_limit(&caller_default_pref, Some(now + 200))
+        .expect("rl3");
     assert_eq!(rl3.remaining, 0);
     let rl4 = ext
         .check_rate_limit(&caller_default_pref, Some(now + 300))

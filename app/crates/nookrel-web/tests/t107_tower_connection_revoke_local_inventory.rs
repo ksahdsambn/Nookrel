@@ -155,7 +155,10 @@ async fn spawn_mock_tower() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("");
                     if auth != "Bearer mock-ro-token-107" {
-                        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "unauthorized" })));
+                        return (
+                            StatusCode::UNAUTHORIZED,
+                            Json(json!({ "error": "unauthorized" })),
+                        );
                     }
                     r.fetch_add(1, Ordering::SeqCst);
                     (StatusCode::OK, Json(payload))
@@ -320,13 +323,19 @@ async fn t107_tower_readonly_connection_revocation_inventory_and_local_channel()
     assert_eq!(st, StatusCode::OK, "inventory: {inv_res}");
     let inv = &inv_res["inventory"];
     assert_eq!(inv["channel"], "tower_api");
-    assert_eq!(inv["complete_migration_possible"], false, "must not falsely claim complete migration when tables/attachments are restricted");
+    assert_eq!(
+        inv["complete_migration_possible"], false,
+        "must not falsely claim complete migration when tables/attachments are restricted"
+    );
     let cats = inv["categories"].as_array().unwrap();
     assert_eq!(cats.len(), 8, "all 8 resource categories must be reported");
     let tbl_cat = cats.iter().find(|c| c["category"] == "tables").unwrap();
     assert_eq!(tbl_cat["readable"], false);
     assert_eq!(tbl_cat["requires_local_supplement"], true);
-    let att_cat = cats.iter().find(|c| c["category"] == "attachments").unwrap();
+    let att_cat = cats
+        .iter()
+        .find(|c| c["category"] == "attachments")
+        .unwrap();
     assert_eq!(att_cat["count"], 2);
     assert_eq!(att_cat["restricted_count"], 1);
 
@@ -335,7 +344,15 @@ async fn t107_tower_readonly_connection_revocation_inventory_and_local_channel()
     assert_eq!(write_attempts.load(Ordering::SeqCst), 0);
 
     // Verify Nookrel business projects table still has 0 projects (inventory is read-only!)
-    let (st, projs, _) = json_req(&app, "GET", "/api/v1/projects", Some(&admin_cookie), None, None).await;
+    let (st, projs, _) = json_req(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(projs["projects"].as_array().unwrap().len(), 0);
 
@@ -361,9 +378,17 @@ async fn t107_tower_readonly_connection_revocation_inventory_and_local_channel()
         Some(json!({ "connection_uid": conn_uid })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "revoked conn must be blocked: {blocked}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "revoked conn must be blocked: {blocked}"
+    );
     assert_eq!(blocked["code"], "CONNECTION_REVOKED");
-    assert_eq!(read_hits.load(Ordering::SeqCst), 1, "revoked conn must not hit source");
+    assert_eq!(
+        read_hits.load(Ordering::SeqCst),
+        1,
+        "revoked conn must not hit source"
+    );
 
     // 6. Local export file channel remains 100% functional after connection revocation
     let (st, local_inv, _) = json_req(
@@ -389,5 +414,11 @@ async fn t107_tower_readonly_connection_revocation_inventory_and_local_channel()
     assert_eq!(st, StatusCode::OK, "local file inventory: {local_inv}");
     assert_eq!(local_inv["inventory"]["channel"], "local_file");
     assert_eq!(local_inv["inventory"]["complete_migration_possible"], true);
-    assert_eq!(local_inv["inventory"]["categories"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        local_inv["inventory"]["categories"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
 }

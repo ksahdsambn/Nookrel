@@ -173,7 +173,11 @@ async fn t151_http_status_alerts_sanitized_logs_audit_and_degraded_compute() {
             .send()
             .await
             .expect("member get");
-        assert_eq!(r.status().as_u16(), 403, "member must get 403 on {get_path}");
+        assert_eq!(
+            r.status().as_u16(),
+            403,
+            "member must get 403 on {get_path}"
+        );
     }
     for post_path in [
         "/api/v1/admin/status/degraded-mode",
@@ -190,7 +194,11 @@ async fn t151_http_status_alerts_sanitized_logs_audit_and_degraded_compute() {
             .send()
             .await
             .expect("member post");
-        assert_eq!(r.status().as_u16(), 403, "member must get 403 on {post_path}");
+        assert_eq!(
+            r.status().as_u16(),
+            403,
+            "member must get 403 on {post_path}"
+        );
     }
 
     // 2. GET /api/v1/admin/status returns all 12 metrics & 7-part storage breakdown!

@@ -143,7 +143,14 @@ async fn list_projects(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -162,7 +169,11 @@ async fn list_projects(
         Ok(list) => {
             let items: Vec<ProjectDto> = list.into_iter().map(ProjectDto::from).collect();
             with_private_headers(
-                (StatusCode::OK, Json(serde_json::json!({ "projects": items }))).into_response(),
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "projects": items })),
+                )
+                    .into_response(),
             )
         }
         Err(e) => map_project_err(&e, rid),
@@ -193,14 +204,13 @@ async fn create_project(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let input = CreateProjectInput {
         name: body.name,
         description: body.description.unwrap_or_default(),
@@ -218,7 +228,10 @@ async fn create_project(
         .await
     {
         Ok(p) => with_private_headers(
-            (StatusCode::CREATED, Json(serde_json::json!({ "project": ProjectDto::from(p) })))
+            (
+                StatusCode::CREATED,
+                Json(serde_json::json!({ "project": ProjectDto::from(p) })),
+            )
                 .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
@@ -238,7 +251,14 @@ async fn get_project(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -251,7 +271,10 @@ async fn get_project(
         .await
     {
         Ok(p) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "project": ProjectDto::from(p) })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "project": ProjectDto::from(p) })),
+            )
                 .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
@@ -271,7 +294,14 @@ async fn list_project_members(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -297,7 +327,11 @@ async fn list_project_members(
                 })
                 .collect();
             with_private_headers(
-                (StatusCode::OK, Json(serde_json::json!({ "members": items }))).into_response(),
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "members": items })),
+                )
+                    .into_response(),
             )
         }
         Err(e) => map_project_err(&e, rid),
@@ -325,14 +359,13 @@ async fn upsert_project_member(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let kind = body.subject_kind.as_deref().unwrap_or("human");
     let actions = body.granted_actions.as_deref().unwrap_or("read");
     match svc
@@ -350,7 +383,9 @@ async fn upsert_project_member(
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_project_err(&e, rid),
     }
 }
@@ -373,14 +408,13 @@ async fn remove_project_member(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .remove_project_member(
@@ -393,7 +427,9 @@ async fn remove_project_member(
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_project_err(&e, rid),
     }
 }
@@ -410,7 +446,14 @@ async fn list_registered_agents(
         Err(r) => return r,
     };
     let (_sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -458,14 +501,13 @@ async fn update_personal_project_prefs(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .update_personal_project_prefs(
@@ -508,7 +550,14 @@ async fn get_project_home(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -553,14 +602,13 @@ async fn save_project_home(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .save_project_home(
@@ -574,7 +622,11 @@ async fn save_project_home(
         .await
     {
         Ok(version) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "version": version }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "version": version })),
+            )
+                .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
     }
@@ -592,14 +644,13 @@ async fn reset_project_home(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let defaults = default_home_modules();
     match svc
         .projects
@@ -643,14 +694,13 @@ async fn collapse_project_module(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .set_personal_module_collapse(
@@ -662,7 +712,9 @@ async fn collapse_project_module(
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_project_err(&e, rid),
     }
 }
@@ -679,21 +731,23 @@ async fn archive_project(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .archive_project(sess.user_id, &sess.user_uid, &rid, &project_uid, now_ms())
         .await
     {
         Ok(paused_jobs) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "paused_jobs": paused_jobs })))
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "paused_jobs": paused_jobs })),
+            )
                 .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
@@ -712,20 +766,21 @@ async fn restore_archived_project(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .restore_archived_project(sess.user_id, &sess.user_uid, &rid, &project_uid, now_ms())
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_project_err(&e, rid),
     }
 }
@@ -743,7 +798,14 @@ async fn delete_impact_preview(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -756,7 +818,11 @@ async fn delete_impact_preview(
         .await
     {
         Ok(impact) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "impact": impact }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "impact": impact })),
+            )
+                .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
     }
@@ -774,21 +840,24 @@ async fn soft_delete_project(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .projects
         .soft_delete_project(sess.user_id, &sess.user_uid, &rid, &project_uid, now_ms())
         .await
     {
         Ok(trash_uid) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "trash_uid": trash_uid }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "trash_uid": trash_uid })),
+            )
+                .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
     }
@@ -812,14 +881,13 @@ async fn permanent_purge_project(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     if require_recent_reauth(&sess, now_ms(), svc.reauth_max_age_ms).is_err() {
         return api_err(
             StatusCode::FORBIDDEN,
@@ -841,7 +909,9 @@ async fn permanent_purge_project(
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_project_err(&e, rid),
     }
 }
@@ -859,7 +929,14 @@ async fn export_auth_check(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -872,7 +949,11 @@ async fn export_auth_check(
         .await
     {
         Ok(allowed) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "can_export": allowed }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "can_export": allowed })),
+            )
+                .into_response(),
         ),
         Err(e) => map_project_err(&e, rid),
     }

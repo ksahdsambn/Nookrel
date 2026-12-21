@@ -381,7 +381,13 @@ async fn t147_archived_export_verify_reimport_permissions_and_full_recycle_bin()
     // 1. Archive project -> verify authorized export SUCCEEDS (alice with allow_export=1),
     //    while noexp (allow_export=0) gets Forbidden & outsider gets NotFound!
     projects
-        .archive_project(root_id, "usr-root-147", "req-arch-147", &puid, now_ms + 1_000)
+        .archive_project(
+            root_id,
+            "usr-root-147",
+            "req-arch-147",
+            &puid,
+            now_ms + 1_000,
+        )
         .await
         .expect("archive");
 
@@ -429,7 +435,9 @@ async fn t147_archived_export_verify_reimport_permissions_and_full_recycle_bin()
     assert!(!raw_text.contains("secret_pw_hash_never_export"));
 
     // 2. Verify authentic package passes; tampered package MUST fail with ChecksumMismatch!
-    let report = exporter.verify_package_bytes(&pkg_bytes).expect("verify ok");
+    let report = exporter
+        .verify_package_bytes(&pkg_bytes)
+        .expect("verify ok");
     assert!(report.ok);
     assert_eq!(report.missing_items.len(), 1);
 
@@ -438,10 +446,19 @@ async fn t147_archived_export_verify_reimport_permissions_and_full_recycle_bin()
         *last ^= 0xff;
     }
     let tamper_err = exporter
-        .import_project_package("usr-root-147", &tampered, None, "req-tamper", now_ms + 4_000)
+        .import_project_package(
+            "usr-root-147",
+            &tampered,
+            None,
+            "req-tamper",
+            now_ms + 4_000,
+        )
         .await
         .expect_err("tampered must fail");
-    assert!(matches!(tamper_err, ProjectExportError::ChecksumMismatch(_)));
+    assert!(matches!(
+        tamper_err,
+        ProjectExportError::ChecksumMismatch(_)
+    ));
 
     // 3. Re-import package -> intact file SHA-256 + remapped cross-table relations +
     //    pending_permission_confirm (alice does NOT have access until confirmed!)
@@ -556,11 +573,9 @@ async fn t147_archived_export_verify_reimport_permissions_and_full_recycle_bin()
         .list_recycle_bin("usr-root-147", None, None, del_ts + 1_000)
         .await
         .expect("list recycle bin");
-    assert!(
-        bin_items
-            .iter()
-            .any(|i| i.resource_type == "project" && i.resource_uid == batch.target_project_uid && !i.expired)
-    );
+    assert!(bin_items.iter().any(|i| i.resource_type == "project"
+        && i.resource_uid == batch.target_project_uid
+        && !i.expired));
     assert!(
         bin_items
             .iter()
@@ -645,8 +660,7 @@ async fn t147_archived_export_verify_reimport_permissions_and_full_recycle_bin()
                     params![tp],
                     |r| r.get(0),
                 )?;
-                let a: i64 =
-                    conn.query_row("SELECT COUNT(*) FROM audit_logs", [], |r| r.get(0))?;
+                let a: i64 = conn.query_row("SELECT COUNT(*) FROM audit_logs", [], |r| r.get(0))?;
                 Ok((p, a))
             }
         })

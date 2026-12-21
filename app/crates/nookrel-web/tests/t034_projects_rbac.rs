@@ -43,10 +43,11 @@ async fn req_json(
     } else {
         b.body(Body::empty()).unwrap()
     };
-    r.extensions_mut().insert(ConnectInfo(PeerAddr(SocketAddr::new(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        45681,
-    ))));
+    r.extensions_mut()
+        .insert(ConnectInfo(PeerAddr(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            45681,
+        ))));
     let resp = app.clone().oneshot(r).await.unwrap();
     let st = resp.status();
     let hdrs = resp.headers().clone();
@@ -286,8 +287,16 @@ async fn t034_projects_duplicate_names_private_isolation_invite_grants_and_agent
     let ed_cookie = cookie_of(&ehdrs);
 
     // Invited editor sees ONLY p1 (editor), NOT p2!
-    let (st, _, elist) =
-        req_json(&app, "GET", "/api/v1/projects", Some(&ed_cookie), None, None, None).await;
+    let (st, _, elist) = req_json(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&ed_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     let eprojs = elist["projects"].as_array().unwrap();
     assert_eq!(eprojs.len(), 1);
@@ -382,7 +391,11 @@ async fn t034_projects_duplicate_names_private_isolation_invite_grants_and_agent
     .await;
     assert_eq!(st, StatusCode::OK);
     let members = mlist["members"].as_array().unwrap();
-    assert!(members.iter().any(|m| m["subject_uid"] == created_agent.agent_uid && m["subject_kind"] == "agent"));
+    assert!(
+        members
+            .iter()
+            .any(|m| m["subject_uid"] == created_agent.agent_uid && m["subject_kind"] == "agent")
+    );
 
     // 5. Positive & negative Browser Agent HTTP regression (T160):
     // Seed one document in authorized p1 and one in unauthorized p2, then verify BOTH
@@ -578,7 +591,10 @@ async fn t034_projects_duplicate_names_private_isolation_invite_grants_and_agent
         .await;
         assert_eq!(st, StatusCode::OK);
         let ok_hits = s_ok["hits"].as_array().unwrap();
-        assert!(!ok_hits.is_empty(), "Browser Agent search MUST find authorized p1 doc");
+        assert!(
+            !ok_hits.is_empty(),
+            "Browser Agent search MUST find authorized p1 doc"
+        );
         assert!(ok_hits.iter().all(|h| h["project_uid"] == p1_uid));
 
         let (st, _, s_deny) = req_json(
@@ -603,7 +619,11 @@ async fn t034_projects_duplicate_names_private_isolation_invite_grants_and_agent
         ] {
             let (st, _, nav_body) =
                 req_json(&app, "GET", nav_path, Some(agent_cookie), None, None, None).await;
-            assert_eq!(st, StatusCode::OK, "nav {nav_path} failed for Browser Agent");
+            assert_eq!(
+                st,
+                StatusCode::OK,
+                "nav {nav_path} failed for Browser Agent"
+            );
             assert!(
                 !nav_body.to_string().contains(&p2_uid),
                 "nav {nav_path} leaked unauthorized project {p2_uid}"

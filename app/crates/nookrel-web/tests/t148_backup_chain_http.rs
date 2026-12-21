@@ -461,8 +461,8 @@ async fn t148_http_admin_backup_chain_replication_offline_export_and_prune() {
     let audit_actions: Vec<String> = services
         .pool
         .read(|conn| {
-            let mut stmt =
-                conn.prepare("SELECT DISTINCT action FROM audit_logs WHERE action LIKE 'backup.%'")?;
+            let mut stmt = conn
+                .prepare("SELECT DISTINCT action FROM audit_logs WHERE action LIKE 'backup.%'")?;
             let rows = stmt
                 .query_map([], |r| r.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?;

@@ -145,7 +145,15 @@ async fn seed_preauth(
                 50, 100, 3600,
                 'active', 'usr-owner-133', ?6, ?7, ?7
              )",
-            params![&pruid, project_id, &puid, &auid, &acts, now + 3_600_000, now],
+            params![
+                &pruid,
+                project_id,
+                &puid,
+                &auid,
+                &acts,
+                now + 3_600_000,
+                now
+            ],
         )?;
         Ok(())
     })
@@ -678,10 +686,7 @@ async fn t133_headless_workbooks_full_lifecycle_conflicts_recalc_verify_versions
         .await
         .expect("save version");
     assert_eq!(saved_v.version.version, v_after_recalc + 1);
-    assert_eq!(
-        saved_v.version.label.as_deref(),
-        Some("Q4 Final Snapshot")
-    );
+    assert_eq!(saved_v.version.label.as_deref(), Some("Q4 Final Snapshot"));
     assert!(saved_v.version.is_full_snapshot);
 
     let versions = ext
@@ -689,11 +694,13 @@ async fn t133_headless_workbooks_full_lifecycle_conflicts_recalc_verify_versions
         .await
         .expect("list versions");
     assert_eq!(versions.current_version, saved_v.version.version);
-    assert!(versions
-        .versions
-        .iter()
-        .any(|v| v.version == saved_v.version.version
-            && v.label.as_deref() == Some("Q4 Final Snapshot")));
+    assert!(
+        versions
+            .versions
+            .iter()
+            .any(|v| v.version == saved_v.version.version
+                && v.label.as_deref() == Some("Q4 Final Snapshot"))
+    );
 
     // ------------------------------------------------------------------------
     // 7. Export XLSX (calamine + OOXML verified editable!) & PDF + allow_export deny

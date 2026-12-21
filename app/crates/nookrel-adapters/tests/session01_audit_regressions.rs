@@ -4,7 +4,9 @@ use nookrel_adapters::account_recovery::{
 };
 use nookrel_adapters::agent_identity::{AgentError, AgentIdentityService};
 use nookrel_adapters::auth::{AuthError, AuthService, LoginRateLimiter, RateLimitConfig};
-use nookrel_adapters::authz::{Action, AuthzDecision, PolicyFlags, ProjectRole, SubjectContext, evaluate_policy};
+use nookrel_adapters::authz::{
+    Action, AuthzDecision, PolicyFlags, ProjectRole, SubjectContext, evaluate_policy,
+};
 use nookrel_adapters::bootstrap::{BootstrapService, InitRequest};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::edit_lock::EditLockService;
@@ -62,7 +64,9 @@ fn audit_ssrf_ipv4_mapped_ipv6_and_url_parser_differentials() {
 
     // Query string on approved host works cleanly
     let pub_ip: IpAddr = "93.184.216.34".parse().unwrap();
-    assert!(validate_outbound_target("https://api.approved.test?foo=1", &[pub_ip], &policy).is_ok());
+    assert!(
+        validate_outbound_target("https://api.approved.test?foo=1", &[pub_ip], &policy).is_ok()
+    );
 
     // Backslash authority differential MUST be rejected
     assert!(matches!(
@@ -111,7 +115,10 @@ fn audit_agent_rbac_role_ceiling_cannot_be_bypassed() {
         evaluate_policy(&escalated_agent, Action::ViewProject),
         AuthzDecision::Deny(_)
     ));
-    escalated_agent.flags.agent_granted_actions.insert(Action::ViewProject);
+    escalated_agent
+        .flags
+        .agent_granted_actions
+        .insert(Action::ViewProject);
     assert_eq!(
         evaluate_policy(&escalated_agent, Action::ViewProject),
         AuthzDecision::Allow
@@ -163,16 +170,24 @@ async fn audit_lockout_switch_idor_smtp_crlf_agent_disable_and_version_diff() {
 
     // 1. Account lockout cannot be bypassed by switching username -> bound email!
     assert_eq!(
-        auth.authenticate("f1", "bob_aud", "wrong1", "10.0.0.1", 1_000).await,
+        auth.authenticate("f1", "bob_aud", "wrong1", "10.0.0.1", 1_000)
+            .await,
         Err(AuthError::InvalidCredentials)
     );
     assert_eq!(
-        auth.authenticate("f2", "bob_aud", "wrong2", "10.0.0.1", 1_100).await,
+        auth.authenticate("f2", "bob_aud", "wrong2", "10.0.0.1", 1_100)
+            .await,
         Err(AuthError::InvalidCredentials)
     );
     assert!(matches!(
-        auth.authenticate("f3", "bob@audit.test", "BobPassword#2026", "10.0.0.1", 1_200)
-            .await,
+        auth.authenticate(
+            "f3",
+            "bob@audit.test",
+            "BobPassword#2026",
+            "10.0.0.1",
+            1_200
+        )
+        .await,
         Err(AuthError::RateLimited { .. })
     ));
 
@@ -218,8 +233,14 @@ async fn audit_lockout_switch_idor_smtp_crlf_agent_disable_and_version_diff() {
         .unwrap();
     agents.disable_web_account(ag.id, 71_200).await.unwrap();
     assert_eq!(
-        auth.authenticate("ag-direct", "bot_aud_web", "BotWebPass#2026", "10.0.0.3", 71_300)
-            .await,
+        auth.authenticate(
+            "ag-direct",
+            "bot_aud_web",
+            "BotWebPass#2026",
+            "10.0.0.3",
+            71_300
+        )
+        .await,
         Err(AuthError::InvalidCredentials)
     );
     assert_eq!(
@@ -285,9 +306,19 @@ async fn audit_lockout_switch_idor_smtp_crlf_agent_disable_and_version_diff() {
         )
         .await
         .unwrap();
-    let _c = queue.claim_next("w1", 80_000, 1_000).await.unwrap().unwrap();
+    let _c = queue
+        .claim_next("w1", 80_000, 1_000)
+        .await
+        .unwrap()
+        .unwrap();
     // Lease expires at 81_000 -> next claim_next dead-letters it instead of reclaiming forever!
-    assert!(queue.claim_next("w2", 82_000, 1_000).await.unwrap().is_none());
+    assert!(
+        queue
+            .claim_next("w2", 82_000, 1_000)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(queue.get_job(&jid).await.unwrap().status, "dead_letter");
 
     // 7. LCS diff_versions detects duplicate-line addition accurately

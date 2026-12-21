@@ -139,10 +139,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 #[tokio::test]
@@ -282,7 +279,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         Some(json!({ "config": sensitive_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "configure sensitive policy failed: {pol_res}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "configure sensitive policy failed: {pol_res}"
+    );
 
     // Second table with sensitive PRIMARY field to verify task record-links redaction
     let (st, _, tbl2) = send_json(
@@ -355,7 +356,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create vault record failed: {rec2_resp}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create vault record failed: {rec2_resp}"
+    );
     let ruid2 = rec2_resp["record"]["record_uid"]
         .as_str()
         .unwrap()
@@ -410,7 +415,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         Some(json!({ "task_uid": tuid_a })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "link vault record failed: {link2_ok}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "link vault record failed: {link2_ok}"
+    );
 
     // Cross-project task linkage MUST be rejected with 404 and zero cross-project leak
     let (st, _, raw_cross, _cross_body) = send_json_raw(
@@ -442,7 +451,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "owner task record-links failed: {raw_own_links}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "owner task record-links failed: {raw_own_links}"
+    );
     let own_arr = own_links["links"].as_array().unwrap();
     assert_eq!(own_arr.len(), 2);
     assert!(raw_own_links.contains("Launch Record Alpha"));
@@ -457,7 +470,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "viewer task record-links failed: {raw_vw_links}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "viewer task record-links failed: {raw_vw_links}"
+    );
     assert!(
         !raw_vw_links.contains(vault_secret),
         "viewer task record-links MUST NOT leak sensitive primary field value"
@@ -570,7 +587,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "owner get_record_detail failed: {raw_own_det}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "owner get_record_detail failed: {raw_own_det}"
+    );
     assert_eq!(own_det["record"]["record_uid"], ruid);
     assert_eq!(own_det["record"]["version"], json!(2));
     assert_eq!(
@@ -606,7 +627,11 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "viewer get_record_detail failed: {raw_vw_det}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "viewer get_record_detail failed: {raw_vw_det}"
+    );
     assert!(
         !raw_vw_det.contains(secret_v1),
         "viewer detail MUST NOT contain v1 plaintext secret"
@@ -676,7 +701,12 @@ async fn t068_record_detail_task_links_history_sensitive_and_revocation() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(det_after_unlink["linked_tasks"].as_array().unwrap().is_empty());
+    assert!(
+        det_after_unlink["linked_tasks"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     let (st, _, task_links_after) = send_json(
         &app,

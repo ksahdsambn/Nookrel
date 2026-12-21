@@ -18,9 +18,7 @@ use nookrel_adapters::table_fields::{
     extract_sensitive_policy,
 };
 use nookrel_adapters::table_formula::{FormulaError, FormulaService, FormulaUnprocessableError};
-use nookrel_adapters::table_relations::{
-    CreateRelationFieldInput, RelationError,
-};
+use nookrel_adapters::table_relations::{CreateRelationFieldInput, RelationError};
 use nookrel_adapters::table_views::{
     ActorContext, BatchPreviewRequest, CalendarQueryInput, CalendarRescheduleInput,
     CreateViewInput, FilterGroup, MoveKanbanCardInput, RecordQueryInput, RetryFailedBatchInput,
@@ -551,7 +549,13 @@ pub(crate) fn map_table_view_err(err: TableViewError, rid: &str) -> Response {
             } else {
                 "auth.error.forbidden"
             };
-            api_err(StatusCode::FORBIDDEN, "FORBIDDEN", msg_id, msg, rid.to_owned())
+            api_err(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                msg_id,
+                msg,
+                rid.to_owned(),
+            )
         }
         TableViewError::ArchivedReadOnly => api_err(
             StatusCode::CONFLICT,
@@ -655,7 +659,9 @@ fn map_lock_err(err: EditLockError, rid: &str) -> Response {
             },
             rid,
         ),
-        EditLockError::LeaseInvalidOrExpired => map_table_err(TableError::LeaseInvalidOrExpired, rid),
+        EditLockError::LeaseInvalidOrExpired => {
+            map_table_err(TableError::LeaseInvalidOrExpired, rid)
+        }
         EditLockError::TakeoverReasonRequired => {
             map_table_err(TableError::TakeoverReasonRequired, rid)
         }
@@ -962,23 +968,37 @@ async fn list_tables(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     match services.tables.list_tables(&project_uid).await {
-        Ok(tables) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "tables": tables }))).into_response())
-        }
+        Ok(tables) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "tables": tables }))).into_response(),
+        ),
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -996,16 +1016,30 @@ async fn create_table(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1039,16 +1073,30 @@ async fn get_table(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1073,16 +1121,30 @@ async fn rename_table(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1118,16 +1180,30 @@ async fn delete_table(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1136,7 +1212,9 @@ async fn delete_table(
         .delete_table(&project_uid, &table_uid, &sess.user_uid)
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response()),
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response())
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -1154,16 +1232,30 @@ async fn duplicate_structure(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1191,20 +1283,38 @@ async fn storage_stats(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
-    match services.tables.storage_stats(&project_uid, &table_uid).await {
+    match services
+        .tables
+        .storage_stats(&project_uid, &table_uid)
+        .await
+    {
         Ok(stats) => {
             with_private_headers((StatusCode::OK, Json(json!({ "stats": stats }))).into_response())
         }
@@ -1224,23 +1334,41 @@ async fn list_leases(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
-    match services.tables.list_table_leases(&project_uid, &table_uid).await {
-        Ok(leases) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "leases": leases }))).into_response())
-        }
+    match services
+        .tables
+        .list_table_leases(&project_uid, &table_uid)
+        .await
+    {
+        Ok(leases) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "leases": leases }))).into_response(),
+        ),
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -1258,16 +1386,30 @@ async fn acquire_schema_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1316,16 +1458,30 @@ async fn renew_schema_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1337,7 +1493,11 @@ async fn renew_schema_lease(
         .await
     {
         Ok(exp) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "ok": true, "expires_at_ms": exp }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "expires_at_ms": exp })),
+            )
+                .into_response(),
         ),
         Err(e) => map_lock_err(e, &rid),
     }
@@ -1356,22 +1516,42 @@ async fn release_schema_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let rkey = table_schema_resource_key(&table_uid);
-    match services.edit_lock.release_lease(&rkey, &req.lease_token).await {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response()),
+    match services
+        .edit_lock
+        .release_lease(&rkey, &req.lease_token)
+        .await
+    {
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response())
+        }
         Err(e) => map_lock_err(e, &rid),
     }
 }
@@ -1389,16 +1569,30 @@ async fn takeover_schema_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1469,16 +1663,30 @@ async fn acquire_record_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1488,7 +1696,12 @@ async fn acquire_record_lease(
         .await
     {
         Ok(true) => {}
-        Ok(false) => return map_table_err(TableError::NotFound("table.record.not_found".to_owned()), &rid),
+        Ok(false) => {
+            return map_table_err(
+                TableError::NotFound("table.record.not_found".to_owned()),
+                &rid,
+            );
+        }
         Err(e) => return map_table_err(e, &rid),
     }
     let ttl = body
@@ -1533,16 +1746,30 @@ async fn renew_record_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1554,7 +1781,11 @@ async fn renew_record_lease(
         .await
     {
         Ok(exp) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "ok": true, "expires_at_ms": exp }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "expires_at_ms": exp })),
+            )
+                .into_response(),
         ),
         Err(e) => map_lock_err(e, &rid),
     }
@@ -1573,22 +1804,42 @@ async fn release_record_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let rkey = table_record_resource_key(&table_uid, &record_uid);
-    match services.edit_lock.release_lease(&rkey, &req.lease_token).await {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response()),
+    match services
+        .edit_lock
+        .release_lease(&rkey, &req.lease_token)
+        .await
+    {
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response())
+        }
         Err(e) => map_lock_err(e, &rid),
     }
 }
@@ -1606,16 +1857,30 @@ async fn takeover_record_lease(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1639,7 +1904,12 @@ async fn takeover_record_lease(
         .await
     {
         Ok(true) => {}
-        Ok(false) => return map_table_err(TableError::NotFound("table.record.not_found".to_owned()), &rid),
+        Ok(false) => {
+            return map_table_err(
+                TableError::NotFound("table.record.not_found".to_owned()),
+                &rid,
+            );
+        }
         Err(e) => return map_table_err(e, &rid),
     }
     let ttl = req.ttl_ms.unwrap_or(DEFAULT_TABLE_LEASE_TTL_MS);
@@ -1692,16 +1962,30 @@ async fn add_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1760,16 +2044,30 @@ async fn update_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1864,16 +2162,30 @@ async fn aggregate_currency_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1922,16 +2234,30 @@ async fn rename_select_option(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -1950,9 +2276,9 @@ async fn rename_select_option(
         )
         .await
     {
-        Ok(res) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "result": res }))).into_response(),
-        ),
+        Ok(res) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "result": res }))).into_response())
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -1969,16 +2295,30 @@ async fn preview_select_option_impact(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2021,16 +2361,30 @@ async fn delete_or_merge_select_option(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2062,9 +2416,9 @@ async fn delete_or_merge_select_option(
         )
         .await
     {
-        Ok(res) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "result": res }))).into_response(),
-        ),
+        Ok(res) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "result": res }))).into_response())
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -2082,16 +2436,30 @@ async fn reorder_fields(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2135,16 +2503,30 @@ async fn list_reference_candidates(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2176,16 +2558,30 @@ async fn list_records(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2226,16 +2622,30 @@ async fn list_records_channel_view(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2332,16 +2742,30 @@ async fn set_primary_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2378,16 +2802,30 @@ async fn preview_field_type_conversion(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2464,16 +2902,30 @@ async fn commit_field_type_conversion(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2524,16 +2976,30 @@ async fn list_field_dependencies(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2543,7 +3009,11 @@ async fn list_field_dependencies(
         .await
     {
         Ok(dependencies) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "dependencies": dependencies }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "dependencies": dependencies })),
+            )
+                .into_response(),
         ),
         Err(e) => map_table_err(e, &rid),
     }
@@ -2562,16 +3032,30 @@ async fn register_field_dependency(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2589,7 +3073,11 @@ async fn register_field_dependency(
         .await
     {
         Ok(dependency) => with_private_headers(
-            (StatusCode::CREATED, Json(json!({ "dependency": dependency }))).into_response(),
+            (
+                StatusCode::CREATED,
+                Json(json!({ "dependency": dependency })),
+            )
+                .into_response(),
         ),
         Err(e) => map_table_err(e, &rid),
     }
@@ -2607,16 +3095,30 @@ async fn preview_delete_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2645,16 +3147,30 @@ async fn delete_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2706,16 +3222,30 @@ async fn create_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2750,16 +3280,30 @@ async fn batch_records(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2794,16 +3338,30 @@ async fn update_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2841,16 +3399,30 @@ async fn delete_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2868,7 +3440,9 @@ async fn delete_record(
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response()),
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "ok": true }))).into_response())
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -2886,16 +3460,30 @@ async fn reorder_records(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2928,16 +3516,30 @@ async fn get_grid_layout(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2966,16 +3568,30 @@ async fn put_grid_layout(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -2990,9 +3606,9 @@ async fn put_grid_layout(
         .put_grid_layout(&project_uid, &table_uid, sess.user_id, layout)
         .await
     {
-        Ok(saved) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "layout": saved }))).into_response(),
-        ),
+        Ok(saved) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "layout": saved }))).into_response())
+        }
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -3010,13 +3626,21 @@ async fn query_records(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3048,13 +3672,21 @@ async fn get_record_detail(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3087,13 +3719,21 @@ async fn add_record_comment(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3135,13 +3775,21 @@ async fn attach_file_to_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3187,13 +3835,21 @@ async fn link_task_to_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3227,13 +3883,21 @@ async fn unlink_task_from_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: sess.user_id,
         actor_uid: sess.user_uid,
@@ -3269,7 +3933,14 @@ async fn preview_batch_update(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3308,7 +3979,14 @@ async fn get_batch_job(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -3347,7 +4025,14 @@ async fn commit_batch_update(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3386,7 +4071,14 @@ async fn export_batch_errors_csv(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -3449,7 +4141,14 @@ async fn retry_failed_batch_items(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3508,7 +4207,14 @@ async fn list_views(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -3550,7 +4256,14 @@ async fn create_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3592,7 +4305,14 @@ async fn update_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3633,7 +4353,14 @@ async fn delete_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3654,9 +4381,9 @@ async fn delete_view(
         .delete_view(&project_uid, &table_uid, &view_uid, &actor)
         .await
     {
-        Ok(()) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "deleted": true }))).into_response(),
-        ),
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "deleted": true }))).into_response())
+        }
         Err(e) => map_table_view_err(e, &rid),
     }
 }
@@ -3675,7 +4402,14 @@ async fn duplicate_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3740,7 +4474,14 @@ async fn set_default_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3804,7 +4545,14 @@ async fn toggle_favorite_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3866,7 +4614,14 @@ async fn query_kanban_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -3929,7 +4684,14 @@ async fn move_kanban_card(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -3975,7 +4737,14 @@ async fn query_calendar_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -4031,7 +4800,14 @@ async fn reschedule_calendar_record(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -4077,7 +4853,14 @@ async fn query_gallery_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -4123,7 +4906,14 @@ async fn get_form_view_schema(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -4163,7 +4953,14 @@ async fn submit_form_view(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &services, &jar, &headers, &extensions, true, false, &rid,
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
     )
     .await
     {
@@ -4293,16 +5090,30 @@ async fn create_relation_field(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4342,22 +5153,41 @@ async fn list_record_relations(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Read)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Read,
+        )
         .await
     {
         Ok(v) => v,
@@ -4388,22 +5218,41 @@ async fn set_record_relations(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let edit_viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Edit)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Edit,
+        )
         .await
     {
         Ok(v) => v,
@@ -4441,7 +5290,12 @@ async fn set_record_relations(
     }
     let viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Read)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Read,
+        )
         .await
     {
         Ok(v) => v,
@@ -4472,22 +5326,41 @@ async fn unlink_record_relations(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let edit_viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Edit)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Edit,
+        )
         .await
     {
         Ok(v) => v,
@@ -4523,7 +5396,12 @@ async fn unlink_record_relations(
     }
     let viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Read)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Read,
+        )
         .await
     {
         Ok(v) => v,
@@ -4553,16 +5431,30 @@ async fn restore_record(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4571,9 +5463,9 @@ async fn restore_record(
         .restore_record(&project_uid, &table_uid, &record_uid, &sess.user_uid)
         .await
     {
-        Ok(record) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "record": record }))).into_response())
-        }
+        Ok(record) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "record": record }))).into_response(),
+        ),
         Err(e) => map_table_err(e, &rid),
     }
 }
@@ -4645,16 +5537,30 @@ async fn get_formula_catalog(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4678,22 +5584,41 @@ async fn validate_formula(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Read)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Read,
+        )
         .await
     {
         Ok(v) => v,
@@ -4727,16 +5652,30 @@ async fn get_field_formula(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4745,9 +5684,9 @@ async fn get_field_formula(
         .get_field_formula(&project_uid, &table_uid, &field_uid)
         .await
     {
-        Ok(formula) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "formula": formula }))).into_response())
-        }
+        Ok(formula) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "formula": formula }))).into_response(),
+        ),
         Err(e) => map_formula_err(e, &rid),
     }
 }
@@ -4765,16 +5704,30 @@ async fn put_field_formula(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4789,9 +5742,9 @@ async fn put_field_formula(
         )
         .await
     {
-        Ok(formula) => {
-            with_private_headers((StatusCode::OK, Json(json!({ "formula": formula }))).into_response())
-        }
+        Ok(formula) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "formula": formula }))).into_response(),
+        ),
         Err(e) => map_formula_err(e, &rid),
     }
 }
@@ -4837,16 +5790,30 @@ async fn recalc_formulas(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, true, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, true, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
     {
         return r;
     }
@@ -4879,22 +5846,41 @@ async fn get_record_computed_state(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) =
-        match require_active_session(&state, &services, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(v) => v,
-            Err(r) => return r,
-        };
-    if let Err(r) =
-        require_project_access(&services, &project_uid, sess.user_id, &sess.user_uid, false, &rid)
-            .await
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        false,
+        &rid,
+    )
+    .await
     {
         return r;
     }
     let viewer = match services
         .table_relations
-        .resolve_viewer_context(&project_uid, sess.user_id, &sess.user_uid, OperationMode::Read)
+        .resolve_viewer_context(
+            &project_uid,
+            sess.user_id,
+            &sess.user_uid,
+            OperationMode::Read,
+        )
         .await
     {
         Ok(v) => v,

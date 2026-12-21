@@ -102,10 +102,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn add_field(
@@ -211,7 +208,11 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create TableA failed: {tbl_a_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create TableA failed: {tbl_a_body}"
+    );
     let tbl_a = tbl_a_body["table"]["table_uid"]
         .as_str()
         .unwrap()
@@ -473,7 +474,11 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "sensitive validate failed: {sens_preview}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "sensitive validate failed: {sens_preview}"
+    );
     assert_eq!(sens_preview["valid"], true);
     assert_eq!(
         sens_preview["preview"],
@@ -507,16 +512,28 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         Some(json!({ "expression": "{Price} * {Qty}" })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "save Total formula failed: {saved_total}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "save Total formula failed: {saved_total}"
+    );
     let canonical_total = format!("({{{fld_price}}} * {{{fld_qty}}})");
     assert_eq!(saved_total["formula"]["field_uid"], fld_total);
     assert_eq!(
         saved_total["formula"]["canonical_expression"],
         canonical_total
     );
-    assert_eq!(saved_total["formula"]["display_expression"], "({Price} * {Qty})");
+    assert_eq!(
+        saved_total["formula"]["display_expression"],
+        "({Price} * {Qty})"
+    );
     assert_eq!(saved_total["formula"]["return_type"], "currency");
-    assert!(!saved_total["formula"]["ast_json"].as_str().unwrap().is_empty());
+    assert!(
+        !saved_total["formula"]["ast_json"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
     assert!(saved_total["formula"]["updated_at_ms"].as_i64().unwrap() > 0);
     assert_eq!(
         saved_total["formula"]["dependencies"]
@@ -569,8 +586,7 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(
-        after_rename["formula"]["canonical_expression"],
-        canonical_total,
+        after_rename["formula"]["canonical_expression"], canonical_total,
         "canonical_expression must preserve stable field UID after rename"
     );
     assert_eq!(
@@ -606,9 +622,19 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
     // 7. Syntax / unknown function / wrong arity diagnostics with exact line & col + zh/en
     //    AND PUT rejects with 422 WITHOUT overwriting previous valid formula!
     let error_cases = [
-        ("{Unit Price} +\n  UNKNOWN_FN(1)", "formula.unknown_function", 2usize, 3usize),
+        (
+            "{Unit Price} +\n  UNKNOWN_FN(1)",
+            "formula.unknown_function",
+            2usize,
+            3usize,
+        ),
         ("ROUND({Qty})", "formula.arity_too_few", 1usize, 1usize),
-        ("ROUND({Qty}, 2, 3)", "formula.arity_too_many", 1usize, 1usize),
+        (
+            "ROUND({Qty}, 2, 3)",
+            "formula.arity_too_many",
+            1usize,
+            1usize,
+        ),
         ("1 + * 2", "formula.unexpected_token", 1usize, 5usize),
     ];
     for (expr, expected_code, exp_line, exp_col) in error_cases {
@@ -623,7 +649,10 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         .await;
         assert_eq!(st, StatusCode::OK, "validate err case failed: {v_err}");
         assert_eq!(v_err["valid"], false, "expected valid=false for {expr}");
-        assert_eq!(v_err["error"]["code"], expected_code, "wrong code for {expr}: {v_err}");
+        assert_eq!(
+            v_err["error"]["code"], expected_code,
+            "wrong code for {expr}: {v_err}"
+        );
         assert_eq!(
             v_err["error"]["line"], exp_line,
             "wrong line for {expr}: {v_err}"
@@ -632,8 +661,18 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
             v_err["error"]["col"], exp_col,
             "wrong col for {expr}: {v_err}"
         );
-        assert!(!v_err["error"]["message_zh"].as_str().unwrap_or("").is_empty());
-        assert!(!v_err["error"]["message_en"].as_str().unwrap_or("").is_empty());
+        assert!(
+            !v_err["error"]["message_zh"]
+                .as_str()
+                .unwrap_or("")
+                .is_empty()
+        );
+        assert!(
+            !v_err["error"]["message_en"]
+                .as_str()
+                .unwrap_or("")
+                .is_empty()
+        );
 
         let (st, _, put_err) = send_json(
             &app,
@@ -665,7 +704,10 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(still_valid["formula"]["canonical_expression"], canonical_total);
+    assert_eq!(
+        still_valid["formula"]["canonical_expression"],
+        canonical_total
+    );
 
     // 8. Same-table cycle (F1 -> F2 -> F1)
     let fld_f1 = add_field(
@@ -711,10 +753,7 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(same_cyc_val["valid"], false);
-    assert_eq!(
-        same_cyc_val["cycle_path"],
-        json!([fld_f2, fld_f1, fld_f2])
-    );
+    assert_eq!(same_cyc_val["cycle_path"], json!([fld_f2, fld_f1, fld_f2]));
     assert_eq!(
         same_cyc_val["cycle_path_display"],
         "TableA.F2 -> TableA.F1 -> TableA.F2"
@@ -735,10 +774,7 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         StatusCode::UNPROCESSABLE_ENTITY,
         "same-table cycle PUT must return 422: {same_cyc_put}"
     );
-    assert_eq!(
-        same_cyc_put["cycle_path"],
-        json!([fld_f2, fld_f1, fld_f2])
-    );
+    assert_eq!(same_cyc_put["cycle_path"], json!([fld_f2, fld_f1, fld_f2]));
     assert_eq!(
         same_cyc_put["cycle_path_display"],
         "TableA.F2 -> TableA.F1 -> TableA.F2"
@@ -755,7 +791,10 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(f2_get["formula"].is_null(), "cyclic F2 must not be persisted");
+    assert!(
+        f2_get["formula"].is_null(),
+        "cyclic F2 must not be persisted"
+    );
 
     // 9. Cross-table cycle: TableA.FA -> Relation -> TableB.FB -> Relation -> TableA.FA
     let (st, _, tbl_b_body) = send_json(
@@ -770,7 +809,11 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create TableB failed: {tbl_b_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create TableB failed: {tbl_b_body}"
+    );
     let tbl_b = tbl_b_body["table"]["table_uid"]
         .as_str()
         .unwrap()
@@ -792,7 +835,11 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create relation failed: {rel_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create relation failed: {rel_body}"
+    );
 
     let fld_fa = add_field(
         &app,
@@ -846,12 +893,13 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "cross-table validate failed: {x_cyc_val}");
-    assert_eq!(x_cyc_val["valid"], false);
     assert_eq!(
-        x_cyc_val["cycle_path"],
-        json!([fld_fb, fld_fa, fld_fb])
+        st,
+        StatusCode::OK,
+        "cross-table validate failed: {x_cyc_val}"
     );
+    assert_eq!(x_cyc_val["valid"], false);
+    assert_eq!(x_cyc_val["cycle_path"], json!([fld_fb, fld_fa, fld_fb]));
     assert_eq!(
         x_cyc_val["cycle_path_display"],
         "TableB.FB -> TableA.FA -> TableB.FB"
@@ -872,10 +920,7 @@ async fn t077_formula_catalog_rename_resilience_diagnostics_cycles_and_rbac() {
         StatusCode::UNPROCESSABLE_ENTITY,
         "cross-table cycle PUT must return 422: {x_cyc_put}"
     );
-    assert_eq!(
-        x_cyc_put["cycle_path"],
-        json!([fld_fb, fld_fa, fld_fb])
-    );
+    assert_eq!(x_cyc_put["cycle_path"], json!([fld_fb, fld_fa, fld_fb]));
     assert_eq!(
         x_cyc_put["cycle_path_display"],
         "TableB.FB -> TableA.FA -> TableB.FB"

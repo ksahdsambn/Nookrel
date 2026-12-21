@@ -229,9 +229,7 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), VolumeMigrationErr
     }
     let tmp = path.with_file_name(format!(
         ".{}.tmp-{}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file"),
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
         rand_hex(6)?
     ));
     {
@@ -363,11 +361,7 @@ pub struct VolumeMigrationService {
 }
 
 impl VolumeMigrationService {
-    pub fn new(
-        pool: Arc<DbPool>,
-        governance: GovernanceService,
-        restore: RestoreService,
-    ) -> Self {
+    pub fn new(pool: Arc<DbPool>, governance: GovernanceService, restore: RestoreService) -> Self {
         Self {
             pool,
             governance,
@@ -464,11 +458,7 @@ impl VolumeMigrationService {
         // Sync independent preservation sidecar & run WAL TRUNCATE checkpoint!
         let _ = self.restore.sync_preservation_sidecar(now_ms).await;
         let chk = self.pool.checkpoint_truncate().await?;
-        let auth_generation = self
-            .governance
-            .current_auth_generation()
-            .await
-            .unwrap_or(1);
+        let auth_generation = self.governance.current_auth_generation().await.unwrap_or(1);
 
         Ok(MigrationPrepareResponseDto {
             ok: true,
@@ -520,9 +510,7 @@ pub async fn execute_volume_migration(
 
     // Validate source & target volume identity (reject foreign target volume ID!)
     let src_identity = read_volume_identity(&req.source_data_dir)?.ok_or_else(|| {
-        VolumeMigrationError::WrongVolumeId(format!(
-            "source volume missing {VOLUME_MARKER_FILE}"
-        ))
+        VolumeMigrationError::WrongVolumeId(format!("source volume missing {VOLUME_MARKER_FILE}"))
     })?;
     if req.fault == MigrationFaultInjection::WrongVolumeId {
         return Err(VolumeMigrationError::WrongVolumeId(
@@ -571,7 +559,12 @@ pub async fn execute_volume_migration(
         .to_owned();
 
     let mut pre_files = Vec::new();
-    collect_relative_files(&req.source_data_dir, &req.source_data_dir, None, &mut pre_files)?;
+    collect_relative_files(
+        &req.source_data_dir,
+        &req.source_data_dir,
+        None,
+        &mut pre_files,
+    )?;
     let mut estimated_bytes = 0u64;
     for rel in &pre_files {
         if let Ok(m) = fs::metadata(req.source_data_dir.join(rel)) {
@@ -632,8 +625,7 @@ pub async fn execute_volume_migration(
 
         let hasher = BoundedArgon2Hasher::new(1, 32);
         let sessions = SessionService::new(pool.clone(), false);
-        let governance =
-            GovernanceService::new(pool.clone(), hasher, sessions, &source_state_dir);
+        let governance = GovernanceService::new(pool.clone(), hasher, sessions, &source_state_dir);
         let file_store = FileStore::new(pool.clone(), &source_state_dir);
         source_auth_generation = governance
             .current_auth_generation()

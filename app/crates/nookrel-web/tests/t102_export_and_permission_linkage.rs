@@ -157,7 +157,10 @@ async fn upload_bytes(
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .body(Body::from(data.to_vec()))
         .unwrap();
-    assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::OK
+    );
     let (s, done, _) = json_req(
         app,
         "POST",
@@ -675,10 +678,19 @@ async fn t102_authorized_export_formula_safety_independence_and_sensitive_suspen
     assert_eq!(csv_res["sensitive_columns_stripped"], json!(["SecretNote"]));
     assert_eq!(csv_res["hidden_columns_excluded"], json!(["HiddenCol"]));
     let csv_str = csv_res["csv_content"].as_str().unwrap();
-    assert!(!csv_str.contains("DO-NOT-EXPORT"), "sensitive column leaked!");
+    assert!(
+        !csv_str.contains("DO-NOT-EXPORT"),
+        "sensitive column leaked!"
+    );
     assert!(!csv_str.contains("hid-1"), "hidden column leaked!");
-    assert!(csv_str.contains("Acme Cloud"), "relation not expanded: {csv_str}");
-    assert!(csv_str.contains("'=1+1"), "formula injection not neutralized: {csv_str}");
+    assert!(
+        csv_str.contains("Acme Cloud"),
+        "relation not expanded: {csv_str}"
+    );
+    assert!(
+        csv_str.contains("'=1+1"),
+        "formula injection not neutralized: {csv_str}"
+    );
     assert!(csv_str.contains("USD 30.00"));
     assert!(!csv_res["conversion_notes"].as_array().unwrap().is_empty());
 

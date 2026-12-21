@@ -31,12 +31,9 @@ use crate::table_fields::{
 };
 use crate::table_relations::{
     DerivedFieldResult, LookupConfig, ViewerFieldContext, evaluate_lookup_tx,
-    is_field_config_sensitive, is_field_readable_by_viewer,
-    populate_derived_relation_fields_in_tx,
+    is_field_config_sensitive, is_field_readable_by_viewer, populate_derived_relation_fields_in_tx,
 };
-use crate::tables::{
-    ComputedCellMetaDto, FieldDef, RecordItem, TableError, load_fields_for_table,
-};
+use crate::tables::{ComputedCellMetaDto, FieldDef, RecordItem, TableError, load_fields_for_table};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -503,55 +500,559 @@ pub fn function_catalog() -> Vec<FunctionCatalogEntry> {
     use StaticType as ST;
     vec![
         // Arithmetic
-        cat_entry("SUM", FC::Arithmetic, "SUM(val1, val2, ...)", 1, None, ST::Number, "计算多个数值或同币种金额之和（忽略空值）", "Sum multiple numbers or same-currency amounts (ignoring nulls)", "SUM({单价}, 10)", "40", "40"),
-        cat_entry("ABS", FC::Arithmetic, "ABS(number)", 1, Some(1), ST::Number, "返回数值或金额的绝对值", "Return the absolute value of a number or currency", "ABS(-12.5)", "12.5", "12.5"),
-        cat_entry("MOD", FC::Arithmetic, "MOD(dividend, divisor)", 2, Some(2), ST::Number, "返回两数相除的余数", "Return remainder of division", "MOD(10, 3)", "1", "1"),
-        cat_entry("POW", FC::Arithmetic, "POW(base, exponent)", 2, Some(2), ST::Number, "返回底数的整数次幂", "Raise base to an integer power", "POW(2, 3)", "8", "8"),
+        cat_entry(
+            "SUM",
+            FC::Arithmetic,
+            "SUM(val1, val2, ...)",
+            1,
+            None,
+            ST::Number,
+            "计算多个数值或同币种金额之和（忽略空值）",
+            "Sum multiple numbers or same-currency amounts (ignoring nulls)",
+            "SUM({单价}, 10)",
+            "40",
+            "40",
+        ),
+        cat_entry(
+            "ABS",
+            FC::Arithmetic,
+            "ABS(number)",
+            1,
+            Some(1),
+            ST::Number,
+            "返回数值或金额的绝对值",
+            "Return the absolute value of a number or currency",
+            "ABS(-12.5)",
+            "12.5",
+            "12.5",
+        ),
+        cat_entry(
+            "MOD",
+            FC::Arithmetic,
+            "MOD(dividend, divisor)",
+            2,
+            Some(2),
+            ST::Number,
+            "返回两数相除的余数",
+            "Return remainder of division",
+            "MOD(10, 3)",
+            "1",
+            "1",
+        ),
+        cat_entry(
+            "POW",
+            FC::Arithmetic,
+            "POW(base, exponent)",
+            2,
+            Some(2),
+            ST::Number,
+            "返回底数的整数次幂",
+            "Raise base to an integer power",
+            "POW(2, 3)",
+            "8",
+            "8",
+        ),
         // Logic
-        cat_entry("AND", FC::Logic, "AND(cond1, cond2, ...)", 1, None, ST::Bool, "所有条件均为真时返回 TRUE", "Return TRUE when all conditions are true", "AND({数量} > 0, {状态} == \"启用\")", "TRUE", "TRUE"),
-        cat_entry("OR", FC::Logic, "OR(cond1, cond2, ...)", 1, None, ST::Bool, "任一条件为真时返回 TRUE", "Return TRUE when any condition is true", "OR({优先级} == \"高\", {逾期})", "TRUE", "TRUE"),
-        cat_entry("NOT", FC::Logic, "NOT(cond)", 1, Some(1), ST::Bool, "对布尔值取反", "Invert a boolean value", "NOT({已归档})", "TRUE", "TRUE"),
+        cat_entry(
+            "AND",
+            FC::Logic,
+            "AND(cond1, cond2, ...)",
+            1,
+            None,
+            ST::Bool,
+            "所有条件均为真时返回 TRUE",
+            "Return TRUE when all conditions are true",
+            "AND({数量} > 0, {状态} == \"启用\")",
+            "TRUE",
+            "TRUE",
+        ),
+        cat_entry(
+            "OR",
+            FC::Logic,
+            "OR(cond1, cond2, ...)",
+            1,
+            None,
+            ST::Bool,
+            "任一条件为真时返回 TRUE",
+            "Return TRUE when any condition is true",
+            "OR({优先级} == \"高\", {逾期})",
+            "TRUE",
+            "TRUE",
+        ),
+        cat_entry(
+            "NOT",
+            FC::Logic,
+            "NOT(cond)",
+            1,
+            Some(1),
+            ST::Bool,
+            "对布尔值取反",
+            "Invert a boolean value",
+            "NOT({已归档})",
+            "TRUE",
+            "TRUE",
+        ),
         // Conditional
-        cat_entry("IF", FC::Conditional, "IF(condition, then_val, else_val)", 3, Some(3), ST::Any, "按条件分支返回结果（惰性求值，避免未选分支报错）", "Return one value if condition is true, otherwise another (short-circuit)", "IF({月费} > 100, \"高\", \"低\")", "低", "Low"),
-        cat_entry("SWITCH", FC::Conditional, "SWITCH(expr, case1, val1, ..., [default])", 3, None, ST::Any, "按表达式匹配多个分支，可选默认返回值", "Match an expression against multiple cases with optional default", "SWITCH({周期}, \"月\", 1, \"年\", 12, 0)", "12", "12"),
-        cat_entry("COALESCE", FC::Conditional, "COALESCE(val1, val2, ...)", 1, None, ST::Any, "返回第一个非空（非 Null）参数", "Return the first non-null argument", "COALESCE({别名}, {名称}, \"未命名\")", "主服务器", "Primary Server"),
-        cat_entry("IFERROR", FC::Conditional, "IFERROR(expr, fallback)", 2, Some(2), ST::Any, "当表达式产生错误时返回兜底值（不掩盖敏感权限拦截）", "Return fallback value when expression evaluates to an error (never bypasses sensitive redaction)", "IFERROR({总额} / {数量}, 0)", "0", "0"),
+        cat_entry(
+            "IF",
+            FC::Conditional,
+            "IF(condition, then_val, else_val)",
+            3,
+            Some(3),
+            ST::Any,
+            "按条件分支返回结果（惰性求值，避免未选分支报错）",
+            "Return one value if condition is true, otherwise another (short-circuit)",
+            "IF({月费} > 100, \"高\", \"低\")",
+            "低",
+            "Low",
+        ),
+        cat_entry(
+            "SWITCH",
+            FC::Conditional,
+            "SWITCH(expr, case1, val1, ..., [default])",
+            3,
+            None,
+            ST::Any,
+            "按表达式匹配多个分支，可选默认返回值",
+            "Match an expression against multiple cases with optional default",
+            "SWITCH({周期}, \"月\", 1, \"年\", 12, 0)",
+            "12",
+            "12",
+        ),
+        cat_entry(
+            "COALESCE",
+            FC::Conditional,
+            "COALESCE(val1, val2, ...)",
+            1,
+            None,
+            ST::Any,
+            "返回第一个非空（非 Null）参数",
+            "Return the first non-null argument",
+            "COALESCE({别名}, {名称}, \"未命名\")",
+            "主服务器",
+            "Primary Server",
+        ),
+        cat_entry(
+            "IFERROR",
+            FC::Conditional,
+            "IFERROR(expr, fallback)",
+            2,
+            Some(2),
+            ST::Any,
+            "当表达式产生错误时返回兜底值（不掩盖敏感权限拦截）",
+            "Return fallback value when expression evaluates to an error (never bypasses sensitive redaction)",
+            "IFERROR({总额} / {数量}, 0)",
+            "0",
+            "0",
+        ),
         // Text
-        cat_entry("CONCAT", FC::Text, "CONCAT(val1, val2, ...)", 1, None, ST::Text, "将多个值拼接为文本（空值视为空串）", "Concatenate values into text (null treated as empty string)", "CONCAT({供应商}, \" - \", {资产名})", "Alpha - VPS-1", "Alpha - VPS-1"),
-        cat_entry("LEN", FC::Text, "LEN(text)", 1, Some(1), ST::Number, "返回文本的字符数（按 Unicode 字符计数）", "Return character length of text (Unicode scalar count)", "LEN(\"服务器A\")", "4", "4"),
-        cat_entry("LEFT", FC::Text, "LEFT(text, count)", 2, Some(2), ST::Text, "从左侧截取指定数量字符", "Extract leftmost N characters", "LEFT(\"NOOKREL\", 4)", "NOOK", "NOOK"),
-        cat_entry("RIGHT", FC::Text, "RIGHT(text, count)", 2, Some(2), ST::Text, "从右侧截取指定数量字符", "Extract rightmost N characters", "RIGHT(\"NOOKREL\", 3)", "REL", "REL"),
-        cat_entry("MID", FC::Text, "MID(text, start_1based, count)", 3, Some(3), ST::Text, "从 1 起始位置截取指定长度子串", "Extract substring starting at 1-based index", "MID(\"NOOKREL\", 2, 3)", "OOK", "OOK"),
-        cat_entry("UPPER", FC::Text, "UPPER(text)", 1, Some(1), ST::Text, "转换为大写字母", "Convert text to uppercase", "UPPER(\"usd\")", "USD", "USD"),
-        cat_entry("LOWER", FC::Text, "LOWER(text)", 1, Some(1), ST::Text, "转换为小写字母", "Convert text to lowercase", "LOWER(\"USD\")", "usd", "usd"),
-        cat_entry("TRIM", FC::Text, "TRIM(text)", 1, Some(1), ST::Text, "去除首尾空白字符", "Remove leading and trailing whitespace", "TRIM(\"  abc  \")", "abc", "abc"),
-        cat_entry("CONTAINS", FC::Text, "CONTAINS(text, substring)", 2, Some(2), ST::Bool, "判断文本是否包含指定子串", "Check whether text contains substring", "CONTAINS({主机名}, \"prod\")", "TRUE", "TRUE"),
-        cat_entry("REPLACE", FC::Text, "REPLACE(text, old, new)", 3, Some(3), ST::Text, "将文本中的指定子串替换为新文本", "Replace all occurrences of old substring with new", "REPLACE(\"a-b-c\", \"-\", \"_\")", "a_b_c", "a_b_c"),
+        cat_entry(
+            "CONCAT",
+            FC::Text,
+            "CONCAT(val1, val2, ...)",
+            1,
+            None,
+            ST::Text,
+            "将多个值拼接为文本（空值视为空串）",
+            "Concatenate values into text (null treated as empty string)",
+            "CONCAT({供应商}, \" - \", {资产名})",
+            "Alpha - VPS-1",
+            "Alpha - VPS-1",
+        ),
+        cat_entry(
+            "LEN",
+            FC::Text,
+            "LEN(text)",
+            1,
+            Some(1),
+            ST::Number,
+            "返回文本的字符数（按 Unicode 字符计数）",
+            "Return character length of text (Unicode scalar count)",
+            "LEN(\"服务器A\")",
+            "4",
+            "4",
+        ),
+        cat_entry(
+            "LEFT",
+            FC::Text,
+            "LEFT(text, count)",
+            2,
+            Some(2),
+            ST::Text,
+            "从左侧截取指定数量字符",
+            "Extract leftmost N characters",
+            "LEFT(\"NOOKREL\", 4)",
+            "NOOK",
+            "NOOK",
+        ),
+        cat_entry(
+            "RIGHT",
+            FC::Text,
+            "RIGHT(text, count)",
+            2,
+            Some(2),
+            ST::Text,
+            "从右侧截取指定数量字符",
+            "Extract rightmost N characters",
+            "RIGHT(\"NOOKREL\", 3)",
+            "REL",
+            "REL",
+        ),
+        cat_entry(
+            "MID",
+            FC::Text,
+            "MID(text, start_1based, count)",
+            3,
+            Some(3),
+            ST::Text,
+            "从 1 起始位置截取指定长度子串",
+            "Extract substring starting at 1-based index",
+            "MID(\"NOOKREL\", 2, 3)",
+            "OOK",
+            "OOK",
+        ),
+        cat_entry(
+            "UPPER",
+            FC::Text,
+            "UPPER(text)",
+            1,
+            Some(1),
+            ST::Text,
+            "转换为大写字母",
+            "Convert text to uppercase",
+            "UPPER(\"usd\")",
+            "USD",
+            "USD",
+        ),
+        cat_entry(
+            "LOWER",
+            FC::Text,
+            "LOWER(text)",
+            1,
+            Some(1),
+            ST::Text,
+            "转换为小写字母",
+            "Convert text to lowercase",
+            "LOWER(\"USD\")",
+            "usd",
+            "usd",
+        ),
+        cat_entry(
+            "TRIM",
+            FC::Text,
+            "TRIM(text)",
+            1,
+            Some(1),
+            ST::Text,
+            "去除首尾空白字符",
+            "Remove leading and trailing whitespace",
+            "TRIM(\"  abc  \")",
+            "abc",
+            "abc",
+        ),
+        cat_entry(
+            "CONTAINS",
+            FC::Text,
+            "CONTAINS(text, substring)",
+            2,
+            Some(2),
+            ST::Bool,
+            "判断文本是否包含指定子串",
+            "Check whether text contains substring",
+            "CONTAINS({主机名}, \"prod\")",
+            "TRUE",
+            "TRUE",
+        ),
+        cat_entry(
+            "REPLACE",
+            FC::Text,
+            "REPLACE(text, old, new)",
+            3,
+            Some(3),
+            ST::Text,
+            "将文本中的指定子串替换为新文本",
+            "Replace all occurrences of old substring with new",
+            "REPLACE(\"a-b-c\", \"-\", \"_\")",
+            "a_b_c",
+            "a_b_c",
+        ),
         // Date
-        cat_entry("TODAY", FC::Date, "TODAY()", 0, Some(0), ST::Date, "返回当前日期（纯日期，无时区漂移）", "Return current calendar date", "TODAY()", "2026-12-14", "2026-12-14"),
-        cat_entry("NOW", FC::Date, "NOW()", 0, Some(0), ST::DateTime, "返回当前 UTC 时刻", "Return current UTC timestamp", "NOW()", "2026-12-14T08:00:00Z", "2026-12-14T08:00:00Z"),
-        cat_entry("YEAR", FC::Date, "YEAR(date)", 1, Some(1), ST::Number, "提取日期的年份", "Extract year from a date", "YEAR({到期日})", "2026", "2026"),
-        cat_entry("MONTH", FC::Date, "MONTH(date)", 1, Some(1), ST::Number, "提取日期的月份（1-12）", "Extract month (1-12) from a date", "MONTH({到期日})", "12", "12"),
-        cat_entry("DAY", FC::Date, "DAY(date)", 1, Some(1), ST::Number, "提取日期的日（1-31）", "Extract day of month (1-31)", "DAY({到期日})", "14", "14"),
-        cat_entry("DATE_ADD", FC::Date, "DATE_ADD(date, amount, unit)", 3, Some(3), ST::Date, "日期加减（unit 支持 day/week/month/year）", "Add interval to date (unit: day/week/month/year)", "DATE_ADD({到期日}, 7, \"day\")", "2026-12-21", "2026-12-21"),
-        cat_entry("DATE_DIFF", FC::Date, "DATE_DIFF(end_date, start_date, unit)", 3, Some(3), ST::Number, "计算两个日期之差（unit 支持 day/week/month/year）", "Compute difference between two dates (end - start)", "DATE_DIFF({到期日}, TODAY(), \"day\")", "7", "7"),
-        cat_entry("FORMAT_DATE", FC::Date, "FORMAT_DATE(date, pattern)", 2, Some(2), ST::Text, "按格式模板格式化日期（支持 YYYY/MM/DD）", "Format date with pattern (YYYY, MM, DD)", "FORMAT_DATE({到期日}, \"YYYY-MM\")", "2026-12", "2026-12"),
+        cat_entry(
+            "TODAY",
+            FC::Date,
+            "TODAY()",
+            0,
+            Some(0),
+            ST::Date,
+            "返回当前日期（纯日期，无时区漂移）",
+            "Return current calendar date",
+            "TODAY()",
+            "2026-12-14",
+            "2026-12-14",
+        ),
+        cat_entry(
+            "NOW",
+            FC::Date,
+            "NOW()",
+            0,
+            Some(0),
+            ST::DateTime,
+            "返回当前 UTC 时刻",
+            "Return current UTC timestamp",
+            "NOW()",
+            "2026-12-14T08:00:00Z",
+            "2026-12-14T08:00:00Z",
+        ),
+        cat_entry(
+            "YEAR",
+            FC::Date,
+            "YEAR(date)",
+            1,
+            Some(1),
+            ST::Number,
+            "提取日期的年份",
+            "Extract year from a date",
+            "YEAR({到期日})",
+            "2026",
+            "2026",
+        ),
+        cat_entry(
+            "MONTH",
+            FC::Date,
+            "MONTH(date)",
+            1,
+            Some(1),
+            ST::Number,
+            "提取日期的月份（1-12）",
+            "Extract month (1-12) from a date",
+            "MONTH({到期日})",
+            "12",
+            "12",
+        ),
+        cat_entry(
+            "DAY",
+            FC::Date,
+            "DAY(date)",
+            1,
+            Some(1),
+            ST::Number,
+            "提取日期的日（1-31）",
+            "Extract day of month (1-31)",
+            "DAY({到期日})",
+            "14",
+            "14",
+        ),
+        cat_entry(
+            "DATE_ADD",
+            FC::Date,
+            "DATE_ADD(date, amount, unit)",
+            3,
+            Some(3),
+            ST::Date,
+            "日期加减（unit 支持 day/week/month/year）",
+            "Add interval to date (unit: day/week/month/year)",
+            "DATE_ADD({到期日}, 7, \"day\")",
+            "2026-12-21",
+            "2026-12-21",
+        ),
+        cat_entry(
+            "DATE_DIFF",
+            FC::Date,
+            "DATE_DIFF(end_date, start_date, unit)",
+            3,
+            Some(3),
+            ST::Number,
+            "计算两个日期之差（unit 支持 day/week/month/year）",
+            "Compute difference between two dates (end - start)",
+            "DATE_DIFF({到期日}, TODAY(), \"day\")",
+            "7",
+            "7",
+        ),
+        cat_entry(
+            "FORMAT_DATE",
+            FC::Date,
+            "FORMAT_DATE(date, pattern)",
+            2,
+            Some(2),
+            ST::Text,
+            "按格式模板格式化日期（支持 YYYY/MM/DD）",
+            "Format date with pattern (YYYY, MM, DD)",
+            "FORMAT_DATE({到期日}, \"YYYY-MM\")",
+            "2026-12",
+            "2026-12",
+        ),
         // Rounding
-        cat_entry("ROUND", FC::Rounding, "ROUND(number, digits)", 2, Some(2), ST::Number, "按指定小数位四舍五入", "Round number to specified decimal digits (half-up)", "ROUND(3.145, 2)", "3.15", "3.15"),
-        cat_entry("ROUNDUP", FC::Rounding, "ROUNDUP(number, digits)", 2, Some(2), ST::Number, "远离零方向向上舍入", "Round away from zero to specified digits", "ROUNDUP(3.141, 2)", "3.15", "3.15"),
-        cat_entry("ROUNDDOWN", FC::Rounding, "ROUNDDOWN(number, digits)", 2, Some(2), ST::Number, "向零方向截断舍入", "Round toward zero to specified digits", "ROUNDDOWN(3.149, 2)", "3.14", "3.14"),
-        cat_entry("FLOOR", FC::Rounding, "FLOOR(number)", 1, Some(1), ST::Number, "向下取整至不大于该数的最大整数", "Largest integer less than or equal to number", "FLOOR(-2.1)", "-3", "-3"),
-        cat_entry("CEIL", FC::Rounding, "CEIL(number)", 1, Some(1), ST::Number, "向上取整至不小于该数的最小整数", "Smallest integer greater than or equal to number", "CEIL(2.1)", "3", "3"),
+        cat_entry(
+            "ROUND",
+            FC::Rounding,
+            "ROUND(number, digits)",
+            2,
+            Some(2),
+            ST::Number,
+            "按指定小数位四舍五入",
+            "Round number to specified decimal digits (half-up)",
+            "ROUND(3.145, 2)",
+            "3.15",
+            "3.15",
+        ),
+        cat_entry(
+            "ROUNDUP",
+            FC::Rounding,
+            "ROUNDUP(number, digits)",
+            2,
+            Some(2),
+            ST::Number,
+            "远离零方向向上舍入",
+            "Round away from zero to specified digits",
+            "ROUNDUP(3.141, 2)",
+            "3.15",
+            "3.15",
+        ),
+        cat_entry(
+            "ROUNDDOWN",
+            FC::Rounding,
+            "ROUNDDOWN(number, digits)",
+            2,
+            Some(2),
+            ST::Number,
+            "向零方向截断舍入",
+            "Round toward zero to specified digits",
+            "ROUNDDOWN(3.149, 2)",
+            "3.14",
+            "3.14",
+        ),
+        cat_entry(
+            "FLOOR",
+            FC::Rounding,
+            "FLOOR(number)",
+            1,
+            Some(1),
+            ST::Number,
+            "向下取整至不大于该数的最大整数",
+            "Largest integer less than or equal to number",
+            "FLOOR(-2.1)",
+            "-3",
+            "-3",
+        ),
+        cat_entry(
+            "CEIL",
+            FC::Rounding,
+            "CEIL(number)",
+            1,
+            Some(1),
+            ST::Number,
+            "向上取整至不小于该数的最小整数",
+            "Smallest integer greater than or equal to number",
+            "CEIL(2.1)",
+            "3",
+            "3",
+        ),
         // Null helpers
-        cat_entry("ISBLANK", FC::Null, "ISBLANK(val)", 1, Some(1), ST::Bool, "仅当值为空值（Null）时返回 TRUE；0 与空字符串返回 FALSE", "Return TRUE only for Null; 0 and empty string return FALSE", "ISBLANK({备注})", "TRUE", "TRUE"),
-        cat_entry("BLANK", FC::Null, "BLANK()", 0, Some(0), ST::Null, "返回明确的空值（Null）", "Return explicit Null value", "IF({隐藏}, BLANK(), {名称})", "Null", "Null"),
+        cat_entry(
+            "ISBLANK",
+            FC::Null,
+            "ISBLANK(val)",
+            1,
+            Some(1),
+            ST::Bool,
+            "仅当值为空值（Null）时返回 TRUE；0 与空字符串返回 FALSE",
+            "Return TRUE only for Null; 0 and empty string return FALSE",
+            "ISBLANK({备注})",
+            "TRUE",
+            "TRUE",
+        ),
+        cat_entry(
+            "BLANK",
+            FC::Null,
+            "BLANK()",
+            0,
+            Some(0),
+            ST::Null,
+            "返回明确的空值（Null）",
+            "Return explicit Null value",
+            "IF({隐藏}, BLANK(), {名称})",
+            "Null",
+            "Null",
+        ),
         // Relation helpers
-        cat_entry("REL_COUNT", FC::Relation, "REL_COUNT({relation_field})", 1, Some(1), ST::Number, "统计关联字段的有效关联记录数", "Count active linked records on a relation field", "REL_COUNT({资产})", "2", "2"),
-        cat_entry("REL_SUM", FC::Relation, "REL_SUM({relation_field}, \"target_field_uid\")", 2, Some(2), ST::Number, "汇总关联记录指定数值或同币种金额字段之和", "Sum target numeric/currency field across linked records", "REL_SUM({资产}, \"fld_cost\")", "80.00 USD", "80.00 USD"),
-        cat_entry("REL_AVG", FC::Relation, "REL_AVG({relation_field}, \"target_field_uid\")", 2, Some(2), ST::Number, "计算关联记录指定字段的平均值", "Average target field across linked records", "REL_AVG({资产}, \"fld_cost\")", "40.00 USD", "40.00 USD"),
-        cat_entry("REL_MIN", FC::Relation, "REL_MIN({relation_field}, \"target_field_uid\")", 2, Some(2), ST::Any, "求关联记录指定字段的最小值", "Minimum target field value across linked records", "REL_MIN({资产}, \"fld_cost\")", "30.00 USD", "30.00 USD"),
-        cat_entry("REL_MAX", FC::Relation, "REL_MAX({relation_field}, \"target_field_uid\")", 2, Some(2), ST::Any, "求关联记录指定字段的最大值", "Maximum target field value across linked records", "REL_MAX({资产}, \"fld_cost\")", "50.00 USD", "50.00 USD"),
-        cat_entry("LOOKUP", FC::Relation, "LOOKUP({relation_field}, \"target_field_uid\")", 2, Some(2), ST::List, "通过关联字段读取目标记录的指定字段值列表", "Look up target field values across linked records", "LOOKUP({供应商}, \"fld_sup_name\")", "[\"Alpha Cloud\"]", "[\"Alpha Cloud\"]"),
+        cat_entry(
+            "REL_COUNT",
+            FC::Relation,
+            "REL_COUNT({relation_field})",
+            1,
+            Some(1),
+            ST::Number,
+            "统计关联字段的有效关联记录数",
+            "Count active linked records on a relation field",
+            "REL_COUNT({资产})",
+            "2",
+            "2",
+        ),
+        cat_entry(
+            "REL_SUM",
+            FC::Relation,
+            "REL_SUM({relation_field}, \"target_field_uid\")",
+            2,
+            Some(2),
+            ST::Number,
+            "汇总关联记录指定数值或同币种金额字段之和",
+            "Sum target numeric/currency field across linked records",
+            "REL_SUM({资产}, \"fld_cost\")",
+            "80.00 USD",
+            "80.00 USD",
+        ),
+        cat_entry(
+            "REL_AVG",
+            FC::Relation,
+            "REL_AVG({relation_field}, \"target_field_uid\")",
+            2,
+            Some(2),
+            ST::Number,
+            "计算关联记录指定字段的平均值",
+            "Average target field across linked records",
+            "REL_AVG({资产}, \"fld_cost\")",
+            "40.00 USD",
+            "40.00 USD",
+        ),
+        cat_entry(
+            "REL_MIN",
+            FC::Relation,
+            "REL_MIN({relation_field}, \"target_field_uid\")",
+            2,
+            Some(2),
+            ST::Any,
+            "求关联记录指定字段的最小值",
+            "Minimum target field value across linked records",
+            "REL_MIN({资产}, \"fld_cost\")",
+            "30.00 USD",
+            "30.00 USD",
+        ),
+        cat_entry(
+            "REL_MAX",
+            FC::Relation,
+            "REL_MAX({relation_field}, \"target_field_uid\")",
+            2,
+            Some(2),
+            ST::Any,
+            "求关联记录指定字段的最大值",
+            "Maximum target field value across linked records",
+            "REL_MAX({资产}, \"fld_cost\")",
+            "50.00 USD",
+            "50.00 USD",
+        ),
+        cat_entry(
+            "LOOKUP",
+            FC::Relation,
+            "LOOKUP({relation_field}, \"target_field_uid\")",
+            2,
+            Some(2),
+            ST::List,
+            "通过关联字段读取目标记录的指定字段值列表",
+            "Look up target field values across linked records",
+            "LOOKUP({供应商}, \"fld_sup_name\")",
+            "[\"Alpha Cloud\"]",
+            "[\"Alpha Cloud\"]",
+        ),
     ]
 }
 
@@ -648,12 +1149,26 @@ pub enum BinaryOp {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "node", rename_all = "snake_case")]
 pub enum Expr {
-    Null { span: Span },
-    Bool { value: bool, span: Span },
-    Number { raw: String, span: Span },
-    Text { value: String, span: Span },
+    Null {
+        span: Span,
+    },
+    Bool {
+        value: bool,
+        span: Span,
+    },
+    Number {
+        raw: String,
+        span: Span,
+    },
+    Text {
+        value: String,
+        span: Span,
+    },
     /// Always canonicalized to stable `field_uid` so field rename NEVER breaks the AST!
-    FieldRef { field_uid: String, span: Span },
+    FieldRef {
+        field_uid: String,
+        span: Span,
+    },
     Unary {
         op: UnaryOp,
         expr: Box<Expr>,
@@ -1491,14 +2006,28 @@ fn typecheck_ast(
             Ok(StaticType::from_field_type(&f.field_type))
         }
         Expr::Unary { op, expr, span } => {
-            let inner = typecheck_ast(expr, catalog, schema, refs, cross_refs, depends_on_sensitive)?;
+            let inner = typecheck_ast(
+                expr,
+                catalog,
+                schema,
+                refs,
+                cross_refs,
+                depends_on_sensitive,
+            )?;
             match op {
                 UnaryOp::Neg => {
-                    if !matches!(inner, StaticType::Number | StaticType::Currency | StaticType::Any | StaticType::Null) {
+                    if !matches!(
+                        inner,
+                        StaticType::Number
+                            | StaticType::Currency
+                            | StaticType::Any
+                            | StaticType::Null
+                    ) {
                         return Err(FormulaDiagnostic {
                             code: "formula.type_mismatch".to_owned(),
                             message_zh: "负号 '-' 仅可用于数值或金额类型".to_owned(),
-                            message_en: "Unary '-' requires a numeric or currency operand".to_owned(),
+                            message_en: "Unary '-' requires a numeric or currency operand"
+                                .to_owned(),
                             span: Some(*span),
                         });
                     }
@@ -1513,8 +2042,22 @@ fn typecheck_ast(
             right,
             span,
         } => {
-            let lt = typecheck_ast(left, catalog, schema, refs, cross_refs, depends_on_sensitive)?;
-            let rt = typecheck_ast(right, catalog, schema, refs, cross_refs, depends_on_sensitive)?;
+            let lt = typecheck_ast(
+                left,
+                catalog,
+                schema,
+                refs,
+                cross_refs,
+                depends_on_sensitive,
+            )?;
+            let rt = typecheck_ast(
+                right,
+                catalog,
+                schema,
+                refs,
+                cross_refs,
+                depends_on_sensitive,
+            )?;
             match op {
                 BinaryOp::Add | BinaryOp::Sub => {
                     if matches!(lt, StaticType::Text | StaticType::Bool | StaticType::List)
@@ -1540,7 +2083,8 @@ fn typecheck_ast(
                         return Err(FormulaDiagnostic {
                             code: "formula.type_mismatch".to_owned(),
                             message_zh: "乘除与取余运算仅支持数值或金额".to_owned(),
-                            message_en: "Operators '*', '/', '%' require numeric/currency operands".to_owned(),
+                            message_en: "Operators '*', '/', '%' require numeric/currency operands"
+                                .to_owned(),
                             span: Some(*span),
                         });
                     }
@@ -1632,12 +2176,14 @@ fn typecheck_ast(
                         });
                     }
                 };
-                let rel_field = schema.get(rel_uid.as_str()).ok_or_else(|| FormulaDiagnostic {
-                    code: "formula.unknown_field".to_owned(),
-                    message_zh: format!("未找到关联字段 {rel_uid}"),
-                    message_en: format!("Unknown relation field {rel_uid}"),
-                    span: Some(arg_span),
-                })?;
+                let rel_field = schema
+                    .get(rel_uid.as_str())
+                    .ok_or_else(|| FormulaDiagnostic {
+                        code: "formula.unknown_field".to_owned(),
+                        message_zh: format!("未找到关联字段 {rel_uid}"),
+                        message_en: format!("Unknown relation field {rel_uid}"),
+                        span: Some(arg_span),
+                    })?;
                 if rel_field.field_type != "relation" {
                     return Err(FormulaDiagnostic {
                         code: "formula.not_a_relation_field".to_owned(),
@@ -1804,16 +2350,34 @@ pub fn detect_dependency_cycle(
 pub enum FormulaValue {
     /// Strictly distinct from `Number(0)` and `Text("")`.
     Null,
-    Bool { value: bool },
-    Number { value: Decimal128 },
-    Currency { amount: Decimal128, currency: String },
-    Text { value: String },
+    Bool {
+        value: bool,
+    },
+    Number {
+        value: Decimal128,
+    },
+    Currency {
+        amount: Decimal128,
+        currency: String,
+    },
+    Text {
+        value: String,
+    },
     /// Calendar date as days since Unix epoch (1970-01-01), immune to timezone shifts.
-    Date { epoch_days: i64 },
+    Date {
+        epoch_days: i64,
+    },
     /// UTC timestamp in milliseconds.
-    DateTime { epoch_ms: i64 },
-    List { items: Vec<FormulaValue> },
-    Error { code: String, detail: String },
+    DateTime {
+        epoch_ms: i64,
+    },
+    List {
+        items: Vec<FormulaValue>,
+    },
+    Error {
+        code: String,
+        detail: String,
+    },
     /// Sensitive column redaction taint; propagates through ALL expressions (never bypassed!).
     Redacted,
 }
@@ -1844,7 +2408,9 @@ impl FormulaValue {
                 "currency": currency,
             }),
             Self::Text { value } => Value::String(value.clone()),
-            Self::Date { epoch_days } => Value::String(format_epoch_days(*epoch_days, "YYYY-MM-DD")),
+            Self::Date { epoch_days } => {
+                Value::String(format_epoch_days(*epoch_days, "YYYY-MM-DD"))
+            }
             Self::DateTime { epoch_ms } => Value::String(format_epoch_ms_rfc3339(*epoch_ms)),
             Self::List { items } => Value::Array(items.iter().map(Self::to_json_value).collect()),
             Self::Error { code, detail } => serde_json::json!({ "error": code, "detail": detail }),
@@ -1953,15 +2519,22 @@ pub fn eval_ast(expr: &Expr, ctx: &mut EvalContext<'_>) -> FormulaValue {
                     FormulaValue::Number { value } => value
                         .neg()
                         .map(|n| FormulaValue::Number { value: n })
-                        .unwrap_or_else(|| FormulaValue::err("formula.overflow", "negation overflow")),
+                        .unwrap_or_else(|| {
+                            FormulaValue::err("formula.overflow", "negation overflow")
+                        }),
                     FormulaValue::Currency { amount, currency } => amount
                         .neg()
                         .map(|a| FormulaValue::Currency {
                             amount: a,
                             currency,
                         })
-                        .unwrap_or_else(|| FormulaValue::err("formula.overflow", "negation overflow")),
-                    _ => FormulaValue::err("formula.type_error", "unary '-' requires number or currency"),
+                        .unwrap_or_else(|| {
+                            FormulaValue::err("formula.overflow", "negation overflow")
+                        }),
+                    _ => FormulaValue::err(
+                        "formula.type_error",
+                        "unary '-' requires number or currency",
+                    ),
                 },
                 UnaryOp::Not => match v {
                     FormulaValue::Bool { value } => FormulaValue::Bool { value: !value },
@@ -1977,7 +2550,12 @@ pub fn eval_ast(expr: &Expr, ctx: &mut EvalContext<'_>) -> FormulaValue {
     }
 }
 
-fn eval_binary(op: &BinaryOp, left: &Expr, right: &Expr, ctx: &mut EvalContext<'_>) -> FormulaValue {
+fn eval_binary(
+    op: &BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    ctx: &mut EvalContext<'_>,
+) -> FormulaValue {
     // Short-circuit boolean operators while STILL preserving Redacted on evaluated operand
     match op {
         BinaryOp::And => {
@@ -2080,14 +2658,19 @@ fn eval_add(lv: FormulaValue, rv: FormulaValue) -> FormulaValue {
                     amount,
                     currency: ca,
                 })
-                .unwrap_or_else(|| FormulaValue::err("formula.overflow", "currency addition overflow"))
+                .unwrap_or_else(|| {
+                    FormulaValue::err("formula.overflow", "currency addition overflow")
+                })
         }
         (FormulaValue::Currency { .. }, FormulaValue::Number { .. })
         | (FormulaValue::Number { .. }, FormulaValue::Currency { .. }) => FormulaValue::err(
             "currency.mixed_with_scalar",
             "cannot add plain number to currency without explicit currency",
         ),
-        _ => FormulaValue::err("formula.type_error", "'+' requires numbers or matching currencies"),
+        _ => FormulaValue::err(
+            "formula.type_error",
+            "'+' requires numbers or matching currencies",
+        ),
     }
 }
 
@@ -2119,14 +2702,19 @@ fn eval_sub(lv: FormulaValue, rv: FormulaValue) -> FormulaValue {
                     amount,
                     currency: ca,
                 })
-                .unwrap_or_else(|| FormulaValue::err("formula.overflow", "currency subtraction overflow"))
+                .unwrap_or_else(|| {
+                    FormulaValue::err("formula.overflow", "currency subtraction overflow")
+                })
         }
         (FormulaValue::Currency { .. }, FormulaValue::Number { .. })
         | (FormulaValue::Number { .. }, FormulaValue::Currency { .. }) => FormulaValue::err(
             "currency.mixed_with_scalar",
             "cannot subtract plain number and currency without explicit currency",
         ),
-        _ => FormulaValue::err("formula.type_error", "'-' requires numbers or matching currencies"),
+        _ => FormulaValue::err(
+            "formula.type_error",
+            "'-' requires numbers or matching currencies",
+        ),
     }
 }
 
@@ -2145,7 +2733,9 @@ fn eval_mul(lv: FormulaValue, rv: FormulaValue) -> FormulaValue {
                     amount: a,
                     currency,
                 })
-                .unwrap_or_else(|| FormulaValue::err("formula.overflow", "currency multiply overflow"))
+                .unwrap_or_else(|| {
+                    FormulaValue::err("formula.overflow", "currency multiply overflow")
+                })
         }
         (FormulaValue::Currency { .. }, FormulaValue::Currency { .. }) => FormulaValue::err(
             "currency.invalid_mul",
@@ -2176,7 +2766,9 @@ fn eval_div(lv: FormulaValue, rv: FormulaValue) -> FormulaValue {
                     amount: a,
                     currency,
                 })
-                .unwrap_or_else(|| FormulaValue::err("formula.overflow", "currency division overflow"))
+                .unwrap_or_else(|| {
+                    FormulaValue::err("formula.overflow", "currency division overflow")
+                })
         }
         (
             FormulaValue::Currency {
@@ -2201,7 +2793,10 @@ fn eval_div(lv: FormulaValue, rv: FormulaValue) -> FormulaValue {
                 .map(|v| FormulaValue::Number { value: v })
                 .unwrap_or_else(|| FormulaValue::err("formula.overflow", "division overflow"))
         }
-        _ => FormulaValue::err("formula.type_error", "'/' requires numeric/currency operands"),
+        _ => FormulaValue::err(
+            "formula.type_error",
+            "'/' requires numeric/currency operands",
+        ),
     }
 }
 
@@ -2282,7 +2877,9 @@ fn eval_ord(op: &BinaryOp, lv: &FormulaValue, rv: &FormulaValue) -> FormulaValue
         }
         (FormulaValue::Text { value: a }, FormulaValue::Text { value: b }) => a.cmp(b),
         (FormulaValue::Date { epoch_days: a }, FormulaValue::Date { epoch_days: b }) => a.cmp(b),
-        (FormulaValue::DateTime { epoch_ms: a }, FormulaValue::DateTime { epoch_ms: b }) => a.cmp(b),
+        (FormulaValue::DateTime { epoch_ms: a }, FormulaValue::DateTime { epoch_ms: b }) => {
+            a.cmp(b)
+        }
         _ => return FormulaValue::err("formula.type_error", "cannot compare incompatible types"),
     };
     let res = match op {
@@ -2306,7 +2903,9 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
             let truthy = match cond {
                 FormulaValue::Bool { value } => value,
                 FormulaValue::Null => false,
-                _ => return FormulaValue::err("formula.type_error", "IF condition must be boolean"),
+                _ => {
+                    return FormulaValue::err("formula.type_error", "IF condition must be boolean");
+                }
             };
             return if truthy {
                 eval_ast(&args[1], ctx)
@@ -2387,7 +2986,9 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
                     return v;
                 }
                 match v {
-                    FormulaValue::Bool { value: true } => return FormulaValue::Bool { value: true },
+                    FormulaValue::Bool { value: true } => {
+                        return FormulaValue::Bool { value: true };
+                    }
                     FormulaValue::Bool { value: false } | FormulaValue::Null => {}
                     _ => return FormulaValue::err("formula.type_error", "OR requires boolean"),
                 }
@@ -2493,7 +3094,9 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
                         currency: currency.clone(),
                     })
                     .unwrap_or_else(|| FormulaValue::err("formula.overflow", "rounding overflow")),
-                _ => FormulaValue::err("formula.type_error", "rounding requires number or currency"),
+                _ => {
+                    FormulaValue::err("formula.type_error", "rounding requires number or currency")
+                }
             }
         }
         "FLOOR" => match &vals[0] {
@@ -2702,10 +3305,18 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
                 FormulaValue::Number { value } => match value.to_i64_trunc() {
                     Some(v) => v,
                     None => {
-                        return FormulaValue::err("formula.overflow", "DATE_ADD amount out of range");
+                        return FormulaValue::err(
+                            "formula.overflow",
+                            "DATE_ADD amount out of range",
+                        );
                     }
                 },
-                _ => return FormulaValue::err("formula.type_error", "DATE_ADD amount must be integer"),
+                _ => {
+                    return FormulaValue::err(
+                        "formula.type_error",
+                        "DATE_ADD amount must be integer",
+                    );
+                }
             };
             let unit = match &vals[2] {
                 FormulaValue::Text { value } => value.to_ascii_lowercase(),
@@ -2715,7 +3326,10 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
                 Some(new_d) => FormulaValue::Date {
                     epoch_days: date_to_epoch_days(new_d),
                 },
-                None => FormulaValue::err("formula.invalid_date_op", "invalid DATE_ADD unit or overflow"),
+                None => FormulaValue::err(
+                    "formula.invalid_date_op",
+                    "invalid DATE_ADD unit or overflow",
+                ),
             }
         }
         "DATE_DIFF" => {
@@ -2758,13 +3372,21 @@ fn eval_call(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> FormulaVal
             };
             let fmt = match &vals[1] {
                 FormulaValue::Text { value } => value.as_str(),
-                _ => return FormulaValue::err("formula.type_error", "FORMAT_DATE pattern must be text"),
+                _ => {
+                    return FormulaValue::err(
+                        "formula.type_error",
+                        "FORMAT_DATE pattern must be text",
+                    );
+                }
             };
             FormulaValue::Text {
                 value: format_epoch_days(date_to_epoch_days(d), fmt),
             }
         }
-        _ => FormulaValue::err("formula.unknown_function", format!("unknown function {name}")),
+        _ => FormulaValue::err(
+            "formula.unknown_function",
+            format!("unknown function {name}"),
+        ),
     }
 }
 
@@ -2795,7 +3417,10 @@ fn eval_relation_fn(name: &str, args: &[Expr], ctx: &mut EvalContext<'_>) -> For
         return looked;
     }
     let FormulaValue::List { items } = looked else {
-        return FormulaValue::err("formula.relation_error", "expected list from relation lookup");
+        return FormulaValue::err(
+            "formula.relation_error",
+            "expected list from relation lookup",
+        );
     };
     match name {
         "REL_SUM" => eval_sum_slice(&items),
@@ -2959,11 +3584,13 @@ fn date_add(d: Date, amount: i64, unit: &str) -> Option<Date> {
         "day" | "days" => d.checked_add(time::Duration::days(amount)),
         "week" | "weeks" => d.checked_add(time::Duration::days(amount.checked_mul(7)?)),
         "month" | "months" => {
-            let total_months = i64::from(d.year()) * 12 + i64::from(u8::from(d.month()) - 1) + amount;
+            let total_months =
+                i64::from(d.year()) * 12 + i64::from(u8::from(d.month()) - 1) + amount;
             let new_year = i32::try_from(total_months.div_euclid(12)).ok()?;
             let new_month_u8 = (total_months.rem_euclid(12) + 1) as u8;
             let clamped_day = d.day().min(days_in_month(new_year, new_month_u8));
-            Date::from_calendar_date(new_year, Month::try_from(new_month_u8).ok()?, clamped_day).ok()
+            Date::from_calendar_date(new_year, Month::try_from(new_month_u8).ok()?, clamped_day)
+                .ok()
         }
         "year" | "years" => date_add(d, amount.checked_mul(12)?, "month"),
         _ => None,
@@ -3180,13 +3807,7 @@ pub fn commit_computed_result(
                          computed_at_ms = ?5
                      WHERE field_id = ?6 AND record_id = ?7 AND recalc_seq < ?1",
                     params![
-                        recalc_seq,
-                        code,
-                        detail,
-                        sens_int,
-                        now_ms,
-                        field_id,
-                        record_id
+                        recalc_seq, code, detail, sens_int, now_ms, field_id, record_id
                     ],
                 )?;
             } else {
@@ -3200,17 +3821,8 @@ pub fn commit_computed_result(
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'error', 'null', 'error', NULL,
                              NULL, NULL, NULL, NULL, NULL, ?8, ?9, ?10, ?11)",
                     params![
-                        project_id,
-                        table_id,
-                        field_id,
-                        field_uid,
-                        record_id,
-                        record_uid,
-                        recalc_seq,
-                        code,
-                        detail,
-                        sens_int,
-                        now_ms,
+                        project_id, table_id, field_id, field_uid, record_id, record_uid,
+                        recalc_seq, code, detail, sens_int, now_ms,
                     ],
                 )?;
             }
@@ -3248,18 +3860,8 @@ pub fn commit_computed_result(
                      computed_at_ms = excluded.computed_at_ms
                  WHERE tbl_computed_cache.recalc_seq < excluded.recalc_seq",
                 params![
-                    project_id,
-                    table_id,
-                    field_id,
-                    field_uid,
-                    record_id,
-                    record_uid,
-                    recalc_seq,
-                    val_json,
-                    val_type,
-                    currency,
-                    now_ms,
-                    sens_int,
+                    project_id, table_id, field_id, field_uid, record_id, record_uid, recalc_seq,
+                    val_json, val_type, currency, now_ms, sens_int,
                 ],
             )?;
         }
@@ -4301,7 +4903,8 @@ fn load_active_formula_asts_topo(
     }
 
     let mut order_uids: Vec<String> = Vec::with_capacity(raw_rows.len());
-    let mut asts: HashMap<String, Result<Expr, FormulaValue>> = HashMap::with_capacity(raw_rows.len());
+    let mut asts: HashMap<String, Result<Expr, FormulaValue>> =
+        HashMap::with_capacity(raw_rows.len());
     let mut direct_refs: HashMap<String, HashSet<String>> = HashMap::with_capacity(raw_rows.len());
 
     for (fuid, ast_json, canonical) in raw_rows {
@@ -4332,7 +4935,10 @@ fn load_active_formula_asts_topo(
             for dep in refs {
                 if dep != fuid && formula_set.contains(dep.as_str()) {
                     deg += 1;
-                    dependents.entry(dep.clone()).or_default().push(fuid.clone());
+                    dependents
+                        .entry(dep.clone())
+                        .or_default()
+                        .push(fuid.clone());
                 }
             }
         }
@@ -4929,8 +5535,14 @@ pub(crate) fn rewrite_formula_field_reference_in_tx(
             },
         )
         .optional()?;
-    let Some((formula_field_id, formula_table_id, formula_table_uid, ast_json, canonical, cfg_json)) =
-        row
+    let Some((
+        formula_field_id,
+        formula_table_id,
+        formula_table_uid,
+        ast_json,
+        canonical,
+        cfg_json,
+    )) = row
     else {
         return Ok(None);
     };
@@ -5148,7 +5760,8 @@ pub(crate) fn recalc_downstream_formulas_in_tx(
         let topo_formulas = load_active_formula_asts_topo(conn, target_table_id, &ctx)?;
         let batch_set: HashSet<&str> = batch_formula_uids.iter().map(String::as_str).collect();
 
-        let mut sens_by_uid: HashMap<String, bool> = HashMap::with_capacity(batch_formula_uids.len());
+        let mut sens_by_uid: HashMap<String, bool> =
+            HashMap::with_capacity(batch_formula_uids.len());
         for (fuid, ast_res) in &topo_formulas {
             if !batch_set.contains(fuid.as_str()) {
                 continue;
@@ -5203,7 +5816,8 @@ pub(crate) fn recalc_downstream_formulas_in_tx(
             for (formula_uid, ast_res) in &topo_formulas {
                 let result = match ast_res {
                     Ok(ast) => {
-                        let mut eval_ctx = EvalContext::new(&env, today_days, now_ms, &rel_provider);
+                        let mut eval_ctx =
+                            EvalContext::new(&env, today_days, now_ms, &rel_provider);
                         eval_ast(ast, &mut eval_ctx)
                     }
                     Err(err_val) => err_val.clone(),
@@ -5261,7 +5875,8 @@ pub(crate) fn mark_downstream_formulas_stale_in_tx(
 
     let mut marked_cells = 0usize;
     for fuid in &affected_formula_uids {
-        let Some(&(field_id, target_table_id, ref target_table_uid)) = formula_meta.get(fuid) else {
+        let Some(&(field_id, target_table_id, ref target_table_uid)) = formula_meta.get(fuid)
+        else {
             continue;
         };
         let rec_filter = if target_table_id == source_table_id {
@@ -5277,8 +5892,7 @@ pub(crate) fn mark_downstream_formulas_stale_in_tx(
         let rec_ids: Vec<i64> = rec_pairs.iter().map(|(id, _)| *id).collect();
         marked_cells += mark_computed_cells_stale(conn, field_id, &rec_ids)?;
 
-        let has_sens =
-            formula_depends_on_sensitive_in_conn(conn, project_id, fuid, &edges, None)?;
+        let has_sens = formula_depends_on_sensitive_in_conn(conn, project_id, fuid, &edges, None)?;
         for (rec_id, rec) in &rec_pairs {
             let inserted = conn.execute(
                 "INSERT OR IGNORE INTO tbl_computed_cache
@@ -5344,13 +5958,14 @@ pub(crate) fn populate_formula_fields_in_tx(
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
 
-    let ctx = load_table_formula_context(conn, project_id, table_id, &table_uid).map_err(|e| {
-        match e {
-            FormulaError::Sql(sq) => TableError::Sql(sq),
-            FormulaError::Db(db) => TableError::Db(db),
-            other => TableError::Validation(other.to_string()),
-        }
-    })?;
+    let ctx =
+        load_table_formula_context(conn, project_id, table_id, &table_uid).map_err(
+            |e| match e {
+                FormulaError::Sql(sq) => TableError::Sql(sq),
+                FormulaError::Db(db) => TableError::Db(db),
+                other => TableError::Validation(other.to_string()),
+            },
+        )?;
 
     let topo_formulas = load_active_formula_asts_topo(conn, table_id, &ctx)?;
     if topo_formulas.is_empty() {
@@ -5539,7 +6154,11 @@ pub(crate) fn populate_formula_fields_in_tx(
                                 last_valid_at_ms: None,
                             },
                         );
-                    } else if let FormulaValue::Error { ref code, ref detail } = result {
+                    } else if let FormulaValue::Error {
+                        ref code,
+                        ref detail,
+                    } = result
+                    {
                         rec.values.insert(formula_uid.clone(), json_val);
                         rec.computed_meta.insert(
                             formula_uid.clone(),
@@ -5638,8 +6257,10 @@ fn evaluate_bounded_preview(
         raw_map = preview_recs.pop().map(|r| r.values).unwrap_or_default();
     }
 
-    let mut readable_map: HashMap<String, bool> = HashMap::with_capacity(ctx.local_fields_by_uid.len());
-    let mut env: HashMap<String, FormulaValue> = HashMap::with_capacity(ctx.local_fields_by_uid.len());
+    let mut readable_map: HashMap<String, bool> =
+        HashMap::with_capacity(ctx.local_fields_by_uid.len());
+    let mut env: HashMap<String, FormulaValue> =
+        HashMap::with_capacity(ctx.local_fields_by_uid.len());
     for (fuid, meta) in &ctx.local_fields_by_uid {
         let permitted = is_field_readable_by_viewer(conn, fuid, viewer).unwrap_or(false);
         readable_map.insert(fuid.clone(), permitted);
@@ -5735,9 +6356,11 @@ pub(crate) fn validate_and_prepare_formula_in_tx(
         load_project_dependency_graph_and_labels(conn, project_id)?;
     if !field_labels.contains_key(consumer_field_uid) {
         let table_name: String = conn
-            .query_row("SELECT name FROM tbl_tables WHERE id = ?1", [table_id], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT name FROM tbl_tables WHERE id = ?1",
+                [table_id],
+                |r| r.get(0),
+            )
             .unwrap_or_else(|_| table_uid.to_owned());
         field_labels.insert(
             consumer_field_uid.to_owned(),
@@ -6412,8 +7035,9 @@ impl FormulaService {
 
                 let project_edges = load_project_dep_edges(conn, project_id)?;
                 let mut readability_cache: HashMap<String, bool> = HashMap::new();
-                let omit_redacted =
-                    viewer.is_agent || viewer.channel == Channel::AiModelOutbound || viewer.mode != OperationMode::Read;
+                let omit_redacted = viewer.is_agent
+                    || viewer.channel == Channel::AiModelOutbound
+                    || viewer.mode != OperationMode::Read;
 
                 let mut computed_meta: HashMap<String, ComputedCellMetaDto> =
                     HashMap::with_capacity(topo_formulas.len());
@@ -6449,13 +7073,9 @@ impl FormulaService {
                         continue;
                     }
 
-                    let field_id = ctx
-                        .local_fields_by_uid
-                        .get(formula_uid)
-                        .map(|m| m.field_id);
+                    let field_id = ctx.local_fields_by_uid.get(formula_uid).map(|m| m.field_id);
                     if let Some(fid) = field_id
-                        && let Some(cell) =
-                            read_computed_cell_guarded(conn, fid, record_id, true)?
+                        && let Some(cell) = read_computed_cell_guarded(conn, fid, record_id, true)?
                     {
                         computed_meta.insert(
                             formula_uid.clone(),
@@ -6686,7 +7306,10 @@ mod tests {
         // Exact decimal: 0.1 + 0.2 == 0.3 (no IEEE-754 drift!)
         let c1 = compile_formula("0.1 + 0.2 == 0.3", &schema).unwrap();
         let mut ctx = EvalContext::new(&fields, today, 0, &rel);
-        assert_eq!(eval_ast(&c1.ast, &mut ctx), FormulaValue::Bool { value: true });
+        assert_eq!(
+            eval_ast(&c1.ast, &mut ctx),
+            FormulaValue::Bool { value: true }
+        );
 
         // Strict Null vs 0 vs "" distinction
         let c2 = compile_formula("ISBLANK(BLANK())", &schema).unwrap();
@@ -6694,11 +7317,26 @@ mod tests {
         let c4 = compile_formula("ISBLANK({Name})", &schema).unwrap();
         let c5 = compile_formula("{Qty} == {Name}", &schema).unwrap();
         let c6 = compile_formula("{Qty} == BLANK()", &schema).unwrap();
-        assert_eq!(eval_ast(&c2.ast, &mut ctx), FormulaValue::Bool { value: true });
-        assert_eq!(eval_ast(&c3.ast, &mut ctx), FormulaValue::Bool { value: false });
-        assert_eq!(eval_ast(&c4.ast, &mut ctx), FormulaValue::Bool { value: false });
-        assert_eq!(eval_ast(&c5.ast, &mut ctx), FormulaValue::Bool { value: false });
-        assert_eq!(eval_ast(&c6.ast, &mut ctx), FormulaValue::Bool { value: false });
+        assert_eq!(
+            eval_ast(&c2.ast, &mut ctx),
+            FormulaValue::Bool { value: true }
+        );
+        assert_eq!(
+            eval_ast(&c3.ast, &mut ctx),
+            FormulaValue::Bool { value: false }
+        );
+        assert_eq!(
+            eval_ast(&c4.ast, &mut ctx),
+            FormulaValue::Bool { value: false }
+        );
+        assert_eq!(
+            eval_ast(&c5.ast, &mut ctx),
+            FormulaValue::Bool { value: false }
+        );
+        assert_eq!(
+            eval_ast(&c6.ast, &mut ctx),
+            FormulaValue::Bool { value: false }
+        );
 
         // Division by zero returns Error (never 0!), caught explicitly by IFERROR
         let c_div = compile_formula("10 / {Qty}", &schema).unwrap();
@@ -6721,9 +7359,11 @@ mod tests {
         );
 
         // Date arithmetic with month-end clamping (2026-01-31 + 1 month = 2026-02-28)
-        let c_date =
-            compile_formula("FORMAT_DATE(DATE_ADD({Due Date}, 1, \"month\"), \"YYYY-MM-DD\")", &schema)
-                .unwrap();
+        let c_date = compile_formula(
+            "FORMAT_DATE(DATE_ADD({Due Date}, 1, \"month\"), \"YYYY-MM-DD\")",
+            &schema,
+        )
+        .unwrap();
         assert_eq!(
             eval_ast(&c_date.ast, &mut ctx),
             FormulaValue::Text {
@@ -6801,7 +7441,10 @@ mod tests {
         assert!(eval_ast(&c_neg_left.ast, &mut ctx).is_error());
         assert!(eval_ast(&c_neg_mid.ast, &mut ctx).is_error());
         let dt_val = FormulaValue::DateTime { epoch_ms: 0 };
-        assert_eq!(dt_val.to_json_value(), Value::String("1970-01-01T00:00:00Z".to_owned()));
+        assert_eq!(
+            dt_val.to_json_value(),
+            Value::String("1970-01-01T00:00:00Z".to_owned())
+        );
     }
 
     #[test]
@@ -6938,7 +7581,10 @@ mod tests {
             .unwrap();
         assert_eq!(err_cell.status, "error");
         assert_eq!(err_cell.error_code, "formula.div_by_zero");
-        assert_eq!(err_cell.last_valid_value, Some(Value::String("200".to_owned())));
+        assert_eq!(
+            err_cell.last_valid_value,
+            Some(Value::String("200".to_owned()))
+        );
         assert_eq!(err_cell.last_valid_at_ms, Some(10_000));
 
         // Unauthorized viewer on sensitive formula gets Redacted (NOT last_valid_value!)

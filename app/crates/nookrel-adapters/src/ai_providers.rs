@@ -186,7 +186,10 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
         probe: ProbeKind,
     ) -> Option<PreparedProbeRequest> {
         let base = trim_base_url(cfg.base_url);
-        let headers = vec![("Authorization".to_owned(), format!("Bearer {}", cfg.api_key))];
+        let headers = vec![(
+            "Authorization".to_owned(),
+            format!("Bearer {}", cfg.api_key),
+        )];
         let chat_url = format!("{base}/chat/completions");
 
         match probe {
@@ -302,7 +305,9 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
         match probe {
             ProbeKind::Streaming => {
                 let text = String::from_utf8_lossy(body);
-                if content_type.to_ascii_lowercase().contains("text/event-stream")
+                if content_type
+                    .to_ascii_lowercase()
+                    .contains("text/event-stream")
                     || text.contains("data:")
                     || text.contains("[DONE]")
                 {
@@ -312,8 +317,8 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
                 }
             }
             ProbeKind::Connection | ProbeKind::Vision => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 if parsed.get("choices").and_then(Value::as_array).is_some() {
                     Ok(())
                 } else {
@@ -321,8 +326,8 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
                 }
             }
             ProbeKind::StructuredOutput => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let content = parsed
                     .pointer("/choices/0/message/content")
                     .and_then(Value::as_str)
@@ -334,8 +339,8 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
                 }
             }
             ProbeKind::Tools => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let has_tool_calls = parsed
                     .pointer("/choices/0/message/tool_calls")
                     .and_then(Value::as_array)
@@ -351,8 +356,8 @@ impl ModelProviderAdapter for OpenAiCompatibleAdapter {
                 }
             }
             ProbeKind::Embedding => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let has_vec = parsed
                     .pointer("/data/0/embedding")
                     .and_then(Value::as_array)
@@ -478,7 +483,9 @@ impl ModelProviderAdapter for AnthropicNativeAdapter {
         match probe {
             ProbeKind::Streaming => {
                 let text = String::from_utf8_lossy(body);
-                if content_type.to_ascii_lowercase().contains("text/event-stream")
+                if content_type
+                    .to_ascii_lowercase()
+                    .contains("text/event-stream")
                     || text.contains("event:")
                     || text.contains("data:")
                 {
@@ -488,8 +495,8 @@ impl ModelProviderAdapter for AnthropicNativeAdapter {
                 }
             }
             ProbeKind::Connection | ProbeKind::Vision => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 if parsed.get("content").and_then(Value::as_array).is_some() {
                     Ok(())
                 } else {
@@ -497,18 +504,19 @@ impl ModelProviderAdapter for AnthropicNativeAdapter {
                 }
             }
             ProbeKind::StructuredOutput => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
-                let has_json = parsed
-                    .get("content")
-                    .and_then(Value::as_array)
-                    .is_some_and(|blocks| {
-                        blocks.iter().any(|b| {
-                            b.get("text")
-                                .and_then(Value::as_str)
-                                .is_some_and(is_json_object_str)
-                        })
-                    });
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
+                let has_json =
+                    parsed
+                        .get("content")
+                        .and_then(Value::as_array)
+                        .is_some_and(|blocks| {
+                            blocks.iter().any(|b| {
+                                b.get("text")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(is_json_object_str)
+                            })
+                        });
                 if has_json {
                     Ok(())
                 } else {
@@ -516,16 +524,17 @@ impl ModelProviderAdapter for AnthropicNativeAdapter {
                 }
             }
             ProbeKind::Tools => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
-                let has_tool_use = parsed
-                    .get("content")
-                    .and_then(Value::as_array)
-                    .is_some_and(|blocks| {
-                        blocks
-                            .iter()
-                            .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
-                    });
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
+                let has_tool_use =
+                    parsed
+                        .get("content")
+                        .and_then(Value::as_array)
+                        .is_some_and(|blocks| {
+                            blocks
+                                .iter()
+                                .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_use"))
+                        });
                 let stop_tool =
                     parsed.get("stop_reason").and_then(Value::as_str) == Some("tool_use");
                 if has_tool_use || stop_tool {
@@ -665,7 +674,9 @@ impl ModelProviderAdapter for GeminiNativeAdapter {
         match probe {
             ProbeKind::Streaming => {
                 let text = String::from_utf8_lossy(body);
-                if content_type.to_ascii_lowercase().contains("text/event-stream")
+                if content_type
+                    .to_ascii_lowercase()
+                    .contains("text/event-stream")
                     || text.contains("data:")
                 {
                     return Ok(());
@@ -682,8 +693,8 @@ impl ModelProviderAdapter for GeminiNativeAdapter {
                 Err("response is not a Gemini stream".to_owned())
             }
             ProbeKind::Connection | ProbeKind::Vision => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 if parsed.get("candidates").and_then(Value::as_array).is_some() {
                     Ok(())
                 } else {
@@ -691,8 +702,8 @@ impl ModelProviderAdapter for GeminiNativeAdapter {
                 }
             }
             ProbeKind::StructuredOutput => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let text = parsed
                     .pointer("/candidates/0/content/parts/0/text")
                     .and_then(Value::as_str)
@@ -704,8 +715,8 @@ impl ModelProviderAdapter for GeminiNativeAdapter {
                 }
             }
             ProbeKind::Tools => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let has_fn_call = parsed
                     .pointer("/candidates/0/content/parts")
                     .and_then(Value::as_array)
@@ -717,8 +728,8 @@ impl ModelProviderAdapter for GeminiNativeAdapter {
                 }
             }
             ProbeKind::Embedding => {
-                let parsed: Value = serde_json::from_slice(body)
-                    .map_err(|_| "invalid json response".to_owned())?;
+                let parsed: Value =
+                    serde_json::from_slice(body).map_err(|_| "invalid json response".to_owned())?;
                 let has_vec = parsed
                     .pointer("/embedding/values")
                     .and_then(Value::as_array)
@@ -1014,7 +1025,12 @@ pub async fn run_connection_test(
             content_type,
             body,
             target_host,
-        } => match adapter.evaluate_probe_response(ProbeKind::Connection, status, &content_type, &body) {
+        } => match adapter.evaluate_probe_response(
+            ProbeKind::Connection,
+            status,
+            &content_type,
+            &body,
+        ) {
             Ok(()) => Ok(ConnectionTestResult {
                 ok: true,
                 adapter_kind: adapter.kind().as_str().to_owned(),

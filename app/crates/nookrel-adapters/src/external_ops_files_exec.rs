@@ -29,8 +29,8 @@
 use super::external_ops_tables::verify_project_categories_any;
 use super::*;
 use crate::file_security::FileBudget;
-pub use crate::file_store::StoredFileVersion;
 use crate::file_store::FileStoreError;
+pub use crate::file_store::StoredFileVersion;
 pub use crate::file_uploads::UploadSessionInfo;
 use crate::file_uploads::{FileUploadService, UploadError};
 
@@ -351,7 +351,9 @@ fn map_upload_error(err: UploadError) -> ExternalOpsError {
         UploadError::NotFound => ExternalOpsError::NotFound("upload session not found".to_owned()),
         UploadError::Forbidden => ExternalOpsError::Forbidden("upload forbidden".to_owned()),
         UploadError::Expired => ExternalOpsError::Conflict("upload session expired".to_owned()),
-        UploadError::Closed => ExternalOpsError::Conflict("upload session already closed".to_owned()),
+        UploadError::Closed => {
+            ExternalOpsError::Conflict("upload session already closed".to_owned())
+        }
         UploadError::ChunkConflict => {
             ExternalOpsError::Conflict("chunk already uploaded with different content".to_owned())
         }
@@ -368,7 +370,9 @@ fn map_upload_error(err: UploadError) -> ExternalOpsError {
 fn map_file_store_error(err: FileStoreError) -> ExternalOpsError {
     match err {
         FileStoreError::NotFound => ExternalOpsError::NotFound("file not found".to_owned()),
-        FileStoreError::Forbidden => ExternalOpsError::Forbidden("file access forbidden".to_owned()),
+        FileStoreError::Forbidden => {
+            ExternalOpsError::Forbidden("file access forbidden".to_owned())
+        }
         FileStoreError::InvalidPath(m) | FileStoreError::SymlinkRejected(m) => {
             ExternalOpsError::Validation(m)
         }
@@ -855,9 +859,10 @@ impl ExternalOpsService {
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
         let after_id = parse_cursor(cursor)?;
-        let page_limit = validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
-            ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
-        })?;
+        let page_limit =
+            validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let agent_uid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
         let fetch = (page_limit + 1) as i64;
@@ -1778,7 +1783,8 @@ impl ExternalOpsService {
                             )
                             .optional()?;
                         if let Some(auid) = existing_apr_uid
-                            && let Some(apr) = load_ext_approval_summary(&tx, project_id, &auid, now)?
+                            && let Some(apr) =
+                                load_ext_approval_summary(&tx, project_id, &auid, now)?
                         {
                             tx.commit()?;
                             return Ok(Ok(ExtSubmitApprovalResult {
@@ -1806,8 +1812,8 @@ impl ExternalOpsService {
                     };
                     let active_item_uids: Vec<&str> =
                         plan.items.iter().map(|i| i.item_uid.as_str()).collect();
-                    let active_items_json =
-                        serde_json::to_string(&active_item_uids).unwrap_or_else(|_| "[]".to_owned());
+                    let active_items_json = serde_json::to_string(&active_item_uids)
+                        .unwrap_or_else(|_| "[]".to_owned());
 
                     tx.execute(
                         "UPDATE ai_change_plans
@@ -1854,10 +1860,14 @@ impl ExternalOpsService {
                         now,
                     )?;
 
-                    let updated_plan = load_ext_plan_detail(&tx, project_id, &pluid)?
-                        .ok_or_else(|| DbError::InvalidConfig("submitted plan missing".to_owned()))?;
+                    let updated_plan =
+                        load_ext_plan_detail(&tx, project_id, &pluid)?.ok_or_else(|| {
+                            DbError::InvalidConfig("submitted plan missing".to_owned())
+                        })?;
                     let approval = load_ext_approval_summary(&tx, project_id, &approval_uid, now)?
-                        .ok_or_else(|| DbError::InvalidConfig("created approval missing".to_owned()))?;
+                        .ok_or_else(|| {
+                            DbError::InvalidConfig("created approval missing".to_owned())
+                        })?;
                     tx.commit()?;
                     Ok(Ok(ExtSubmitApprovalResult {
                         plan: updated_plan,
@@ -1919,8 +1929,8 @@ impl ExternalOpsService {
         let puid = project_uid.trim().to_owned();
         let ruid = run_uid.trim().to_owned();
         let after_seq = parse_cursor(query.step_cursor.as_deref())?;
-        let page_limit =
-            validate_page_limit(query.step_limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+        let page_limit = validate_page_limit(query.step_limit.unwrap_or(DEFAULT_PAGE_LIMIT))
+            .map_err(|_| {
                 ExternalOpsError::Validation("step_limit must be between 1 and 100".to_owned())
             })?;
         let ttl_secs = query
@@ -2211,10 +2221,7 @@ impl ExternalOpsService {
                         .iter()
                         .filter(|s| s.status == "succeeded")
                         .count() as i64;
-                    let fail = post_steps
-                        .iter()
-                        .filter(|s| s.status == "failed")
-                        .count() as i64;
+                    let fail = post_steps.iter().filter(|s| s.status == "failed").count() as i64;
                     let next_status = if fail == 0 {
                         "succeeded"
                     } else {

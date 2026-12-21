@@ -224,7 +224,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -238,7 +242,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -286,7 +293,8 @@ impl TestHarness {
         self.services
             .pool
             .read(|conn| {
-                let c: i64 = conn.query_row("SELECT COUNT(1) FROM edit_leases", [], |r| r.get(0))?;
+                let c: i64 =
+                    conn.query_row("SELECT COUNT(1) FROM edit_leases", [], |r| r.get(0))?;
                 Ok(c)
             })
             .await
@@ -731,7 +739,10 @@ async fn t119_ai_approvals_engine_end_to_end() {
         )
         .await;
     assert_eq!(st, StatusCode::FORBIDDEN, "body={outsider_approve}");
-    assert_eq!(outsider_approve["code"], "APPROVER_WRITE_PERMISSION_REQUIRED");
+    assert_eq!(
+        outsider_approve["code"],
+        "APPROVER_WRITE_PERMISSION_REQUIRED"
+    );
 
     // Scenario 1 (continued): Human self-approves own built-in AI plan -> succeeds!
     let (st, apr1_ok) = h
@@ -750,7 +761,11 @@ async fn t119_ai_approvals_engine_end_to_end() {
     assert_eq!(apr1_ok["approval"]["status"], "approved");
     assert_eq!(apr1_ok["approval"]["decided_by_uid"], editor_a_uid);
     assert_eq!(apr1_ok["approval"]["decided_by_kind"], "human");
-    assert!(apr1_ok["approval"]["lock_verified_at_ms"].as_i64().is_some());
+    assert!(
+        apr1_ok["approval"]["lock_verified_at_ms"]
+            .as_i64()
+            .is_some()
+    );
     assert!(
         apr1_ok["approval"]["verified_resource_keys"]
             .as_array()
@@ -851,7 +866,12 @@ async fn t119_ai_approvals_engine_end_to_end() {
         .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(mine_agent["counts"]["pending_approvals"], 0);
-    assert!(mine_agent["pending_approvals"].as_array().unwrap().is_empty());
+    assert!(
+        mine_agent["pending_approvals"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // Agent attempts to self-approve -> 403 AGENT_SELF_APPROVAL_FORBIDDEN + audit!
     let (st, ag_self_err) = h
@@ -1112,7 +1132,10 @@ async fn t119_ai_approvals_engine_end_to_end() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(fee_plan_created["plan"]["impact_summary"]["total_amount"], 70.0);
+    assert_eq!(
+        fee_plan_created["plan"]["impact_summary"]["total_amount"],
+        70.0
+    );
 
     let (st, fee_sub1) = h
         .request_json(
@@ -1190,7 +1213,10 @@ async fn t119_ai_approvals_engine_end_to_end() {
         .unwrap()
         .to_owned();
     assert_ne!(fee_hash_v1, fee_hash_v2);
-    assert_eq!(fee_repreview["plan"]["impact_summary"]["total_amount"], 75.0);
+    assert_eq!(
+        fee_repreview["plan"]["impact_summary"]["total_amount"],
+        75.0
+    );
 
     // Old approval fee_apr1_uid is now superseded and cannot be approved!
     let (st, old_apr_err) = h

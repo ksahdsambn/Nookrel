@@ -106,7 +106,9 @@ async fn start_mock_embedding_server() -> MockEmbeddingServer {
 
                 count.fetch_add(1, Ordering::SeqCst);
                 let body_bytes = match header_end {
-                    Some(hend) if buf.len() >= hend => &buf[hend..buf.len().min(hend + content_len)],
+                    Some(hend) if buf.len() >= hend => {
+                        &buf[hend..buf.len().min(hend + content_len)]
+                    }
                     _ => &[][..],
                 };
                 let body_str = String::from_utf8_lossy(body_bytes).into_owned();
@@ -294,7 +296,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -426,7 +431,10 @@ async fn t115_embeddings_hybrid_search_dimension_isolation_and_revocation() {
         )
         .await;
     assert_eq!(st, StatusCode::CREATED);
-    let model_4d_uid = m4["model"]["model_uid"].as_str().expect("4d model_uid").to_owned();
+    let model_4d_uid = m4["model"]["model_uid"]
+        .as_str()
+        .expect("4d model_uid")
+        .to_owned();
 
     let (st, m8) = h
         .request_json(
@@ -444,7 +452,10 @@ async fn t115_embeddings_hybrid_search_dimension_isolation_and_revocation() {
         )
         .await;
     assert_eq!(st, StatusCode::CREATED);
-    let model_8d_uid = m8["model"]["model_uid"].as_str().expect("8d model_uid").to_owned();
+    let model_8d_uid = m8["model"]["model_uid"]
+        .as_str()
+        .expect("8d model_uid")
+        .to_owned();
 
     // Create two documents in P1: doc_reimb (报销制度) and doc_travel (差旅制度).
     let doc_reimb = h
@@ -672,12 +683,18 @@ async fn t115_embeddings_hybrid_search_dimension_isolation_and_revocation() {
         "expected batches_scanned >= 1, got {search_syn}"
     );
     assert!(
-        search_syn["candidate_bytes_peak"].as_u64().unwrap_or(u64::MAX) <= max_bytes as u64,
+        search_syn["candidate_bytes_peak"]
+            .as_u64()
+            .unwrap_or(u64::MAX)
+            <= max_bytes as u64,
         "candidate_bytes_peak exceeded budget: {search_syn}"
     );
 
     let hits = search_syn["hits"].as_array().expect("hits array");
-    assert!(!hits.is_empty(), "expected semantic synonym hit for 费用申请");
+    assert!(
+        !hits.is_empty(),
+        "expected semantic synonym hit for 费用申请"
+    );
     let top_hit = &hits[0];
     assert_eq!(top_hit["resource_uid"], json!(doc_reimb.doc_uid));
     assert_eq!(top_hit["source_version"], json!(2));

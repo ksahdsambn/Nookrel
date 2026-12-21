@@ -183,7 +183,10 @@ impl LoginRateLimiter {
         }
         map.retain(|_, b| {
             let active_lock = b.locked_until_ms.is_some_and(|u| now_ms < u);
-            let recent_fail = b.failures.back().is_some_and(|&ts| now_ms - ts <= window_ms);
+            let recent_fail = b
+                .failures
+                .back()
+                .is_some_and(|&ts| now_ms - ts <= window_ms);
             active_lock || recent_fail
         });
         // If still over cap under flood, drop unlocked buckets first.
@@ -391,7 +394,13 @@ impl AuthService {
             let _ = self
                 .pool
                 .write(move |conn| {
-                    record_denied_audit(conn, &rid, &uid, "auth.login", "canonical account rate limited")?;
+                    record_denied_audit(
+                        conn,
+                        &rid,
+                        &uid,
+                        "auth.login",
+                        "canonical account rate limited",
+                    )?;
                     Ok(())
                 })
                 .await;
@@ -416,7 +425,13 @@ impl AuthService {
             let _ = self
                 .pool
                 .write(move |conn| {
-                    record_denied_audit(conn, &rid, "anonymous", "auth.login", "invalid credentials")?;
+                    record_denied_audit(
+                        conn,
+                        &rid,
+                        "anonymous",
+                        "auth.login",
+                        "invalid credentials",
+                    )?;
                     Ok(())
                 })
                 .await;

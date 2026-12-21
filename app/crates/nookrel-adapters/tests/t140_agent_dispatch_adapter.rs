@@ -205,7 +205,11 @@ async fn t140_preflight_dispatch_atomic_claim_renew_reclaim_and_cancel() {
         .expect("preflight underpriv");
     assert!(!pf_under.has_min_permissions);
     assert!(pf_under.missing_categories.contains(&"tasks".to_owned()));
-    assert!(pf_under.missing_categories.contains(&"workbooks".to_owned()));
+    assert!(
+        pf_under
+            .missing_categories
+            .contains(&"workbooks".to_owned())
+    );
     assert!(pf_under.offline_warning);
 
     let err_missing = dispatch
@@ -389,7 +393,10 @@ async fn t140_preflight_dispatch_atomic_claim_renew_reclaim_and_cancel() {
         })
         .await
         .expect("check leak");
-    assert_eq!(leaked, 0, "raw lease_token must NEVER appear in DB or audit_logs");
+    assert_eq!(
+        leaked, 0,
+        "raw lease_token must NEVER appear in DB or audit_logs"
+    );
 
     // 6. Renew succeeds before expiry, fails with wrong token or after expiry!
     let renewed = dispatch
@@ -499,7 +506,10 @@ async fn t140_preflight_dispatch_atomic_claim_renew_reclaim_and_cancel() {
         .reclaim_expired_leases(Some(&puid), now + 999_999)
         .await
         .expect("reclaim check");
-    assert_eq!(reclaimed_none, 0, "waiting_approval must NEVER be reclaimed");
+    assert_eq!(
+        reclaimed_none, 0,
+        "waiting_approval must NEVER be reclaimed"
+    );
 
     // 8. Cancel task T2 via TaskService::cancel_task -> blocks poll, remind, claim, renew!
     let t2 = dispatch
@@ -534,10 +544,20 @@ async fn t140_preflight_dispatch_atomic_claim_renew_reclaim_and_cancel() {
         .poll_pending_dispatches(&worker_uid, None, Some(&puid), Some(20), now + 11_100)
         .await
         .expect("poll after cancel");
-    assert!(!poll_after_cancel.iter().any(|it| it.task_uid == t2.task_uid));
+    assert!(
+        !poll_after_cancel
+            .iter()
+            .any(|it| it.task_uid == t2.task_uid)
+    );
     assert!(matches!(
         dispatch
-            .remind_dispatch("usr-root-140", &puid, &t2.task_uid, "req-rem-c", now + 11_200)
+            .remind_dispatch(
+                "usr-root-140",
+                &puid,
+                &t2.task_uid,
+                "req-rem-c",
+                now + 11_200
+            )
             .await,
         Err(AgentDispatchError::CodedConflict {
             code: "TASK_CANCELLED",
@@ -565,15 +585,19 @@ async fn t140_preflight_dispatch_atomic_claim_renew_reclaim_and_cancel() {
     ));
 
     // 9. MCP rate-limited polling via nookrel.agent.tasks.poll
-    let tight_ext = ExternalOpsService::new(pool.clone(), creds.clone()).with_rate_limit(
-        RateLimitConfig {
+    let tight_ext =
+        ExternalOpsService::new(pool.clone(), creds.clone()).with_rate_limit(RateLimitConfig {
             max_requests: 2,
             window_secs: 60,
-        },
-    );
+        });
     let tight_mcp = McpServerService::new(pool.clone(), tight_ext);
     let mcp_caller = tight_mcp
-        .authenticate_mcp_bearer(&worker_mcp_tok, Some("en"), "req-mcp-rl", Some(now + 12_000))
+        .authenticate_mcp_bearer(
+            &worker_mcp_tok,
+            Some("en"),
+            "req-mcp-rl",
+            Some(now + 12_000),
+        )
         .await
         .expect("auth mcp");
     // Verify 3 new tools appear in tools/list

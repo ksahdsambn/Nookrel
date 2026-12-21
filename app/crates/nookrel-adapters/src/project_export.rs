@@ -477,8 +477,7 @@ fn hex_lower(bytes: &[u8]) -> String {
 
 fn rand_hex(len: usize) -> Result<String, ProjectExportError> {
     let mut buf = vec![0u8; len];
-    getrandom::fill(&mut buf)
-        .map_err(|e| ProjectExportError::Io(format!("CSPRNG failed: {e}")))?;
+    getrandom::fill(&mut buf).map_err(|e| ProjectExportError::Io(format!("CSPRNG failed: {e}")))?;
     Ok(hex_lower(&buf))
 }
 
@@ -513,10 +512,7 @@ pub fn encode_base64(input: &[u8]) -> String {
 }
 
 pub fn decode_base64(input: &str) -> Result<Vec<u8>, ProjectExportError> {
-    let clean: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     if !clean.len().is_multiple_of(4) {
         return Err(ProjectExportError::InvalidInput(
             "invalid base64 length".to_owned(),
@@ -1957,7 +1953,10 @@ impl ProjectExportService {
 
         // Pre-allocate UID maps so all cross-references remap deterministically!
         let mut proj_map: HashMap<String, String> = HashMap::new();
-        proj_map.insert(bundle.manifest.project.project_uid.clone(), new_puid.clone());
+        proj_map.insert(
+            bundle.manifest.project.project_uid.clone(),
+            new_puid.clone(),
+        );
 
         let mut task_uid_map: HashMap<String, String> = HashMap::new();
         for t in &bundle.tasks {
@@ -2817,7 +2816,9 @@ impl ProjectExportService {
                         FailPoint::None,
                     )
                     .await
-                    .map_err(|e| ProjectExportError::Io(format!("restore file blob failed: {e}")))?;
+                    .map_err(|e| {
+                        ProjectExportError::Io(format!("restore file blob failed: {e}"))
+                    })?;
                 if stored.sha256_hex != v.sha256_hex {
                     return Err(ProjectExportError::ChecksumMismatch(format!(
                         "restored file {} sha256 mismatch",
@@ -2831,10 +2832,7 @@ impl ProjectExportService {
             }
             if restored_any_ver {
                 final_counts.files += 1;
-            } else if !import_missing
-                .iter()
-                .any(|m| m.resource_uid == f.file_uid)
-            {
+            } else if !import_missing.iter().any(|m| m.resource_uid == f.file_uid) {
                 import_missing.push(MissingItemRecord {
                     resource_type: "file".to_owned(),
                     resource_uid: f.file_uid.clone(),

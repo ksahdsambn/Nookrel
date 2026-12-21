@@ -161,13 +161,21 @@ async fn list_webhooks(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.webhooks.list_subscriptions(&active.user_uid).await {
         Ok(webhooks) => with_private_headers(
             (StatusCode::OK, Json(json!({ "webhooks": webhooks }))).into_response(),
@@ -328,13 +336,21 @@ async fn list_deliveries(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .webhooks
         .list_deliveries(
@@ -431,13 +447,21 @@ async fn list_inbound_webhooks(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let sources = match svc
         .webhooks
         .list_inbound_sources(&active.user_uid, &project_uid)
@@ -481,13 +505,21 @@ async fn list_inbound_events_only(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .webhooks
         .list_inbound_events(
@@ -528,7 +560,14 @@ async fn create_inbound_webhook(
     let origin = effective_allowed_origin(&state, &svc, &headers, &extensions);
     match svc
         .webhooks
-        .create_inbound_source(&active.user_uid, &project_uid, body, &origin, &rid, now_ms())
+        .create_inbound_source(
+            &active.user_uid,
+            &project_uid,
+            body,
+            &origin,
+            &rid,
+            now_ms(),
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::CREATED, Json(res)).into_response()),

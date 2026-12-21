@@ -155,7 +155,10 @@ async fn t087_ref_01_conditional_stats_full_http_roundtrip() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, lv, _) = json_req(
         &app,
@@ -322,7 +325,10 @@ async fn t087_ref_01_conditional_stats_full_http_roundtrip() {
     assert_eq!(post_cells["6,7"]["display_text"], "TRUE");
     assert_eq!(post_cells["8,7"]["display_text"], "501");
     assert_eq!(post_cells["13,7"]["display_text"], "310.5");
-    assert_eq!(post_cells["15,7"]["value"]["value"].as_f64().unwrap(), 165.3125);
+    assert_eq!(
+        post_cells["15,7"]["value"]["value"].as_f64().unwrap(),
+        165.3125
+    );
     assert_eq!(post_cells["16,7"]["display_text"], "390.75");
     assert_eq!(post_cells["17,7"]["display_text"], "836.5");
     assert_eq!(post_cells["18,7"]["display_text"], "836.5");

@@ -7,6 +7,22 @@
 //! - Column projection and stable cursor pagination (`c_<internal_id>`) to avoid full-table transfers.
 
 use crate::db::{DbError, DbPool};
+use crate::table_fields::{
+    ConversionFailureMode, CurrencyAggregateResult, FieldAccessChannel, FieldAccessContext,
+    FieldDeletePreview, FieldDeleteResult, FieldDependency, OptionImpactPreview,
+    OptionMutationResult, RedactionMode, SubjectKind, TypeConversionCommitResult,
+    TypeConversionPreview, aggregate_currency_values, check_sensitive_edit_permissions,
+    commit_field_type_conversion_in_tx, delete_field_in_tx, delete_or_merge_select_option_in_tx,
+    hydrate_record_values_for_read, list_field_dependencies as list_field_dependencies_in_conn,
+    normalize_select_config, prepare_record_values_in_tx,
+    preview_delete_field as preview_delete_field_in_conn,
+    preview_field_type_conversion as preview_field_type_conversion_in_conn,
+    preview_select_option_impact as preview_select_option_impact_in_conn,
+    rebuild_field_typed_index_v2, redact_record_for_channel,
+    register_field_dependency as register_field_dependency_in_conn, rename_select_option_in_tx,
+    set_primary_field_in_tx, sync_record_typed_indexes_v2,
+    unregister_consumer_dependencies as unregister_consumer_dependencies_in_conn,
+};
 use crate::table_formula::{
     FormulaError, FormulaUnprocessableError, persist_prepared_formula_in_tx,
     populate_formula_fields_in_tx, recalc_downstream_formulas_in_tx,
@@ -15,22 +31,6 @@ use crate::table_formula::{
 use crate::table_relations::{
     ViewerFieldContext, populate_derived_relation_fields_in_tx,
     register_derived_relation_deps_in_tx, validate_derived_relation_field_config_tx,
-};
-use crate::table_fields::{
-    ConversionFailureMode, CurrencyAggregateResult, FieldAccessChannel, FieldAccessContext,
-    FieldDeletePreview, FieldDeleteResult, FieldDependency, OptionImpactPreview,
-    OptionMutationResult, RedactionMode, SubjectKind, TypeConversionCommitResult,
-    TypeConversionPreview, aggregate_currency_values, check_sensitive_edit_permissions,
-    commit_field_type_conversion_in_tx, delete_field_in_tx,
-    delete_or_merge_select_option_in_tx, hydrate_record_values_for_read,
-    list_field_dependencies as list_field_dependencies_in_conn, normalize_select_config,
-    prepare_record_values_in_tx, preview_delete_field as preview_delete_field_in_conn,
-    preview_field_type_conversion as preview_field_type_conversion_in_conn,
-    preview_select_option_impact as preview_select_option_impact_in_conn,
-    rebuild_field_typed_index_v2, redact_record_for_channel,
-    register_field_dependency as register_field_dependency_in_conn, rename_select_option_in_tx,
-    set_primary_field_in_tx, sync_record_typed_indexes_v2,
-    unregister_consumer_dependencies as unregister_consumer_dependencies_in_conn,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -394,7 +394,9 @@ fn validate_field_type(ft: &str) -> Result<(), TableError> {
     if ALLOWED_FIELD_TYPES.contains(&ft) {
         Ok(())
     } else {
-        Err(TableError::Validation("table.field.invalid_type".to_owned()))
+        Err(TableError::Validation(
+            "table.field.invalid_type".to_owned(),
+        ))
     }
 }
 
@@ -425,7 +427,8 @@ pub(crate) fn load_fields_for_table(
                 is_unique: r.get::<_, i64>(7)? != 0,
                 is_indexed: r.get::<_, i64>(8)? != 0,
                 default_value: def_json.and_then(|s| serde_json::from_str(&s).ok()),
-                config: serde_json::from_str(&cfg_json).unwrap_or_else(|_| Value::Object(Map::new())),
+                config: serde_json::from_str(&cfg_json)
+                    .unwrap_or_else(|_| Value::Object(Map::new())),
                 created_at_ms: r.get(11)?,
                 updated_at_ms: r.get(12)?,
             })
@@ -513,15 +516,14 @@ const ALLOWED_DEPENDENCY_CONSUMER_KINDS: &[&str] = &[
     "gallery",
 ];
 
-fn load_field_id_map(
-    conn: &Connection,
-    table_id: i64,
-) -> Result<HashMap<String, i64>, TableError> {
+fn load_field_id_map(conn: &Connection, table_id: i64) -> Result<HashMap<String, i64>, TableError> {
     let mut stmt = conn.prepare(
         "SELECT field_uid, id FROM tbl_fields WHERE table_id = ?1 AND deleted_at_ms IS NULL",
     )?;
     let map = stmt
-        .query_map([table_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        .query_map([table_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?
         .collect::<Result<HashMap<_, _>, _>>()?;
     Ok(map)
 }
@@ -544,13 +546,12 @@ fn resolve_field_access_context_in_conn(
     } else {
         subject_kind
     };
-    let effective_channel = if effective_kind == SubjectKind::Agent
-        && channel == FieldAccessChannel::View
-    {
-        FieldAccessChannel::Agent
-    } else {
-        channel
-    };
+    let effective_channel =
+        if effective_kind == SubjectKind::Agent && channel == FieldAccessChannel::View {
+            FieldAccessChannel::Agent
+        } else {
+            channel
+        };
     let project_role: Option<String> = conn
         .query_row(
             "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
@@ -798,7 +799,9 @@ impl TableService {
         };
         for f in &mut fields_to_create {
             if f.name.trim().is_empty() || f.name.chars().count() > 120 {
-                return Err(TableError::Validation("table.field.name_invalid".to_owned()));
+                return Err(TableError::Validation(
+                    "table.field.name_invalid".to_owned(),
+                ));
             }
             validate_field_type(&f.field_type)?;
             if matches!(f.field_type.as_str(), "lookup" | "rollup") {
@@ -1099,7 +1102,9 @@ impl TableService {
         let tuid = table_uid.to_owned();
         let actor = actor_uid.to_owned();
         if input.name.trim().is_empty() || input.name.chars().count() > 120 {
-            return Err(TableError::Validation("table.field.name_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.name_invalid".to_owned(),
+            ));
         }
         validate_field_type(&input.field_type)?;
         let mut cfg_val = input.config.unwrap_or_else(|| Value::Object(Map::new()));
@@ -1324,7 +1329,9 @@ impl TableService {
         if let Some(ref name) = input.name
             && (name.trim().is_empty() || name.chars().count() > 120)
         {
-            return Err(TableError::Validation("table.field.name_invalid".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.name_invalid".to_owned(),
+            ));
         }
 
         self.pool
@@ -1534,7 +1541,9 @@ impl TableService {
         let tuid = table_uid.to_owned();
         let actor = actor_uid.to_owned();
         if ordered_field_uids.is_empty() {
-            return Err(TableError::Validation("table.field.reorder_empty".to_owned()));
+            return Err(TableError::Validation(
+                "table.field.reorder_empty".to_owned(),
+            ));
         }
         self.pool
             .write(move |conn| {
@@ -1768,7 +1777,13 @@ impl TableService {
                         "SELECT id, is_indexed, is_unique FROM tbl_fields
                          WHERE table_id = ?1 AND field_uid = ?2 AND deleted_at_ms IS NULL",
                         params![table_id, fuid],
-                        |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0, r.get::<_, i64>(2)? != 0)),
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get::<_, i64>(1)? != 0,
+                                r.get::<_, i64>(2)? != 0,
+                            ))
+                        },
                     )
                     .optional()?;
                 if let Some((field_id, is_indexed, is_unique)) = field_idx_meta
@@ -1803,9 +1818,7 @@ impl TableService {
         let tuid = table_uid.to_owned();
         let viewer = viewer_uid.to_owned();
         let parsed_cursor = parse_cursor(cursor.as_deref())?;
-        let page_limit = limit
-            .unwrap_or(DEFAULT_PAGE_LIMIT)
-            .clamp(1, MAX_PAGE_LIMIT);
+        let page_limit = limit.unwrap_or(DEFAULT_PAGE_LIMIT).clamp(1, MAX_PAGE_LIMIT);
         let proj_set: Option<HashSet<String>> = fields_projection
             .as_ref()
             .filter(|v| !v.is_empty())
@@ -2261,7 +2274,9 @@ impl TableService {
                 let Some((record_id, cur_ver, position, cur_json, created_by_uid, created_at_ms)) =
                     existing
                 else {
-                    return Ok(Err(TableError::NotFound("table.record.not_found".to_owned())));
+                    return Ok(Err(TableError::NotFound(
+                        "table.record.not_found".to_owned(),
+                    )));
                 };
 
                 if let Some(exp_v) = expected_version
@@ -2328,12 +2343,7 @@ impl TableService {
                     }));
                 }
                 if let Err(e) = sync_record_typed_indexes_v2(
-                    &tx,
-                    table_id,
-                    record_id,
-                    &fields,
-                    &field_ids,
-                    &merged,
+                    &tx, table_id, record_id, &fields, &field_ids, &merged,
                 ) {
                     return Ok(Err(e));
                 }
@@ -3809,7 +3819,9 @@ impl TableService {
                     Err(e) => return Ok(Err(e)),
                 };
                 let Some(field) = fields.iter().find(|f| f.field_uid == fuid) else {
-                    return Ok(Err(TableError::NotFound("table.field.not_found".to_owned())));
+                    return Ok(Err(TableError::NotFound(
+                        "table.field.not_found".to_owned(),
+                    )));
                 };
                 Ok(preview_field_type_conversion_in_conn(
                     conn,
@@ -3877,7 +3889,9 @@ impl TableService {
                 };
                 let Some(field) = fields_before.iter().find(|f| f.field_uid == fuid).cloned()
                 else {
-                    return Ok(Err(TableError::NotFound("table.field.not_found".to_owned())));
+                    return Ok(Err(TableError::NotFound(
+                        "table.field.not_found".to_owned(),
+                    )));
                 };
                 let res = match commit_field_type_conversion_in_tx(
                     &tx,
@@ -3902,7 +3916,8 @@ impl TableService {
                         Err(e) => return Ok(Err(e)),
                     };
                     if let Some(&field_id) = field_ids.get(&fuid)
-                        && let Some(updated_field) = fields_after.iter().find(|f| f.field_uid == fuid)
+                        && let Some(updated_field) =
+                            fields_after.iter().find(|f| f.field_uid == fuid)
                         && let Err(e) =
                             rebuild_field_typed_index_v2(&tx, table_id, field_id, updated_field)
                     {
@@ -4138,7 +4153,9 @@ impl TableService {
         let puid = project_uid.to_owned();
         let tuid = table_uid.to_owned();
         if ordered_record_uids.is_empty() {
-            return Err(TableError::Validation("table.record.reorder_empty".to_owned()));
+            return Err(TableError::Validation(
+                "table.record.reorder_empty".to_owned(),
+            ));
         }
         self.pool
             .write(move |conn| {

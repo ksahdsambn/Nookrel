@@ -494,7 +494,10 @@ fn process_sse_line(
     let delta_text = val
         .pointer("/choices/0/delta/content")
         .and_then(Value::as_str)
-        .or_else(|| val.pointer("/choices/0/message/content").and_then(Value::as_str))
+        .or_else(|| {
+            val.pointer("/choices/0/message/content")
+                .and_then(Value::as_str)
+        })
         .or_else(|| val.pointer("/delta/text").and_then(Value::as_str))
         .or_else(|| {
             val.pointer("/candidates/0/content/parts/0/text")
@@ -611,11 +614,7 @@ pub struct AiRuntimeService {
 }
 
 impl AiRuntimeService {
-    pub fn new(
-        pool: Arc<DbPool>,
-        models: AiModelService,
-        governor: ResourceGovernor,
-    ) -> Self {
+    pub fn new(pool: Arc<DbPool>, models: AiModelService, governor: ResourceGovernor) -> Self {
         Self {
             pool,
             models,
@@ -649,7 +648,9 @@ impl AiRuntimeService {
     ) -> Result<PreparedStreamRun, AiRuntimeError> {
         let prompt = input.prompt;
         if prompt.trim().is_empty() {
-            return Err(AiRuntimeError::InvalidInput("prompt is required".to_owned()));
+            return Err(AiRuntimeError::InvalidInput(
+                "prompt is required".to_owned(),
+            ));
         }
         let purpose = {
             let trimmed = input.purpose.trim();
@@ -676,11 +677,8 @@ impl AiRuntimeService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
-        let output_locale = resolve_output_locale(
-            input.output_locale.as_deref(),
-            request_locale,
-            actor_locale,
-        );
+        let output_locale =
+            resolve_output_locale(input.output_locale.as_deref(), request_locale, actor_locale);
 
         // (a) Idempotency check:
         // - If a completed run exists for (actor_uid, idempotency_key), replay it without hitting upstream.
@@ -960,21 +958,21 @@ impl AiRuntimeService {
                 })
                 .await?;
 
-            let quota_reason =
-                if model.daily_token_limit > 0 && used_daily >= model.daily_token_limit {
-                    Some(format!(
-                        "daily token limit reached ({used_daily}/{})",
-                        model.daily_token_limit
-                    ))
-                } else if model.monthly_token_limit > 0 && used_monthly >= model.monthly_token_limit
-                {
-                    Some(format!(
-                        "monthly token limit reached ({used_monthly}/{})",
-                        model.monthly_token_limit
-                    ))
-                } else {
-                    None
-                };
+            let quota_reason = if model.daily_token_limit > 0
+                && used_daily >= model.daily_token_limit
+            {
+                Some(format!(
+                    "daily token limit reached ({used_daily}/{})",
+                    model.daily_token_limit
+                ))
+            } else if model.monthly_token_limit > 0 && used_monthly >= model.monthly_token_limit {
+                Some(format!(
+                    "monthly token limit reached ({used_monthly}/{})",
+                    model.monthly_token_limit
+                ))
+            } else {
+                None
+            };
 
             if let Some(reason) = quota_reason {
                 let run_uid = gen_uid("run")?;
@@ -1421,8 +1419,10 @@ impl AiRuntimeService {
                             ChunkStage::TimedOut => {
                                 final_status = "failed";
                                 error_code = "UPSTREAM_TIMEOUT".to_owned();
-                                error_detail =
-                                    format!("upstream stream timed out after {}ms", ready.timeout_ms);
+                                error_detail = format!(
+                                    "upstream stream timed out after {}ms",
+                                    ready.timeout_ms
+                                );
                                 aborted_early = true;
                                 break;
                             }
@@ -1681,8 +1681,15 @@ impl AiRuntimeService {
             idempotency_key: None,
             timeout_ms_override: None,
         };
-        self.stream_run(actor_uid, is_root_admin, request_id, None, None, retry_input)
-            .await
+        self.stream_run(
+            actor_uid,
+            is_root_admin,
+            request_id,
+            None,
+            None,
+            retry_input,
+        )
+        .await
     }
 
     /// Fetch a single AI run record (owner or root admin).
@@ -1867,9 +1874,7 @@ impl AiRuntimeService {
         let rec = self
             .pool
             .read(move |conn| {
-                let sql = format!(
-                    "SELECT {RUN_SELECT_COLS} FROM ai_model_runs WHERE run_uid = ?1"
-                );
+                let sql = format!("SELECT {RUN_SELECT_COLS} FROM ai_model_runs WHERE run_uid = ?1");
                 conn.query_row(&sql, [&r_uid], map_run_row)
                     .optional()
                     .map_err(DbError::from)

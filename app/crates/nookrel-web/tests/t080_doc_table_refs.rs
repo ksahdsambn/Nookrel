@@ -121,10 +121,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 fn extract_docx_document_xml(bytes: &[u8]) -> String {
@@ -412,8 +409,15 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create record live ref: {ref_rec_live}");
-    let ref_rec_live_uid = ref_rec_live["table_ref"]["ref_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create record live ref: {ref_rec_live}"
+    );
+    let ref_rec_live_uid = ref_rec_live["table_ref"]["ref_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert!(
         ref_rec_live["table_ref"]["block_uid"]
             .as_str()
@@ -438,8 +442,15 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create record snapshot ref: {ref_rec_snap}");
-    let ref_rec_snap_uid = ref_rec_snap["table_ref"]["ref_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create record snapshot ref: {ref_rec_snap}"
+    );
+    let ref_rec_snap_uid = ref_rec_snap["table_ref"]["ref_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, _, ref_view_live) = send_json(
         &app,
@@ -457,8 +468,15 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create view live ref: {ref_view_live}");
-    let ref_view_live_uid = ref_view_live["table_ref"]["ref_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create view live ref: {ref_view_live}"
+    );
+    let ref_view_live_uid = ref_view_live["table_ref"]["ref_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, _, ref_view_snap) = send_json(
         &app,
@@ -476,8 +494,15 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create view snapshot ref: {ref_view_snap}");
-    let ref_view_snap_uid = ref_view_snap["table_ref"]["ref_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create view snapshot ref: {ref_view_snap}"
+    );
+    let ref_view_snap_uid = ref_view_snap["table_ref"]["ref_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Verify initial GET /api/v1/docs/{duid}/table-refs returns all 4 fresh with Node-1 / 30.00
     let (st, _, _, refs_v1) = send_json(
@@ -614,11 +639,23 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     .await;
     assert_eq!(st, StatusCode::OK, "admin md export failed: {md_resp}");
     let md_text = md_resp["export"]["markdown"].as_str().unwrap();
-    assert!(md_text.contains("Node-1-Updated"), "md missing live value: {md_text}");
+    assert!(
+        md_text.contains("Node-1-Updated"),
+        "md missing live value: {md_text}"
+    );
     assert!(md_text.contains("45.00"), "md missing live cost: {md_text}");
-    assert!(md_text.contains("Node-2"), "md missing live view row 2: {md_text}");
-    assert!(md_text.contains("Node-1"), "md missing snapshot value: {md_text}");
-    assert!(md_text.contains("30.00"), "md missing snapshot cost: {md_text}");
+    assert!(
+        md_text.contains("Node-2"),
+        "md missing live view row 2: {md_text}"
+    );
+    assert!(
+        md_text.contains("Node-1"),
+        "md missing snapshot value: {md_text}"
+    );
+    assert!(
+        md_text.contains("30.00"),
+        "md missing snapshot cost: {md_text}"
+    );
 
     let (st, _, docx_bytes) = send_raw(
         &app,
@@ -631,7 +668,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     .await;
     assert_eq!(st, StatusCode::OK, "admin docx export failed");
     let docx_xml = extract_docx_document_xml(&docx_bytes);
-    assert!(docx_xml.contains("Node-1-Updated"), "docx missing live value");
+    assert!(
+        docx_xml.contains("Node-1-Updated"),
+        "docx missing live value"
+    );
     assert!(docx_xml.contains("45.00"), "docx missing live cost");
     assert!(docx_xml.contains("Node-2"), "docx missing live view row 2");
     assert!(docx_xml.contains("30.00"), "docx missing snapshot cost");
@@ -648,10 +688,22 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     assert_eq!(st, StatusCode::OK, "admin pdf export failed");
     assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
     let pdf_text = decode_nookrel_pdf_text(&pdf_bytes);
-    assert!(pdf_text.contains("Node-1-Updated"), "pdf missing live value: {pdf_text}");
-    assert!(pdf_text.contains("45.00"), "pdf missing live cost: {pdf_text}");
-    assert!(pdf_text.contains("Node-2"), "pdf missing live view row 2: {pdf_text}");
-    assert!(pdf_text.contains("30.00"), "pdf missing snapshot cost: {pdf_text}");
+    assert!(
+        pdf_text.contains("Node-1-Updated"),
+        "pdf missing live value: {pdf_text}"
+    );
+    assert!(
+        pdf_text.contains("45.00"),
+        "pdf missing live cost: {pdf_text}"
+    );
+    assert!(
+        pdf_text.contains("Node-2"),
+        "pdf missing live view row 2: {pdf_text}"
+    );
+    assert!(
+        pdf_text.contains("30.00"),
+        "pdf missing snapshot cost: {pdf_text}"
+    );
 
     // 6. Refresh record snapshot ref -> now shows Node-1-Updated / 45.00 and source_updated=false
     let (st, _, _, refreshed) = send_json(
@@ -665,8 +717,14 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     .await;
     assert_eq!(st, StatusCode::OK, "refresh snapshot: {refreshed}");
     assert_eq!(refreshed["table_ref"]["source_updated"], false);
-    assert_eq!(refreshed["table_ref"]["data"]["values"][&f_name], "Node-1-Updated");
-    assert_eq!(refreshed["table_ref"]["data"]["values"][&f_cost]["amount"], "45.00");
+    assert_eq!(
+        refreshed["table_ref"]["data"]["values"][&f_name],
+        "Node-1-Updated"
+    );
+    assert_eq!(
+        refreshed["table_ref"]["data"]["values"][&f_cost]["amount"],
+        "45.00"
+    );
 
     // 7. Create & delete a temporary ref to verify DELETE route
     let (st, _, _, temp_ref) = send_json(
@@ -685,7 +743,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let temp_ref_uid = temp_ref["table_ref"]["ref_uid"].as_str().unwrap().to_owned();
+    let temp_ref_uid = temp_ref["table_ref"]["ref_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (st, _, _, del_resp) = send_json(
         &app,
         "DELETE",
@@ -752,7 +813,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(pre_adm["preflight"]["allowed"], true, "admin preflight: {pre_adm}");
+    assert_eq!(
+        pre_adm["preflight"]["allowed"], true,
+        "admin preflight: {pre_adm}"
+    );
     for exp_path in ["export/markdown", "export/docx", "export/pdf"] {
         let (st, _, _) = send_raw(
             &app,
@@ -777,9 +841,16 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(pre_ed["preflight"]["allowed"], false, "editor preflight: {pre_ed}");
+    assert_eq!(
+        pre_ed["preflight"]["allowed"], false,
+        "editor preflight: {pre_ed}"
+    );
     let blocked_ed = pre_ed["preflight"]["blocked_refs"].as_array().unwrap();
-    assert_eq!(blocked_ed.len(), 2, "both live and snapshot must be blocked: {pre_ed}");
+    assert_eq!(
+        blocked_ed.len(),
+        2,
+        "both live and snapshot must be blocked: {pre_ed}"
+    );
     assert!(
         blocked_ed
             .iter()
@@ -799,9 +870,16 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "editor {exp_path} must be 403: {raw}");
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "editor {exp_path} must be 403: {raw}"
+        );
         assert_eq!(val["code"], "EXPORT_REF_UNAUTHORIZED");
-        assert!(!raw.contains("TOPSECRET-888"), "secret leaked in {exp_path}: {raw}");
+        assert!(
+            !raw.contains("TOPSECRET-888"),
+            "secret leaked in {exp_path}: {raw}"
+        );
     }
 
     // 8c. Viewer has NO view/export role on `secret_key`:
@@ -817,7 +895,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     )
     .await;
     assert_eq!(st, StatusCode::OK, "viewer list refs: {raw_vw}");
-    assert!(!raw_vw.contains("TOPSECRET-888"), "secret leaked to viewer read: {raw_vw}");
+    assert!(
+        !raw_vw.contains("TOPSECRET-888"),
+        "secret leaked to viewer read: {raw_vw}"
+    );
     for r in vw_refs["table_refs"].as_array().unwrap() {
         assert_eq!(r["status"], "ok");
         assert!(r["data"]["values"].get(&f_secret).is_none());
@@ -827,7 +908,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
             .iter()
             .filter_map(Value::as_str)
             .collect();
-        assert!(redacted.contains(&f_secret.as_str()), "expected f_secret redacted: {r}");
+        assert!(
+            redacted.contains(&f_secret.as_str()),
+            "expected f_secret redacted: {r}"
+        );
     }
     for exp_path in ["export/markdown", "export/docx", "export/pdf"] {
         let (st, _, raw, val) = send_json(
@@ -839,9 +923,16 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "viewer {exp_path} must be 403: {raw}");
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "viewer {exp_path} must be 403: {raw}"
+        );
         assert_eq!(val["code"], "EXPORT_REF_UNAUTHORIZED");
-        assert!(!raw.contains("TOPSECRET-888"), "secret leaked to viewer {exp_path}: {raw}");
+        assert!(
+            !raw.contains("TOPSECRET-888"),
+            "secret leaked to viewer {exp_path}: {raw}"
+        );
     }
 
     // 9. Personal view ownership isolation: admin's personal view ref is unauthorized to editor
@@ -903,7 +994,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     assert_eq!(st, StatusCode::OK);
     assert_eq!(ed_pv_refs["table_refs"][0]["status"], "unauthorized");
     assert!(ed_pv_refs["table_refs"][0]["data"].is_null());
-    assert!(!raw_pv_ed.contains("Node-1-Updated"), "personal view snapshot leaked: {raw_pv_ed}");
+    assert!(
+        !raw_pv_ed.contains("Node-1-Updated"),
+        "personal view snapshot leaked: {raw_pv_ed}"
+    );
 
     let (st, _, _, pre_pv_ed) = send_json(
         &app,
@@ -916,7 +1010,10 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(pre_pv_ed["preflight"]["allowed"], false);
-    assert_eq!(pre_pv_ed["preflight"]["blocked_refs"][0]["reason"], "unauthorized_source");
+    assert_eq!(
+        pre_pv_ed["preflight"]["blocked_refs"][0]["reason"],
+        "unauthorized_source"
+    );
 
     // 10. Project Revocation Test:
     //     First verify editor CAN read & export Report Q1 (non-sensitive live & snapshot refs),
@@ -930,7 +1027,11 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor should read non-sensitive Report Q1 before revocation");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor should read non-sensitive Report Q1 before revocation"
+    );
     for exp_path in ["export/markdown", "export/docx", "export/pdf"] {
         let (st, _, _) = send_raw(
             &app,
@@ -941,7 +1042,11 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
             None,
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "editor {exp_path} should succeed before revocation");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "editor {exp_path} should succeed before revocation"
+        );
     }
 
     // Revoke editor's project membership
@@ -956,12 +1061,7 @@ async fn t080_live_snapshot_refs_staleness_refresh_sensitive_export_blocking_and
     .await;
     assert_eq!(st, StatusCode::OK, "remove editor membership: {rem}");
 
-    for path in [
-        "table-refs",
-        "export/markdown",
-        "export/docx",
-        "export/pdf",
-    ] {
+    for path in ["table-refs", "export/markdown", "export/docx", "export/pdf"] {
         let (st, _, bytes) = send_raw(
             &app,
             "GET",

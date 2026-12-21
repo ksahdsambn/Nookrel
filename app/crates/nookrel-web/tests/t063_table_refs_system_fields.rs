@@ -238,7 +238,10 @@ async fn t063_authorized_refs_stale_redaction_system_fields_and_auto_number() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let p1 = p1_resp["project"]["project_uid"].as_str().unwrap().to_owned();
+    let p1 = p1_resp["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, p2_resp) = send_json(
         &app,
@@ -250,7 +253,10 @@ async fn t063_authorized_refs_stale_redaction_system_fields_and_auto_number() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let p2 = p2_resp["project"]["project_uid"].as_str().unwrap().to_owned();
+    let p2 = p2_resp["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Add editor1 & editor2 to P1; add outsider ONLY to P2
     for uid in [&editor1_uid, &editor2_uid] {
@@ -402,8 +408,10 @@ async fn t063_authorized_refs_stale_redaction_system_fields_and_auto_number() {
     assert_eq!(st, StatusCode::CREATED, "create d2 failed: {d2}");
     let d2_uid = d2["document"]["doc_uid"].as_str().unwrap().to_owned();
 
-    let file1_uid = upload_small_file(&app, &p1, &e1_c, &e1_csrf, secret_file_name, b"p1-secret").await;
-    let file2_uid = upload_small_file(&app, &p2, &own_c, &own_csrf, "other-p2.txt", b"p2-file").await;
+    let file1_uid =
+        upload_small_file(&app, &p1, &e1_c, &e1_csrf, secret_file_name, b"p1-secret").await;
+    let file2_uid =
+        upload_small_file(&app, &p2, &own_c, &own_csrf, "other-p2.txt", b"p2-file").await;
 
     // 3. Create table in P1 containing all reference & system fields
     let (st, _, tbl) = send_json(
@@ -547,9 +555,18 @@ async fn t063_authorized_refs_stale_redaction_system_fields_and_auto_number() {
     let forbidden_ref_cases = vec![
         ("cross-project task", json!({ f_task.clone(): t2_uid })),
         ("cross-project doc", json!({ f_doc.clone(): d2_uid })),
-        ("cross-project attachment", json!({ f_file.clone(): file2_uid })),
-        ("non-project member", json!({ f_member.clone(): outsider_uid })),
-        ("unauthorized agent", json!({ f_agent.clone(): agent_out_uid })),
+        (
+            "cross-project attachment",
+            json!({ f_file.clone(): file2_uid }),
+        ),
+        (
+            "non-project member",
+            json!({ f_member.clone(): outsider_uid }),
+        ),
+        (
+            "unauthorized agent",
+            json!({ f_agent.clone(): agent_out_uid }),
+        ),
     ];
     for (label, vals) in forbidden_ref_cases {
         let (st, _, err_body) = send_json(
@@ -572,9 +589,15 @@ async fn t063_authorized_refs_stale_redaction_system_fields_and_auto_number() {
     // 6. Reject manual write attempts on all 5 system read-only fields (400 VALIDATION_ERROR)
     let system_write_cases = vec![
         ("auto_number", json!({ f_auto.clone(): "AST-9999" })),
-        ("created_at", json!({ f_created_at.clone(): "2020-01-01T00:00:00Z" })),
+        (
+            "created_at",
+            json!({ f_created_at.clone(): "2020-01-01T00:00:00Z" }),
+        ),
         ("created_by", json!({ f_created_by.clone(): editor1_uid })),
-        ("updated_at", json!({ f_updated_at.clone(): "2020-01-01T00:00:00Z" })),
+        (
+            "updated_at",
+            json!({ f_updated_at.clone(): "2020-01-01T00:00:00Z" }),
+        ),
         ("updated_by", json!({ f_updated_by.clone(): editor1_uid })),
     ];
     for (label, vals) in system_write_cases {

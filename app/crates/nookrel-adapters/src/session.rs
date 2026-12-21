@@ -100,7 +100,8 @@ pub fn build_session_cookie(raw_token: &str, secure: bool, max_age_secs: i64) ->
     } else {
         COOKIE_NAME_DEV
     };
-    let mut cookie = format!("{name}={raw_token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
+    let mut cookie =
+        format!("{name}={raw_token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
     if secure {
         cookie.push_str("; Secure");
     }
@@ -624,7 +625,11 @@ impl SessionService {
     }
 
     /// Revoke ALL active sessions for a user across all devices, release active edit leases, and audit.
-    pub async fn logout_all_devices(&self, user_id: i64, now_ms: i64) -> Result<usize, SessionError> {
+    pub async fn logout_all_devices(
+        &self,
+        user_id: i64,
+        now_ms: i64,
+    ) -> Result<usize, SessionError> {
         let revoked = self
             .pool
             .write(move |conn| {
@@ -954,7 +959,10 @@ impl SessionService {
     }
 
     /// Read personal UI preferences (default home, avatar, timezone).
-    pub async fn get_user_preferences(&self, user_id: i64) -> Result<UserPreferences, SessionError> {
+    pub async fn get_user_preferences(
+        &self,
+        user_id: i64,
+    ) -> Result<UserPreferences, SessionError> {
         let row: Option<UserPreferences> = self
             .pool
             .read(move |conn| {
@@ -997,7 +1005,9 @@ impl SessionService {
         };
         let next_color = avatar_color
             .map(str::trim)
-            .filter(|s| s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit()))
+            .filter(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
+            })
             .map(str::to_owned)
             .unwrap_or(cur.avatar_color);
         let next_initials = avatar_initials

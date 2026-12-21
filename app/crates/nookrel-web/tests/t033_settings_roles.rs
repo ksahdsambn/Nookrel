@@ -41,10 +41,11 @@ async fn req_json(
     } else {
         b.body(Body::empty()).unwrap()
     };
-    r.extensions_mut().insert(ConnectInfo(PeerAddr(SocketAddr::new(
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        45680,
-    ))));
+    r.extensions_mut()
+        .insert(ConnectInfo(PeerAddr(SocketAddr::new(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            45680,
+        ))));
     let resp = app.clone().oneshot(r).await.unwrap();
     let st = resp.status();
     let hdrs = resp.headers().clone();

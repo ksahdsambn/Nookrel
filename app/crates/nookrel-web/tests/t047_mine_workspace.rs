@@ -260,7 +260,15 @@ async fn t047_mine_subtasks_counts_default_home_and_revoked_favorite() {
     assert_eq!(st, StatusCode::OK);
 
     // Query GET /api/v1/mine
-    let (st, mine, _) = send_json(&app, Method::GET, "/api/v1/mine", Some(&bob_cookie), None, None).await;
+    let (st, mine, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/mine",
+        Some(&bob_cookie),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(mine["default_home"], "mine");
     assert_eq!(mine["counts"]["assigned_to_me"], 3);
@@ -288,7 +296,15 @@ async fn t047_mine_subtasks_counts_default_home_and_revoked_favorite() {
     .await;
     assert_eq!(st, StatusCode::OK);
 
-    let (st, mine2, _) = send_json(&app, Method::GET, "/api/v1/mine", Some(&bob_cookie), None, None).await;
+    let (st, mine2, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/mine",
+        Some(&bob_cookie),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(mine2["counts"]["assigned_to_me"], 2);
     assert_eq!(mine2["counts"]["completed_by_me"], 1);
@@ -305,7 +321,15 @@ async fn t047_mine_subtasks_counts_default_home_and_revoked_favorite() {
     .await;
     assert_eq!(st, StatusCode::OK);
 
-    let (st, mine3, _) = send_json(&app, Method::GET, "/api/v1/mine", Some(&bob_cookie), None, None).await;
+    let (st, mine3, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/mine",
+        Some(&bob_cookie),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(mine3["counts"]["assigned_to_me"], 0);
     assert_eq!(mine3["counts"]["my_subtasks"], 0);

@@ -60,18 +60,22 @@ impl Locale {
                 continue;
             }
             let lower = raw_tag.to_ascii_lowercase();
-            let matched = if lower == "zh" || lower == "zh-cn" || lower == "zh-hans" || lower == "zh-hans-cn" {
-                Some(Self::ZhCn)
-            } else if lower == "en"
-                || (lower.starts_with("en-")
-                    && lower.len() >= 5
-                    && lower[3..].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                    && lower[3..].len() <= 3)
-            {
-                Some(Self::En)
-            } else {
-                None
-            };
+            let matched =
+                if lower == "zh" || lower == "zh-cn" || lower == "zh-hans" || lower == "zh-hans-cn"
+                {
+                    Some(Self::ZhCn)
+                } else if lower == "en"
+                    || (lower.starts_with("en-")
+                        && lower.len() >= 5
+                        && lower[3..]
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        && lower[3..].len() <= 3)
+                {
+                    Some(Self::En)
+                } else {
+                    None
+                };
             if let Some(loc) = matched {
                 let replace = match best {
                     None => true,
@@ -148,9 +152,18 @@ mod tests {
         assert_eq!(Locale::parse_supported("en"), Some(Locale::En));
         assert_eq!(Locale::parse_supported("en-US"), Some(Locale::En));
         assert_eq!(Locale::parse_supported("en-invalid"), None);
-        assert_eq!(Locale::parse_supported("zh-CN,en;q=0.9"), Some(Locale::ZhCn));
-        assert_eq!(Locale::parse_supported("en-US;q=0.8,zh-CN;q=0.9"), Some(Locale::ZhCn));
-        assert_eq!(Locale::parse_supported("en-US;q=0,zh-CN;q=0.5"), Some(Locale::ZhCn));
+        assert_eq!(
+            Locale::parse_supported("zh-CN,en;q=0.9"),
+            Some(Locale::ZhCn)
+        );
+        assert_eq!(
+            Locale::parse_supported("en-US;q=0.8,zh-CN;q=0.9"),
+            Some(Locale::ZhCn)
+        );
+        assert_eq!(
+            Locale::parse_supported("en-US;q=0,zh-CN;q=0.5"),
+            Some(Locale::ZhCn)
+        );
         assert_eq!(Locale::parse_supported("fr"), None);
     }
 }

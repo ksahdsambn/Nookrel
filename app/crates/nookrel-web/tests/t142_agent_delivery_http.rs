@@ -69,7 +69,11 @@ async fn seed_human_and_session(
         })
         .await
         .expect("seed human and session");
-    (user_id, format!("nookrel_session={raw_token}"), csrf.to_owned())
+    (
+        user_id,
+        format!("nookrel_session={raw_token}"),
+        csrf.to_owned(),
+    )
 }
 
 async fn seed_session(
@@ -324,17 +328,11 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
     let wiz = resp_json(wiz_resp).await;
     let agent_uid = wiz["agent"]["agent_uid"].as_str().expect("auid").to_owned();
     let toks = wiz["issued_tokens_once"].as_array().expect("toks");
-    let rest_tok = toks
-        .iter()
-        .find(|t| t["channel"] == "rest")
-        .expect("rest")["raw_token_once"]
+    let rest_tok = toks.iter().find(|t| t["channel"] == "rest").expect("rest")["raw_token_once"]
         .as_str()
         .expect("rest raw")
         .to_owned();
-    let mcp_tok = toks
-        .iter()
-        .find(|t| t["channel"] == "mcp")
-        .expect("mcp")["raw_token_once"]
+    let mcp_tok = toks.iter().find(|t| t["channel"] == "mcp").expect("mcp")["raw_token_once"]
         .as_str()
         .expect("mcp raw")
         .to_owned();
@@ -393,7 +391,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
     // Claim with 1s TTL -> wait 1.2s -> re-claim
     let c1_old = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 1 }).to_string())
@@ -405,7 +405,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
     tokio::time::sleep(Duration::from_millis(1200)).await;
     let c1_new = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 1 }).to_string())
@@ -468,7 +470,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
     tokio::time::sleep(Duration::from_millis(1200)).await;
     let poll_after = resp_json(
         client
-            .get(format!("{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"))
+            .get(format!(
+                "{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .send()
             .await
@@ -583,7 +587,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
     // REST & MCP deliveries.list parity (both return 2 revisions)
     let rest_list = resp_json(
         client
-            .get(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/deliveries"))
+            .get(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/deliveries"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .send()
             .await
@@ -636,7 +642,10 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
         .await
         .expect("self app");
     assert_eq!(self_app.status().as_u16(), 403);
-    assert_eq!(resp_json(self_app).await["code"], "AGENT_SELF_APPROVAL_FORBIDDEN");
+    assert_eq!(
+        resp_json(self_app).await["code"],
+        "AGENT_SELF_APPROVAL_FORBIDDEN"
+    );
 
     // Downgrade assigner to viewer -> 403 REVIEWER_PERMISSION_REQUIRED; project_admin Mine shows reviewer_takeover = true!
     services
@@ -737,7 +746,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
         .to_owned();
     let c2 = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t2_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t2_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 30 }).to_string())
@@ -795,7 +806,9 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
         .to_owned();
     let c3 = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t3_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t3_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 30 }).to_string())
@@ -874,7 +887,10 @@ async fn t142_http_delivery_mine_takeover_autocomplete_and_7_group_parity() {
             .post(format!("{origin}/mcp"))
             .header("Authorization", format!("Bearer {mcp_tok}"))
             .header("Content-Type", "application/json")
-            .body(json!({ "jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {} }).to_string())
+            .body(
+                json!({ "jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": {} })
+                    .to_string(),
+            )
             .send()
             .await
             .expect("mcp tools/list"),

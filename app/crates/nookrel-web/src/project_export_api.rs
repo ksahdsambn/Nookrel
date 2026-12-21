@@ -83,13 +83,9 @@ fn map_export_err(err: ProjectExportError, rid: String) -> Response {
             "recycle bin item has exceeded the 30-day retention period",
             rid,
         ),
-        ProjectExportError::Conflict(msg) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            msg,
-            rid,
-        ),
+        ProjectExportError::Conflict(msg) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", msg, rid)
+        }
         ProjectExportError::Io(msg) | ProjectExportError::Db(msg) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "INTERNAL_ERROR",
@@ -226,13 +222,21 @@ async fn list_project_exports(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .project_export
         .list_project_exports(&active.user_uid, &project_uid)
@@ -257,13 +261,21 @@ async fn download_project_export(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .project_export
         .load_export_package_bytes(&active.user_uid, Some(&project_uid), &export_uid)
@@ -394,13 +406,21 @@ async fn list_import_batches(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .project_export
         .list_import_batches(&active.user_uid)
@@ -455,13 +475,21 @@ async fn list_recycle_bin(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let ts = q.now_ms.unwrap_or_else(now_ms);
     match svc
         .project_export

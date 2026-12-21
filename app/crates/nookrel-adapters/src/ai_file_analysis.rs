@@ -229,7 +229,20 @@ fn classify_file_format(
     // Archives & binaries (never parse contents)
     if matches!(
         ext.as_str(),
-        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "bz2" | "xz" | "exe" | "bin" | "dll" | "so" | "dmg" | "iso"
+        "zip"
+            | "tar"
+            | "gz"
+            | "tgz"
+            | "7z"
+            | "rar"
+            | "bz2"
+            | "xz"
+            | "exe"
+            | "bin"
+            | "dll"
+            | "so"
+            | "dmg"
+            | "iso"
     ) {
         return FileFormatKind::ArchiveOrBinary;
     }
@@ -396,11 +409,7 @@ fn sanitize_json_value(
     }
 }
 
-fn parse_text_file(
-    file_name: &str,
-    bytes: &[u8],
-    cfg: &ProjectAiConfig,
-) -> AnalysisOutcome {
+fn parse_text_file(file_name: &str, bytes: &[u8], cfg: &ProjectAiConfig) -> AnalysisOutcome {
     if bytes.is_empty() || bytes.contains(&0) {
         return AnalysisOutcome {
             analysis_kind: "text_extract".to_owned(),
@@ -680,13 +689,17 @@ fn extract_pdf_literal_strings(chunk: &str) -> Vec<String> {
 
 /// Parse PDF bytes into `(readable_pages: Vec<(page_no, text)>, scanned_pages: Vec<u32>)`.
 #[allow(clippy::type_complexity)]
-fn extract_pdf_pages(bytes: &[u8], hinted_scanned: &[u32]) -> Result<(Vec<(u32, String)>, Vec<u32>), String> {
+fn extract_pdf_pages(
+    bytes: &[u8],
+    hinted_scanned: &[u32],
+) -> Result<(Vec<(u32, String)>, Vec<u32>), String> {
     if !bytes.starts_with(b"%PDF-") {
         return Err("invalid PDF header".to_owned());
     }
     let raw = String::from_utf8_lossy(bytes);
     let mut text_pages: Vec<(u32, String)> = Vec::new();
-    let mut scanned_set: BTreeSet<u32> = hinted_scanned.iter().copied().filter(|&p| p > 0).collect();
+    let mut scanned_set: BTreeSet<u32> =
+        hinted_scanned.iter().copied().filter(|&p| p > 0).collect();
 
     // 1. Check synthetic markers (`%PAGE:<n>:<text>` and `%SCANNED_PAGE:<n>`)
     let mut saw_synthetic_marker = false;
@@ -750,7 +763,10 @@ fn extract_pdf_pages(bytes: &[u8], hinted_scanned: &[u32]) -> Result<(Vec<(u32, 
 }
 
 #[allow(clippy::type_complexity)]
-fn extract_docx_pages(bytes: &[u8], hinted_scanned: &[u32]) -> Result<(Vec<(u32, String)>, Vec<u32>), String> {
+fn extract_docx_pages(
+    bytes: &[u8],
+    hinted_scanned: &[u32],
+) -> Result<(Vec<(u32, String)>, Vec<u32>), String> {
     let cursor = Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor).map_err(|_| "corrupted docx archive".to_owned())?;
     let mut xml_bytes = Vec::new();
@@ -766,7 +782,10 @@ fn extract_docx_pages(bytes: &[u8], hinted_scanned: &[u32]) -> Result<(Vec<(u32,
     let mut has_media = false;
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index(i)
-            && entry.name().map(|n| n.starts_with("word/media/")).unwrap_or(false)
+            && entry
+                .name()
+                .map(|n| n.starts_with("word/media/"))
+                .unwrap_or(false)
         {
             has_media = true;
             break;
@@ -810,7 +829,8 @@ fn extract_docx_pages(bytes: &[u8], hinted_scanned: &[u32]) -> Result<(Vec<(u32,
     if !chunks.is_empty() {
         text_pages.push((1, chunks.join(" ")));
     }
-    let mut scanned_set: BTreeSet<u32> = hinted_scanned.iter().copied().filter(|&p| p > 0).collect();
+    let mut scanned_set: BTreeSet<u32> =
+        hinted_scanned.iter().copied().filter(|&p| p > 0).collect();
     if text_pages.is_empty() && has_media && scanned_set.is_empty() {
         scanned_set.insert(1);
     }
@@ -1185,7 +1205,10 @@ impl AiFileAnalysisService {
             ));
         }
 
-        let api_key = self.ai_models.decrypt_model_api_key(&model.model_uid).await?;
+        let api_key = self
+            .ai_models
+            .decrypt_model_api_key(&model.model_uid)
+            .await?;
         let (url, headers, body) = build_vision_request(model, &api_key, mime, image_b64, prompt)?;
 
         let (_scheme, host, port) = parse_url_host_port(&url)?;
@@ -1411,8 +1434,8 @@ impl AiFileAnalysisService {
                 extracted_text: String::new(),
                 read_locators: Vec::new(),
                 unread_pages: Vec::new(),
-                unparsed_reason: "archive or binary attachment is not parsed; contents were not read"
-                    .to_owned(),
+                unparsed_reason:
+                    "archive or binary attachment is not parsed; contents were not read".to_owned(),
                 extra_sensitive_refs: Vec::new(),
             },
             FileFormatKind::Xlsx => parse_xlsx_file(&bytes, &project_cfg),
@@ -1474,7 +1497,11 @@ impl AiFileAnalysisService {
             }
             FileFormatKind::Pdf | FileFormatKind::Docx => {
                 let is_pdf = format_kind == FileFormatKind::Pdf;
-                let kind_name = if is_pdf { "pdf_analyze" } else { "docx_analyze" };
+                let kind_name = if is_pdf {
+                    "pdf_analyze"
+                } else {
+                    "docx_analyze"
+                };
                 let parsed = if is_pdf {
                     extract_pdf_pages(&bytes, &input.scanned_page_numbers)
                 } else {

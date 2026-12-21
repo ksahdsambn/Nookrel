@@ -29,9 +29,7 @@ use crate::file_store::FileStore;
 use crate::idempotency::{IdempotentOutcome, execute_idempotent};
 use crate::observability::record_denied_audit;
 use crate::progress::{ProgressQuery, ProgressReport, ProgressService};
-use crate::table_fields::{
-    FieldAccessChannel, FieldAccessContext, SubjectKind, can_access_field,
-};
+use crate::table_fields::{FieldAccessChannel, FieldAccessContext, SubjectKind, can_access_field};
 use crate::tables::load_fields_for_table;
 use nookrel_contracts::Locale;
 use nookrel_contracts::api::{resolve_locale, validate_idempotency_key, validate_page_limit};
@@ -296,7 +294,8 @@ impl ExternalOpsError {
                     "ext.auth.invalid_audience",
                     if is_en {
                         if detail.is_empty() {
-                            "OAuth access token audience does not match this MCP resource".to_owned()
+                            "OAuth access token audience does not match this MCP resource"
+                                .to_owned()
                         } else {
                             format!("Invalid token audience: {detail}")
                         }
@@ -1481,65 +1480,67 @@ impl ExternalOpsService {
         let scoped_puid = verified.project_uid.clone();
         let loaded = self
             .pool
-            .write(move |conn| -> Result<Result<LoadedAgent, ExternalOpsError>, DbError> {
-                conn.execute(
-                    "UPDATE agent_tokens SET last_used_at_ms = ?1 WHERE token_uid = ?2",
-                    params![now, &tuid],
-                )?;
-                conn.execute(
-                    "UPDATE agents SET last_used_at_ms = ?1 WHERE id = ?2",
-                    params![now, agent_id],
-                )?;
+            .write(
+                move |conn| -> Result<Result<LoadedAgent, ExternalOpsError>, DbError> {
+                    conn.execute(
+                        "UPDATE agent_tokens SET last_used_at_ms = ?1 WHERE token_uid = ?2",
+                        params![now, &tuid],
+                    )?;
+                    conn.execute(
+                        "UPDATE agents SET last_used_at_ms = ?1 WHERE id = ?2",
+                        params![now, agent_id],
+                    )?;
 
-                struct AgentRow {
-                    agent_uid: String,
-                    display_name: String,
-                    owner_user_id: i64,
-                    status: String,
-                    needs_owner_reconfirmation: i64,
-                    can_create_project: i64,
-                    locale: String,
-                }
-                let row: Option<AgentRow> = conn
-                    .query_row(
-                        "SELECT agent_uid, display_name, owner_user_id, status,
+                    struct AgentRow {
+                        agent_uid: String,
+                        display_name: String,
+                        owner_user_id: i64,
+                        status: String,
+                        needs_owner_reconfirmation: i64,
+                        can_create_project: i64,
+                        locale: String,
+                    }
+                    let row: Option<AgentRow> = conn
+                        .query_row(
+                            "SELECT agent_uid, display_name, owner_user_id, status,
                                 needs_owner_reconfirmation, can_create_project, locale
                          FROM agents
                          WHERE id = ?1",
-                        params![agent_id],
-                        |r| {
-                            Ok(AgentRow {
-                                agent_uid: r.get(0)?,
-                                display_name: r.get(1)?,
-                                owner_user_id: r.get(2)?,
-                                status: r.get(3)?,
-                                needs_owner_reconfirmation: r.get(4)?,
-                                can_create_project: r.get(5)?,
-                                locale: r.get(6)?,
-                            })
-                        },
-                    )
-                    .optional()?;
-                let Some(ar) = row else {
-                    return Ok(Err(ExternalOpsError::TokenRevoked(
-                        "agent principal not found".to_owned(),
-                    )));
-                };
-                if ar.status != "active" || ar.needs_owner_reconfirmation != 0 {
-                    return Ok(Err(ExternalOpsError::TokenRevoked(
-                        "agent is not active or requires owner reconfirmation".to_owned(),
-                    )));
-                }
-                let grants = load_agent_grants(conn, &ar.agent_uid, scoped_puid.as_deref())?;
-                Ok(Ok(LoadedAgent {
-                    agent_uid: ar.agent_uid,
-                    display_name: ar.display_name,
-                    owner_user_id: ar.owner_user_id,
-                    can_create_project: ar.can_create_project != 0,
-                    locale_raw: ar.locale,
-                    grants,
-                }))
-            })
+                            params![agent_id],
+                            |r| {
+                                Ok(AgentRow {
+                                    agent_uid: r.get(0)?,
+                                    display_name: r.get(1)?,
+                                    owner_user_id: r.get(2)?,
+                                    status: r.get(3)?,
+                                    needs_owner_reconfirmation: r.get(4)?,
+                                    can_create_project: r.get(5)?,
+                                    locale: r.get(6)?,
+                                })
+                            },
+                        )
+                        .optional()?;
+                    let Some(ar) = row else {
+                        return Ok(Err(ExternalOpsError::TokenRevoked(
+                            "agent principal not found".to_owned(),
+                        )));
+                    };
+                    if ar.status != "active" || ar.needs_owner_reconfirmation != 0 {
+                        return Ok(Err(ExternalOpsError::TokenRevoked(
+                            "agent is not active or requires owner reconfirmation".to_owned(),
+                        )));
+                    }
+                    let grants = load_agent_grants(conn, &ar.agent_uid, scoped_puid.as_deref())?;
+                    Ok(Ok(LoadedAgent {
+                        agent_uid: ar.agent_uid,
+                        display_name: ar.display_name,
+                        owner_user_id: ar.owner_user_id,
+                        can_create_project: ar.can_create_project != 0,
+                        locale_raw: ar.locale,
+                        grants,
+                    }))
+                },
+            )
             .await??;
 
         let agent_locale = Locale::parse_supported(&loaded.locale_raw).unwrap_or(Locale::DEFAULT);
@@ -1727,19 +1728,22 @@ impl ExternalOpsService {
                      LIMIT ?4",
                 )?;
                 let rows: Vec<ProjRow> = stmt
-                    .query_map(params![&agent_uid, scoped_puid.as_deref(), after_id, fetch], |r| {
-                        Ok(ProjRow {
-                            id: r.get(0)?,
-                            project_uid: r.get(1)?,
-                            name: r.get(2)?,
-                            description: r.get(3)?,
-                            status: r.get(4)?,
-                            timezone: r.get(5)?,
-                            role: r.get(6)?,
-                            granted_actions: r.get(7)?,
-                            updated_at_ms: r.get(8)?,
-                        })
-                    })?
+                    .query_map(
+                        params![&agent_uid, scoped_puid.as_deref(), after_id, fetch],
+                        |r| {
+                            Ok(ProjRow {
+                                id: r.get(0)?,
+                                project_uid: r.get(1)?,
+                                name: r.get(2)?,
+                                description: r.get(3)?,
+                                status: r.get(4)?,
+                                timezone: r.get(5)?,
+                                role: r.get(6)?,
+                                granted_actions: r.get(7)?,
+                                updated_at_ms: r.get(8)?,
+                            })
+                        },
+                    )?
                     .collect::<Result<Vec<_>, _>>()?;
 
                 Ok(rows
@@ -1838,8 +1842,7 @@ impl ExternalOpsService {
 
         match outcome {
             IdempotentOutcome::Executed(resp_json) => {
-                let body: Value =
-                    serde_json::from_str(&resp_json).unwrap_or_else(|_| json!({}));
+                let body: Value = serde_json::from_str(&resp_json).unwrap_or_else(|_| json!({}));
                 Ok(ExtIdempotentResult {
                     replayed: false,
                     status_code: 200,
@@ -1902,8 +1905,7 @@ impl ExternalOpsService {
         let ttl_clamped = ttl_secs.clamp(1, 3600);
         let expires_at_ms = now + ttl_clamped * 1000;
         let ref_uid = new_uid("eref")?;
-        let payload_json =
-            serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_owned());
+        let payload_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".to_owned());
 
         let rec = ExtResultRefRecord {
             ref_uid: ref_uid.clone(),
@@ -1923,7 +1925,15 @@ impl ExternalOpsService {
                         ref_uid, agent_uid, project_uid, content_type,
                         payload_json, expires_at_ms, created_at_ms
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![&ref_uid, &auid, &puid, &ct, &payload_json, expires_at_ms, now],
+                    params![
+                        &ref_uid,
+                        &auid,
+                        &puid,
+                        &ct,
+                        &payload_json,
+                        expires_at_ms,
+                        now
+                    ],
                 )?;
                 Ok(())
             })
@@ -1942,7 +1952,9 @@ impl ExternalOpsService {
     ) -> Result<ExtResultRefRecord, ExternalOpsError> {
         let ruid = ref_uid.trim().to_owned();
         if ruid.is_empty() {
-            return Err(ExternalOpsError::NotFound("result ref not found".to_owned()));
+            return Err(ExternalOpsError::NotFound(
+                "result ref not found".to_owned(),
+            ));
         }
         let auid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
@@ -1986,11 +1998,15 @@ impl ExternalOpsService {
             .await?;
 
         let Some(r) = row else {
-            return Err(ExternalOpsError::NotFound("result ref not found".to_owned()));
+            return Err(ExternalOpsError::NotFound(
+                "result ref not found".to_owned(),
+            ));
         };
         if r.agent_uid != auid {
             // Never leak another agent's result ref existence
-            return Err(ExternalOpsError::NotFound("result ref not found".to_owned()));
+            return Err(ExternalOpsError::NotFound(
+                "result ref not found".to_owned(),
+            ));
         }
         if let Some(ref scoped) = scoped_puid
             && scoped != &r.project_uid
@@ -2082,28 +2098,29 @@ impl ExternalOpsService {
 
         let agent_uid = caller.agent_uid.clone();
         self.pool
-            .read(move |conn| -> Result<Result<ExtProjectDetail, ExternalOpsError>, DbError> {
-                struct ProjDetailRow {
-                    id: i64,
-                    project_uid: String,
-                    name: String,
-                    description: String,
-                    icon: String,
-                    color: String,
-                    visibility: String,
-                    status: String,
-                    timezone: String,
-                    health_status: String,
-                    manual_progress: Option<i64>,
-                    my_role: String,
-                    granted_actions: String,
-                    allow_export: i64,
-                    allow_delete_own: i64,
-                    updated_at_ms: i64,
-                }
-                let row: Option<ProjDetailRow> = conn
-                    .query_row(
-                        "SELECT p.id, p.project_uid, p.name, p.description, p.icon, p.color,
+            .read(
+                move |conn| -> Result<Result<ExtProjectDetail, ExternalOpsError>, DbError> {
+                    struct ProjDetailRow {
+                        id: i64,
+                        project_uid: String,
+                        name: String,
+                        description: String,
+                        icon: String,
+                        color: String,
+                        visibility: String,
+                        status: String,
+                        timezone: String,
+                        health_status: String,
+                        manual_progress: Option<i64>,
+                        my_role: String,
+                        granted_actions: String,
+                        allow_export: i64,
+                        allow_delete_own: i64,
+                        updated_at_ms: i64,
+                    }
+                    let row: Option<ProjDetailRow> = conn
+                        .query_row(
+                            "SELECT p.id, p.project_uid, p.name, p.description, p.icon, p.color,
                                 p.visibility, p.status, p.timezone, p.health_status,
                                 p.manual_progress, pm.role, pm.granted_actions,
                                 pm.allow_export, pm.allow_delete_own, p.updated_at_ms
@@ -2116,68 +2133,69 @@ impl ExternalOpsService {
                            AND p.deleted_at_ms IS NULL
                            AND p.status = 'active'
                          LIMIT 1",
-                        params![&agent_uid, &puid],
-                        |r| {
-                            Ok(ProjDetailRow {
-                                id: r.get(0)?,
-                                project_uid: r.get(1)?,
-                                name: r.get(2)?,
-                                description: r.get(3)?,
-                                icon: r.get(4)?,
-                                color: r.get(5)?,
-                                visibility: r.get(6)?,
-                                status: r.get(7)?,
-                                timezone: r.get(8)?,
-                                health_status: r.get(9)?,
-                                manual_progress: r.get(10)?,
-                                my_role: r.get(11)?,
-                                granted_actions: r.get(12)?,
-                                allow_export: r.get(13)?,
-                                allow_delete_own: r.get(14)?,
-                                updated_at_ms: r.get(15)?,
-                            })
-                        },
-                    )
-                    .optional()?;
-                let Some(p) = row else {
-                    return Ok(Err(ExternalOpsError::NotFound(
-                        "project not found".to_owned(),
-                    )));
-                };
+                            params![&agent_uid, &puid],
+                            |r| {
+                                Ok(ProjDetailRow {
+                                    id: r.get(0)?,
+                                    project_uid: r.get(1)?,
+                                    name: r.get(2)?,
+                                    description: r.get(3)?,
+                                    icon: r.get(4)?,
+                                    color: r.get(5)?,
+                                    visibility: r.get(6)?,
+                                    status: r.get(7)?,
+                                    timezone: r.get(8)?,
+                                    health_status: r.get(9)?,
+                                    manual_progress: r.get(10)?,
+                                    my_role: r.get(11)?,
+                                    granted_actions: r.get(12)?,
+                                    allow_export: r.get(13)?,
+                                    allow_delete_own: r.get(14)?,
+                                    updated_at_ms: r.get(15)?,
+                                })
+                            },
+                        )
+                        .optional()?;
+                    let Some(p) = row else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "project not found".to_owned(),
+                        )));
+                    };
 
-                let (total_top, done_top, open_cnt): (i64, i64, i64) = conn.query_row(
-                    "SELECT
+                    let (total_top, done_top, open_cnt): (i64, i64, i64) = conn.query_row(
+                        "SELECT
                         COUNT(CASE WHEN parent_task_id IS NULL THEN 1 END),
                         COUNT(CASE WHEN parent_task_id IS NULL AND status = 'done' THEN 1 END),
                         COUNT(CASE WHEN parent_task_id IS NULL AND status != 'done' THEN 1 END)
                      FROM tasks
                      WHERE project_id = ?1 AND deleted_at_ms IS NULL AND is_cancelled = 0",
-                    params![p.id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )?;
+                        params![p.id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )?;
 
-                Ok(Ok(ExtProjectDetail {
-                    id: p.id,
-                    project_uid: p.project_uid,
-                    name: p.name,
-                    description: p.description,
-                    icon: p.icon,
-                    color: p.color,
-                    visibility: p.visibility,
-                    status: p.status,
-                    timezone: p.timezone,
-                    health_status: p.health_status,
-                    manual_progress: p.manual_progress,
-                    my_role: p.my_role,
-                    granted_actions: parse_granted_actions(&p.granted_actions),
-                    allow_export: p.allow_export != 0,
-                    allow_delete_own: p.allow_delete_own != 0,
-                    total_top_tasks: total_top,
-                    done_top_tasks: done_top,
-                    open_task_count: open_cnt,
-                    updated_at_ms: p.updated_at_ms,
-                }))
-            })
+                    Ok(Ok(ExtProjectDetail {
+                        id: p.id,
+                        project_uid: p.project_uid,
+                        name: p.name,
+                        description: p.description,
+                        icon: p.icon,
+                        color: p.color,
+                        visibility: p.visibility,
+                        status: p.status,
+                        timezone: p.timezone,
+                        health_status: p.health_status,
+                        manual_progress: p.manual_progress,
+                        my_role: p.my_role,
+                        granted_actions: parse_granted_actions(&p.granted_actions),
+                        allow_export: p.allow_export != 0,
+                        allow_delete_own: p.allow_delete_own != 0,
+                        total_top_tasks: total_top,
+                        done_top_tasks: done_top,
+                        open_task_count: open_cnt,
+                        updated_at_ms: p.updated_at_ms,
+                    }))
+                },
+            )
             .await?
     }
 
@@ -2651,10 +2669,11 @@ impl ExternalOpsService {
         let fetch = (page_limit + 1) as i64;
         let mut items = self
             .pool
-            .read(move |conn| -> Result<Result<Vec<ExtActivityItem>, ExternalOpsError>, DbError> {
-                let project_id: Option<i64> = conn
-                    .query_row(
-                        "SELECT p.id
+            .read(
+                move |conn| -> Result<Result<Vec<ExtActivityItem>, ExternalOpsError>, DbError> {
+                    let project_id: Option<i64> = conn
+                        .query_row(
+                            "SELECT p.id
                          FROM projects p
                          JOIN project_memberships pm
                            ON pm.project_id = p.id
@@ -2664,18 +2683,18 @@ impl ExternalOpsService {
                            AND p.deleted_at_ms IS NULL
                            AND p.status = 'active'
                          LIMIT 1",
-                        params![&agent_uid, &puid],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(pid) = project_id else {
-                    return Ok(Err(ExternalOpsError::NotFound(
-                        "project not found".to_owned(),
-                    )));
-                };
+                            params![&agent_uid, &puid],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(pid) = project_id else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "project not found".to_owned(),
+                        )));
+                    };
 
-                let mut stmt = conn.prepare(
-                    "SELECT id, activity_uid, project_uid, actor_uid, actor_kind, channel,
+                    let mut stmt = conn.prepare(
+                        "SELECT id, activity_uid, project_uid, actor_uid, actor_kind, channel,
                             action, resource_type, resource_uid, resource_version,
                             summary, created_at_ms
                      FROM activity_entries
@@ -2684,27 +2703,31 @@ impl ExternalOpsService {
                        AND (?3 IS NULL OR action = ?3)
                      ORDER BY id DESC
                      LIMIT ?4",
-                )?;
-                let rows: Vec<ExtActivityItem> = stmt
-                    .query_map(params![pid, before_id, action_filter.as_deref(), fetch], |r| {
-                        Ok(ExtActivityItem {
-                            id: r.get(0)?,
-                            activity_uid: r.get(1)?,
-                            project_uid: r.get(2)?,
-                            actor_uid: r.get(3)?,
-                            actor_kind: r.get(4)?,
-                            channel: r.get(5)?,
-                            action: r.get(6)?,
-                            resource_type: r.get(7)?,
-                            resource_uid: r.get(8)?,
-                            resource_version: r.get(9)?,
-                            summary: r.get(10)?,
-                            created_at_ms: r.get(11)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(rows))
-            })
+                    )?;
+                    let rows: Vec<ExtActivityItem> = stmt
+                        .query_map(
+                            params![pid, before_id, action_filter.as_deref(), fetch],
+                            |r| {
+                                Ok(ExtActivityItem {
+                                    id: r.get(0)?,
+                                    activity_uid: r.get(1)?,
+                                    project_uid: r.get(2)?,
+                                    actor_uid: r.get(3)?,
+                                    actor_kind: r.get(4)?,
+                                    channel: r.get(5)?,
+                                    action: r.get(6)?,
+                                    resource_type: r.get(7)?,
+                                    resource_uid: r.get(8)?,
+                                    resource_version: r.get(9)?,
+                                    summary: r.get(10)?,
+                                    created_at_ms: r.get(11)?,
+                                })
+                            },
+                        )?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(rows))
+                },
+            )
             .await??;
 
         let has_more = items.len() > page_limit;
@@ -2929,19 +2952,24 @@ impl ExternalOpsService {
         let ruid = request_uid.trim().to_owned();
         let agent_uid = caller.agent_uid.clone();
         self.pool
-            .read(move |conn| -> Result<Result<ExtProjectCreationRequestRecord, ExternalOpsError>, DbError> {
-                let Some(rec) = load_project_creation_request(conn, &ruid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound(
-                        "project creation request not found".to_owned(),
-                    )));
-                };
-                if rec.agent_uid != agent_uid {
-                    return Ok(Err(ExternalOpsError::NotFound(
-                        "project creation request not found".to_owned(),
-                    )));
-                }
-                Ok(Ok(rec))
-            })
+            .read(
+                move |conn| -> Result<
+                    Result<ExtProjectCreationRequestRecord, ExternalOpsError>,
+                    DbError,
+                > {
+                    let Some(rec) = load_project_creation_request(conn, &ruid)? else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "project creation request not found".to_owned(),
+                        )));
+                    };
+                    if rec.agent_uid != agent_uid {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "project creation request not found".to_owned(),
+                        )));
+                    }
+                    Ok(Ok(rec))
+                },
+            )
             .await?
     }
 
@@ -2958,32 +2986,38 @@ impl ExternalOpsService {
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
         self.pool
-            .read(move |conn| -> Result<Result<Vec<ExtProjectCreationRequestRecord>, ExternalOpsError>, DbError> {
-                if !is_active_human_user(conn, &huid)? {
-                    return Ok(Err(ExternalOpsError::Forbidden(
-                        "only active human users can view project creation requests".to_owned(),
-                    )));
-                }
-                let mut stmt = conn.prepare(
-                    "SELECT request_uid FROM ext_project_creation_requests
+            .read(
+                move |conn| -> Result<
+                    Result<Vec<ExtProjectCreationRequestRecord>, ExternalOpsError>,
+                    DbError,
+                > {
+                    if !is_active_human_user(conn, &huid)? {
+                        return Ok(Err(ExternalOpsError::Forbidden(
+                            "only active human users can view project creation requests".to_owned(),
+                        )));
+                    }
+                    let mut stmt = conn.prepare(
+                        "SELECT request_uid FROM ext_project_creation_requests
                      WHERE (?1 = 1 OR owner_user_uid = ?2)
                        AND (?3 IS NULL OR status = ?3)
                      ORDER BY created_at_ms DESC, id DESC
                      LIMIT 100",
-                )?;
-                let uids: Vec<String> = stmt
-                    .query_map(params![i64::from(is_root_admin), &huid, st_opt.as_deref()], |r| {
-                        r.get::<_, String>(0)
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                let mut out = Vec::with_capacity(uids.len());
-                for u in uids {
-                    if let Some(rec) = load_project_creation_request(conn, &u)? {
-                        out.push(rec);
+                    )?;
+                    let uids: Vec<String> = stmt
+                        .query_map(
+                            params![i64::from(is_root_admin), &huid, st_opt.as_deref()],
+                            |r| r.get::<_, String>(0),
+                        )?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let mut out = Vec::with_capacity(uids.len());
+                    for u in uids {
+                        if let Some(rec) = load_project_creation_request(conn, &u)? {
+                            out.push(rec);
+                        }
                     }
-                }
-                Ok(Ok(out))
-            })
+                    Ok(Ok(out))
+                },
+            )
             .await?
     }
 
@@ -3332,8 +3366,10 @@ impl ExternalOpsService {
     ) -> Result<ExtCursorPage<ExtTaskRecord>, ExternalOpsError> {
         let puid = project_uid.trim().to_owned();
         let after_id = parse_cursor(query.cursor.as_deref())?;
-        let page_limit = validate_page_limit(query.limit.unwrap_or(DEFAULT_PAGE_LIMIT))
-            .map_err(|_| ExternalOpsError::Validation("limit must be between 1 and 100".to_owned()))?;
+        let page_limit =
+            validate_page_limit(query.limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let status_f = query
             .status
             .as_deref()
@@ -3353,22 +3389,23 @@ impl ExternalOpsService {
 
         let mut items = self
             .pool
-            .read(move |conn| -> Result<Result<Vec<ExtTaskRecord>, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "tasks",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
+            .read(
+                move |conn| -> Result<Result<Vec<ExtTaskRecord>, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "tasks",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
 
-                let mut stmt = conn.prepare(
-                    "SELECT id, task_uid, list_id, title, description, status, priority,
+                    let mut stmt = conn.prepare(
+                        "SELECT id, task_uid, list_id, title, description, status, priority,
                             assignee_uid, assignee_kind, due_date, version, completed_at_ms,
                             created_by_uid, updated_by_uid, created_at_ms, updated_at_ms
                      FROM tasks
@@ -3380,21 +3417,22 @@ impl ExternalOpsService {
                        AND (?4 IS NULL OR assignee_uid = ?4)
                      ORDER BY id ASC
                      LIMIT ?5",
-                )?;
-                let rows: Vec<ExtTaskRecord> = stmt
-                    .query_map(
-                        params![
-                            project_id,
-                            after_id,
-                            status_f.as_deref(),
-                            assignee_f.as_deref(),
-                            fetch
-                        ],
-                        |r| map_ext_task_row(r, &puid),
-                    )?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(rows))
-            })
+                    )?;
+                    let rows: Vec<ExtTaskRecord> = stmt
+                        .query_map(
+                            params![
+                                project_id,
+                                after_id,
+                                status_f.as_deref(),
+                                assignee_f.as_deref(),
+                                fetch
+                            ],
+                            |r| map_ext_task_row(r, &puid),
+                        )?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(rows))
+                },
+            )
             .await??;
 
         let has_more = items.len() > page_limit;
@@ -3426,24 +3464,26 @@ impl ExternalOpsService {
         let scoped_puid = caller.scoped_project_uid.clone();
 
         self.pool
-            .read(move |conn| -> Result<Result<ExtTaskRecord, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "tasks",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let Some(task) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
-                };
-                Ok(Ok(task))
-            })
+            .read(
+                move |conn| -> Result<Result<ExtTaskRecord, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "tasks",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let Some(task) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
+                        return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
+                    };
+                    Ok(Ok(task))
+                },
+            )
             .await?
     }
 
@@ -3996,32 +4036,35 @@ impl ExternalOpsService {
         let puid = project_uid.trim().to_owned();
         let tuid = task_uid.trim().to_owned();
         let after_id = parse_cursor(cursor)?;
-        let page_limit = validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT))
-            .map_err(|_| ExternalOpsError::Validation("limit must be between 1 and 100".to_owned()))?;
+        let page_limit =
+            validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let agent_uid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
         let fetch = (page_limit + 1) as i64;
 
         let mut items = self
             .pool
-            .read(move |conn| -> Result<Result<Vec<ExtCommentItem>, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "tasks",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                if load_ext_task_by_uid(conn, project_id, &puid, &tuid)?.is_none() {
-                    return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
-                }
-                let mut stmt = conn.prepare(
-                    "SELECT id, comment_uid, resource_type, resource_uid, body,
+            .read(
+                move |conn| -> Result<Result<Vec<ExtCommentItem>, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "tasks",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    if load_ext_task_by_uid(conn, project_id, &puid, &tuid)?.is_none() {
+                        return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
+                    }
+                    let mut stmt = conn.prepare(
+                        "SELECT id, comment_uid, resource_type, resource_uid, body,
                             author_uid, author_kind, created_at_ms, updated_at_ms
                      FROM comments
                      WHERE project_id = ?1
@@ -4031,25 +4074,26 @@ impl ExternalOpsService {
                        AND id > ?3
                      ORDER BY id ASC
                      LIMIT ?4",
-                )?;
-                let rows: Vec<ExtCommentItem> = stmt
-                    .query_map(params![project_id, &tuid, after_id, fetch], |r| {
-                        Ok(ExtCommentItem {
-                            id: r.get(0)?,
-                            comment_uid: r.get(1)?,
-                            project_uid: puid.clone(),
-                            resource_type: r.get(2)?,
-                            resource_uid: r.get(3)?,
-                            body: r.get(4)?,
-                            author_uid: r.get(5)?,
-                            author_kind: r.get(6)?,
-                            created_at_ms: r.get(7)?,
-                            updated_at_ms: r.get(8)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(rows))
-            })
+                    )?;
+                    let rows: Vec<ExtCommentItem> = stmt
+                        .query_map(params![project_id, &tuid, after_id, fetch], |r| {
+                            Ok(ExtCommentItem {
+                                id: r.get(0)?,
+                                comment_uid: r.get(1)?,
+                                project_uid: puid.clone(),
+                                resource_type: r.get(2)?,
+                                resource_uid: r.get(3)?,
+                                body: r.get(4)?,
+                                author_uid: r.get(5)?,
+                                author_kind: r.get(6)?,
+                                created_at_ms: r.get(7)?,
+                                updated_at_ms: r.get(8)?,
+                            })
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(rows))
+                },
+            )
             .await??;
 
         let has_more = items.len() > page_limit;
@@ -4206,51 +4250,55 @@ impl ExternalOpsService {
     ) -> Result<ExtCursorPage<ExtDocSummary>, ExternalOpsError> {
         let puid = project_uid.trim().to_owned();
         let after_id = parse_cursor(cursor)?;
-        let page_limit = validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT))
-            .map_err(|_| ExternalOpsError::Validation("limit must be between 1 and 100".to_owned()))?;
+        let page_limit =
+            validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let agent_uid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
         let fetch = (page_limit + 1) as i64;
 
         let mut items = self
             .pool
-            .read(move |conn| -> Result<Result<Vec<ExtDocSummary>, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "docs",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let mut stmt = conn.prepare(
-                    "SELECT id, doc_uid, title, current_version, updated_by_uid,
+            .read(
+                move |conn| -> Result<Result<Vec<ExtDocSummary>, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "docs",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let mut stmt = conn.prepare(
+                        "SELECT id, doc_uid, title, current_version, updated_by_uid,
                             created_at_ms, updated_at_ms
                      FROM doc_documents
                      WHERE project_id = ?1 AND deleted_at_ms IS NULL AND id > ?2
                      ORDER BY id ASC
                      LIMIT ?3",
-                )?;
-                let rows: Vec<ExtDocSummary> = stmt
-                    .query_map(params![project_id, after_id, fetch], |r| {
-                        Ok(ExtDocSummary {
-                            id: r.get(0)?,
-                            doc_uid: r.get(1)?,
-                            project_uid: puid.clone(),
-                            title: r.get(2)?,
-                            current_version: r.get(3)?,
-                            updated_by_uid: r.get(4)?,
-                            created_at_ms: r.get(5)?,
-                            updated_at_ms: r.get(6)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(rows))
-            })
+                    )?;
+                    let rows: Vec<ExtDocSummary> = stmt
+                        .query_map(params![project_id, after_id, fetch], |r| {
+                            Ok(ExtDocSummary {
+                                id: r.get(0)?,
+                                doc_uid: r.get(1)?,
+                                project_uid: puid.clone(),
+                                title: r.get(2)?,
+                                current_version: r.get(3)?,
+                                updated_by_uid: r.get(4)?,
+                                created_at_ms: r.get(5)?,
+                                updated_at_ms: r.get(6)?,
+                            })
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(rows))
+                },
+            )
             .await??;
 
         let has_more = items.len() > page_limit;
@@ -4282,24 +4330,29 @@ impl ExternalOpsService {
         let scoped_puid = caller.scoped_project_uid.clone();
 
         self.pool
-            .read(move |conn| -> Result<Result<ExtDocDetail, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "docs",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let Some((_, detail)) = load_ext_doc_detail(conn, project_id, &puid, &duid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound("document not found".to_owned())));
-                };
-                Ok(Ok(detail))
-            })
+            .read(
+                move |conn| -> Result<Result<ExtDocDetail, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "docs",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let Some((_, detail)) = load_ext_doc_detail(conn, project_id, &puid, &duid)?
+                    else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "document not found".to_owned(),
+                        )));
+                    };
+                    Ok(Ok(detail))
+                },
+            )
             .await?
     }
 
@@ -4553,32 +4606,37 @@ impl ExternalOpsService {
         let scoped_puid = caller.scoped_project_uid.clone();
 
         self.pool
-            .read(move |conn| -> Result<Result<ExtDocDiffPreview, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "docs",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let Some((_, cur)) = load_ext_doc_detail(conn, project_id, &puid, &duid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound("document not found".to_owned())));
-                };
-                if cur.current_version != input.expected_version {
-                    return Ok(Err(ExternalOpsError::VersionConflict {
-                        current_version: cur.current_version,
-                    }));
-                }
-                match compute_doc_local_edit_plan(&cur, &input.ops) {
-                    Ok((preview, _)) => Ok(Ok(preview)),
-                    Err(e) => Ok(Err(e)),
-                }
-            })
+            .read(
+                move |conn| -> Result<Result<ExtDocDiffPreview, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "docs",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let Some((_, cur)) = load_ext_doc_detail(conn, project_id, &puid, &duid)?
+                    else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "document not found".to_owned(),
+                        )));
+                    };
+                    if cur.current_version != input.expected_version {
+                        return Ok(Err(ExternalOpsError::VersionConflict {
+                            current_version: cur.current_version,
+                        }));
+                    }
+                    match compute_doc_local_edit_plan(&cur, &input.ops) {
+                        Ok((preview, _)) => Ok(Ok(preview)),
+                        Err(e) => Ok(Err(e)),
+                    }
+                },
+            )
             .await?
     }
 
@@ -4849,53 +4907,57 @@ impl ExternalOpsService {
         let scoped_puid = caller.scoped_project_uid.clone();
 
         self.pool
-            .read(move |conn| -> Result<Result<Vec<ExtDocVersionRecord>, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "docs",
-                    false,
-                    None,
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let doc_id: Option<i64> = conn
-                    .query_row(
-                        "SELECT id FROM doc_documents
+            .read(
+                move |conn| -> Result<Result<Vec<ExtDocVersionRecord>, ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
+                        conn,
+                        &agent_uid,
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "docs",
+                        false,
+                        None,
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let doc_id: Option<i64> = conn
+                        .query_row(
+                            "SELECT id FROM doc_documents
                          WHERE project_id = ?1 AND doc_uid = ?2 AND deleted_at_ms IS NULL",
-                        params![project_id, &duid],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(did) = doc_id else {
-                    return Ok(Err(ExternalOpsError::NotFound("document not found".to_owned())));
-                };
+                            params![project_id, &duid],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    let Some(did) = doc_id else {
+                        return Ok(Err(ExternalOpsError::NotFound(
+                            "document not found".to_owned(),
+                        )));
+                    };
 
-                let mut stmt = conn.prepare(
-                    "SELECT version_no, base_version, title, author_uid, save_kind,
+                    let mut stmt = conn.prepare(
+                        "SELECT version_no, base_version, title, author_uid, save_kind,
                             snapshot_name, created_at_ms
                      FROM doc_deltas
                      WHERE doc_id = ?1
                      ORDER BY version_no DESC",
-                )?;
-                let rows: Vec<ExtDocVersionRecord> = stmt
-                    .query_map(params![did], |r| {
-                        Ok(ExtDocVersionRecord {
-                            version_no: r.get(0)?,
-                            base_version: r.get(1)?,
-                            title: r.get(2)?,
-                            author_uid: r.get(3)?,
-                            save_kind: r.get(4)?,
-                            snapshot_name: r.get(5)?,
-                            created_at_ms: r.get(6)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Ok(rows))
-            })
+                    )?;
+                    let rows: Vec<ExtDocVersionRecord> = stmt
+                        .query_map(params![did], |r| {
+                            Ok(ExtDocVersionRecord {
+                                version_no: r.get(0)?,
+                                base_version: r.get(1)?,
+                                title: r.get(2)?,
+                                author_uid: r.get(3)?,
+                                save_kind: r.get(4)?,
+                                snapshot_name: r.get(5)?,
+                                created_at_ms: r.get(6)?,
+                            })
+                        })?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(Ok(rows))
+                },
+            )
             .await?
     }
 }
@@ -5307,7 +5369,10 @@ fn record_ext_activity_tx(
     Ok(())
 }
 
-fn map_ext_task_row(r: &rusqlite::Row<'_>, project_uid: &str) -> Result<ExtTaskRecord, rusqlite::Error> {
+fn map_ext_task_row(
+    r: &rusqlite::Row<'_>,
+    project_uid: &str,
+) -> Result<ExtTaskRecord, rusqlite::Error> {
     Ok(ExtTaskRecord {
         id: r.get(0)?,
         task_uid: r.get(1)?,
@@ -5515,11 +5580,8 @@ fn compute_doc_local_edit_plan(
                 blk.attrs = new_attrs;
                 blk.content = new_content;
                 blk.plain_text = new_text.clone();
-                blk.content_hash = crate::documents::canonical_block_hash(
-                    &new_type,
-                    &attrs_json,
-                    &content_json,
-                );
+                blk.content_hash =
+                    crate::documents::canonical_block_hash(&new_type, &attrs_json, &content_json);
                 blk.updated_version = next_ver;
 
                 if target_set.insert(target_buid.clone()) {
@@ -5571,11 +5633,8 @@ fn compute_doc_local_edit_plan(
                     serde_json::to_string(&new_attrs).unwrap_or_else(|_| "{}".to_owned());
                 let content_json =
                     serde_json::to_string(&new_content).unwrap_or_else(|_| "[]".to_owned());
-                let chash = crate::documents::canonical_block_hash(
-                    &new_type,
-                    &attrs_json,
-                    &content_json,
-                );
+                let chash =
+                    crate::documents::canonical_block_hash(&new_type, &attrs_json, &content_json);
                 blocks.insert(
                     pos + 1,
                     ExtDocBlockRecord {

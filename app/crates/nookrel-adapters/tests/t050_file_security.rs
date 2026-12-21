@@ -81,7 +81,11 @@ async fn t050_wrong_ext_corrupt_encrypted_external_ref_bomb_and_verifiable_origi
         .unwrap();
     assert_eq!(stored1.storage_status, "stored");
     assert_eq!(stored1.parse_status, "failed");
-    assert!(store.verify_blob_integrity(&stored1.blake3_hex, &stored1.sha256_hex).unwrap());
+    assert!(
+        store
+            .verify_blob_integrity(&stored1.blake3_hex, &stored1.sha256_hex)
+            .unwrap()
+    );
 
     // 2. Corrupt truncated PNG (missing IEND)
     let corrupt_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRbroken";
@@ -114,7 +118,11 @@ async fn t050_wrong_ext_corrupt_encrypted_external_ref_bomb_and_verifiable_origi
         )
         .await
         .unwrap();
-    assert!(store.verify_blob_integrity(&stored3.blake3_hex, &stored3.sha256_hex).unwrap());
+    assert!(
+        store
+            .verify_blob_integrity(&stored3.blake3_hex, &stored3.sha256_hex)
+            .unwrap()
+    );
 
     // 4. SVG with script, onload, XXE entity, and external https:// image ref -> sanitized + isolated CSP
     let evil_svg = br#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY xxe SYSTEM "http://169.254.169.254/">]><svg onload="alert(1)"><script>fetch('https://evil.example')</script><image href="https://tracker.example/p.png"/></svg>"#;
@@ -148,7 +156,10 @@ async fn t050_wrong_ext_corrupt_encrypted_external_ref_bomb_and_verifiable_origi
     // 6. Oversized file exceeds max_file_bytes -> hard rejected
     let huge = vec![b'x'; 1024 * 1024 + 1];
     let rep6 = inspect_and_sanitize("huge.txt", "text/plain", &huge, &budget);
-    assert!(matches!(rep6, Err(FileSecurityError::SizeLimitExceeded { .. })));
+    assert!(matches!(
+        rep6,
+        Err(FileSecurityError::SizeLimitExceeded { .. })
+    ));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

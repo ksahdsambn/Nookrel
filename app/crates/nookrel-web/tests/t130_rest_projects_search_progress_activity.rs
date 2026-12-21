@@ -123,7 +123,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -137,7 +141,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -203,7 +210,9 @@ impl TestHarness {
                 .body(Body::from(val.to_string()))
                 .expect("build web json request")
         } else {
-            builder.body(Body::empty()).expect("build web empty request")
+            builder
+                .body(Body::empty())
+                .expect("build web empty request")
         };
         let resp = self
             .router
@@ -357,7 +366,13 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     let _rec = h
         .services
         .tables
-        .create_record(&proj_a.project_uid, &tbl.table_uid, rec_vals, None, &admin_uid)
+        .create_record(
+            &proj_a.project_uid,
+            &tbl.table_uid,
+            rec_vals,
+            None,
+            &admin_uid,
+        )
         .await
         .expect("create table record");
 
@@ -407,7 +422,12 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
         .expect("set no_create_bot settings");
 
     let creator_bot = agent_svc
-        .create_agent(admin_id, "CreatorBot", "Can request project creation", now_ms)
+        .create_agent(
+            admin_id,
+            "CreatorBot",
+            "Can request project creation",
+            now_ms,
+        )
         .await
         .expect("creator_bot");
     agent_svc
@@ -440,7 +460,13 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     let tok_no_create = h
         .services
         .credentials
-        .issue_agent_token(no_create_bot.id, TokenChannel::Rest, None, 3_600_000, now_ms)
+        .issue_agent_token(
+            no_create_bot.id,
+            TokenChannel::Rest,
+            None,
+            3_600_000,
+            now_ms,
+        )
         .await
         .expect("issue tok_no_create")
         .raw_token_once;
@@ -536,7 +562,10 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     let (s_srch_unauth, b_srch_unauth) = h
         .ext_json(
             Method::GET,
-            &format!("/api/v1/ext/search?q=Nebula&project_uid={}", proj_b.project_uid),
+            &format!(
+                "/api/v1/ext/search?q=Nebula&project_uid={}",
+                proj_b.project_uid
+            ),
             &tok_no_create,
             None,
             None,
@@ -551,7 +580,10 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     let (s_prog, b_prog) = h
         .ext_json(
             Method::GET,
-            &format!("/api/v1/ext/projects/{}/progress?due_soon_days=7", proj_a.project_uid),
+            &format!(
+                "/api/v1/ext/projects/{}/progress?due_soon_days=7",
+                proj_a.project_uid
+            ),
             &tok_no_create,
             None,
             None,
@@ -574,7 +606,10 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     let (s_act1, b_act1) = h
         .ext_json(
             Method::GET,
-            &format!("/api/v1/ext/projects/{}/activity?limit=2", proj_a.project_uid),
+            &format!(
+                "/api/v1/ext/projects/{}/activity?limit=2",
+                proj_a.project_uid
+            ),
             &tok_no_create,
             None,
             None,
@@ -583,7 +618,9 @@ async fn t130_rest_projects_search_progress_activity_and_creation_flows() {
     assert_eq!(s_act1, StatusCode::OK, "b_act1={b_act1}");
     assert_eq!(b_act1["items"].as_array().map(Vec::len), Some(2));
     assert_eq!(b_act1["has_more"], true);
-    let act_cur = b_act1["next_cursor"].as_str().expect("activity next_cursor");
+    let act_cur = b_act1["next_cursor"]
+        .as_str()
+        .expect("activity next_cursor");
     let (s_act2, b_act2) = h
         .ext_json(
             Method::GET,

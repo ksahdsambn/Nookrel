@@ -377,11 +377,11 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
         .read({
             let w_uid = web_login.web_user_uid.clone().expect("web_user_uid");
             move |conn| {
-                Ok(conn.query_row(
-                    "SELECT id FROM users WHERE user_uid = ?1",
-                    (w_uid,),
-                    |r| r.get(0),
-                )?)
+                Ok(
+                    conn.query_row("SELECT id FROM users WHERE user_uid = ?1", (w_uid,), |r| {
+                        r.get(0)
+                    })?,
+                )
             }
         })
         .await
@@ -430,7 +430,10 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(as_meta["token_endpoint_auth_methods_supported"], json!(["none"]));
+    assert_eq!(
+        as_meta["token_endpoint_auth_methods_supported"],
+        json!(["none"])
+    );
 
     let bad_reg = client
         .post(format!("{origin}/oauth/register"))
@@ -530,7 +533,9 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
         .post(&mcp_url)
         .header("authorization", format!("Bearer {}", oa_tok.access_token))
         .header("content-type", "application/json")
-        .body(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }).to_string())
+        .body(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} }).to_string(),
+        )
         .send()
         .await
         .expect("low tools/list");
@@ -562,7 +567,15 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
                     '[\"rest\",\"mcp\",\"web\"]', '[\"*\"]', 2, 2,
                     3600, 'active', ?5, ?6, ?7, ?7
                  )",
-                (pre_tbl, pid, &puid_pre, &bfull_pre, &owner_pre, now_ms + 3_600_000, now_ms),
+                (
+                    pre_tbl,
+                    pid,
+                    &puid_pre,
+                    &bfull_pre,
+                    &owner_pre,
+                    now_ms + 3_600_000,
+                    now_ms,
+                ),
             )?;
             Ok(())
         })
@@ -591,8 +604,14 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
     assert_eq!(tbl_resp.status().as_u16(), 201);
     let tbl_b: Value = serde_json::from_str(&tbl_resp.text().await.unwrap()).unwrap();
     let tbl_uid = tbl_b["table"]["table_uid"].as_str().unwrap().to_owned();
-    let f_title = tbl_b["table"]["fields"][0]["field_uid"].as_str().unwrap().to_owned();
-    let f_summary = tbl_b["table"]["fields"][1]["field_uid"].as_str().unwrap().to_owned();
+    let f_title = tbl_b["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let f_summary = tbl_b["table"]["fields"][1]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Low human (allow_export = 0) calling nookrel.tables.export MUST be denied FORBIDDEN!
     let exp_deny_resp = client
@@ -624,7 +643,9 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
     let mut r_val = serde_json::Map::new();
     r_val.insert(f_title.clone(), json!("Row"));
     let big_batch = client
-        .post(format!("{origin}/api/v1/ext/projects/{puid}/tables/{tbl_uid}/records/batch"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{puid}/tables/{tbl_uid}/records/batch"
+        ))
         .header("authorization", format!("Bearer {tok_rest}"))
         .header("content-type", "application/json")
         .body(
@@ -647,7 +668,9 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
 
     // 1-op batch succeeds (uses 2nd of 2 cumulative cap -> now exhausted!)
     let ok_batch = client
-        .post(format!("{origin}/api/v1/ext/projects/{puid}/tables/{tbl_uid}/records/batch"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{puid}/tables/{tbl_uid}/records/batch"
+        ))
         .header("authorization", format!("Bearer {tok_rest}"))
         .header("content-type", "application/json")
         .body(
@@ -762,7 +785,10 @@ async fn t138_production_hardening_oauth_ceiling_and_preauth_caps() {
         .expect("mcp autofill mock reject");
     let mcp_mock: Value = serde_json::from_str(&mcp_mock_resp.text().await.unwrap()).unwrap();
     assert_eq!(mcp_mock["result"]["isError"], true);
-    assert_eq!(mcp_mock["result"]["structuredContent"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        mcp_mock["result"]["structuredContent"]["code"],
+        "VALIDATION_ERROR"
+    );
 
     // -------------------------------------------------------------------------
     // 6. Manual OAuth delegation revoke preserves `revoke_reason` on refresh attempt

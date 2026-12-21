@@ -154,7 +154,10 @@ async fn t090_ref_05_financial_let_200_rows_http_roundtrip() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let (st, lv, _) = json_req(
         &app,
         "POST",
@@ -177,7 +180,10 @@ async fn t090_ref_05_financial_let_200_rows_http_roundtrip() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"].as_str().unwrap().to_owned();
+    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let ver = add_v["workbook"]["current_version"].as_i64().unwrap();
 
     let mut patches = vec![

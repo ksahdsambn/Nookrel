@@ -304,7 +304,11 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
         Some(json!({ "config": sensitive_policy })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "configure sensitive policy failed: {pol_res}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "configure sensitive policy failed: {pol_res}"
+    );
 
     // 3. Seed 20-record golden benchmark dataset
     struct SeedRow {
@@ -321,26 +325,246 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
     }
 
     let seed_rows = [
-        SeedRow { idx: 1, region: "East", status: "todo", amount: "100.50", currency: "USD", score: 90, due_date: "2026-12-14", is_owner: true, note: Some("note-01"), secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 2, region: "East", status: "todo", amount: "200.00", currency: "CNY", score: 90, due_date: "2026-12-13", is_owner: false, note: None, secret: Some("SECRET-ZEBRA-OMEGA") },
-        SeedRow { idx: 3, region: "East", status: "doing", amount: "50.25", currency: "USD", score: 80, due_date: "2026-12-15", is_owner: true, note: Some("note-03"), secret: None },
-        SeedRow { idx: 4, region: "East", status: "doing", amount: "300.00", currency: "CNY", score: 70, due_date: "2026-12-08", is_owner: false, note: Some("note-04"), secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 5, region: "East", status: "done", amount: "125.00", currency: "USD", score: 95, due_date: "2026-12-21", is_owner: true, note: None, secret: None },
-        SeedRow { idx: 6, region: "East", status: "done", amount: "400.50", currency: "CNY", score: 60, due_date: "2026-12-01", is_owner: false, note: Some("note-06"), secret: Some("SECRET-ZEBRA-OMEGA") },
-        SeedRow { idx: 7, region: "East", status: "todo", amount: "75.25", currency: "USD", score: 50, due_date: "2026-11-30", is_owner: true, note: Some("note-07"), secret: None },
-        SeedRow { idx: 8, region: "West", status: "todo", amount: "150.00", currency: "USD", score: 85, due_date: "2026-12-14", is_owner: false, note: None, secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 9, region: "West", status: "todo", amount: "500.00", currency: "CNY", score: 85, due_date: "2026-12-10", is_owner: true, note: Some("note-09"), secret: None },
-        SeedRow { idx: 10, region: "West", status: "doing", amount: "250.00", currency: "USD", score: 90, due_date: "2026-12-18", is_owner: false, note: Some("note-10"), secret: Some("SECRET-ZEBRA-OMEGA") },
-        SeedRow { idx: 11, region: "West", status: "doing", amount: "600.25", currency: "CNY", score: 40, due_date: "2026-12-22", is_owner: true, note: None, secret: None },
-        SeedRow { idx: 12, region: "West", status: "done", amount: "80.00", currency: "USD", score: 75, due_date: "2026-12-31", is_owner: false, note: Some("note-12"), secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 13, region: "West", status: "done", amount: "100.00", currency: "CNY", score: 75, due_date: "2027-01-05", is_owner: true, note: Some("note-13"), secret: None },
-        SeedRow { idx: 14, region: "West", status: "doing", amount: "20.00", currency: "USD", score: 65, due_date: "2026-12-07", is_owner: false, note: None, secret: Some("SECRET-ZEBRA-OMEGA") },
-        SeedRow { idx: 15, region: "North", status: "todo", amount: "310.00", currency: "USD", score: 100, due_date: "2026-12-16", is_owner: true, note: Some("note-15"), secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 16, region: "North", status: "todo", amount: "150.25", currency: "CNY", score: 30, due_date: "2026-12-12", is_owner: false, note: None, secret: None },
-        SeedRow { idx: 17, region: "North", status: "doing", amount: "45.00", currency: "USD", score: 80, due_date: "2026-12-14", is_owner: true, note: Some("note-17"), secret: Some("SECRET-ZEBRA-OMEGA") },
-        SeedRow { idx: 18, region: "North", status: "doing", amount: "250.00", currency: "CNY", score: 55, due_date: "2026-12-20", is_owner: false, note: Some("note-18"), secret: None },
-        SeedRow { idx: 19, region: "North", status: "done", amount: "95.00", currency: "USD", score: 88, due_date: "2026-11-15", is_owner: true, note: None, secret: Some("SECRET-GOLD-ALPHA") },
-        SeedRow { idx: 20, region: "North", status: "done", amount: "700.00", currency: "CNY", score: 45, due_date: "2026-12-09", is_owner: false, note: Some("note-20"), secret: Some("SECRET-ZEBRA-OMEGA") },
+        SeedRow {
+            idx: 1,
+            region: "East",
+            status: "todo",
+            amount: "100.50",
+            currency: "USD",
+            score: 90,
+            due_date: "2026-12-14",
+            is_owner: true,
+            note: Some("note-01"),
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 2,
+            region: "East",
+            status: "todo",
+            amount: "200.00",
+            currency: "CNY",
+            score: 90,
+            due_date: "2026-12-13",
+            is_owner: false,
+            note: None,
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
+        SeedRow {
+            idx: 3,
+            region: "East",
+            status: "doing",
+            amount: "50.25",
+            currency: "USD",
+            score: 80,
+            due_date: "2026-12-15",
+            is_owner: true,
+            note: Some("note-03"),
+            secret: None,
+        },
+        SeedRow {
+            idx: 4,
+            region: "East",
+            status: "doing",
+            amount: "300.00",
+            currency: "CNY",
+            score: 70,
+            due_date: "2026-12-08",
+            is_owner: false,
+            note: Some("note-04"),
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 5,
+            region: "East",
+            status: "done",
+            amount: "125.00",
+            currency: "USD",
+            score: 95,
+            due_date: "2026-12-21",
+            is_owner: true,
+            note: None,
+            secret: None,
+        },
+        SeedRow {
+            idx: 6,
+            region: "East",
+            status: "done",
+            amount: "400.50",
+            currency: "CNY",
+            score: 60,
+            due_date: "2026-12-01",
+            is_owner: false,
+            note: Some("note-06"),
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
+        SeedRow {
+            idx: 7,
+            region: "East",
+            status: "todo",
+            amount: "75.25",
+            currency: "USD",
+            score: 50,
+            due_date: "2026-11-30",
+            is_owner: true,
+            note: Some("note-07"),
+            secret: None,
+        },
+        SeedRow {
+            idx: 8,
+            region: "West",
+            status: "todo",
+            amount: "150.00",
+            currency: "USD",
+            score: 85,
+            due_date: "2026-12-14",
+            is_owner: false,
+            note: None,
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 9,
+            region: "West",
+            status: "todo",
+            amount: "500.00",
+            currency: "CNY",
+            score: 85,
+            due_date: "2026-12-10",
+            is_owner: true,
+            note: Some("note-09"),
+            secret: None,
+        },
+        SeedRow {
+            idx: 10,
+            region: "West",
+            status: "doing",
+            amount: "250.00",
+            currency: "USD",
+            score: 90,
+            due_date: "2026-12-18",
+            is_owner: false,
+            note: Some("note-10"),
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
+        SeedRow {
+            idx: 11,
+            region: "West",
+            status: "doing",
+            amount: "600.25",
+            currency: "CNY",
+            score: 40,
+            due_date: "2026-12-22",
+            is_owner: true,
+            note: None,
+            secret: None,
+        },
+        SeedRow {
+            idx: 12,
+            region: "West",
+            status: "done",
+            amount: "80.00",
+            currency: "USD",
+            score: 75,
+            due_date: "2026-12-31",
+            is_owner: false,
+            note: Some("note-12"),
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 13,
+            region: "West",
+            status: "done",
+            amount: "100.00",
+            currency: "CNY",
+            score: 75,
+            due_date: "2027-01-05",
+            is_owner: true,
+            note: Some("note-13"),
+            secret: None,
+        },
+        SeedRow {
+            idx: 14,
+            region: "West",
+            status: "doing",
+            amount: "20.00",
+            currency: "USD",
+            score: 65,
+            due_date: "2026-12-07",
+            is_owner: false,
+            note: None,
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
+        SeedRow {
+            idx: 15,
+            region: "North",
+            status: "todo",
+            amount: "310.00",
+            currency: "USD",
+            score: 100,
+            due_date: "2026-12-16",
+            is_owner: true,
+            note: Some("note-15"),
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 16,
+            region: "North",
+            status: "todo",
+            amount: "150.25",
+            currency: "CNY",
+            score: 30,
+            due_date: "2026-12-12",
+            is_owner: false,
+            note: None,
+            secret: None,
+        },
+        SeedRow {
+            idx: 17,
+            region: "North",
+            status: "doing",
+            amount: "45.00",
+            currency: "USD",
+            score: 80,
+            due_date: "2026-12-14",
+            is_owner: true,
+            note: Some("note-17"),
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
+        SeedRow {
+            idx: 18,
+            region: "North",
+            status: "doing",
+            amount: "250.00",
+            currency: "CNY",
+            score: 55,
+            due_date: "2026-12-20",
+            is_owner: false,
+            note: Some("note-18"),
+            secret: None,
+        },
+        SeedRow {
+            idx: 19,
+            region: "North",
+            status: "done",
+            amount: "95.00",
+            currency: "USD",
+            score: 88,
+            due_date: "2026-11-15",
+            is_owner: true,
+            note: None,
+            secret: Some("SECRET-GOLD-ALPHA"),
+        },
+        SeedRow {
+            idx: 20,
+            region: "North",
+            status: "done",
+            amount: "700.00",
+            currency: "CNY",
+            score: 45,
+            due_date: "2026-12-09",
+            is_owner: false,
+            note: Some("note-20"),
+            secret: Some("SECRET-ZEBRA-OMEGA"),
+        },
     ];
 
     let mut r: HashMap<usize, String> = HashMap::new();
@@ -357,7 +581,11 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
         vals.insert(f_due.clone(), json!(row.due_date));
         vals.insert(
             f_owner.clone(),
-            json!(if row.is_owner { &owner_uid } else { &editor_uid }),
+            json!(if row.is_owner {
+                &owner_uid
+            } else {
+                &editor_uid
+            }),
         );
         if let Some(n) = row.note {
             vals.insert(f_note.clone(), json!(n));
@@ -374,13 +602,17 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
             Some(json!({ "values": Value::Object(vals) })),
         )
         .await;
-        assert_eq!(st, StatusCode::CREATED, "seed row {} failed: {rec}", row.idx);
+        assert_eq!(
+            st,
+            StatusCode::CREATED,
+            "seed row {} failed: {rec}",
+            row.idx
+        );
         let ruid = rec["record"]["record_uid"].as_str().unwrap().to_owned();
         r.insert(row.idx, ruid);
     }
-    let expected_uids = |indices: &[usize]| -> Vec<String> {
-        indices.iter().map(|i| r[i].clone()).collect()
-    };
+    let expected_uids =
+        |indices: &[usize]| -> Vec<String> { indices.iter().map(|i| r[i].clone()).collect() };
 
     let query_uri = format!("/api/v1/projects/{puid}/tables/{tuid}/records/query");
 
@@ -568,7 +800,11 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
             })),
         )
         .await;
-        assert_eq!(st, StatusCode::OK, "relative_date {preset} failed: {res_rel}");
+        assert_eq!(
+            st,
+            StatusCode::OK,
+            "relative_date {preset} failed: {res_rel}"
+        );
         assert_eq!(
             res_rel["total_matched"],
             exp_idx.len(),
@@ -703,7 +939,11 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
 
     let totals = grp_res["totals"].as_array().unwrap();
     let grand_score = find_aggregate(totals, &f_score);
-    assert_f64_near(grand_score["sum"].as_f64().unwrap(), 1448.0, "grand score sum");
+    assert_f64_near(
+        grand_score["sum"].as_f64().unwrap(),
+        1448.0,
+        "grand score sum",
+    );
 
     let grand_amount = find_aggregate(totals, &f_amount);
     assert!(
@@ -821,7 +1061,10 @@ async fn t069_golden_benchmark_filter_sort_group_and_sensitive_anti_leakage() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(own_sec["total_matched"], 6);
-    assert_eq!(extract_uids(&own_sec), expected_uids(&[1, 4, 8, 12, 15, 19]));
+    assert_eq!(
+        extract_uids(&own_sec),
+        expected_uids(&[1, 4, 8, 12, 15, 19])
+    );
 
     // Viewer (unauthorized): unfiltered query strips secret_note from records, visible_fields, totals, and raw JSON
     let (st, _, raw_vw_all, vw_all) = send_json_raw(

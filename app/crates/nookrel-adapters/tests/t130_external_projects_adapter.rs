@@ -203,7 +203,13 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
         json!("TOPSECRET_SALARY_99999"),
     );
     let _ = tables
-        .create_record(&proj_auth.project_uid, &tbl.table_uid, rec_vals, None, "usr-owner-130")
+        .create_record(
+            &proj_auth.project_uid,
+            &tbl.table_uid,
+            rec_vals,
+            None,
+            "usr-owner-130",
+        )
         .await
         .expect("create record");
 
@@ -289,7 +295,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
         )
         .await
         .expect("search Apollo");
-    assert!(s_apollo.items.iter().all(|h| h.project_uid == proj_auth.project_uid));
+    assert!(
+        s_apollo
+            .items
+            .iter()
+            .all(|h| h.project_uid == proj_auth.project_uid)
+    );
     assert!(!s_apollo.items.is_empty());
 
     let s_secret_col = ext
@@ -333,8 +344,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
     assert_eq!(prog.total_top_tasks, 2);
     assert_eq!(prog.done_top_tasks, 1);
     assert!(matches!(
-        ext.get_project_progress(&caller, &proj_secret.project_uid, ExtProgressQuery::default())
-            .await,
+        ext.get_project_progress(
+            &caller,
+            &proj_secret.project_uid,
+            ExtProgressQuery::default()
+        )
+        .await,
         Err(ExternalOpsError::NotFound(_))
     ));
 
@@ -367,8 +382,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
     assert_eq!(act_p2.items.len(), 1);
     assert!(!act_p2.has_more);
     assert!(matches!(
-        ext.list_project_activity(&caller, &proj_secret.project_uid, ExtActivityQuery::default())
-            .await,
+        ext.list_project_activity(
+            &caller,
+            &proj_secret.project_uid,
+            ExtActivityQuery::default()
+        )
+        .await,
         Err(ExternalOpsError::NotFound(_))
     ));
 
@@ -413,7 +432,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
         .await
         .expect("grant can_create_project");
     let caller_cap = ext
-        .verify_rest_caller(&tok.raw_token_once, Some("en"), "req-auth-2", Some(now + 200))
+        .verify_rest_caller(
+            &tok.raw_token_once,
+            Some("en"),
+            "req-auth-2",
+            Some(now + 200),
+        )
         .await
         .expect("caller with cap");
     assert!(caller_cap.can_create_project);
@@ -511,7 +535,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
 
     // Verify Agent has ZERO access to project B (`404 NotFound`)!
     let caller_after_b = ext
-        .verify_rest_caller(&tok.raw_token_once, Some("en"), "req-auth-b", Some(now + 550))
+        .verify_rest_caller(
+            &tok.raw_token_once,
+            Some("en"),
+            "req-auth-b",
+            Some(now + 550),
+        )
         .await
         .expect("caller after B");
     assert!(matches!(
@@ -566,7 +595,12 @@ async fn t130_projects_search_progress_activity_and_agent_creation_cases() {
         .expect("created project C uid");
 
     let caller_after_c = ext
-        .verify_rest_caller(&tok.raw_token_once, Some("en"), "req-auth-c", Some(now + 750))
+        .verify_rest_caller(
+            &tok.raw_token_once,
+            Some("en"),
+            "req-auth-c",
+            Some(now + 750),
+        )
         .await
         .expect("caller after C");
     let detail_c = ext

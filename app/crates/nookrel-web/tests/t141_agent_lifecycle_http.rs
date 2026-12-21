@@ -203,13 +203,22 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .expect("wiz a");
     assert_eq!(wiz_a_resp.status().as_u16(), 201);
     let wiz_a = resp_json(wiz_a_resp).await;
-    let agent_a = wiz_a["agent"]["agent_uid"].as_str().expect("a uid").to_owned();
+    let agent_a = wiz_a["agent"]["agent_uid"]
+        .as_str()
+        .expect("a uid")
+        .to_owned();
     let a_tokens = wiz_a["issued_tokens_once"].as_array().expect("a toks");
-    let a_rest = a_tokens.iter().find(|t| t["channel"] == "rest").expect("a rest")["raw_token_once"]
+    let a_rest = a_tokens
+        .iter()
+        .find(|t| t["channel"] == "rest")
+        .expect("a rest")["raw_token_once"]
         .as_str()
         .expect("a rest raw")
         .to_owned();
-    let a_mcp = a_tokens.iter().find(|t| t["channel"] == "mcp").expect("a mcp")["raw_token_once"]
+    let a_mcp = a_tokens
+        .iter()
+        .find(|t| t["channel"] == "mcp")
+        .expect("a mcp")["raw_token_once"]
         .as_str()
         .expect("a mcp raw")
         .to_owned();
@@ -239,7 +248,10 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .expect("wiz b");
     assert_eq!(wiz_b_resp.status().as_u16(), 201);
     let wiz_b = resp_json(wiz_b_resp).await;
-    let agent_b = wiz_b["agent"]["agent_uid"].as_str().expect("b uid").to_owned();
+    let agent_b = wiz_b["agent"]["agent_uid"]
+        .as_str()
+        .expect("b uid")
+        .to_owned();
     let b_mcp = wiz_b["issued_tokens_once"]
         .as_array()
         .expect("b toks")
@@ -285,16 +297,24 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
         .header("Content-Type", "application/json")
-        .body(json!({ "agent_uid": agent_a, "title": "T1 Approval Flow", "goal": "Write doc" }).to_string())
+        .body(
+            json!({ "agent_uid": agent_a, "title": "T1 Approval Flow", "goal": "Write doc" })
+                .to_string(),
+        )
         .send()
         .await
         .expect("create t1");
     assert_eq!(t1_resp.status().as_u16(), 201);
-    let t1_uid = resp_json(t1_resp).await["task_uid"].as_str().expect("t1 uid").to_owned();
+    let t1_uid = resp_json(t1_resp).await["task_uid"]
+        .as_str()
+        .expect("t1 uid")
+        .to_owned();
 
     // Claim with short 1s TTL
     let c1_resp = client
-        .post(format!("{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/claim"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/claim"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .header("Content-Type", "application/json")
         .body(json!({ "lease_ttl_secs": 1 }).to_string())
@@ -308,7 +328,9 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
 
     // Report progress containing synthetic secret
     let p1_resp = client
-        .post(format!("{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/progress"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/progress"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .header("Content-Type", "application/json")
         .body(
@@ -327,12 +349,24 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
     let p1 = resp_json(p1_resp).await;
     assert_eq!(p1["execution_state"], "running");
     assert_eq!(p1["progress_percent"], 40);
-    assert!(!p1["last_progress_summary"].as_str().expect("sum").contains("HTTP_SECRET_LEAK_999"));
-    assert!(p1["last_progress_summary"].as_str().expect("sum").contains("[REDACTED]"));
+    assert!(
+        !p1["last_progress_summary"]
+            .as_str()
+            .expect("sum")
+            .contains("HTTP_SECRET_LEAK_999")
+    );
+    assert!(
+        p1["last_progress_summary"]
+            .as_str()
+            .expect("sum")
+            .contains("[REDACTED]")
+    );
 
     // Pause for approval
     let pa_resp = client
-        .post(format!("{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/pause-approval"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{pmain}/tasks/{t1_uid}/pause-approval"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .header("Content-Type", "application/json")
         .body(
@@ -355,7 +389,9 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
     // Sleep 1.3s (> 1s lease TTL) -> poll via REST & MCP MUST NOT return T1!
     tokio::time::sleep(Duration::from_millis(1300)).await;
     let poll_r = client
-        .get(format!("{origin}/api/v1/ext/agent/tasks/poll?project_uid={pmain}"))
+        .get(format!(
+            "{origin}/api/v1/ext/agent/tasks/poll?project_uid={pmain}"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .send()
         .await
@@ -383,7 +419,10 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .await
         .expect("self app");
     assert_eq!(self_app.status().as_u16(), 403);
-    assert_eq!(resp_json(self_app).await["code"], "AGENT_SELF_APPROVAL_FORBIDDEN");
+    assert_eq!(
+        resp_json(self_app).await["code"],
+        "AGENT_SELF_APPROVAL_FORBIDDEN"
+    );
 
     // Human approves -> waiting_pickup; old REST lease STILL rejected; MCP claims & reports 80%!
     let app_ok = client
@@ -394,7 +433,10 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
         .header("Content-Type", "application/json")
-        .body(json!({ "approval_uid": "apr_http_ok_1", "approved": true, "reason": "ok" }).to_string())
+        .body(
+            json!({ "approval_uid": "apr_http_ok_1", "approved": true, "reason": "ok" })
+                .to_string(),
+        )
         .send()
         .await
         .expect("human app");
@@ -469,7 +511,10 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .expect("mcp prog");
     let mcp_p1_b = resp_json(mcp_p1).await;
     assert_eq!(mcp_p1_b["result"]["isError"], false);
-    assert_eq!(mcp_p1_b["result"]["structuredContent"]["data"]["progress_percent"], 80);
+    assert_eq!(
+        mcp_p1_b["result"]["structuredContent"]["data"]["progress_percent"],
+        80
+    );
 
     // -------------------------------------------------------------------------
     // Scenario 3: Reassign, Cancel, Archive, Emergency Revoke Cutoffs
@@ -514,14 +559,21 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
         .header("Content-Type", "application/json")
-        .body(json!({ "agent_uid": agent_a, "title": "T2 Cancel", "goal": "Cancel me" }).to_string())
+        .body(
+            json!({ "agent_uid": agent_a, "title": "T2 Cancel", "goal": "Cancel me" }).to_string(),
+        )
         .send()
         .await
         .expect("t2");
-    let t2_uid = resp_json(t2_resp).await["task_uid"].as_str().expect("t2 uid").to_owned();
+    let t2_uid = resp_json(t2_resp).await["task_uid"]
+        .as_str()
+        .expect("t2 uid")
+        .to_owned();
     let c2 = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{pmain}/tasks/{t2_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{pmain}/tasks/{t2_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {a_rest}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 60 }).to_string())
@@ -544,7 +596,9 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .expect("cancel");
     assert_eq!(can_resp.status().as_u16(), 200);
     let cut_can = client
-        .post(format!("{origin}/api/v1/ext/projects/{pmain}/tasks/{t2_uid}/progress"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{pmain}/tasks/{t2_uid}/progress"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .header("Content-Type", "application/json")
         .body(
@@ -569,14 +623,22 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
         .header("Content-Type", "application/json")
-        .body(json!({ "agent_uid": agent_a, "title": "T3 Archive", "goal": "Archive me" }).to_string())
+        .body(
+            json!({ "agent_uid": agent_a, "title": "T3 Archive", "goal": "Archive me" })
+                .to_string(),
+        )
         .send()
         .await
         .expect("t3");
-    let t3_uid = resp_json(t3_resp).await["task_uid"].as_str().expect("t3 uid").to_owned();
+    let t3_uid = resp_json(t3_resp).await["task_uid"]
+        .as_str()
+        .expect("t3 uid")
+        .to_owned();
     let c3 = resp_json(
         client
-            .post(format!("{origin}/api/v1/ext/projects/{parch}/tasks/{t3_uid}/claim"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{parch}/tasks/{t3_uid}/claim"
+            ))
             .header("Authorization", format!("Bearer {a_rest}"))
             .header("Content-Type", "application/json")
             .body(json!({ "lease_ttl_secs": 60 }).to_string())
@@ -595,7 +657,9 @@ async fn t141_http_lifecycle_progress_pause_approve_reject_reassign_cancel_archi
         .expect("archive");
     assert_eq!(arch_resp.status().as_u16(), 200);
     let cut_arch = client
-        .post(format!("{origin}/api/v1/ext/projects/{parch}/tasks/{t3_uid}/progress"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{parch}/tasks/{t3_uid}/progress"
+        ))
         .header("Authorization", format!("Bearer {a_rest}"))
         .header("Content-Type", "application/json")
         .body(

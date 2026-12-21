@@ -179,7 +179,13 @@ async fn test_def_t171_02_03_baseline_export_dynarrays_styles_errors_and_charts(
     let wb_uid = wb.workbook_uid.clone();
     let s1 = wb.sheets[0].sheet_uid.clone();
     let lease = edit_lock
-        .acquire_lease(&workbook_resource_key(&wb_uid), admin_uid, "human", 60_000, now)
+        .acquire_lease(
+            &workbook_resource_key(&wb_uid),
+            admin_uid,
+            "human",
+            60_000,
+            now,
+        )
         .await
         .expect("lease");
 
@@ -310,7 +316,10 @@ async fn test_def_t171_02_03_baseline_export_dynarrays_styles_errors_and_charts(
     assert!(names.contains("xl/charts/chart1.xml"), "chart1 missing");
     assert!(names.contains("xl/charts/chart2.xml"), "chart2 missing");
     assert!(names.contains("xl/charts/chart3.xml"), "chart3 missing");
-    assert!(names.contains("xl/drawings/drawing1.xml"), "drawing1 missing");
+    assert!(
+        names.contains("xl/drawings/drawing1.xml"),
+        "drawing1 missing"
+    );
 
     // 2. Worksheet XML checks
     let sheet1 = texts.get("xl/worksheets/sheet1.xml").expect("sheet1.xml");
@@ -323,7 +332,9 @@ async fn test_def_t171_02_03_baseline_export_dynarrays_styles_errors_and_charts(
         "IRR error cached value missing t=\"e\" #NUM!: {sheet1}"
     );
     assert!(
-        sheet1.contains(r#"<c r="F2" cm="1"><f t="array" ref="F2">_xlfn.SEQUENCE(3,2,10,5)</f><v>10</v></c>"#),
+        sheet1.contains(
+            r#"<c r="F2" cm="1"><f t="array" ref="F2">_xlfn.SEQUENCE(3,2,10,5)</f><v>10</v></c>"#
+        ),
         "dynamic array anchor missing clean 1x1 cm=1 F2 dynamic formula: {sheet1}"
     );
     // Shadow spilled cells MUST NOT exist as blocking literal or <v>0</v> placeholder cells
@@ -462,7 +473,13 @@ async fn test_def_t171_04_patch_roundtrip_injects_metadata_when_missing_from_ori
     let wb_uid = imported.workbook.workbook_uid;
     let s1 = imported.workbook.sheets[0].sheet_uid.clone();
     let lease = edit_lock
-        .acquire_lease(&workbook_resource_key(&wb_uid), admin_uid, "human", 60_000, now + 5)
+        .acquire_lease(
+            &workbook_resource_key(&wb_uid),
+            admin_uid,
+            "human",
+            60_000,
+            now + 5,
+        )
         .await
         .expect("lease");
 
@@ -504,7 +521,10 @@ async fn test_def_t171_04_patch_roundtrip_injects_metadata_when_missing_from_ori
         .expect("export patched xlsx");
     let (names, texts) = read_zip_entries(&exported_bytes);
 
-    assert!(!names.contains("xl/calcChain.xml"), "calcChain should be stripped");
+    assert!(
+        !names.contains("xl/calcChain.xml"),
+        "calcChain should be stripped"
+    );
     assert!(
         names.contains("xl/metadata.xml"),
         "xl/metadata.xml MUST be injected whenever cm=\"1\" is emitted"
@@ -516,7 +536,9 @@ async fn test_def_t171_04_patch_roundtrip_injects_metadata_when_missing_from_ori
         "metadata.xml missing dynamicArrayProperties"
     );
 
-    let ct = texts.get("[Content_Types].xml").expect("[Content_Types].xml");
+    let ct = texts
+        .get("[Content_Types].xml")
+        .expect("[Content_Types].xml");
     assert!(
         ct.contains(r#"PartName="/xl/metadata.xml""#),
         "[Content_Types].xml missing /xl/metadata.xml Override: {ct}"
@@ -535,7 +557,9 @@ async fn test_def_t171_04_patch_roundtrip_injects_metadata_when_missing_from_ori
         "edited roundtrip LET formula missing _xlpm. or wrong cached value: {sheet1}"
     );
     assert!(
-        sheet1.contains(r#"<c r="A2" cm="1"><f t="array" ref="A2:A4">_xlfn.SEQUENCE(3,1,1,1)</f><v>1</v></c>"#),
+        sheet1.contains(
+            r#"<c r="A2" cm="1"><f t="array" ref="A2:A4">_xlfn.SEQUENCE(3,1,1,1)</f><v>1</v></c>"#
+        ),
         "roundtrip dynamic array missing expected cm=1 / ref=A2:A4: {sheet1}"
     );
 

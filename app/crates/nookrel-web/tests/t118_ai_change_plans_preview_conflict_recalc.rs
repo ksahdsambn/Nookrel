@@ -158,7 +158,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -307,7 +310,8 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
             "req-proj-118",
             CreateProjectInput {
                 name: "T118 Change Plan Project".to_owned(),
-                description: "AI change plan preview, conflict detection & recalculation".to_owned(),
+                description: "AI change plan preview, conflict detection & recalculation"
+                    .to_owned(),
                 icon: "folder".to_owned(),
                 color: "#2563eb".to_owned(),
                 owner_user_id: Some(root_id),
@@ -472,7 +476,13 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
     assert_eq!(plan1["initiator_uid"], member_uid);
     assert_eq!(plan1["executor_uid"], member_uid);
     assert_eq!(plan1["status"], "draft");
-    assert_eq!(plan1["input_versions"].as_array().expect("input_versions").len(), 3);
+    assert_eq!(
+        plan1["input_versions"]
+            .as_array()
+            .expect("input_versions")
+            .len(),
+        3
+    );
     for iv in plan1["input_versions"].as_array().expect("input_versions") {
         assert_eq!(iv["version"], 1);
     }
@@ -712,8 +722,14 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
         .to_owned();
     assert_eq!(plan2_created["plan"]["initiator_uid"], member_uid);
     assert_eq!(plan2_created["plan"]["executor_uid"], "agt-planner-01");
-    assert_eq!(plan2_created["plan"]["impact_summary"]["total_amount"], 200.0);
-    assert_eq!(plan2_created["plan"]["impact_summary"]["estimated_tokens"], 600);
+    assert_eq!(
+        plan2_created["plan"]["impact_summary"]["total_amount"],
+        200.0
+    );
+    assert_eq!(
+        plan2_created["plan"]["impact_summary"]["estimated_tokens"],
+        600
+    );
 
     // Page 1 (limit 2)
     let (status, p1) = h
@@ -779,7 +795,9 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
     let (status, task_filtered) = h
         .request_json(
             Method::GET,
-            &format!("/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/items?resource_kind=task"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/items?resource_kind=task"
+            ),
             &member_cookie,
             None,
             None,
@@ -817,16 +835,28 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
         .await;
     assert_eq!(status, StatusCode::OK, "body={cancel_res}");
     assert_eq!(cancel_res["plan"]["status"], "invalid");
-    assert_eq!(cancel_res["plan"]["impact_summary"]["active_items_count"], 3);
-    assert_eq!(cancel_res["plan"]["impact_summary"]["canceled_items_count"], 1);
+    assert_eq!(
+        cancel_res["plan"]["impact_summary"]["active_items_count"],
+        3
+    );
+    assert_eq!(
+        cancel_res["plan"]["impact_summary"]["canceled_items_count"],
+        1
+    );
     assert_eq!(
         cancel_res["plan"]["impact_summary"]["broken_dependency_count"],
         1
     );
-    assert_eq!(cancel_res["plan"]["impact_summary"]["valid_for_approval"], false);
+    assert_eq!(
+        cancel_res["plan"]["impact_summary"]["valid_for_approval"],
+        false
+    );
     // Excluded item-1 (100, 150 tok) + broken item-2 (50, 200 tok) => remaining 25+15+10=50, 100+80+70=250
     assert_eq!(cancel_res["plan"]["impact_summary"]["total_amount"], 50.0);
-    assert_eq!(cancel_res["plan"]["impact_summary"]["estimated_tokens"], 250);
+    assert_eq!(
+        cancel_res["plan"]["impact_summary"]["estimated_tokens"],
+        250
+    );
 
     let items_after_cancel = cancel_res["items"].as_array().expect("items");
     assert_eq!(items_after_cancel[0]["item_status"], "canceled");
@@ -876,7 +906,10 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
         .await;
     assert_eq!(status, StatusCode::OK, "body={restored}");
     assert_eq!(restored["plan"]["status"], "draft");
-    assert_eq!(restored["plan"]["impact_summary"]["valid_for_approval"], true);
+    assert_eq!(
+        restored["plan"]["impact_summary"]["valid_for_approval"],
+        true
+    );
     assert_eq!(restored["plan"]["impact_summary"]["active_items_count"], 5);
     assert_eq!(restored["plan"]["impact_summary"]["total_amount"], 200.0);
     assert_eq!(restored["plan"]["impact_summary"]["estimated_tokens"], 600);
@@ -993,7 +1026,9 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
     let (status, ct_zh, csv_zh) = h
         .request_text(
             Method::GET,
-            &format!("/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/export?format=csv&locale=zh-CN"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/export?format=csv&locale=zh-CN"
+            ),
             &member_cookie,
         )
         .await;
@@ -1010,7 +1045,9 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
     let (status, ct_en, csv_en) = h
         .request_text(
             Method::GET,
-            &format!("/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/export?format=csv&locale=en"),
+            &format!(
+                "/api/v1/projects/{puid}/ai/change-plans/{plan2_uid}/export?format=csv&locale=en"
+            ),
             &member_cookie,
         )
         .await;
@@ -1038,10 +1075,7 @@ async fn t118_ai_change_plans_preview_conflict_recalc_and_zero_writes() {
     assert_eq!(json_exp["locale"], "en");
     assert_eq!(json_exp["exported_item_count"], 2);
     // User business values remain verbatim in JSON export!
-    assert_eq!(
-        json_exp["items"][0]["after"]["formula_note"],
-        "=SUM(A1:A2)"
-    );
+    assert_eq!(json_exp["items"][0]["after"]["formula_note"], "=SUM(A1:A2)");
 
     // -------------------------------------------------------------------------
     // 8. Final Assertion: ZERO writes to ANY business table across ALL operations

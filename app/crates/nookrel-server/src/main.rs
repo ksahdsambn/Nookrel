@@ -11,7 +11,9 @@ use nookrel_adapters::volume_migration::run_migrate_volume_cli_json;
 use nookrel_contracts::Locale;
 use nookrel_domain::blake3_hex;
 use nookrel_web::auth_api::AppServices;
-use nookrel_web::{PeerAddr, TlsListener, WebState, build_router_with_state, load_tls_server_config};
+use nookrel_web::{
+    PeerAddr, TlsListener, WebState, build_router_with_state, load_tls_server_config,
+};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpStream};
@@ -141,7 +143,9 @@ fn main() -> ExitCode {
             .enable_all()
             .build()
         else {
-            eprintln!("{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}");
+            eprintln!(
+                "{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}"
+            );
             return ExitCode::FAILURE;
         };
         return match rt.block_on(run_gc_objects_cli_json(&args[2..])) {
@@ -160,7 +164,9 @@ fn main() -> ExitCode {
             .enable_all()
             .build()
         else {
-            eprintln!("{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}");
+            eprintln!(
+                "{{\"ok\":false,\"code\":\"RUNTIME_ERROR\",\"error\":\"failed to build runtime\"}}"
+            );
             return ExitCode::FAILURE;
         };
         return match rt.block_on(run_migrate_volume_cli_json(&args[2..])) {

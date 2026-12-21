@@ -521,7 +521,8 @@ fn build_field_access_context(
     let is_agent = viewer.is_agent || membership.is_agent;
     let subject_kind = if is_agent {
         SubjectKind::Agent
-    } else if viewer.channel == Channel::AiModelOutbound || viewer.mode == OperationMode::OutboundModel
+    } else if viewer.channel == Channel::AiModelOutbound
+        || viewer.mode == OperationMode::OutboundModel
     {
         SubjectKind::Model
     } else {
@@ -529,7 +530,8 @@ fn build_field_access_context(
     };
     let channel = if is_agent {
         FieldAccessChannel::Agent
-    } else if viewer.channel == Channel::AiModelOutbound || viewer.mode == OperationMode::OutboundModel
+    } else if viewer.channel == Channel::AiModelOutbound
+        || viewer.mode == OperationMode::OutboundModel
     {
         FieldAccessChannel::Model
     } else {
@@ -652,25 +654,27 @@ fn evaluate_single_field_access(
     }
 
     // Backwards-compatible fallback: shorthand top-level `config.sensitive == true`
-    if cfg.get("sensitive").and_then(Value::as_bool).unwrap_or(false) {
+    if cfg
+        .get("sensitive")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
         let is_admin = membership.project_role == "project_admin"
             || matches!(
                 membership.team_role.as_deref(),
                 Some("root_admin" | "team_owner" | "team_admin")
             );
         let role_in = |key: &str| -> bool {
-            cfg.get(key)
-                .and_then(Value::as_array)
-                .is_some_and(|arr| {
-                    arr.iter().filter_map(Value::as_str).any(|r| {
-                        membership.project_role == r
-                            || membership.team_role.as_deref() == Some(r)
-                            || (matches!(
-                                membership.team_role.as_deref(),
-                                Some("root_admin" | "team_owner")
-                            ) && matches!(r, "root_admin" | "team_owner" | "team_admin"))
-                    })
+            cfg.get(key).and_then(Value::as_array).is_some_and(|arr| {
+                arr.iter().filter_map(Value::as_str).any(|r| {
+                    membership.project_role == r
+                        || membership.team_role.as_deref() == Some(r)
+                        || (matches!(
+                            membership.team_role.as_deref(),
+                            Some("root_admin" | "team_owner")
+                        ) && matches!(r, "root_admin" | "team_owner" | "team_admin"))
                 })
+            })
         };
         let can_read = !viewer.is_agent && (is_admin || role_in("view_roles"));
         let can_edit = !viewer.is_agent && (is_admin || role_in("edit_roles"));
@@ -1280,11 +1284,11 @@ fn capture_live_source(
             // Strip any unauthorized fields BEFORE applying view filter/sort so filters/sorts
             // can never act as an inference oracle on restricted sensitive columns.
             for item in &mut items {
-                item.values.retain(|k, _| permitted_set.contains(k.as_str()));
+                item.values
+                    .retain(|k, _| permitted_set.contains(k.as_str()));
             }
 
-            let mut keyed_rows: Vec<(i64, RecordItem)> =
-                row_ids.into_iter().zip(items).collect();
+            let mut keyed_rows: Vec<(i64, RecordItem)> = row_ids.into_iter().zip(items).collect();
 
             if let Some(ref vm) = view_meta {
                 let field_map: HashMap<String, &FieldDef> = all_fields
@@ -1642,7 +1646,9 @@ pub fn create_doc_table_ref_tx(
     ref_uid: &str,
     now: i64,
 ) -> Result<ResolvedDocTableRef, DocError> {
-    let tx = conn.transaction().map_err(|e| DocError::Db(e.to_string()))?;
+    let tx = conn
+        .transaction()
+        .map_err(|e| DocError::Db(e.to_string()))?;
 
     let project_id: i64 = tx
         .query_row(
@@ -1700,17 +1706,12 @@ pub fn create_doc_table_ref_tx(
         target_kind: input.target_kind,
         target_uid: &input.target_uid,
     };
-    let captured = match capture_live_source(
-        &tx,
-        &target,
-        &input.field_uids,
-        &read_viewer,
-        &membership,
-    )? {
-        CaptureOutcome::Captured(c) => c,
-        CaptureOutcome::SourceDeleted => return Err(DocError::NotFound),
-        CaptureOutcome::UnauthorizedSource => return Err(DocError::Forbidden),
-    };
+    let captured =
+        match capture_live_source(&tx, &target, &input.field_uids, &read_viewer, &membership)? {
+            CaptureOutcome::Captured(c) => c,
+            CaptureOutcome::SourceDeleted => return Err(DocError::NotFound),
+            CaptureOutcome::UnauthorizedSource => return Err(DocError::Forbidden),
+        };
 
     // If caller explicitly requested only fields they cannot view, forbid creation.
     if !input.field_uids.is_empty()
@@ -2003,7 +2004,9 @@ pub fn refresh_snapshot_ref_scoped_tx(
     viewer: &DocRefViewer,
     now: i64,
 ) -> Result<ResolvedDocTableRef, DocError> {
-    let tx = conn.transaction().map_err(|e| DocError::Db(e.to_string()))?;
+    let tx = conn
+        .transaction()
+        .map_err(|e| DocError::Db(e.to_string()))?;
     let stored = load_stored_ref(&tx, ref_uid)?;
     if let Some(exp_doc) = expected_doc_uid
         && stored.doc_uid != exp_doc
@@ -2098,7 +2101,9 @@ pub fn delete_doc_table_ref_tx(
     ref_uid: &str,
     viewer: &DocRefViewer,
 ) -> Result<(), DocError> {
-    let tx = conn.transaction().map_err(|e| DocError::Db(e.to_string()))?;
+    let tx = conn
+        .transaction()
+        .map_err(|e| DocError::Db(e.to_string()))?;
     let stored = load_stored_ref(&tx, ref_uid)?;
     if stored.doc_uid != doc_uid {
         return Err(DocError::NotFound);
@@ -2665,8 +2670,7 @@ mod tests {
         assert_eq!(admin_pre2.warnings[0].reason, "snapshot_stale");
 
         // Refresh snapshot as Alice (editor who can view all 3 fields)
-        let refreshed =
-            refresh_snapshot_ref_tx(&mut conn, "dref_snap", &alice_edit, 2000).unwrap();
+        let refreshed = refresh_snapshot_ref_tx(&mut conn, "dref_snap", &alice_edit, 2000).unwrap();
         assert_eq!(refreshed.source_version, 2);
         assert!(!refreshed.source_updated);
         assert_eq!(refreshed.data["values"]["fld_host"], "web-01-prod");

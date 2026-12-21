@@ -143,7 +143,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -400,7 +403,10 @@ async fn t113_project_ai_context_policy_isolation_cross_project_and_stripping() 
         )
         .await;
     assert_eq!(st, StatusCode::OK, "raw={raw_saved_a}");
-    assert!(!raw_saved_a.contains(secret_api_key), "API key must never appear in response");
+    assert!(
+        !raw_saved_a.contains(secret_api_key),
+        "API key must never appear in response"
+    );
     assert_eq!(saved_a["config"]["version"], 1);
     assert_eq!(
         saved_a["config"]["background"],
@@ -460,7 +466,10 @@ async fn t113_project_ai_context_policy_isolation_cross_project_and_stripping() 
         })
         .await
         .expect("query audit logs");
-    assert!(audit_count >= 1, "expected project.ai_config_updated audit row");
+    assert!(
+        audit_count >= 1,
+        "expected project.ai_config_updated audit row"
+    );
 
     // Configure Project B with distinct background, glossary & excluded_fields
     let (st, saved_b, _) = h

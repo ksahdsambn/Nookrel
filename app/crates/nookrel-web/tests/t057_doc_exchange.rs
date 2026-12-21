@@ -68,7 +68,11 @@ async fn send_raw(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
     (st, cookies, bytes.to_vec())
@@ -231,7 +235,13 @@ async fn t057_markdown_and_docx_roundtrip_sanitization_originals_and_export_auth
     )
     .await;
     assert_eq!(st, StatusCode::OK, "md preview: {prev}");
-    assert!(prev["preview"]["issues"].as_array().unwrap().iter().any(|i| i["kind"] == "sanitized"));
+    assert!(
+        prev["preview"]["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "sanitized")
+    );
 
     let (st, _, committed_md) = send_json(
         &app,
@@ -243,9 +253,17 @@ async fn t057_markdown_and_docx_roundtrip_sanitization_originals_and_export_auth
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "md commit: {committed_md}");
-    assert!(!committed_md["original_file_uid"].as_str().unwrap().is_empty());
+    assert!(
+        !committed_md["original_file_uid"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(committed_md["original_blake3"].as_str().unwrap().len(), 64);
-    let md_doc_uid = committed_md["document"]["doc_uid"].as_str().unwrap().to_owned();
+    let md_doc_uid = committed_md["document"]["doc_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Link an unauthorized Project B doc to md_doc_uid as admin -> bob's export must exclude it!
     let (_, _, sec_d) = send_json(
@@ -296,8 +314,17 @@ async fn t057_markdown_and_docx_roundtrip_sanitization_originals_and_export_auth
         !exported_text.to_ascii_lowercase().contains("</iframe>"),
         "mixed-case </Iframe> tag leaked: {exported_text}"
     );
-    assert!(!exported_text.contains("绝密不可导出标题"), "unauthorized link leaked!");
-    assert!(exp_md["export"]["issues"].as_array().unwrap().iter().any(|i| i["kind"] == "unauthorized_link_excluded"));
+    assert!(
+        !exported_text.contains("绝密不可导出标题"),
+        "unauthorized link leaked!"
+    );
+    assert!(
+        exp_md["export"]["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "unauthorized_link_excluded")
+    );
 
     // 2. Complex DOCX import preview -> reports header, floating textbox, macro -> commit -> export DOCX -> re-parse round-trip!
     let docx_bytes = build_complex_docx();
@@ -313,10 +340,25 @@ async fn t057_markdown_and_docx_roundtrip_sanitization_originals_and_export_auth
     .await;
     assert_eq!(st, StatusCode::CREATED, "docx commit: {committed_docx}");
     let docx_issues = committed_docx["issues"].as_array().unwrap();
-    assert!(docx_issues.iter().any(|i| i["location"] == "word/header1.xml"));
-    assert!(docx_issues.iter().any(|i| i["location"] == "word/vbaProject.bin"));
-    assert!(docx_issues.iter().any(|i| i["detail"].as_str().unwrap().contains("txbxContent")));
-    let docx_doc_uid = committed_docx["document"]["doc_uid"].as_str().unwrap().to_owned();
+    assert!(
+        docx_issues
+            .iter()
+            .any(|i| i["location"] == "word/header1.xml")
+    );
+    assert!(
+        docx_issues
+            .iter()
+            .any(|i| i["location"] == "word/vbaProject.bin")
+    );
+    assert!(
+        docx_issues
+            .iter()
+            .any(|i| i["detail"].as_str().unwrap().contains("txbxContent"))
+    );
+    let docx_doc_uid = committed_docx["document"]["doc_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, exported_docx_bytes) = send_raw(
         &app,
@@ -330,8 +372,18 @@ async fn t057_markdown_and_docx_roundtrip_sanitization_originals_and_export_auth
     assert_eq!(st, StatusCode::OK);
     let reparsed = parse_docx(&exported_docx_bytes, "roundtrip").expect("reparse exported docx");
     assert!(reparsed.blocks.iter().any(|b| b.block_type == "heading"));
-    assert!(reparsed.blocks.iter().any(|b| b.block_type == "bullet_list"));
-    assert!(reparsed.blocks.iter().any(|b| b.block_type == "simple_table"));
+    assert!(
+        reparsed
+            .blocks
+            .iter()
+            .any(|b| b.block_type == "bullet_list")
+    );
+    assert!(
+        reparsed
+            .blocks
+            .iter()
+            .any(|b| b.block_type == "simple_table")
+    );
     assert!(reparsed.blocks.iter().any(|b| b.block_type == "image"));
     assert!(
         reparsed.blocks.iter().any(|b| {

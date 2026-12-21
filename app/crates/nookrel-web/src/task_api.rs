@@ -119,12 +119,26 @@ async fn get_workspace(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
-    match svc.tasks.get_workspace(&project_uid, &active.user_uid).await {
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    match svc
+        .tasks
+        .get_workspace(&project_uid, &active.user_uid)
+        .await
+    {
         Ok(ws) => with_private_headers((StatusCode::OK, Json(ws)).into_response()),
         Err(e) => map_task_err(&e, rid),
     }
@@ -149,7 +163,9 @@ async fn create_list(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -177,7 +193,9 @@ async fn update_list(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -204,7 +222,9 @@ async fn delete_list(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -242,7 +262,9 @@ async fn create_milestone(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -285,7 +307,9 @@ async fn update_milestone(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -347,7 +371,9 @@ async fn create_task(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -427,11 +453,21 @@ async fn get_task(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .tasks
         .get_task(&project_uid, &active.user_uid, &task_uid)
@@ -479,7 +515,9 @@ async fn update_task(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -525,7 +563,9 @@ async fn delete_task(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -562,7 +602,9 @@ async fn transition_status(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -596,7 +638,9 @@ async fn cancel_task(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -648,7 +692,9 @@ async fn restore_cancelled_task(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -680,11 +726,21 @@ async fn list_due_reminders(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .tasks
         .list_due_reminders(&project_uid, &active.user_uid, q.through)
@@ -716,7 +772,9 @@ async fn add_dependency(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -749,7 +807,9 @@ async fn remove_dependency(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -782,7 +842,9 @@ async fn batch_update_tasks(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -850,7 +912,9 @@ async fn undo_batch(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -876,18 +940,32 @@ async fn list_recurrences(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid).await {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .tasks
         .list_recurrences(&project_uid, &active.user_uid)
         .await
     {
         Ok(series) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "series": series }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "series": series })),
+            )
+                .into_response(),
         ),
         Err(e) => map_task_err(&e, rid),
     }
@@ -907,7 +985,9 @@ async fn create_recurrence(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -935,7 +1015,9 @@ async fn update_recurrence(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -962,7 +1044,9 @@ async fn skip_recurrence_once(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -989,7 +1073,9 @@ async fn end_recurrence(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -1022,7 +1108,9 @@ async fn run_due_recurrences(
         Err(r) => return r,
     };
     let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid).await {
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
             Ok(a) => a,
             Err(r) => return r,
         };
@@ -1048,13 +1136,21 @@ async fn list_task_record_links(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     let actor = ActorContext {
         user_id: active.user_id,
         actor_uid: active.user_uid,
@@ -1074,9 +1170,18 @@ async fn list_task_record_links(
 
 pub fn task_routes() -> Router<WebState> {
     Router::new()
-        .route("/api/v1/projects/{project_uid}/tasks/workspace", get(get_workspace))
-        .route("/api/v1/projects/{project_uid}/tasks/reminders", get(list_due_reminders))
-        .route("/api/v1/projects/{project_uid}/tasks/batch", post(batch_update_tasks))
+        .route(
+            "/api/v1/projects/{project_uid}/tasks/workspace",
+            get(get_workspace),
+        )
+        .route(
+            "/api/v1/projects/{project_uid}/tasks/reminders",
+            get(list_due_reminders),
+        )
+        .route(
+            "/api/v1/projects/{project_uid}/tasks/batch",
+            post(batch_update_tasks),
+        )
         .route(
             "/api/v1/projects/{project_uid}/tasks/batch/{batch_uid}/undo",
             post(undo_batch),
@@ -1101,13 +1206,22 @@ pub fn task_routes() -> Router<WebState> {
             "/api/v1/projects/{project_uid}/recurrences/{series_uid}/end",
             post(end_recurrence),
         )
-        .route("/api/v1/projects/{project_uid}/task-lists", post(create_list))
-        .route("/api/v1/projects/{project_uid}/task-lists/{list_uid}", post(update_list))
+        .route(
+            "/api/v1/projects/{project_uid}/task-lists",
+            post(create_list),
+        )
+        .route(
+            "/api/v1/projects/{project_uid}/task-lists/{list_uid}",
+            post(update_list),
+        )
         .route(
             "/api/v1/projects/{project_uid}/task-lists/{list_uid}/delete",
             post(delete_list),
         )
-        .route("/api/v1/projects/{project_uid}/milestones", post(create_milestone))
+        .route(
+            "/api/v1/projects/{project_uid}/milestones",
+            post(create_milestone),
+        )
         .route(
             "/api/v1/projects/{project_uid}/milestones/{milestone_uid}",
             post(update_milestone),

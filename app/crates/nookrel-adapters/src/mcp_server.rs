@@ -28,15 +28,11 @@ use crate::db::{DbError, DbPool};
 use crate::external_ops::{
     ExtApiErrorPayload, ExternalCaller, ExternalChannel, ExternalOpsError, ExternalOpsService,
 };
-use crate::mcp_tools_collab::{
-    COLLAB_MCP_TOOLS, collab_tool_input_schema, dispatch_collab_tool,
-};
+use crate::mcp_tools_collab::{COLLAB_MCP_TOOLS, collab_tool_input_schema, dispatch_collab_tool};
 use crate::mcp_tools_data_exec::{
     DATA_EXEC_MCP_TOOLS, data_exec_tool_input_schema, dispatch_data_exec_tool,
 };
-use crate::oauth_service::{
-    OAuthService, compute_live_delegated_grants, oauth_scopes_allow_write,
-};
+use crate::oauth_service::{OAuthService, compute_live_delegated_grants, oauth_scopes_allow_write};
 use crate::observability::record_denied_audit;
 use nookrel_contracts::Locale;
 use nookrel_contracts::api::{resolve_locale, validate_page_limit};
@@ -229,8 +225,11 @@ pub struct McpListToolsResult {
 impl McpListToolsResult {
     /// Convert into an official `rmcp = "=3.13.0"` wire `rmcp::model::ListToolsResult`.
     pub fn to_rmcp_list_tools_result(&self) -> rmcp::model::ListToolsResult {
-        let rmcp_tools: Vec<rmcp::model::Tool> =
-            self.tools.iter().map(McpToolDescriptor::to_rmcp_tool).collect();
+        let rmcp_tools: Vec<rmcp::model::Tool> = self
+            .tools
+            .iter()
+            .map(McpToolDescriptor::to_rmcp_tool)
+            .collect();
         let mut res = rmcp::model::ListToolsResult::with_all_items(rmcp_tools);
         res.next_cursor = self.next_cursor.clone();
         res
@@ -441,7 +440,10 @@ impl LiveAgentCapabilities {
             return false;
         }
         let require_export = self.is_delegated
-            && matches!(spec.name, "nookrel.tables.export" | "nookrel.workbooks.export");
+            && matches!(
+                spec.name,
+                "nookrel.tables.export" | "nookrel.workbooks.export"
+            );
         self.projects.iter().any(|p| {
             if !spec.read_only && p.role == "viewer" {
                 return false;
@@ -482,8 +484,10 @@ impl LiveAgentCapabilities {
                     .to_owned(),
             ));
         }
-        if matches!(spec.name, "nookrel.tables.export" | "nookrel.workbooks.export")
-            && !row.allow_export
+        if matches!(
+            spec.name,
+            "nookrel.tables.export" | "nookrel.workbooks.export"
+        ) && !row.allow_export
         {
             return Err(ExternalOpsError::Forbidden(
                 "OAuth delegator or agent lacks export permission on this project".to_owned(),
@@ -1319,9 +1323,7 @@ impl McpServerService {
 
                 let summary_text = if was_cancelled {
                     if is_en {
-                        format!(
-                            "Progress probe '{label}' cancelled at step {completed}/{steps}"
-                        )
+                        format!("Progress probe '{label}' cancelled at step {completed}/{steps}")
                     } else {
                         format!("进度探测 '{label}' 已在步骤 {completed}/{steps} 取消")
                     }
@@ -1393,7 +1395,11 @@ impl McpServerService {
                     )));
                 }
                 let matched_projects = caps.projects_matching_categories(spec.required_categories);
-                let category = spec.required_categories.first().copied().unwrap_or("unknown");
+                let category = spec
+                    .required_categories
+                    .first()
+                    .copied()
+                    .unwrap_or("unknown");
                 let text = if is_en {
                     format!(
                         "Category '{category}' authorized across {} project(s)",
@@ -1459,9 +1465,8 @@ impl McpServerService {
             return McpHttpDispatch::BadRequest(payload);
         };
         let Some(method) = obj.get("method").and_then(Value::as_str) else {
-            let (_, payload) =
-                ExternalOpsError::Validation("missing JSON-RPC method".to_owned())
-                    .to_api_payload(caller.effective_locale, request_id);
+            let (_, payload) = ExternalOpsError::Validation("missing JSON-RPC method".to_owned())
+                .to_api_payload(caller.effective_locale, request_id);
             return McpHttpDispatch::BadRequest(payload);
         };
         let id_opt = obj.get("id").cloned();
@@ -1610,7 +1615,10 @@ impl McpServerService {
                         protocol_version: proto_ver,
                     };
                 };
-                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let args = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
                 let cancel_tok = self.register_inflight(sess_key, &rpc_id);
                 let call_res = self
                     .call_tool(

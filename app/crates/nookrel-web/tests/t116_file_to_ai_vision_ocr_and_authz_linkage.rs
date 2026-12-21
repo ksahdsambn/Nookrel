@@ -287,7 +287,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -526,7 +529,8 @@ async fn t116_file_to_ai_vision_ocr_archive_and_authz_linkage() {
     {
         let mut zw = zip::ZipWriter::new(Cursor::new(&mut zip_buf));
         let opts = zip::write::SimpleFileOptions::default();
-        zw.start_file("secret_inside.txt", opts).expect("start zip file");
+        zw.start_file("secret_inside.txt", opts)
+            .expect("start zip file");
         std::io::Write::write_all(&mut zw, b"do not fabricate this").expect("write zip entry");
         zw.finish().expect("finish zip");
     }
@@ -551,7 +555,8 @@ async fn t116_file_to_ai_vision_ocr_archive_and_authz_linkage() {
         .await
         .expect("upload zip");
 
-    let txt_bytes = b"title: Release Notes\npassword: super-secret-password\nsummary: Ready for launch\n";
+    let txt_bytes =
+        b"title: Release Notes\npassword: super-secret-password\nsummary: Ready for launch\n";
     let txt_file = h
         .services
         .file_store
@@ -590,7 +595,10 @@ async fn t116_file_to_ai_vision_ocr_archive_and_authz_linkage() {
         )
         .await;
     assert_eq!(st, StatusCode::CREATED);
-    assert_eq!(non_vision_resp["analysis"]["analysis_kind"], "vision_analyze");
+    assert_eq!(
+        non_vision_resp["analysis"]["analysis_kind"],
+        "vision_analyze"
+    );
     assert_eq!(non_vision_resp["analysis"]["status"], "unreadable");
     assert_eq!(non_vision_resp["analysis"]["extracted_text"], "");
     assert!(
@@ -853,7 +861,10 @@ async fn t116_file_to_ai_vision_ocr_archive_and_authz_linkage() {
         )
         .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(released_resp["analysis"]["sharing_suspended"], Value::Bool(false));
+    assert_eq!(
+        released_resp["analysis"]["sharing_suspended"],
+        Value::Bool(false)
+    );
     assert_eq!(released_resp["analysis"]["verified_by_uid"], root_uid);
 
     let (st, member_after_release) = h

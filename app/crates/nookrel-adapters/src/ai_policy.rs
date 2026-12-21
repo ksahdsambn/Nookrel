@@ -342,7 +342,9 @@ fn new_uid(prefix: &str) -> Result<String, AiPolicyError> {
 }
 
 fn compute_window_bucket(now_ms_val: i64, window_secs: i64) -> i64 {
-    let window_ms = window_secs.max(MIN_PREAUTH_WINDOW_SECS).saturating_mul(1000);
+    let window_ms = window_secs
+        .max(MIN_PREAUTH_WINDOW_SECS)
+        .saturating_mul(1000);
     now_ms_val.div_euclid(window_ms)
 }
 
@@ -480,8 +482,8 @@ fn parse_outbound_url_parts(raw: &str) -> Result<(String, String, u16), String> 
 fn is_metadata_or_private_ip(ip: IpAddr) -> (bool, bool) {
     match ip {
         IpAddr::V4(v4) => {
-            let meta = v4 == Ipv4Addr::new(169, 254, 169, 254)
-                || v4 == Ipv4Addr::new(100, 100, 100, 200);
+            let meta =
+                v4 == Ipv4Addr::new(169, 254, 169, 254) || v4 == Ipv4Addr::new(100, 100, 100, 200);
             let priv_ip = v4.is_loopback()
                 || v4.is_private()
                 || v4.is_link_local()
@@ -761,12 +763,7 @@ fn persist_adjudication(
         conn.execute(
             "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
              VALUES (?1, ?2, 'ai.policy_adjudicated', 'allowed', ?3, ?4)",
-            params![
-                p.audit_request_id,
-                p.subject_uid,
-                detail,
-                p.now.to_string()
-            ],
+            params![p.audit_request_id, p.subject_uid, detail, p.now.to_string()],
         )?;
     }
 

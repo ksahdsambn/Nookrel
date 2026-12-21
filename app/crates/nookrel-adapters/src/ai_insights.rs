@@ -23,9 +23,7 @@
 //!   and verified post-commit cross-resource links!
 
 use crate::activity::{ActivityService, RecordActivityInput};
-use crate::ai_approvals::{
-    RequiredPermissionSpec, load_active_project, load_subject_live_access,
-};
+use crate::ai_approvals::{RequiredPermissionSpec, load_active_project, load_subject_live_access};
 use crate::ai_change_plans::{
     AiChangePlanError, AiChangePlanService, ChangePlanDetail, ChangePlanItemRecord,
     CreateChangePlanInput, CreateChangePlanItemInput, ListChangePlanItemsFilter,
@@ -35,9 +33,7 @@ use crate::edit_lock::EditLockService;
 use crate::observability::record_denied_audit;
 use crate::progress::{ProgressError, ProgressQuery, ProgressService};
 use crate::projects::{HomeModuleConfig, HomeQuickLink};
-use crate::table_fields::{
-    FieldAccessChannel, FieldAccessContext, SubjectKind, can_access_field,
-};
+use crate::table_fields::{FieldAccessChannel, FieldAccessContext, SubjectKind, can_access_field};
 use crate::table_formula::{
     FieldSchemaRef, compile_formula, detect_dependency_cycle, render_display_expression,
 };
@@ -666,14 +662,16 @@ fn check_human_can_create_project(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()?;
-    Ok(row.and_then(|(id, account_kind, status, role, can_create)| {
-        if account_kind != "human" || status != "active" {
-            None
-        } else {
-            let allowed = role == "root_admin" || can_create != 0;
-            Some((id, allowed, role))
-        }
-    }))
+    Ok(
+        row.and_then(|(id, account_kind, status, role, can_create)| {
+            if account_kind != "human" || status != "active" {
+                None
+            } else {
+                let allowed = role == "root_admin" || can_create != 0;
+                Some((id, allowed, role))
+            }
+        }),
+    )
 }
 
 fn verify_human_approval(
@@ -1129,8 +1127,8 @@ fn recalculate_workspace_plan_state(
 }
 
 fn hydrate_workspace_plan(row: StoredFullWorkspacePlanRow) -> FullWorkspacePlanDetail {
-    let project_draft: WorkspaceProjectDraft =
-        serde_json::from_str(&row.project_draft_json).unwrap_or(WorkspaceProjectDraft {
+    let project_draft: WorkspaceProjectDraft = serde_json::from_str(&row.project_draft_json)
+        .unwrap_or(WorkspaceProjectDraft {
             name: "Planned Workspace".to_owned(),
             description: String::new(),
             icon: "folder".to_owned(),
@@ -1370,27 +1368,35 @@ impl AiInsightsService {
         let actor = actor_uid.trim().to_owned();
         let puid = project_uid.trim().to_owned();
         self.pool
-            .read(move |conn| -> Result<Result<Option<AiProjectSummaryRecord>, AiInsightsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid)? else {
-                    return Ok(Err(AiInsightsError::NotFound(format!(
-                        "project not found: {puid}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor)?;
-                if !access.exists
-                    || !access.is_active
-                    || (!is_root_admin && !access.is_root_admin && access.project_role.is_none())
-                {
-                    return Ok(Err(AiInsightsError::Forbidden(
-                        "active project membership required to read project AI summary".to_owned(),
-                    )));
-                }
-                Ok(Ok(load_latest_summary_by_kind(
-                    conn,
-                    project_id,
-                    "home_summary",
-                )?))
-            })
+            .read(
+                move |conn| -> Result<
+                    Result<Option<AiProjectSummaryRecord>, AiInsightsError>,
+                    DbError,
+                > {
+                    let Some((project_id, _)) = load_active_project(conn, &puid)? else {
+                        return Ok(Err(AiInsightsError::NotFound(format!(
+                            "project not found: {puid}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor)?;
+                    if !access.exists
+                        || !access.is_active
+                        || (!is_root_admin
+                            && !access.is_root_admin
+                            && access.project_role.is_none())
+                    {
+                        return Ok(Err(AiInsightsError::Forbidden(
+                            "active project membership required to read project AI summary"
+                                .to_owned(),
+                        )));
+                    }
+                    Ok(Ok(load_latest_summary_by_kind(
+                        conn,
+                        project_id,
+                        "home_summary",
+                    )?))
+                },
+            )
             .await?
     }
 
@@ -1987,37 +1993,39 @@ impl AiInsightsService {
         let puid_r = puid.clone();
         let summary = self
             .pool
-            .read(move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiInsightsError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiInsightsError::Forbidden(
-                        "write permission required to convert summary to tasks".to_owned(),
-                    )));
-                }
-                let found = if let Some(ref suid) = requested_sum_uid {
-                    load_summary_by_uid(conn, project_id, suid, Some("home_summary"))?
-                } else {
-                    load_latest_summary_by_kind(conn, project_id, "home_summary")?
-                };
-                let Some(sum) = found else {
-                    return Ok(Err(AiInsightsError::NotFound(
-                        "home summary not found; refresh project home summary first".to_owned(),
-                    )));
-                };
-                Ok(Ok(sum))
-            })
+            .read(
+                move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiInsightsError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiInsightsError::Forbidden(
+                            "write permission required to convert summary to tasks".to_owned(),
+                        )));
+                    }
+                    let found = if let Some(ref suid) = requested_sum_uid {
+                        load_summary_by_uid(conn, project_id, suid, Some("home_summary"))?
+                    } else {
+                        load_latest_summary_by_kind(conn, project_id, "home_summary")?
+                    };
+                    let Some(sum) = found else {
+                        return Ok(Err(AiInsightsError::NotFound(
+                            "home summary not found; refresh project home summary first".to_owned(),
+                        )));
+                    };
+                    Ok(Ok(sum))
+                },
+            )
             .await??;
 
         let suggestions = summary
@@ -2162,37 +2170,39 @@ impl AiInsightsService {
         let puid_r = puid.clone();
         let summary = self
             .pool
-            .read(move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiInsightsError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiInsightsError::Forbidden(
-                        "write permission required to save summary as document".to_owned(),
-                    )));
-                }
-                let found = if let Some(ref suid) = requested_sum_uid {
-                    load_summary_by_uid(conn, project_id, suid, Some("home_summary"))?
-                } else {
-                    load_latest_summary_by_kind(conn, project_id, "home_summary")?
-                };
-                let Some(sum) = found else {
-                    return Ok(Err(AiInsightsError::NotFound(
-                        "home summary not found; refresh project home summary first".to_owned(),
-                    )));
-                };
-                Ok(Ok(sum))
-            })
+            .read(
+                move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiInsightsError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiInsightsError::Forbidden(
+                            "write permission required to save summary as document".to_owned(),
+                        )));
+                    }
+                    let found = if let Some(ref suid) = requested_sum_uid {
+                        load_summary_by_uid(conn, project_id, suid, Some("home_summary"))?
+                    } else {
+                        load_latest_summary_by_kind(conn, project_id, "home_summary")?
+                    };
+                    let Some(sum) = found else {
+                        return Ok(Err(AiInsightsError::NotFound(
+                            "home summary not found; refresh project home summary first".to_owned(),
+                        )));
+                    };
+                    Ok(Ok(sum))
+                },
+            )
             .await??;
 
         let proj_name = summary
@@ -3254,9 +3264,15 @@ impl AiInsightsService {
                 severity: "medium".to_owned(),
                 category: "formula_staleness".to_owned(),
                 title: if is_en {
-                    format!("{} stale/error formula cell(s)", db_snap.stale_or_error_formulas)
+                    format!(
+                        "{} stale/error formula cell(s)",
+                        db_snap.stale_or_error_formulas
+                    )
                 } else {
-                    format!("存在 {} 个过期或异常公式单元格", db_snap.stale_or_error_formulas)
+                    format!(
+                        "存在 {} 个过期或异常公式单元格",
+                        db_snap.stale_or_error_formulas
+                    )
                 },
                 reason: if is_en {
                     "Table rollups may lag behind latest edits until recalculation completes"
@@ -3382,37 +3398,39 @@ impl AiInsightsService {
         let puid_r = puid.clone();
         let summary = self
             .pool
-            .read(move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
-                let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
-                    return Ok(Err(AiInsightsError::NotFound(format!(
-                        "project not found: {puid_r}"
-                    ))));
-                };
-                let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
-                let write_req = RequiredPermissionSpec {
-                    requires_write: true,
-                    requires_delete: false,
-                    requires_project_admin: false,
-                    action_kinds: Vec::new(),
-                    executor_registered: false,
-                };
-                if !access.satisfies_write_permission(&write_req) {
-                    return Ok(Err(AiInsightsError::Forbidden(
-                        "write permission required to create follow-up task preview".to_owned(),
-                    )));
-                }
-                let found = if let Some(ref suid) = requested_sum_uid {
-                    load_summary_by_uid(conn, project_id, suid, Some("risk_analysis"))?
-                } else {
-                    load_latest_summary_by_kind(conn, project_id, "risk_analysis")?
-                };
-                let Some(sum) = found else {
-                    return Ok(Err(AiInsightsError::NotFound(
-                        "risk analysis not found; generate risk analysis first".to_owned(),
-                    )));
-                };
-                Ok(Ok(sum))
-            })
+            .read(
+                move |conn| -> Result<Result<AiProjectSummaryRecord, AiInsightsError>, DbError> {
+                    let Some((project_id, _)) = load_active_project(conn, &puid_r)? else {
+                        return Ok(Err(AiInsightsError::NotFound(format!(
+                            "project not found: {puid_r}"
+                        ))));
+                    };
+                    let access = load_subject_live_access(conn, Some(project_id), &actor_r)?;
+                    let write_req = RequiredPermissionSpec {
+                        requires_write: true,
+                        requires_delete: false,
+                        requires_project_admin: false,
+                        action_kinds: Vec::new(),
+                        executor_registered: false,
+                    };
+                    if !access.satisfies_write_permission(&write_req) {
+                        return Ok(Err(AiInsightsError::Forbidden(
+                            "write permission required to create follow-up task preview".to_owned(),
+                        )));
+                    }
+                    let found = if let Some(ref suid) = requested_sum_uid {
+                        load_summary_by_uid(conn, project_id, suid, Some("risk_analysis"))?
+                    } else {
+                        load_latest_summary_by_kind(conn, project_id, "risk_analysis")?
+                    };
+                    let Some(sum) = found else {
+                        return Ok(Err(AiInsightsError::NotFound(
+                            "risk analysis not found; generate risk analysis first".to_owned(),
+                        )));
+                    };
+                    Ok(Ok(sum))
+                },
+            )
             .await??;
 
         let risks: Vec<RiskItem> = summary
@@ -4212,20 +4230,22 @@ impl AiInsightsService {
         let actor = actor_uid.trim().to_owned();
         let wpuid = workspace_plan_uid.trim().to_owned();
         self.pool
-            .read(move |conn| -> Result<Result<FullWorkspacePlanDetail, AiInsightsError>, DbError> {
-                let Some(row) = load_stored_workspace_plan(conn, &wpuid)? else {
-                    return Ok(Err(AiInsightsError::NotFound(format!(
-                        "full workspace plan not found: {wpuid}"
-                    ))));
-                };
-                if !is_root_admin && row.initiator_uid != actor {
-                    return Ok(Err(AiInsightsError::Forbidden(
-                        "only the initiator or root_admin can view this full workspace plan"
-                            .to_owned(),
-                    )));
-                }
-                Ok(Ok(hydrate_workspace_plan(row)))
-            })
+            .read(
+                move |conn| -> Result<Result<FullWorkspacePlanDetail, AiInsightsError>, DbError> {
+                    let Some(row) = load_stored_workspace_plan(conn, &wpuid)? else {
+                        return Ok(Err(AiInsightsError::NotFound(format!(
+                            "full workspace plan not found: {wpuid}"
+                        ))));
+                    };
+                    if !is_root_admin && row.initiator_uid != actor {
+                        return Ok(Err(AiInsightsError::Forbidden(
+                            "only the initiator or root_admin can view this full workspace plan"
+                                .to_owned(),
+                        )));
+                    }
+                    Ok(Ok(hydrate_workspace_plan(row)))
+                },
+            )
             .await?
     }
 
@@ -5027,7 +5047,9 @@ impl AiInsightsService {
                 let lease = edit_lock
                     .acquire_lease(&res_key, &detail.initiator_uid, "human", 30_000, now)
                     .await
-                    .map_err(|e| AiInsightsError::Conflict(format!("workbook lease failed: {e}")))?;
+                    .map_err(|e| {
+                        AiInsightsError::Conflict(format!("workbook lease failed: {e}"))
+                    })?;
                 let patches: Vec<CellPatchInput> = wb
                     .initial_cells
                     .iter()
@@ -5054,9 +5076,7 @@ impl AiInsightsService {
                         now,
                     )
                     .await?;
-                let _ = edit_lock
-                    .release_lease(&res_key, &lease.lease_token)
-                    .await;
+                let _ = edit_lock.release_lease(&res_key, &lease.lease_token).await;
             }
             detail
                 .created_resources

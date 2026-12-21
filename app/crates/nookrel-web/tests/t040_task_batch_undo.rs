@@ -267,7 +267,10 @@ async fn t040_batch_ops_and_conflict_aware_undo_preserve_manual_edits_and_list_c
 
     let (_, t1_done, _) = json_resp(
         &app,
-        get_req(&format!("/api/v1/projects/{puid}/tasks/{}", tids[0]), &cookie),
+        get_req(
+            &format!("/api/v1/projects/{puid}/tasks/{}", tids[0]),
+            &cookie,
+        ),
     )
     .await;
     assert_eq!(t1_done["assignee_uid"], alice_uid);

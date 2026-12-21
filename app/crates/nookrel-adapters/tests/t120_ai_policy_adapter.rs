@@ -507,7 +507,14 @@ async fn t120_precedence_split_quotas_overwrite_and_manual_non_reuse() {
         .await
         .expect("create plan");
     let (_, apr) = approvals
-        .submit_plan_for_approval("usr-ed-120", false, "req-sub120", &puid, &plan.plan_uid, None)
+        .submit_plan_for_approval(
+            "usr-ed-120",
+            false,
+            "req-sub120",
+            &puid,
+            &plan.plan_uid,
+            None,
+        )
         .await
         .expect("submit");
     let _approved = approvals

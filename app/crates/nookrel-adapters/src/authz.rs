@@ -155,11 +155,16 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
 
             match (role, action) {
                 // Row 1: View project & ordinary resources
-                (ProjectRole::ProjectAdmin | ProjectRole::Editor | ProjectRole::Viewer, Action::ViewProject) => {
-                    AuthzDecision::Allow
-                }
+                (
+                    ProjectRole::ProjectAdmin | ProjectRole::Editor | ProjectRole::Viewer,
+                    Action::ViewProject,
+                ) => AuthzDecision::Allow,
                 (ProjectRole::Agent, Action::ViewProject) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::ViewProject) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::ViewProject)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_not_granted")
@@ -170,9 +175,15 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
                 (ProjectRole::ProjectAdmin | ProjectRole::Editor, Action::EditContent) => {
                     AuthzDecision::Allow
                 }
-                (ProjectRole::Viewer, Action::EditContent) => AuthzDecision::Deny("viewer_readonly"),
+                (ProjectRole::Viewer, Action::EditContent) => {
+                    AuthzDecision::Deny("viewer_readonly")
+                }
                 (ProjectRole::Agent, Action::EditContent) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::EditContent) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::EditContent)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_not_granted")
@@ -189,7 +200,11 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
                     }
                 }
                 (ProjectRole::Agent, Action::ExportDownload) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::ExportDownload) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::ExportDownload)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_export_disabled_by_default")
@@ -209,7 +224,11 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
                     AuthzDecision::Deny("viewer_cannot_delete")
                 }
                 (ProjectRole::Agent, Action::DeleteOrRestore) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::DeleteOrRestore) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::DeleteOrRestore)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_delete_disabled_by_default")
@@ -229,7 +248,11 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
                     AuthzDecision::Deny("viewer_cannot_edit_layout")
                 }
                 (ProjectRole::Agent, Action::EditSharedLayout) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::EditSharedLayout) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::EditSharedLayout)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_layout_disabled_by_default")
@@ -242,7 +265,11 @@ pub fn evaluate_policy(subject: &SubjectContext, action: Action) -> AuthzDecisio
                     AuthzDecision::Deny("project_admin_required")
                 }
                 (ProjectRole::Agent, Action::ManageMembers) => {
-                    if subject.flags.agent_granted_actions.contains(&Action::ManageMembers) {
+                    if subject
+                        .flags
+                        .agent_granted_actions
+                        .contains(&Action::ManageMembers)
+                    {
                         AuthzDecision::Allow
                     } else {
                         AuthzDecision::Deny("agent_member_mgmt_disabled_by_default")
@@ -584,7 +611,12 @@ fn split_action_tokens(raw: &str) -> Vec<String> {
         .unwrap_or(trimmed);
     inner
         .split(',')
-        .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase())
+        .map(|s| {
+            s.trim()
+                .trim_matches('"')
+                .trim_matches('\'')
+                .to_ascii_lowercase()
+        })
         .filter(|s| !s.is_empty())
         .collect()
 }

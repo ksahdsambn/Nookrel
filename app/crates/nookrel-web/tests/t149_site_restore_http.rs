@@ -434,9 +434,24 @@ async fn t149_http_isolated_drill_full_site_restore_owner_recovery_and_quarantin
     assert_eq!(st_body["owner_recovered"], true);
     assert_eq!(st_body["pre_restore_backup_id"], pre_backup_id);
     assert_eq!(st_body["auth_generation"], new_gen);
-    assert_eq!(st_body["paused_outbound"]["models"].as_array().map_or(0, Vec::len), 1);
-    assert_eq!(st_body["paused_outbound"]["webhooks"].as_array().map_or(0, Vec::len), 1);
-    assert_eq!(st_body["paused_outbound"]["automations"].as_array().map_or(0, Vec::len), 1);
+    assert_eq!(
+        st_body["paused_outbound"]["models"]
+            .as_array()
+            .map_or(0, Vec::len),
+        1
+    );
+    assert_eq!(
+        st_body["paused_outbound"]["webhooks"]
+            .as_array()
+            .map_or(0, Vec::len),
+        1
+    );
+    assert_eq!(
+        st_body["paused_outbound"]["automations"]
+            .as_array()
+            .map_or(0, Vec::len),
+        1
+    );
 
     // Verify pre-restore backup is immediately verifiable!
     let ver_pre = client

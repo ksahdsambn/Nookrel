@@ -419,14 +419,14 @@ impl AiEmbeddingService {
         let state = self
             .pool
             .read(|conn| {
-                let (enabled, active_model_uid, active_dimensions, index_version, updated_by_uid, updated_at_ms): (
-                    i64,
-                    String,
-                    i64,
-                    i64,
-                    String,
-                    i64,
-                ) = conn.query_row(
+                let (
+                    enabled,
+                    active_model_uid,
+                    active_dimensions,
+                    index_version,
+                    updated_by_uid,
+                    updated_at_ms,
+                ): (i64, String, i64, i64, String, i64) = conn.query_row(
                     "SELECT enabled, active_model_uid, active_dimensions, index_version,
                             updated_by_uid, updated_at_ms
                      FROM embedding_index_state WHERE id = 1",
@@ -442,11 +442,10 @@ impl AiEmbeddingService {
                         ))
                     },
                 )?;
-                let chunk_count: i64 = conn.query_row(
-                    "SELECT COUNT(1) FROM search_embedding_chunks",
-                    [],
-                    |r| r.get(0),
-                )?;
+                let chunk_count: i64 =
+                    conn.query_row("SELECT COUNT(1) FROM search_embedding_chunks", [], |r| {
+                        r.get(0)
+                    })?;
                 Ok(EmbeddingIndexState {
                     enabled: enabled != 0,
                     active_model_uid,
@@ -683,8 +682,7 @@ impl AiEmbeddingService {
             if trimmed.is_empty() {
                 continue;
             }
-            let loc_str =
-                serde_json::to_string(&ch.location).unwrap_or_else(|_| "{}".to_owned());
+            let loc_str = serde_json::to_string(&ch.location).unwrap_or_else(|_| "{}".to_owned());
             prepared_chunks.push((trimmed, loc_str));
         }
 
@@ -755,7 +753,8 @@ impl AiEmbeddingService {
         let src_ver = input.source_version;
 
         let mut rows_to_insert: Vec<PreparedChunkRow> = Vec::with_capacity(prepared_chunks.len());
-        for (idx, ((snippet, loc_json), vec)) in prepared_chunks.into_iter().zip(vectors).enumerate()
+        for (idx, ((snippet, loc_json), vec)) in
+            prepared_chunks.into_iter().zip(vectors).enumerate()
         {
             let chunk_uid = gen_uid("chk")?;
             let content_hash = blake3_hex(snippet.as_bytes());
@@ -919,7 +918,10 @@ impl AiEmbeddingService {
     ) -> Result<HybridSearchResponse, AiEmbeddingError> {
         let query_trimmed = input.query.trim().to_owned();
         let limit = input.limit.unwrap_or(20).clamp(1, 100);
-        let batch_size = input.batch_size.unwrap_or(DEFAULT_BATCH_SIZE).clamp(1, 1024);
+        let batch_size = input
+            .batch_size
+            .unwrap_or(DEFAULT_BATCH_SIZE)
+            .clamp(1, 1024);
         let max_candidate_bytes = input
             .max_candidate_bytes
             .unwrap_or(DEFAULT_MAX_CANDIDATE_BYTES)
@@ -995,9 +997,10 @@ impl AiEmbeddingService {
                     std::slice::from_ref(&query_trimmed),
                 )
                 .await?;
-            let query_vec = query_vecs.into_iter().next().ok_or_else(|| {
-                AiEmbeddingError::Provider("empty embedding response".to_owned())
-            })?;
+            let query_vec = query_vecs
+                .into_iter()
+                .next()
+                .ok_or_else(|| AiEmbeddingError::Provider("empty embedding response".to_owned()))?;
             if query_vec.len() != active_dims {
                 return Err(AiEmbeddingError::DimensionMismatch {
                     expected: active_dims,
@@ -1346,7 +1349,10 @@ impl AiEmbeddingService {
                 "actor is not authorized to use this embedding model".to_owned(),
             ));
         }
-        let api_key = self.ai_models.decrypt_model_api_key(&model.model_uid).await?;
+        let api_key = self
+            .ai_models
+            .decrypt_model_api_key(&model.model_uid)
+            .await?;
         let policy = self.ai_models.load_outbound_policy().await?;
 
         let base = model.base_url.trim_end_matches('/');
@@ -1470,9 +1476,11 @@ fn insert_bounded_top_k(buf: &mut Vec<SemanticCandidate>, cand: SemanticCandidat
         return;
     }
     // Find current minimum score element and replace it if candidate is strictly better.
-    if let Some((min_idx, min_item)) = buf.iter().enumerate().min_by(|(_, a), (_, b)| {
-        a.score.partial_cmp(&b.score).unwrap_or(Ordering::Equal)
-    }) && cand.score > min_item.score
+    if let Some((min_idx, min_item)) = buf
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| a.score.partial_cmp(&b.score).unwrap_or(Ordering::Equal))
+        && cand.score > min_item.score
     {
         buf[min_idx] = cand;
     }

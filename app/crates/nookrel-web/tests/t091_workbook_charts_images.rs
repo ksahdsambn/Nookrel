@@ -154,7 +154,10 @@ async fn t091_charts_three_types_auto_refresh_and_safe_images() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let ver = wbv["workbook"]["current_version"].as_i64().unwrap();
 
     let (st, lv, _) = json_req(

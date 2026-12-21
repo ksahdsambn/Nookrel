@@ -235,7 +235,11 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let tpl_arr = tpls["templates"].as_array().unwrap();
-    assert_eq!(tpl_arr.len(), 6, "must provide exactly 6 built-in templates");
+    assert_eq!(
+        tpl_arr.len(),
+        6,
+        "must provide exactly 6 built-in templates"
+    );
 
     let expected_keys = [
         "asset_management",
@@ -548,7 +552,10 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "save home template: {htpl}");
-    let htpl_uid = htpl["template"]["template_uid"].as_str().unwrap().to_owned();
+    let htpl_uid = htpl["template"]["template_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, hlist, _) = json_req(
         &app,
@@ -601,12 +608,21 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     assert_eq!(st, StatusCode::CREATED, "copy default: {copied}");
     let dst_puid = copied["project_uid"].as_str().unwrap().to_owned();
     assert_ne!(dst_puid, src_puid);
-    let dst_t1 = copied["table_uid_map"][&src_t1].as_str().unwrap().to_owned();
+    let dst_t1 = copied["table_uid_map"][&src_t1]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let dst_v1 = copied["view_uid_map"][&src_v1].as_str().unwrap().to_owned();
     assert_ne!(dst_t1, src_t1);
     assert_ne!(dst_v1, src_v1);
-    assert_eq!(copied["copied_records_count"], 0, "default copy must be structure-only");
-    assert_eq!(copied["copied_members_count"], 1, "default copy must not copy extra members");
+    assert_eq!(
+        copied["copied_records_count"], 0,
+        "default copy must be structure-only"
+    );
+    assert_eq!(
+        copied["copied_members_count"], 1,
+        "default copy must not copy extra members"
+    );
     assert!(copied["rebuilt_references_count"].as_u64().unwrap() >= 3);
 
     // Verify rebuilt home layout points to dst_puid / dst_t1 / dst_v1 (NOT src UIDs!)
@@ -622,7 +638,10 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     assert_eq!(st, StatusCode::OK);
     let dst_mods = dst_home["modules"].as_array().unwrap();
     let qurl = dst_mods[0]["quick_links"][0]["url"].as_str().unwrap();
-    assert!(qurl.contains(&dst_puid) && qurl.contains(&dst_t1), "rebuilt quick link: {qurl}");
+    assert!(
+        qurl.contains(&dst_puid) && qurl.contains(&dst_t1),
+        "rebuilt quick link: {qurl}"
+    );
     assert!(!qurl.contains(&src_puid) && !qurl.contains(&src_t1));
     assert_eq!(dst_mods[1]["pinned_table_uid"], dst_t1);
     assert_eq!(dst_mods[1]["pinned_view_uid"], dst_v1);
@@ -683,7 +702,10 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let dumped = dst2_recs.to_string();
-    assert!(dumped.contains("星河客户"), "non-sensitive value must be copied");
+    assert!(
+        dumped.contains("星河客户"),
+        "non-sensitive value must be copied"
+    );
     assert!(
         !dumped.contains("TOP_SECRET_CRED_106"),
         "sensitive field value must NEVER be copied across project clones: {dumped}"
@@ -743,7 +765,9 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
     let suid = up_init["session_uid"].as_str().unwrap().to_owned();
     let chunk_req = Request::builder()
         .method("PUT")
-        .uri(format!("/api/v1/projects/{src_puid}/uploads/{suid}/chunks/0"))
+        .uri(format!(
+            "/api/v1/projects/{src_puid}/uploads/{suid}/chunks/0"
+        ))
         .header(header::ORIGIN, "http://localhost:8080")
         .header(header::COOKIE, &cookie)
         .header("x-csrf-token", &csrf)
@@ -814,10 +838,19 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
         .as_array()
         .or_else(|| dst3_doc["document"]["blocks"].as_array())
         .unwrap_or_else(|| panic!("missing blocks in copied doc: {dst3_doc}"));
-    assert_eq!(dst3_blocks.len(), 2, "must preserve all doc blocks: {dst3_doc}");
+    assert_eq!(
+        dst3_blocks.len(),
+        2,
+        "must preserve all doc blocks: {dst3_doc}"
+    );
     assert_eq!(dst3_blocks[0]["block_type"], "heading");
     assert_ne!(dst3_blocks[0]["block_uid"], "blk-heading-106");
-    assert!(dst3_blocks[0]["block_uid"].as_str().unwrap().starts_with("blk-"));
+    assert!(
+        dst3_blocks[0]["block_uid"]
+            .as_str()
+            .unwrap()
+            .starts_with("blk-")
+    );
     let body_text = dst3_blocks[1]["plain_text"].as_str().unwrap();
     assert!(
         body_text.contains(dst3_puid) && body_text.contains(dst3_t1),
@@ -860,7 +893,11 @@ async fn t106_six_templates_home_template_and_selective_project_copy() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "save private home tpl: {htpl_priv}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "save private home tpl: {htpl_priv}"
+    );
     let priv_htpl_uid = htpl_priv["template"]["template_uid"].as_str().unwrap();
 
     let (st, viewer_hlist, _) = json_req(

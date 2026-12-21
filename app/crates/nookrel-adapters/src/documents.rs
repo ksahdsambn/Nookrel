@@ -630,8 +630,10 @@ pub(crate) fn record_doc_version_tx(
             Ok(DocBlock {
                 block_uid: r.get(0)?,
                 block_type: r.get(1)?,
-                attrs: serde_json::from_str(&attrs_s).unwrap_or_else(|_| Value::Object(Default::default())),
-                content: serde_json::from_str(&content_s).unwrap_or_else(|_| Value::Array(Vec::new())),
+                attrs: serde_json::from_str(&attrs_s)
+                    .unwrap_or_else(|_| Value::Object(Default::default())),
+                content: serde_json::from_str(&content_s)
+                    .unwrap_or_else(|_| Value::Array(Vec::new())),
                 plain_text: r.get(4)?,
                 position: r.get(5)?,
                 content_hash: r.get(6)?,
@@ -1057,10 +1059,12 @@ impl DocumentService {
         let duid = doc_uid.to_owned();
         let check: Result<(), DocError> = self
             .pool
-            .read(move |conn| match resolve_doc_access(conn, &duid, user_id, true) {
-                Ok(_) => Ok(Ok(())),
-                Err(e) => Ok(Err(e)),
-            })
+            .read(
+                move |conn| match resolve_doc_access(conn, &duid, user_id, true) {
+                    Ok(_) => Ok(Ok(())),
+                    Err(e) => Ok(Err(e)),
+                },
+            )
             .await?;
         check?;
 
@@ -1083,10 +1087,12 @@ impl DocumentService {
         let duid = doc_uid.to_owned();
         let check: Result<(), DocError> = self
             .pool
-            .read(move |conn| match resolve_doc_access(conn, &duid, user_id, true) {
-                Ok(_) => Ok(Ok(())),
-                Err(e) => Ok(Err(e)),
-            })
+            .read(
+                move |conn| match resolve_doc_access(conn, &duid, user_id, true) {
+                    Ok(_) => Ok(Ok(())),
+                    Err(e) => Ok(Err(e)),
+                },
+            )
             .await?;
         check?;
 
@@ -1138,7 +1144,15 @@ impl DocumentService {
         let rk = doc_resource_key(doc_uid);
         let receipt = self
             .edit_locks
-            .admin_takeover(&rk, admin_uid, admin_uid, holder_kind, reason, ttl_ms, now_ms)
+            .admin_takeover(
+                &rk,
+                admin_uid,
+                admin_uid,
+                holder_kind,
+                reason,
+                ttl_ms,
+                now_ms,
+            )
             .await?;
         Ok(receipt)
     }
@@ -1730,11 +1744,7 @@ fn replay_version_on_conn(
         .iter()
         .map(|b| (b.block_uid.clone(), b.clone()))
         .collect();
-    let mut order: Vec<String> = payload
-        .blocks
-        .iter()
-        .map(|b| b.block_uid.clone())
-        .collect();
+    let mut order: Vec<String> = payload.blocks.iter().map(|b| b.block_uid.clone()).collect();
 
     let mut stmt = conn
         .prepare(

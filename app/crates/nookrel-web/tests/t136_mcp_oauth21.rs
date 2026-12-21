@@ -182,7 +182,12 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
         services.sessions.clone(),
     );
     let agent = agents
-        .create_agent(owner_id, "T136 OAuth MCP Agent", "OAuth delegated MCP agent", now_ms)
+        .create_agent(
+            owner_id,
+            "T136 OAuth MCP Agent",
+            "OAuth delegated MCP agent",
+            now_ms,
+        )
         .await
         .expect("create agent");
     agents
@@ -296,10 +301,19 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
     assert_eq!(as_resp.status().as_u16(), 200);
     let as_meta: Value = serde_json::from_str(&as_resp.text().await.unwrap()).unwrap();
     assert_eq!(as_meta["issuer"], origin);
-    assert_eq!(as_meta["authorization_endpoint"], format!("{origin}/oauth/authorize"));
+    assert_eq!(
+        as_meta["authorization_endpoint"],
+        format!("{origin}/oauth/authorize")
+    );
     assert_eq!(as_meta["token_endpoint"], format!("{origin}/oauth/token"));
-    assert_eq!(as_meta["registration_endpoint"], format!("{origin}/oauth/register"));
-    assert_eq!(as_meta["revocation_endpoint"], format!("{origin}/oauth/revoke"));
+    assert_eq!(
+        as_meta["registration_endpoint"],
+        format!("{origin}/oauth/register")
+    );
+    assert_eq!(
+        as_meta["revocation_endpoint"],
+        format!("{origin}/oauth/revoke")
+    );
     assert_eq!(as_meta["code_challenge_methods_supported"][0], "S256");
 
     // /oauth/authorize returns SPA HTML (status 200, not 404)
@@ -340,7 +354,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
         .expect("register client");
     assert_eq!(reg_resp.status().as_u16(), 201);
     let reg_body: Value = serde_json::from_str(&reg_resp.text().await.unwrap()).unwrap();
-    let client_id = reg_body["client_id"].as_str().expect("client_id").to_owned();
+    let client_id = reg_body["client_id"]
+        .as_str()
+        .expect("client_id")
+        .to_owned();
     assert_eq!(reg_body["linked_agent_uid"], agent.agent_uid);
     assert_eq!(reg_body["token_endpoint_auth_method"], "none");
 
@@ -421,10 +438,30 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
     assert_eq!(ctx_body["context"]["client_id"], client_id);
     assert_eq!(ctx_body["context"]["agent_uid"], agent.agent_uid);
     assert_eq!(ctx_body["context"]["identity_mode"], "user_delegated");
-    assert!(!ctx_body["context"]["requested_scopes"].as_array().unwrap().is_empty());
-    assert!(!ctx_body["context"]["available_projects"].as_array().unwrap().is_empty());
-    assert!(!ctx_body["context"]["risk_notices_zh"].as_array().unwrap().is_empty());
-    assert!(!ctx_body["context"]["risk_notices_en"].as_array().unwrap().is_empty());
+    assert!(
+        !ctx_body["context"]["requested_scopes"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !ctx_body["context"]["available_projects"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !ctx_body["context"]["risk_notices_zh"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !ctx_body["context"]["risk_notices_en"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // Human Deny -> 200 error=access_denied
     let deny_payload = json!({
@@ -452,7 +489,12 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
     let deny_body: Value = serde_json::from_str(&deny_resp.text().await.unwrap()).unwrap();
     assert_eq!(deny_body["decision"], "denied");
     assert_eq!(deny_body["error"], "access_denied");
-    assert!(deny_body["redirect_url"].as_str().unwrap().contains("error=access_denied"));
+    assert!(
+        deny_body["redirect_url"]
+            .as_str()
+            .unwrap()
+            .contains("error=access_denied")
+    );
 
     // Human Approve -> 200 code=nko_code_*
     let approve_resp = client
@@ -596,13 +638,8 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
     );
 
     // REST token on /mcp still 403 CHANNEL_MISMATCH
-    let (st_rest, body_rest) = post_mcp(
-        &client,
-        &mcp_url,
-        &rest_tok.raw_token_once,
-        &probe_req,
-    )
-    .await;
+    let (st_rest, body_rest) =
+        post_mcp(&client, &mcp_url, &rest_tok.raw_token_once, &probe_req).await;
     assert_eq!(st_rest, 403);
     assert_eq!(body_rest["code"], "CHANNEL_MISMATCH");
 
@@ -1036,7 +1073,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_revocation_and_live_delegator
     let (st_direct, direct_body) = post_mcp(&client, &mcp_url, &at_ceil, &direct_tasks).await;
     assert_eq!(st_direct, 200);
     assert_eq!(direct_body["result"]["isError"], true);
-    assert_eq!(direct_body["result"]["structuredContent"]["code"], "FORBIDDEN");
+    assert_eq!(
+        direct_body["result"]["structuredContent"]["code"],
+        "FORBIDDEN"
+    );
 
     // Suspending the delegator immediately invalidates the OAuth token (401)!
     let member_uid_susp = member_uid.clone();

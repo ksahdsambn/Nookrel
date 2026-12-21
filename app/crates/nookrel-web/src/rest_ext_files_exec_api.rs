@@ -176,7 +176,13 @@ async fn ext_list_files(
         .filter(|s| !s.is_empty());
     match services
         .external_ops
-        .list_files(&auth.caller, &project_uid, folder, query.cursor.as_deref(), limit)
+        .list_files(
+            &auth.caller,
+            &project_uid,
+            folder,
+            query.cursor.as_deref(),
+            limit,
+        )
         .await
     {
         Ok(page) => ext_json_response(StatusCode::OK, &page, &auth),
@@ -248,7 +254,9 @@ async fn ext_create_file_upload_session(
         .create_file_upload_session(&auth.caller, &auth.request_id, &project_uid, input, None)
         .await
     {
-        Ok(session) => ext_json_response(StatusCode::CREATED, &json!({ "session": session }), &auth),
+        Ok(session) => {
+            ext_json_response(StatusCode::CREATED, &json!({ "session": session }), &auth)
+        }
         Err(e) => ext_error_response(
             e,
             auth.caller.effective_locale,
@@ -336,7 +344,13 @@ async fn ext_complete_file_upload(
     };
     match services
         .external_ops
-        .complete_file_upload(&auth.caller, &auth.request_id, &project_uid, &session_uid, None)
+        .complete_file_upload(
+            &auth.caller,
+            &auth.request_id,
+            &project_uid,
+            &session_uid,
+            None,
+        )
         .await
     {
         Ok(file) => ext_json_response(StatusCode::CREATED, &json!({ "file": file }), &auth),
@@ -488,7 +502,13 @@ async fn ext_submit_change_plan_for_approval(
     };
     match services
         .external_ops
-        .submit_change_plan_for_approval(&auth.caller, &auth.request_id, &project_uid, &plan_uid, None)
+        .submit_change_plan_for_approval(
+            &auth.caller,
+            &auth.request_id,
+            &project_uid,
+            &plan_uid,
+            None,
+        )
         .await
     {
         Ok(res) => ext_json_response(StatusCode::CREATED, &res, &auth),
@@ -546,34 +566,30 @@ async fn ext_get_run_status(
             );
         }
     };
-    let create_result_ref = match parse_optional_bool(
-        query.create_result_ref.as_deref(),
-        "create_result_ref",
-    ) {
-        Ok(v) => v,
-        Err(e) => {
-            return ext_error_response(
-                e,
-                auth.caller.effective_locale,
-                &auth.request_id,
-                Some(auth.rate_limit),
-            );
-        }
-    };
-    let result_ref_ttl_secs = match parse_optional_i64(
-        query.result_ref_ttl_secs.as_deref(),
-        "result_ref_ttl_secs",
-    ) {
-        Ok(v) => v,
-        Err(e) => {
-            return ext_error_response(
-                e,
-                auth.caller.effective_locale,
-                &auth.request_id,
-                Some(auth.rate_limit),
-            );
-        }
-    };
+    let create_result_ref =
+        match parse_optional_bool(query.create_result_ref.as_deref(), "create_result_ref") {
+            Ok(v) => v,
+            Err(e) => {
+                return ext_error_response(
+                    e,
+                    auth.caller.effective_locale,
+                    &auth.request_id,
+                    Some(auth.rate_limit),
+                );
+            }
+        };
+    let result_ref_ttl_secs =
+        match parse_optional_i64(query.result_ref_ttl_secs.as_deref(), "result_ref_ttl_secs") {
+            Ok(v) => v,
+            Err(e) => {
+                return ext_error_response(
+                    e,
+                    auth.caller.effective_locale,
+                    &auth.request_id,
+                    Some(auth.rate_limit),
+                );
+            }
+        };
     let q = ExtGetRunQuery {
         step_cursor: query.step_cursor,
         step_limit,

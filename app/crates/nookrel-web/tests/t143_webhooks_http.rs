@@ -7,12 +7,12 @@
 //! signature (401), expired timestamp (401), deduplication (201 then 200), and zero business
 //! table mutations.
 
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::Router;
 use nookrel_adapters::bootstrap::InitRequest;
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::external_ops::RateLimitConfig;
@@ -285,7 +285,10 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
         .await
         .expect("meta reject");
     assert_eq!(meta_reject.status().as_u16(), 403);
-    assert_eq!(resp_json(meta_reject).await["code"], "OUTBOUND_TARGET_BLOCKED");
+    assert_eq!(
+        resp_json(meta_reject).await["code"],
+        "OUTBOUND_TARGET_BLOCKED"
+    );
 
     let loop_reject = client
         .post(format!("{origin}/api/v1/webhooks"))
@@ -376,17 +379,25 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
     assert_eq!(cap.len(), 1);
     let (hdrs, raw_body) = &cap[0];
     let ev_id = hdrs.get("x-nookrel-event-id").expect("ev id");
-    let ts: i64 = hdrs.get("x-nookrel-timestamp").expect("ts").parse().expect("i64");
+    let ts: i64 = hdrs
+        .get("x-nookrel-timestamp")
+        .expect("ts")
+        .parse()
+        .expect("i64");
     let sig = hdrs.get("x-nookrel-signature").expect("sig");
     let now_secs = OffsetDateTime::now_utc().unix_timestamp();
-    assert!(verify_webhook_signature(&wh_secret, ts, ev_id, raw_body.as_bytes(), sig, now_secs).is_ok());
+    assert!(
+        verify_webhook_signature(&wh_secret, ts, ev_id, raw_body.as_bytes(), sig, now_secs).is_ok()
+    );
     assert!(!raw_body.contains("SECRET_DOC_BODY_DO_NOT_LEAK_T143"));
     let parsed_body: Value = serde_json::from_str(raw_body).expect("json body");
     assert_eq!(parsed_body["resource_uid"], task_uid);
 
     // Trigger Agent REST claim using resource_uid from verified webhook!
     let claim_resp = client
-        .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{task_uid}/claim"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{puid}/tasks/{task_uid}/claim"
+        ))
         .header("Authorization", format!("Bearer {rest_tok}"))
         .header("Content-Type", "application/json")
         .body(json!({ "lease_ttl_secs": 30 }).to_string())
@@ -477,7 +488,12 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
     )
     .await;
     assert_eq!(to_del["status"], "dead_letter");
-    assert!(to_del["last_error"].as_str().expect("err").contains("timeout"));
+    assert!(
+        to_del["last_error"]
+            .as_str()
+            .expect("err")
+            .contains("timeout")
+    );
 
     let sub_flaky = resp_json(
         client
@@ -518,7 +534,9 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
     let fl_duid = fl_del["delivery_uid"].as_str().expect("duid");
 
     let resend_resp = client
-        .post(format!("{origin}/api/v1/webhooks/deliveries/{fl_duid}/resend"))
+        .post(format!(
+            "{origin}/api/v1/webhooks/deliveries/{fl_duid}/resend"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -548,15 +566,14 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
 
     let tasks_before: i64 = services
         .pool
-        .read(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?)
-        })
+        .read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?))
         .await
         .expect("tasks before");
 
     let in_body = json!({ "event_type": "external.deploy", "summary": "v1.0" }).to_string();
     let ts_now = OffsetDateTime::now_utc().unix_timestamp();
-    let in_sig = compute_webhook_signature(in_secret, ts_now, "ext_evt_http_001", in_body.as_bytes());
+    let in_sig =
+        compute_webhook_signature(in_secret, ts_now, "ext_evt_http_001", in_body.as_bytes());
 
     // Invalid sig -> 401
     let bad_sig = client
@@ -570,11 +587,15 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
         .await
         .expect("bad sig");
     assert_eq!(bad_sig.status().as_u16(), 401);
-    assert_eq!(resp_json(bad_sig).await["code"], "WEBHOOK_SIGNATURE_INVALID");
+    assert_eq!(
+        resp_json(bad_sig).await["code"],
+        "WEBHOOK_SIGNATURE_INVALID"
+    );
 
     // Expired ts -> 401
     let old_ts = ts_now - 600;
-    let old_sig = compute_webhook_signature(in_secret, old_ts, "ext_evt_http_001", in_body.as_bytes());
+    let old_sig =
+        compute_webhook_signature(in_secret, old_ts, "ext_evt_http_001", in_body.as_bytes());
     let exp_ts = client
         .post(format!("{origin}/api/v1/webhooks/inbound/{in_uid}"))
         .header("Content-Type", "application/json")
@@ -631,9 +652,7 @@ async fn t143_http_webhooks_ssrf_dispatch_claim_resend_and_inbound_dedup() {
 
     let tasks_after: i64 = services
         .pool
-        .read(|conn| {
-            Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?)
-        })
+        .read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?))
         .await
         .expect("tasks after");
     assert_eq!(tasks_after, tasks_before);

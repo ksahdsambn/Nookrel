@@ -148,7 +148,15 @@ async fn seed_preauth(
                 50, 100, 3600,
                 'active', 'usr-owner-134', ?6, ?7, ?7
              )",
-            params![&pruid, project_id, &puid, &auid, &acts, now + 3_600_000, now],
+            params![
+                &pruid,
+                project_id,
+                &puid,
+                &auid,
+                &acts,
+                now + 3_600_000,
+                now
+            ],
         )?;
         Ok(())
     })

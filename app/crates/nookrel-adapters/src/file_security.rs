@@ -161,7 +161,14 @@ pub fn sanitize_markup(input: &str) -> (String, usize, usize) {
     }
 
     // Neutralize javascript: and inline on*= handlers
-    for bad in ["javascript:", "vbscript:", "onload=", "onerror=", "onclick=", "onmouseover="] {
+    for bad in [
+        "javascript:",
+        "vbscript:",
+        "onload=",
+        "onerror=",
+        "onclick=",
+        "onmouseover=",
+    ] {
         loop {
             let lower = s.to_ascii_lowercase();
             let Some(pos) = lower.find(bad) else {

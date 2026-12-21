@@ -118,7 +118,11 @@ async fn c01_and_c02_revocation_propagates_to_sessions_tokens_and_claimed_jobs()
         .unwrap();
 
     // Worker claims the job BEFORE revocation!
-    let claimed = queue.claim_next("worker-1", 1_300, 10_000).await.unwrap().unwrap();
+    let claimed = queue
+        .claim_next("worker-1", 1_300, 10_000)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(claimed.job_id, jid);
 
     // 2. Admin revokes editor's project membership WHILE job is in-flight!
@@ -169,18 +173,32 @@ async fn c01_and_c02_revocation_propagates_to_sessions_tokens_and_claimed_jobs()
         .create_agent(init.admin_user.id, "Bot", "Help", 2_000)
         .await
         .unwrap();
-    agents.set_api_channels(ag.id, true, false, 2_050).await.unwrap();
+    agents
+        .set_api_channels(ag.id, true, false, 2_050)
+        .await
+        .unwrap();
     authz
         .set_project_member(p1.id, &ag.agent_uid, "agent", ProjectRole::Agent, &[])
         .await
         .unwrap();
     let tok = creds
-        .issue_agent_token(ag.id, TokenChannel::Rest, Some(&p1.project_uid), 60_000, 2_100)
+        .issue_agent_token(
+            ag.id,
+            TokenChannel::Rest,
+            Some(&p1.project_uid),
+            60_000,
+            2_100,
+        )
         .await
         .unwrap();
     assert!(
         guard
-            .verify_agent_token_access(&tok.raw_token_once, TokenChannel::Rest, &p1.project_uid, 2_200)
+            .verify_agent_token_access(
+                &tok.raw_token_once,
+                TokenChannel::Rest,
+                &p1.project_uid,
+                2_200
+            )
             .await
             .is_ok()
     );
@@ -190,16 +208,27 @@ async fn c01_and_c02_revocation_propagates_to_sessions_tokens_and_claimed_jobs()
         .unwrap();
     assert!(matches!(
         guard
-            .verify_agent_token_access(&tok.raw_token_once, TokenChannel::Rest, &p1.project_uid, 2_400)
+            .verify_agent_token_access(
+                &tok.raw_token_once,
+                TokenChannel::Rest,
+                &p1.project_uid,
+                2_400
+            )
             .await,
         Err(RevocationError::Revoked(_))
     ));
 
     // 4. Disabling user also immediately invalidates session
     let gov = GovernanceService::new(pool.clone(), hasher, sessions, &dir);
-    gov.disable_user(&init.admin_user.user_uid, editor.id, "dis-ed", "disabled", 3_000)
-        .await
-        .unwrap();
+    gov.disable_user(
+        &init.admin_user.user_uid,
+        editor.id,
+        "dis-ed",
+        "disabled",
+        3_000,
+    )
+    .await
+    .unwrap();
     assert!(matches!(
         guard
             .verify_human_session_access(&ses.raw_token, p1.id, Action::ViewProject, 3_100)

@@ -75,7 +75,11 @@ async fn req_json(
     } else {
         Body::empty()
     };
-    let resp = app.clone().oneshot(b.body(body_bytes).unwrap()).await.unwrap();
+    let resp = app
+        .clone()
+        .oneshot(b.body(body_bytes).unwrap())
+        .await
+        .unwrap();
     let status = resp.status();
     let set_cookies: Vec<String> = resp
         .headers()
@@ -156,8 +160,14 @@ async fn t082_workbook_chunks_lease_calc_and_restore() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "create workbook: {wb_res}");
-    let wb_uid = wb_res["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let sheet_uid = wb_res["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wb_res["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sheet_uid = wb_res["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(wb_res["workbook"]["current_version"], 1);
     assert_eq!(wb_res["workbook"]["non_empty_cells"], 0);
 
@@ -187,7 +197,10 @@ async fn t082_workbook_chunks_lease_calc_and_restore() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "acquire lease: {lease_res}");
-    let lease_token = lease_res["lease"]["lease_token"].as_str().unwrap().to_owned();
+    let lease_token = lease_res["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // 6. Write cells across TWO distinct 64x16 chunks:
     //    chunk (0,0): A1=10, B1=20.5, C1="=A1+B1*2", D1="=10/0", E1="=IFERROR(D1,99)", F1="=DATE(2026,12,15)"
@@ -218,10 +231,22 @@ async fn t082_workbook_chunks_lease_calc_and_restore() {
     assert_eq!(p1["result"]["version"], 2);
     assert_eq!(p1["result"]["active_chunk_pointers"], 2);
     assert_eq!(p1["result"]["total_chunk_rows"], 2);
-    assert_eq!(p1["result"]["updated_cells"][2]["cell"]["value"]["value"], 51.0);
-    assert_eq!(p1["result"]["updated_cells"][3]["cell"]["value"]["value"], "#DIV/0!");
-    assert_eq!(p1["result"]["updated_cells"][4]["cell"]["value"]["value"], 99.0);
-    assert_eq!(p1["result"]["updated_cells"][5]["cell"]["value"]["value"], 46371.0);
+    assert_eq!(
+        p1["result"]["updated_cells"][2]["cell"]["value"]["value"],
+        51.0
+    );
+    assert_eq!(
+        p1["result"]["updated_cells"][3]["cell"]["value"]["value"],
+        "#DIV/0!"
+    );
+    assert_eq!(
+        p1["result"]["updated_cells"][4]["cell"]["value"]["value"],
+        99.0
+    );
+    assert_eq!(
+        p1["result"]["updated_cells"][5]["cell"]["value"]["value"],
+        46371.0
+    );
 
     // 7. Edit ONLY a single cell in chunk (0,0): A1 -> 100.
     //    Verify ONLY chunk (0,0) is rewritten (updated_chunks.len() == 1, total_chunk_rows == 3, NOT 4!).
@@ -284,7 +309,10 @@ async fn t082_workbook_chunks_lease_calc_and_restore() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(ch_after_restore["chunks"][0]["cells"]["0,2"]["value"]["value"], 51.0);
+    assert_eq!(
+        ch_after_restore["chunks"][0]["cells"]["0,2"]["value"]["value"],
+        51.0
+    );
 
     // Edit again after restore (v4 -> v5) to prove restored workbook is editable
     let (st, _, p3) = req_json(

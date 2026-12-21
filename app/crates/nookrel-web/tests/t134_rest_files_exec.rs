@@ -343,7 +343,14 @@ async fn t134_rest_files_revocation_plans_runs_retry_cancel_and_restore_request(
                     '[\"rest\"]', '[\"files_upload\",\"tasks\"]', 50, 200,
                     3600, 'active', ?4, ?5, ?6, ?6
                  )",
-                (pid, pre_puid, pre_bot, pre_owner, now_ms + 3_600_000, now_ms),
+                (
+                    pid,
+                    pre_puid,
+                    pre_bot,
+                    pre_owner,
+                    now_ms + 3_600_000,
+                    now_ms,
+                ),
             )?;
             Ok(())
         })
@@ -513,9 +520,7 @@ async fn t134_rest_files_revocation_plans_runs_retry_cancel_and_restore_request(
     assert_eq!(bytes_dl1, v1_bytes);
 
     // Download denied for agent without files_download grant (403 FORBIDDEN)
-    let (s_dl_forbid, b_dl_forbid) = h
-        .ext_json(Method::GET, &dl_url, &tok_no_dl, None)
-        .await;
+    let (s_dl_forbid, b_dl_forbid) = h.ext_json(Method::GET, &dl_url, &tok_no_dl, None).await;
     assert_eq!(s_dl_forbid, StatusCode::FORBIDDEN);
     assert_eq!(b_dl_forbid["code"], "FORBIDDEN");
 
@@ -533,9 +538,7 @@ async fn t134_rest_files_revocation_plans_runs_retry_cancel_and_restore_request(
         .await
         .expect("revoke download token");
 
-    let (s_dl_rev, b_dl_rev) = h
-        .ext_json(Method::GET, &dl_url, &tok_revoke, None)
-        .await;
+    let (s_dl_rev, b_dl_rev) = h.ext_json(Method::GET, &dl_url, &tok_revoke, None).await;
     assert_eq!(s_dl_rev, StatusCode::UNAUTHORIZED);
     assert_eq!(b_dl_rev["code"], "TOKEN_REVOKED");
 
@@ -789,10 +792,7 @@ async fn t134_rest_files_revocation_plans_runs_retry_cancel_and_restore_request(
         .await;
     assert_eq!(s_rst, StatusCode::CREATED, "b_rst={b_rst}");
     assert_eq!(b_rst["restore_request"]["approval_status"], "pending");
-    assert_eq!(
-        b_rst["restore_request"]["direct_mutation_performed"],
-        false
-    );
+    assert_eq!(b_rst["restore_request"]["direct_mutation_performed"], false);
 
     // Confirm task title/version remained completely untouched by restore-request
     let (s_tk_after, b_tk_after) = h

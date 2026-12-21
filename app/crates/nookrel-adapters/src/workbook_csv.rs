@@ -66,12 +66,14 @@ fn decode_gb18030_slice(bytes: &[u8]) -> Result<String, WorkbookError> {
     let enc = loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Decl(e)) => {
-                break e
-                    .encoder()
-                    .ok_or_else(|| WorkbookError::Validation("GB18030 encoder unavailable".to_owned()))?;
+                break e.encoder().ok_or_else(|| {
+                    WorkbookError::Validation("GB18030 encoder unavailable".to_owned())
+                })?;
             }
             Ok(Event::Eof) | Err(_) => {
-                return Err(WorkbookError::Validation("GB18030 encoder init failed".to_owned()));
+                return Err(WorkbookError::Validation(
+                    "GB18030 encoder init failed".to_owned(),
+                ));
             }
             _ => {}
         }
@@ -167,7 +169,9 @@ pub fn decode_bytes_chunked(
                         let rem = carry[valid_up_to..].to_vec();
                         carry = rem;
                     } else {
-                        return Err(WorkbookError::Validation("invalid UTF-8 byte sequence".to_owned()));
+                        return Err(WorkbookError::Validation(
+                            "invalid UTF-8 byte sequence".to_owned(),
+                        ));
                     }
                 }
             },
@@ -186,8 +190,9 @@ pub fn decode_bytes_chunked(
     if !carry.is_empty() {
         match encoding {
             CsvEncoding::Utf8 | CsvEncoding::Utf8Bom => {
-                let s = std::str::from_utf8(&carry)
-                    .map_err(|_| WorkbookError::Validation("truncated UTF-8 sequence".to_owned()))?;
+                let s = std::str::from_utf8(&carry).map_err(|_| {
+                    WorkbookError::Validation("truncated UTF-8 sequence".to_owned())
+                })?;
                 out.push_str(s);
             }
             CsvEncoding::Gb18030 => {
@@ -301,7 +306,9 @@ pub fn parse_csv_bytes(
     chunk_size: usize,
 ) -> Result<(CsvEncoding, u8, Vec<Vec<String>>), WorkbookError> {
     if bytes.len() > 128 * 1024 * 1024 {
-        return Err(WorkbookError::Validation("csv payload exceeds 128MiB limit".to_owned()));
+        return Err(WorkbookError::Validation(
+            "csv payload exceeds 128MiB limit".to_owned(),
+        ));
     }
     let enc = encoding_override.unwrap_or_else(|| detect_csv_encoding(bytes));
     let decoded = decode_bytes_chunked(bytes, enc, chunk_size)?;
@@ -711,7 +718,9 @@ pub async fn export_sheet_csv(
             let Some((wb_id, active_suid)) = wb_row else {
                 return Err(DbError::InvalidConfig("workbook_not_found".to_owned()));
             };
-            let suid = sheet_uid.filter(|s| !s.trim().is_empty()).unwrap_or(active_suid);
+            let suid = sheet_uid
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(active_suid);
             let sname: String = conn
                 .query_row(
                     "SELECT name FROM wb_sheets WHERE workbook_id = ?1 AND sheet_uid = ?2",
@@ -730,7 +739,8 @@ pub async fn export_sheet_csv(
             let rows = stmt.query_map(params![wb_id, suid], |r| r.get::<_, String>(0))?;
             for r in rows {
                 let j = r?;
-                let map: BTreeMap<String, StoredCell> = serde_json::from_str(&j).unwrap_or_default();
+                let map: BTreeMap<String, StoredCell> =
+                    serde_json::from_str(&j).unwrap_or_default();
                 for (coord, cell) in map {
                     if let Some((rs, cs)) = coord.split_once(',')
                         && let (Ok(rr), Ok(cc)) = (rs.parse::<u32>(), cs.parse::<u32>())
@@ -751,7 +761,9 @@ pub async fn export_sheet_csv(
                     for c in 0..=max_c {
                         let txt = cells
                             .get(&(r, c))
-                            .map(|x| sanitize_csv_cell_for_export(&x.display_text, neutralize_formulas))
+                            .map(|x| {
+                                sanitize_csv_cell_for_export(&x.display_text, neutralize_formulas)
+                            })
                             .unwrap_or_default();
                         row_vec.push(txt);
                     }
@@ -780,7 +792,11 @@ mod tests {
     #[test]
     fn t094_chunked_roundtrip_utf8_bom_gb18030_newlines_leading_zeros_and_formula_safety() {
         let sample = "编号,名称,备注,公式样文本\n00123,\"北京,总部\",\"第一行\n第二行\",=SUM(A1:A2)\n000456,深圳节点,正常,+1+1\n";
-        for enc in [CsvEncoding::Utf8, CsvEncoding::Utf8Bom, CsvEncoding::Gb18030] {
+        for enc in [
+            CsvEncoding::Utf8,
+            CsvEncoding::Utf8Bom,
+            CsvEncoding::Gb18030,
+        ] {
             let encoded = encode_string_to_csv_bytes(sample, enc);
             assert_eq!(detect_csv_encoding(&encoded), enc);
             // Force tiny 9-byte chunks to split multi-byte UTF-8 and GB18030 chars across boundaries!
@@ -795,7 +811,10 @@ mod tests {
             assert_eq!(rows[2][0], "000456");
             assert!(is_leading_zero_text(&rows[1][0]));
             assert!(is_formula_like_text(&rows[1][3]));
-            assert_eq!(sanitize_csv_cell_for_export(&rows[1][3], true), "'=SUM(A1:A2)");
+            assert_eq!(
+                sanitize_csv_cell_for_export(&rows[1][3], true),
+                "'=SUM(A1:A2)"
+            );
             assert_eq!(sanitize_csv_cell_for_export(&rows[2][3], true), "'+1+1");
         }
     }

@@ -274,7 +274,10 @@ async fn t157_streaming_large_blob_over_128mib_backup_verify_tamper_and_nonblock
         .unwrap()
         .read_exact(&mut magic)
         .unwrap();
-    assert_eq!(&magic, b"NKSTRM01", "encrypted blob must use streaming NKSTRM01 format");
+    assert_eq!(
+        &magic, b"NKSTRM01",
+        "encrypted blob must use streaming NKSTRM01 format"
+    );
 
     // Full verify on >128 MiB blob + replication copy passes with O(1) RAM!
     let ver = backups
@@ -294,7 +297,10 @@ async fn t157_streaming_large_blob_over_128mib_backup_verify_tamper_and_nonblock
         .verify_backup("usr-root-157", &full_pt.backup_id, "req-ver-tamper")
         .await
         .unwrap();
-    assert!(!bad_ver.ok, "tampered streaming blob must fail verification");
+    assert!(
+        !bad_ver.ok,
+        "tampered streaming blob must fail verification"
+    );
     // Restore original byte
     enc_bytes[mid] ^= 0x5A;
     fs::write(&enc_blob_path, &enc_bytes).unwrap();
@@ -312,7 +318,13 @@ async fn t157_streaming_large_blob_over_128mib_backup_verify_tamper_and_nonblock
         .await
         .expect("incremental backup");
     let inc_man: BackupPointManifest = serde_json::from_slice(
-        &fs::read(backup_dir.join("points").join(&inc_pt.backup_id).join("manifest.json")).unwrap(),
+        &fs::read(
+            backup_dir
+                .join("points")
+                .join(&inc_pt.backup_id)
+                .join("manifest.json"),
+        )
+        .unwrap(),
     )
     .unwrap();
     assert!(!inc_man.newly_stored_blobs.contains(&large_file.blake3_hex));
@@ -456,9 +468,13 @@ async fn t157_heavy_job_max_1_gates_backup_and_typeset_while_normal_ops_continue
 async fn t157_live_memory_pressure_hysteresis_pause_and_auto_resume() {
     // 1. Verify Linux /proc & cgroup v2 parsers on real EC-24 formats
     let proc_status = "Name:\tnookrel\nVmPeak:\t120000 kB\nVmRSS:\t32768 kB\n";
-    assert_eq!(parse_proc_status_rss_bytes(proc_status), Some(32 * 1024 * 1024));
+    assert_eq!(
+        parse_proc_status_rss_bytes(proc_status),
+        Some(32 * 1024 * 1024)
+    );
 
-    let proc_meminfo = "MemTotal:         475812 kB\nMemFree:          112000 kB\nMemAvailable:     363480 kB\n";
+    let proc_meminfo =
+        "MemTotal:         475812 kB\nMemFree:          112000 kB\nMemAvailable:     363480 kB\n";
     let (mt, ma) = parse_proc_meminfo_bytes(proc_meminfo);
     assert_eq!(mt, Some(475_812 * 1024));
     assert_eq!(ma, Some(363_480 * 1024));
@@ -479,14 +495,15 @@ async fn t157_live_memory_pressure_hysteresis_pause_and_auto_resume() {
     let governance = GovernanceService::new(pool.clone(), hasher, sessions, &data_dir);
     let file_store = FileStore::new(pool.clone(), &data_dir);
 
-    let gov = ResourceGovernor::new(GovernorConfig::default())
-        .with_memory_pressure_config(MemoryPressureConfig {
+    let gov = ResourceGovernor::new(GovernorConfig::default()).with_memory_pressure_config(
+        MemoryPressureConfig {
             enabled: true,
             high_water_pct: 75,
             low_water_pct: 60,
             min_available_bytes: 48 * 1024 * 1024,
             effective_limit_override_bytes: None,
-        });
+        },
+    );
     let ops = OpsStatusService::new(pool.clone(), file_store.clone(), &data_dir, None)
         .with_governor(gov.clone());
     let backups = BackupService::new(
@@ -559,9 +576,16 @@ async fn t157_live_memory_pressure_hysteresis_pause_and_auto_resume() {
         .unwrap();
     assert!(status.degraded_compute.active);
     assert!(status.degraded_compute.normal_rw_available);
-    assert!(status.alerts.iter().any(|a| a.code == "MEMORY_PRESSURE_PAUSED"));
+    assert!(
+        status
+            .alerts
+            .iter()
+            .any(|a| a.code == "MEMORY_PRESSURE_PAUSED")
+    );
     // Auth/recovery and normal writes STILL succeed under memory-pressure heavy-job pause!
-    let _ = gov.admit(OperationClass::AuthOrRecovery, 1024, 0, false).unwrap();
+    let _ = gov
+        .admit(OperationClass::AuthOrRecovery, 1024, 0, false)
+        .unwrap();
     let _ = gov.check_normal_write_admission(1024, 0).unwrap();
 
     // 4. Hysteresis: dropping to 68% stays paused (no flapping above 60% low-water)!
@@ -586,7 +610,9 @@ async fn t157_live_memory_pressure_hysteresis_pause_and_auto_resume() {
     }));
     assert!(!gov.memory_pressure_status().paused);
     assert!(!ops.is_compute_degraded());
-    let _ = gov.check_heavy_job_admission(0, 0).expect("resumed cleanly");
+    let _ = gov
+        .check_heavy_job_admission(0, 0)
+        .expect("resumed cleanly");
 
     // 6. EC-24 512 MiB Native Host scenario (no cgroup limit, MemTotal=465 MiB)
     let h465 = 465 * 1024 * 1024;
@@ -632,8 +658,11 @@ async fn t157_live_storage_quota_75_warn_90_pause_projected_overflow_readonly_an
     let pool = DbPool::open(&data_dir.join("nookrel.sqlite"), 1, 32).unwrap();
     // Truncate initial WAL so starting baseline size on disk is compact & deterministic.
     let _ = pool.checkpoint_truncate().await.unwrap();
-    let baseline_bytes =
-        nookrel_adapters::limits::measure_volume_used_bytes(&data_dir, &state_dir, Some(&backup_dir));
+    let baseline_bytes = nookrel_adapters::limits::measure_volume_used_bytes(
+        &data_dir,
+        &state_dir,
+        Some(&backup_dir),
+    );
     // Set an explicit tight real quota: baseline + 2 MiB headroom (exact R13/13.4#13b-13d test!).
     let quota_bytes = (baseline_bytes + 2 * 1024 * 1024).max(4 * 1024 * 1024);
 
@@ -675,7 +704,10 @@ async fn t157_live_storage_quota_75_warn_90_pause_projected_overflow_readonly_an
     let f1 = state_dir.join("quota_fill_78.bin");
     fs::write(&f1, vec![0xABu8; target_78.saturating_sub(cur) as usize]).unwrap();
 
-    assert_eq!(gov.refresh_live_storage_usage(true), StorageHealth::Warning75);
+    assert_eq!(
+        gov.refresh_live_storage_usage(true),
+        StorageHealth::Warning75
+    );
     let st78 = ops
         .get_runtime_status("usr-root-quota", "req-q78", now_ms + 100)
         .await
@@ -714,7 +746,10 @@ async fn t157_live_storage_quota_75_warn_90_pause_projected_overflow_readonly_an
     let f2 = state_dir.join("quota_fill_92.bin");
     fs::write(&f2, vec![0xCDu8; target_92.saturating_sub(cur2) as usize]).unwrap();
 
-    assert_eq!(gov.refresh_live_storage_usage(true), StorageHealth::Paused90);
+    assert_eq!(
+        gov.refresh_live_storage_usage(true),
+        StorageHealth::Paused90
+    );
     assert!(matches!(
         gov.check_heavy_job_admission(0, 0),
         Err(LimitError::StoragePaused90 { .. })
@@ -808,9 +843,7 @@ async fn t157_idle_wal_truncate_and_shrink_memory_across_writer_and_all_readers(
 
     for _ in 0..4 {
         let cnt: i64 = pool
-            .read(|conn| {
-                Ok(conn.query_row("SELECT COUNT(*) FROM kv_records", [], |r| r.get(0))?)
-            })
+            .read(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM kv_records", [], |r| r.get(0))?))
             .await
             .unwrap();
         assert_eq!(cnt, 600);
@@ -829,7 +862,10 @@ async fn t157_idle_wal_truncate_and_shrink_memory_across_writer_and_all_readers(
         .await
         .expect("idle reclaim");
     assert_eq!(report.readers_shrunk, 2, "must shrink EVERY reader thread");
-    assert_eq!(report.checkpoint.busy, 0, "idle WAL truncate must not be busy");
+    assert_eq!(
+        report.checkpoint.busy, 0,
+        "idle WAL truncate must not be busy"
+    );
     assert!(t0.elapsed() < Duration::from_secs(5));
 
     let wal_after = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
@@ -915,7 +951,12 @@ async fn t157_rest_agent_preauth_underscore_action_normalization_is_least_privil
         .await
         .unwrap();
     let caller = ext
-        .verify_rest_caller(&tok.raw_token_once, Some("en"), "req-verify-pre", Some(now_ms))
+        .verify_rest_caller(
+            &tok.raw_token_once,
+            Some("en"),
+            "req-verify-pre",
+            Some(now_ms),
+        )
         .await
         .unwrap();
 
@@ -1051,7 +1092,8 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
     let pool = DbPool::open(&data_dir.join("nookrel.sqlite"), 1, 64).unwrap();
     let hasher = BoundedArgon2Hasher::new(1, 32);
     let sessions = SessionService::new(pool.clone(), false);
-    let governance = GovernanceService::new(pool.clone(), hasher.clone(), sessions.clone(), &data_dir);
+    let governance =
+        GovernanceService::new(pool.clone(), hasher.clone(), sessions.clone(), &data_dir);
     let file_store = FileStore::new(pool.clone(), &data_dir);
     let projects = ProjectService::new(pool.clone());
     let search_index = SearchIndexService::new(pool.clone(), &data_dir);
@@ -1132,7 +1174,8 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
     .await
     .unwrap();
 
-    let victim_payload = b"NOOKREL-T157-DISASTER-RECOVERY-VICTIM-BLOB-PAYLOAD-9876543210".repeat(256);
+    let victim_payload =
+        b"NOOKREL-T157-DISASTER-RECOVERY-VICTIM-BLOB-PAYLOAD-9876543210".repeat(256);
     let victim_file = file_store
         .store_stream_with_failpoint(
             "usr-root-dr",
@@ -1198,7 +1241,10 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
         .await
         .unwrap();
     let victim_disk_path = file_store.blobs_dir().join(&victim_rel);
-    assert!(victim_disk_path.is_file(), "victim blob must exist on disk before disaster");
+    assert!(
+        victim_disk_path.is_file(),
+        "victim blob must exist on disk before disaster"
+    );
     fs::remove_file(&victim_disk_path).expect("physically delete live disk blob");
     assert!(!victim_disk_path.exists());
 
@@ -1221,16 +1267,25 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
             now_ms + 2_000,
         )
         .await;
-    assert!(matches!(damaged_bak, Err(BackupError::VerificationFailed(_))));
+    assert!(matches!(
+        damaged_bak,
+        Err(BackupError::VerificationFailed(_))
+    ));
 
     // 3. Execute full-site restore from the healthy backup -> MUST succeed via forensic pre-restore fallback!
     let exec = restore
-        .execute_restore("usr-root-dr", &healthy_bak.backup_id, "req-dr-exec", now_ms + 3_000)
+        .execute_restore(
+            "usr-root-dr",
+            &healthy_bak.backup_id,
+            "req-dr-exec",
+            now_ms + 3_000,
+        )
         .await
         .expect("execute_restore must succeed even when live disk blobs are deleted");
     assert!(exec.ok);
     assert!(
-        exec.pre_restore_backup_id.starts_with("forensic_pre_restore_"),
+        exec.pre_restore_backup_id
+            .starts_with("forensic_pre_restore_"),
         "expected forensic_pre_restore_* id, got {}",
         exec.pre_restore_backup_id
     );
@@ -1247,15 +1302,25 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
                     .is_some_and(|n| n.starts_with("pre-restore-damaged-"))
         })
         .collect();
-    assert_eq!(forensic_dirs.len(), 1, "exactly one forensic pre-restore dir expected");
+    assert_eq!(
+        forensic_dirs.len(),
+        1,
+        "exactly one forensic pre-restore dir expected"
+    );
     let forensic_dir = &forensic_dirs[0];
     let forensic_db = forensic_dir.join("live_damaged.sqlite");
     let forensic_manifest_path = forensic_dir.join("forensic_manifest.json");
     assert!(forensic_db.is_file() && fs::metadata(&forensic_db).unwrap().len() > 0);
     let manifest_val: serde_json::Value =
         serde_json::from_slice(&fs::read(&forensic_manifest_path).unwrap()).unwrap();
-    assert_eq!(manifest_val["forensic_id"].as_str(), Some(exec.pre_restore_backup_id.as_str()));
-    assert_eq!(manifest_val["target_backup_id"].as_str(), Some(healthy_bak.backup_id.as_str()));
+    assert_eq!(
+        manifest_val["forensic_id"].as_str(),
+        Some(exec.pre_restore_backup_id.as_str())
+    );
+    assert_eq!(
+        manifest_val["target_backup_id"].as_str(),
+        Some(healthy_bak.backup_id.as_str())
+    );
     assert_eq!(manifest_val["surviving_blob_count"].as_u64(), Some(1));
     assert!(
         manifest_val["damage_reason"]
@@ -1279,7 +1344,10 @@ async fn t157_site_restore_succeeds_with_forensic_pre_restore_when_live_disk_blo
     assert_eq!(fallback_audit_count, 1);
 
     // 4c. Deleted disk blob is restored byte-for-byte with identical SHA-256!
-    assert!(victim_disk_path.is_file(), "deleted disk blob must be restored on disk");
+    assert!(
+        victim_disk_path.is_file(),
+        "deleted disk blob must be restored on disk"
+    );
     let restored_bytes = fs::read(&victim_disk_path).unwrap();
     assert_eq!(restored_bytes, victim_payload);
     let mut sha_out = String::with_capacity(64);

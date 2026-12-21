@@ -182,7 +182,12 @@ async fn t059_structured_table_schema_sparse_index_projection_cursor_and_duplica
         )
         .await;
         assert_eq!(st, StatusCode::CREATED);
-        rec_uids.push(rec_body["record"]["record_uid"].as_str().unwrap().to_owned());
+        rec_uids.push(
+            rec_body["record"]["record_uid"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
     }
 
     // Verify sparse storage stats: 12 record rows (NOT 12*4=48 cell rows), 0 typed index rows
@@ -258,15 +263,22 @@ async fn t059_structured_table_schema_sparse_index_projection_cursor_and_duplica
     let mut page_count = 0;
     loop {
         let url = match &cursor {
-            Some(c) => format!("/api/v1/projects/{puid}/tables/{tuid}/records?fields={f_name}&limit=5&cursor={c}"),
-            None => format!("/api/v1/projects/{puid}/tables/{tuid}/records?fields={f_name}&limit=5"),
+            Some(c) => format!(
+                "/api/v1/projects/{puid}/tables/{tuid}/records?fields={f_name}&limit=5&cursor={c}"
+            ),
+            None => {
+                format!("/api/v1/projects/{puid}/tables/{tuid}/records?fields={f_name}&limit=5")
+            }
         };
         let (st, _, page_body) = send_json(&app, "GET", &url, Some(&cookie), None, None).await;
         assert_eq!(st, StatusCode::OK);
         page_count += 1;
         for rec in page_body["records"].as_array().unwrap() {
             let vals = rec["values"].as_object().unwrap();
-            assert!(vals.contains_key(&f_name), "projected field must be present");
+            assert!(
+                vals.contains_key(&f_name),
+                "projected field must be present"
+            );
             assert!(
                 !vals.contains_key(&f_cat),
                 "unprojected field must NOT be transferred"

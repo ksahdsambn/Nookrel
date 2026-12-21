@@ -312,8 +312,15 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "name": "Bad Type", "view_type": "timeline", "scope": "personal" })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "invalid type failed: {err_body}");
-    assert_eq!(err_body["message_id"].as_str(), Some("table.view.invalid_type"));
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "invalid type failed: {err_body}"
+    );
+    assert_eq!(
+        err_body["message_id"].as_str(),
+        Some("table.view.invalid_type")
+    );
 
     let (st, _, err_body) = send_json(
         &app,
@@ -324,8 +331,15 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "name": "Bad Scope", "view_type": "grid", "scope": "team" })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "invalid scope failed: {err_body}");
-    assert_eq!(err_body["message_id"].as_str(), Some("table.view.invalid_scope"));
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "invalid scope failed: {err_body}"
+    );
+    assert_eq!(
+        err_body["message_id"].as_str(),
+        Some("table.view.invalid_scope")
+    );
 
     // 4. Personal view isolation: Member A (editor_a) and Member B (viewer) create distinct personal views
     let filter_eq = |status_val: &str| {
@@ -359,10 +373,17 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "editor A personal view failed: {va_resp}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "editor A personal view failed: {va_resp}"
+    );
     let va_uid = va_resp["view"]["view_uid"].as_str().unwrap().to_owned();
     assert_eq!(va_resp["view"]["scope"].as_str(), Some("personal"));
-    assert_eq!(va_resp["view"]["owner_uid"].as_str(), Some(ed_a_uid.as_str()));
+    assert_eq!(
+        va_resp["view"]["owner_uid"].as_str(),
+        Some(ed_a_uid.as_str())
+    );
     assert_eq!(va_resp["view"]["can_edit"].as_bool(), Some(true));
 
     // Viewer can also create & manage their OWN personal view!
@@ -382,9 +403,16 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "viewer personal view failed: {vb_resp}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "viewer personal view failed: {vb_resp}"
+    );
     let vb_uid = vb_resp["view"]["view_uid"].as_str().unwrap().to_owned();
-    assert_eq!(vb_resp["view"]["owner_uid"].as_str(), Some(viewer_uid.as_str()));
+    assert_eq!(
+        vb_resp["view"]["owner_uid"].as_str(),
+        Some(viewer_uid.as_str())
+    );
     assert_eq!(vb_resp["view"]["can_edit"].as_bool(), Some(true));
 
     // Editor A lists views -> sees ONLY va_uid (not vb_uid)
@@ -600,11 +628,21 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create shared view failed: {sh_resp}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create shared view failed: {sh_resp}"
+    );
     let sh_uid = sh_resp["view"]["view_uid"].as_str().unwrap().to_owned();
     assert_eq!(sh_resp["view"]["scope"].as_str(), Some("shared"));
-    assert_eq!(sh_resp["view"]["owner_uid"].as_str(), Some(owner_uid.as_str()));
-    assert_eq!(sh_resp["view"]["allow_editor_update"].as_bool(), Some(false));
+    assert_eq!(
+        sh_resp["view"]["owner_uid"].as_str(),
+        Some(owner_uid.as_str())
+    );
+    assert_eq!(
+        sh_resp["view"]["allow_editor_update"].as_bool(),
+        Some(false)
+    );
     assert_eq!(sh_resp["view"]["can_edit"].as_bool(), Some(true));
 
     // Rename shared view
@@ -630,7 +668,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "duplicate shared view failed: {sh_dup}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "duplicate shared view failed: {sh_dup}"
+    );
     let sh_dup_uid = sh_dup["view"]["view_uid"].as_str().unwrap().to_owned();
     assert_ne!(sh_dup_uid, sh_uid);
     assert_eq!(
@@ -650,7 +692,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "set default shared view failed: {sh_def}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "set default shared view failed: {sh_def}"
+    );
     assert_eq!(sh_def["view"]["is_default"].as_bool(), Some(true));
 
     // Owner toggles favorite with empty `{}` -> true, then `{}` -> false, then explicit true -> true
@@ -726,7 +772,10 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
             StatusCode::FORBIDDEN,
             "{role_label} creating shared view must be 403: {r}"
         );
-        assert_eq!(r["message_id"].as_str(), Some("table.view.shared_forbidden"));
+        assert_eq!(
+            r["message_id"].as_str(),
+            Some("table.view.shared_forbidden")
+        );
 
         // Duplicate into shared scope -> 403
         let (st, _, r) = send_json(
@@ -743,7 +792,10 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
             StatusCode::FORBIDDEN,
             "{role_label} duplicating into shared scope must be 403: {r}"
         );
-        assert_eq!(r["message_id"].as_str(), Some("table.view.shared_forbidden"));
+        assert_eq!(
+            r["message_id"].as_str(),
+            Some("table.view.shared_forbidden")
+        );
 
         // PATCH/rename shared view -> 403
         let (st, _, r) = send_json(
@@ -794,7 +846,10 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
             StatusCode::FORBIDDEN,
             "{role_label} setting shared default must be 403: {r}"
         );
-        assert_eq!(r["message_id"].as_str(), Some("table.view.shared_forbidden"));
+        assert_eq!(
+            r["message_id"].as_str(),
+            Some("table.view.shared_forbidden")
+        );
     }
 
     // Viewer duplicating a shared view with empty `{}` cleanly forks it into a PERSONAL view!
@@ -807,7 +862,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "viewer fork shared view failed: {vw_fork}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "viewer fork shared view failed: {vw_fork}"
+    );
     assert_eq!(vw_fork["view"]["scope"].as_str(), Some("personal"));
     assert_eq!(
         vw_fork["view"]["owner_uid"].as_str(),
@@ -825,7 +884,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "name": "Viewer Fork Renamed" })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "viewer rename own personal view failed: {vw_ren}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "viewer rename own personal view failed: {vw_ren}"
+    );
 
     let (st, _, vw_del) = send_json(
         &app,
@@ -836,7 +899,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "viewer delete own personal view failed: {vw_del}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "viewer delete own personal view failed: {vw_del}"
+    );
     assert_eq!(vw_del["deleted"].as_bool(), Some(true));
 
     // 7. Authorized `editor` when `allow_editor_update: true` CAN update that shared view
@@ -849,8 +916,15 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "allow_editor_update": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "enable allow_editor_update failed: {sh_enable}");
-    assert_eq!(sh_enable["view"]["allow_editor_update"].as_bool(), Some(true));
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "enable allow_editor_update failed: {sh_enable}"
+    );
+    assert_eq!(
+        sh_enable["view"]["allow_editor_update"].as_bool(),
+        Some(true)
+    );
     // Owner's favorite and default flags must still be preserved after PATCH!
     assert_eq!(sh_enable["view"]["is_favorite"].as_bool(), Some(true));
     assert_eq!(sh_enable["view"]["is_default"].as_bool(), Some(true));
@@ -872,7 +946,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "name": "Team Backlog (Editor Refined)" })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "authorized editor PATCH shared view failed: {ed_upd}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "authorized editor PATCH shared view failed: {ed_upd}"
+    );
     assert_eq!(
         ed_upd["view"]["name"].as_str(),
         Some("Team Backlog (Editor Refined)")
@@ -888,7 +966,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "allow_editor_update": false })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "editor changing allow_editor_update must be 403: {ed_toggle_err}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "editor changing allow_editor_update must be 403: {ed_toggle_err}"
+    );
     assert_eq!(
         ed_toggle_err["message_id"].as_str(),
         Some("table.view.shared_forbidden")
@@ -904,7 +986,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "name": "Viewer Should Fail" })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer PATCH shared view must still be 403: {vw_upd_err}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer PATCH shared view must still be 403: {vw_upd_err}"
+    );
 
     // 8. Per-user favorites & per-user defaults (`tbl_view_user_prefs`)
     // Editor A favorites shared view `sh_uid`; Editor B & Viewer must still see is_favorite == false
@@ -917,7 +1003,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({ "is_favorite": true })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor A favorite shared view failed: {fav_a}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor A favorite shared view failed: {fav_a}"
+    );
     assert_eq!(fav_a["view"]["is_favorite"].as_bool(), Some(true));
     assert_eq!(fav_a["view"]["is_default"].as_bool(), Some(true));
 
@@ -943,7 +1033,11 @@ async fn t071_saved_views_isolation_rbac_defaults_and_favorites() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor A set personal default failed: {def_a}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor A set personal default failed: {def_a}"
+    );
     assert_eq!(def_a["view"]["is_default"].as_bool(), Some(true));
 
     let (st, _, list_a_def) = send_json(&app, "GET", &views_uri, Some(&ed_a_c), None, None).await;

@@ -372,13 +372,15 @@ impl EditLockService {
                         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                     )
                     .optional()?;
-                Ok(row.map(|(holder_uid, holder_kind, lease_token, expires_at_ms)| EditLease {
-                    resource_key: rk,
-                    holder_uid,
-                    holder_kind,
-                    lease_token,
-                    expires_at_ms,
-                }))
+                Ok(row.map(
+                    |(holder_uid, holder_kind, lease_token, expires_at_ms)| EditLease {
+                        resource_key: rk,
+                        holder_uid,
+                        holder_kind,
+                        lease_token,
+                        expires_at_ms,
+                    },
+                ))
             })
             .await?;
         Ok(lease)

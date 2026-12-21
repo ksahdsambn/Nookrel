@@ -212,27 +212,26 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
         .as_str()
         .expect("worker uid")
         .to_owned();
-    let issued = worker_body["issued_tokens_once"].as_array().expect("tokens");
+    let issued = worker_body["issued_tokens_once"]
+        .as_array()
+        .expect("tokens");
     let rest_raw = issued
         .iter()
         .find(|t| t["channel"] == "rest")
-        .expect("rest")
-        ["raw_token_once"]
+        .expect("rest")["raw_token_once"]
         .as_str()
         .expect("rest raw")
         .to_owned();
-    let mcp_raw = issued
-        .iter()
-        .find(|t| t["channel"] == "mcp")
-        .expect("mcp")
-        ["raw_token_once"]
+    let mcp_raw = issued.iter().find(|t| t["channel"] == "mcp").expect("mcp")["raw_token_once"]
         .as_str()
         .expect("mcp raw")
         .to_owned();
 
     // 2. Preflight & 422 AGENT_MISSING_PERMISSIONS for underpriv agent
     let pf_bad = client
-        .post(format!("{origin}/api/v1/projects/{puid}/agent-dispatches/preflight"))
+        .post(format!(
+            "{origin}/api/v1/projects/{puid}/agent-dispatches/preflight"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -334,7 +333,10 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
     assert_eq!(dup_409.status().as_u16(), 409);
     let dup_body = resp_json(dup_409).await;
     assert_eq!(dup_body["code"], "DUPLICATE_AGENT_TASK");
-    assert_eq!(dup_body["details"]["duplicate_tasks"][0]["task_uid"], t1_uid);
+    assert_eq!(
+        dup_body["details"]["duplicate_tasks"][0]["task_uid"],
+        t1_uid
+    );
 
     let rem_resp = client
         .post(format!(
@@ -361,7 +363,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
     assert_eq!(logout_resp.status().as_u16(), 200);
 
     let rest_poll = client
-        .get(format!("{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"))
+        .get(format!(
+            "{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"
+        ))
         .header("Authorization", format!("Bearer {rest_raw}"))
         .send()
         .await
@@ -453,7 +457,10 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
         );
         (
             "rest",
-            rest_b["lease_token"].as_str().expect("rest lease_token").to_owned(),
+            rest_b["lease_token"]
+                .as_str()
+                .expect("rest lease_token")
+                .to_owned(),
             rest_b["lease_generation"].as_i64().expect("rest gen"),
         )
     } else {
@@ -462,7 +469,10 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
         let data = &mcp_b["result"]["structuredContent"]["data"];
         (
             "mcp",
-            data["lease_token"].as_str().expect("mcp lease_token").to_owned(),
+            data["lease_token"]
+                .as_str()
+                .expect("mcp lease_token")
+                .to_owned(),
             data["lease_generation"].as_i64().expect("mcp gen"),
         )
     };
@@ -471,7 +481,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
     // 6. Winner renews once (1s TTL), then wait 1.3s for lease expiry -> old renew fails, other channel reclaims & claims!
     if win_channel == "rest" {
         let ren = client
-            .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/renew"))
+            .post(format!(
+                "{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/renew"
+            ))
             .header("Authorization", format!("Bearer {rest_raw}"))
             .header("Content-Type", "application/json")
             .body(
@@ -520,7 +532,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
 
     // Stale renew MUST fail 409 LEASE_EXPIRED_OR_STALE!
     let stale_ren = client
-        .post(format!("{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/renew"))
+        .post(format!(
+            "{origin}/api/v1/ext/projects/{puid}/tasks/{t1_uid}/renew"
+        ))
         .header("Authorization", format!("Bearer {rest_raw}"))
         .header("Content-Type", "application/json")
         .body(
@@ -539,7 +553,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
 
     // Re-poll & re-claim via REST preserves original task_uid and advances lease_generation >= 3!
     let repoll = client
-        .get(format!("{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"))
+        .get(format!(
+            "{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"
+        ))
         .header("Authorization", format!("Bearer {rest_raw}"))
         .send()
         .await
@@ -596,7 +612,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
         .to_owned();
 
     let cancel_resp = client
-        .post(format!("{origin}/api/v1/projects/{puid}/tasks/{t2_uid}/cancel"))
+        .post(format!(
+            "{origin}/api/v1/projects/{puid}/tasks/{t2_uid}/cancel"
+        ))
         .header("Cookie", &root_cookie2)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf2)
@@ -606,7 +624,9 @@ async fn t140_http_dispatch_concurrent_rest_mcp_claim_race_expiry_reclaim_and_ca
     assert_eq!(cancel_resp.status().as_u16(), 200);
 
     let poll_after_c = client
-        .get(format!("{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"))
+        .get(format!(
+            "{origin}/api/v1/ext/agent/tasks/poll?project_uid={puid}"
+        ))
         .header("Authorization", format!("Bearer {rest_raw}"))
         .send()
         .await

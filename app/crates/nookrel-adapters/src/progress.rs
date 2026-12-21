@@ -147,7 +147,10 @@ pub fn tz_offset_seconds(tz: &str) -> i32 {
         "America/Los_Angeles" => -8 * 3600,
         other => {
             // Support "+08:00" / "-05:00"
-            if other.len() == 6 && (other.starts_with('+') || other.starts_with('-')) && other.as_bytes()[3] == b':' {
+            if other.len() == 6
+                && (other.starts_with('+') || other.starts_with('-'))
+                && other.as_bytes()[3] == b':'
+            {
                 let sign = if other.starts_with('-') { -1 } else { 1 };
                 if let (Ok(h), Ok(m)) = (other[1..3].parse::<i32>(), other[4..6].parse::<i32>()) {
                     return sign * (h * 3600 + m * 60);
@@ -178,8 +181,8 @@ pub fn due_deadline_ms(due_date: &str, project_tz: &str) -> Option<i64> {
 
 /// Compute Monday 00:00:00.000 of the week containing `now_ms` in `stats_tz` (PRD 5.2).
 pub fn monday_start_of_week_ms(now_ms: i64, stats_tz: &str) -> i64 {
-    let offset = UtcOffset::from_whole_seconds(tz_offset_seconds(stats_tz))
-        .unwrap_or(UtcOffset::UTC);
+    let offset =
+        UtcOffset::from_whole_seconds(tz_offset_seconds(stats_tz)).unwrap_or(UtcOffset::UTC);
     let dt = OffsetDateTime::from_unix_timestamp_nanos((now_ms as i128) * 1_000_000)
         .unwrap_or_else(|_| OffsetDateTime::now_utc())
         .to_offset(offset);
@@ -224,12 +227,16 @@ struct TaskEvalRow {
 fn load_display_names(conn: &Connection) -> Result<HashMap<String, String>, ProgressError> {
     let mut map = HashMap::new();
     let mut ustmt = conn.prepare("SELECT user_uid, username_raw FROM users")?;
-    for r in ustmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+    for r in ustmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })? {
         let (u, n) = r?;
         map.insert(u, n);
     }
     let mut astmt = conn.prepare("SELECT agent_uid, display_name FROM agents")?;
-    for r in astmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+    for r in astmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })? {
         let (u, n) = r?;
         map.insert(u, n);
     }
@@ -496,7 +503,9 @@ impl ProgressService {
                         let completion_percent = if acc.total_top == 0 {
                             None
                         } else {
-                            Some(round1((acc.done_top as f64) * 100.0 / (acc.total_top as f64)))
+                            Some(round1(
+                                (acc.done_top as f64) * 100.0 / (acc.total_top as f64),
+                            ))
                         };
                         let mut auto_risk_reasons = Vec::new();
                         if acc.overdue > 0 {
@@ -566,15 +575,24 @@ impl ProgressService {
 
                     let mut workload: Vec<WorkloadEntry> = workload_map
                         .into_iter()
-                        .map(|(uid, (open_count, overdue_count, done_count))| WorkloadEntry {
-                            display_name: names.get(&uid).cloned().unwrap_or_else(|| uid.clone()),
-                            assignee_uid: uid,
-                            open_count,
-                            overdue_count,
-                            done_count,
-                        })
+                        .map(
+                            |(uid, (open_count, overdue_count, done_count))| WorkloadEntry {
+                                display_name: names
+                                    .get(&uid)
+                                    .cloned()
+                                    .unwrap_or_else(|| uid.clone()),
+                                assignee_uid: uid,
+                                open_count,
+                                overdue_count,
+                                done_count,
+                            },
+                        )
                         .collect();
-                    workload.sort_by(|a, b| b.open_count.cmp(&a.open_count).then(a.display_name.cmp(&b.display_name)));
+                    workload.sort_by(|a, b| {
+                        b.open_count
+                            .cmp(&a.open_count)
+                            .then(a.display_name.cmp(&b.display_name))
+                    });
 
                     let g_pct = if g_total_top == 0 {
                         None

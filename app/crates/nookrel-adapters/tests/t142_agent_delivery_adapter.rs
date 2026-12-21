@@ -403,7 +403,12 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
 
     // Agent re-claims via MCP & submits rev2 via MCP!
     let mcp_caller = mcp
-        .authenticate_mcp_bearer(&agent_mcp_tok, Some("en"), "req-mcp-auth", Some(now + 600_400))
+        .authenticate_mcp_bearer(
+            &agent_mcp_tok,
+            Some("en"),
+            "req-mcp-auth",
+            Some(now + 600_400),
+        )
         .await
         .expect("mcp auth");
     let mcp_claim = mcp
@@ -455,9 +460,18 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
         .as_str()
         .expect("del2 uid")
         .to_owned();
-    assert_eq!(mcp_del2.structured_content["data"]["delivery"]["revision_no"], 2);
-    assert_eq!(mcp_del2.structured_content["data"]["delivery"]["channel"], "mcp");
-    assert_eq!(mcp_del2.structured_content["data"]["delivery"]["status"], "pending_review");
+    assert_eq!(
+        mcp_del2.structured_content["data"]["delivery"]["revision_no"],
+        2
+    );
+    assert_eq!(
+        mcp_del2.structured_content["data"]["delivery"]["channel"],
+        "mcp"
+    );
+    assert_eq!(
+        mcp_del2.structured_content["data"]["delivery"]["status"],
+        "pending_review"
+    );
 
     // Verify nookrel.agent.tasks.deliveries.list preserves BOTH rev1 (returned + feedback) and rev2 (pending_review)
     let mcp_list = mcp
@@ -623,8 +637,14 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
         .await
         .expect("activity rows");
     assert_eq!(channels.len(), 2);
-    assert_eq!(channels[0], ("agent".to_owned(), agent_uid.clone(), "rest".to_owned()));
-    assert_eq!(channels[1], ("agent".to_owned(), agent_uid.clone(), "mcp".to_owned()));
+    assert_eq!(
+        channels[0],
+        ("agent".to_owned(), agent_uid.clone(), "rest".to_owned())
+    );
+    assert_eq!(
+        channels[1],
+        ("agent".to_owned(), agent_uid.clone(), "mcp".to_owned())
+    );
 
     // -------------------------------------------------------------------------
     // 4. Auto-Complete Gating: Broken/Empty Links DO NOT Auto-Complete; Verified Link DOES!
@@ -652,7 +672,17 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
         .await
         .expect("t2");
     let c2 = dispatch
-        .claim_dispatch(&agent_uid, None, "rest", &puid, &t2.task_uid, None, Some(30), "req-c2", now + 700_010)
+        .claim_dispatch(
+            &agent_uid,
+            None,
+            "rest",
+            &puid,
+            &t2.task_uid,
+            None,
+            Some(30),
+            "req-c2",
+            now + 700_010,
+        )
         .await
         .expect("c2");
     let sub_broken = dispatch
@@ -707,7 +737,17 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
         .await
         .expect("t3");
     let c3 = dispatch
-        .claim_dispatch(&agent_uid, None, "mcp", &puid, &t3.task_uid, None, Some(30), "req-c3", now + 710_010)
+        .claim_dispatch(
+            &agent_uid,
+            None,
+            "mcp",
+            &puid,
+            &t3.task_uid,
+            None,
+            Some(30),
+            "req-c3",
+            now + 710_010,
+        )
         .await
         .expect("c3");
     let sub_auto = dispatch
@@ -738,7 +778,10 @@ async fn t142_delivery_review_return_takeover_autocomplete_and_activity_attribut
     assert_eq!(sub_auto.delivery.status, "auto_completed");
     assert_eq!(sub_auto.dispatch.execution_state, "completed");
     assert_eq!(sub_auto.dispatch.task_status, "done");
-    assert_eq!(sub_auto.delivery.verification_report["verification_passed"], true);
+    assert_eq!(
+        sub_auto.delivery.verification_report["verification_passed"],
+        true
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

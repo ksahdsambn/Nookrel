@@ -34,9 +34,16 @@ async fn t160_v7_copy_project_populates_typed_indexes_and_supports_filtered_sort
 
     let dir = temp_test_dir("copy-typed-index");
     let pool = DbPool::open(&dir.join("nookrel.sqlite"), 1, 32).expect("open db pool");
-    let services = AppServices::new(pool.clone(), &dir, Some("init-secret-t160-v7"), false, None, None)
-        .await
-        .expect("init AppServices");
+    let services = AppServices::new(
+        pool.clone(),
+        &dir,
+        Some("init-secret-t160-v7"),
+        false,
+        None,
+        None,
+    )
+    .await
+    .expect("init AppServices");
 
     let init = services
         .bootstrap
@@ -249,7 +256,10 @@ async fn t160_v7_copy_project_populates_typed_indexes_and_supports_filtered_sort
         .expect("query tbl_typed_indexes on cloned table");
 
     // 4 records * 3 indexed/unique fields (OrderCode, Region, Amount) = 12 typed index rows
-    assert!(typed_index_count > 0, "cloned table must have typed index entries");
+    assert!(
+        typed_index_count > 0,
+        "cloned table must have typed index entries"
+    );
     assert_eq!(typed_index_count, 12);
     assert_eq!(indexed_record_count, 4);
     assert_eq!(unique_key_count, 4);

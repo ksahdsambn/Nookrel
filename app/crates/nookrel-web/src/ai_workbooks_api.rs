@@ -58,9 +58,8 @@ fn version_conflict_response(
     recovery_options: Vec<String>,
     rid: String,
 ) -> Response {
-    let message = format!(
-        "workbook version conflict: bound v{bound_version}, live v{current_version}"
-    );
+    let message =
+        format!("workbook version conflict: bound v{bound_version}, live v{current_version}");
     with_private_headers(
         (
             StatusCode::CONFLICT,
@@ -96,9 +95,13 @@ pub(crate) fn map_ai_workbook_err(err: AiWorkbookError, rid: String) -> Response
             m,
             rid,
         ),
-        AiWorkbookError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiWorkbookError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiWorkbookError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -114,18 +117,18 @@ pub(crate) fn map_ai_workbook_err(err: AiWorkbookError, rid: String) -> Response
         AiWorkbookError::Locked(m) => {
             api_err(StatusCode::LOCKED, "LOCKED", "ui.state.error", m, rid)
         }
-        AiWorkbookError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiWorkbookError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiWorkbookError::ChangePlan(e) => crate::ai_change_plans_api::map_plan_err(e, rid),
         AiWorkbookError::Workbook(e) => match e {
-            WorkbookError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            WorkbookError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             WorkbookError::Validation(m) => api_err(
                 StatusCode::BAD_REQUEST,
                 "INVALID_INPUT",
@@ -133,12 +136,9 @@ pub(crate) fn map_ai_workbook_err(err: AiWorkbookError, rid: String) -> Response
                 m,
                 rid,
             ),
-            WorkbookError::VersionConflict { expected, current } => version_conflict_response(
-                expected,
-                current,
-                vec!["repreview".to_owned()],
-                rid,
-            ),
+            WorkbookError::VersionConflict { expected, current } => {
+                version_conflict_response(expected, current, vec!["repreview".to_owned()], rid)
+            }
             WorkbookError::LeaseRequired => api_err(
                 StatusCode::LOCKED,
                 "LOCKED",
@@ -183,15 +183,16 @@ pub(crate) fn map_ai_workbook_err(err: AiWorkbookError, rid: String) -> Response
                 e.to_string(),
                 rid,
             ),
-            EditLockError::VersionConflict { expected, current } => version_conflict_response(
-                expected,
-                current,
-                vec!["repreview".to_owned()],
+            EditLockError::VersionConflict { expected, current } => {
+                version_conflict_response(expected, current, vec!["repreview".to_owned()], rid)
+            }
+            EditLockError::ResourceNotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
                 rid,
             ),
-            EditLockError::ResourceNotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
             EditLockError::Db(_) => api_err(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "DB_ERROR",
@@ -299,7 +300,13 @@ async fn get_workbook_op_plan(
 
     match services
         .ai_workbooks
-        .get_op_plan(&active.user_uid, is_root, &project_uid, &wb_uid, &op_plan_uid)
+        .get_op_plan(
+            &active.user_uid,
+            is_root,
+            &project_uid,
+            &wb_uid,
+            &op_plan_uid,
+        )
         .await
     {
         Ok(op_plan) => with_private_headers(

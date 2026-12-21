@@ -79,7 +79,11 @@ async fn send_json(
     let cookies: Vec<String> = hdrs
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let val: Value = serde_json::from_slice(&bytes).unwrap_or(json!({}));
     (st, cookies, val)
@@ -246,10 +250,19 @@ async fn t058_offline_multipage_chinese_pdf_shared_pagination_subset_cancel_and_
     assert_eq!(st, StatusCode::OK, "preview-pages: {prev}");
     let layout = &prev["layout"];
     let preview_page_count = layout["page_count"].as_u64().unwrap();
-    assert!(preview_page_count >= 2, "must paginate into >= 2 pages, got {preview_page_count}");
+    assert!(
+        preview_page_count >= 2,
+        "must paginate into >= 2 pages, got {preview_page_count}"
+    );
     assert_eq!(layout["font_subset"]["font_sha256"], BUNDLED_FONT_SHA256);
     assert_eq!(layout["font_subset"]["has_cjk_glyphs"], true);
-    assert!(layout["issues"].as_array().unwrap().iter().any(|i| i["kind"] == "unauthorized_link_excluded"));
+    assert!(
+        layout["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "unauthorized_link_excluded")
+    );
 
     // 2. Offline PDF export -> exact same page count, valid %PDF-1.4, subset CMap, image box, no unauthorized title
     let (st, hdrs, pdf_bytes) = send_raw(
@@ -271,12 +284,22 @@ async fn t058_offline_multipage_chinese_pdf_shared_pagination_subset_cancel_and_
     let pdf_str = String::from_utf8_lossy(&pdf_bytes);
     assert!(pdf_str.contains(&format!("/Count {preview_page_count}")));
     assert!(pdf_str.contains("NKRSUB+Unifont"));
-    assert!(pdf_str.contains("beginbfchar"), "subset ToUnicode CMap must be embedded");
-    assert!(pdf_str.contains("re S"), "image block rectangle must be rendered");
+    assert!(
+        pdf_str.contains("beginbfchar"),
+        "subset ToUnicode CMap must be embedded"
+    );
+    assert!(
+        pdf_str.contains("re S"),
+        "image block rectangle must be rendered"
+    );
     assert!(!pdf_str.contains("绝密无权PDF标题"));
 
     // 3. Cancellation check on TypesetCoordinator
-    let doc_detail = services.documents.get_document(&doc_uid, 1, 0).await.unwrap();
+    let doc_detail = services
+        .documents
+        .get_document(&doc_uid, 1, 0)
+        .await
+        .unwrap();
     let coord = TypesetCoordinator::new();
     let cancel = AtomicBool::new(true);
     assert!(coord.render_pdf(&doc_detail, &[], &cancel).await.is_err());

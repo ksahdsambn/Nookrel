@@ -575,16 +575,12 @@ fn map_table_error(err: TableError) -> ExternalOpsError {
         TableError::TakeoverReasonRequired => {
             ExternalOpsError::Validation("takeover reason required".to_owned())
         }
-        TableError::SchemaVersionConflict { current, .. } => {
-            ExternalOpsError::VersionConflict {
-                current_version: current,
-            }
-        }
-        TableError::RecordVersionConflict { current, .. } => {
-            ExternalOpsError::VersionConflict {
-                current_version: current,
-            }
-        }
+        TableError::SchemaVersionConflict { current, .. } => ExternalOpsError::VersionConflict {
+            current_version: current,
+        },
+        TableError::RecordVersionConflict { current, .. } => ExternalOpsError::VersionConflict {
+            current_version: current,
+        },
         TableError::FormulaInvalid(e) => ExternalOpsError::Validation(e.message),
         TableError::Db(e) => ExternalOpsError::Db(e),
         TableError::Sql(e) => ExternalOpsError::Sqlite(e),
@@ -805,10 +801,7 @@ fn load_active_records_for_table(
         .collect())
 }
 
-fn strip_redacted_fields_from_records(
-    records: &mut [RecordItem],
-    redacted_set: &BTreeSet<String>,
-) {
+fn strip_redacted_fields_from_records(records: &mut [RecordItem], redacted_set: &BTreeSet<String>) {
     if redacted_set.is_empty() {
         return;
     }
@@ -1055,9 +1048,10 @@ impl ExternalOpsService {
     ) -> Result<ExtCursorPage<ExtTableSummary>, ExternalOpsError> {
         let puid = project_uid.trim().to_owned();
         let after_id = parse_cursor(cursor)?;
-        let page_limit = validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
-            ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
-        })?;
+        let page_limit =
+            validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let agent_uid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
         let fetch = (page_limit + 1) as i64;
@@ -1166,7 +1160,10 @@ impl ExternalOpsService {
                 let puid = puid.clone();
                 let channel = channel.clone();
                 let rid = rid.clone();
-                move |conn| -> Result<Result<(i64, String, ExtWriteAuthToken), ExternalOpsError>, DbError> {
+                move |conn| -> Result<
+                    Result<(i64, String, ExtWriteAuthToken), ExternalOpsError>,
+                    DbError,
+                > {
                     let access = match verify_project_categories_any(
                         conn,
                         &agent_uid,
@@ -1236,11 +1233,10 @@ impl ExternalOpsService {
                     &format!("Created table '{}'", created.name),
                     now,
                 )?;
-                let loaded =
-                    load_table_schema_detail(&tx, project_id, &puid, &table_uid, &agent_uid, &role)?
-                        .ok_or_else(|| {
-                            DbError::InvalidConfig("created table missing in db".to_owned())
-                        })?;
+                let loaded = load_table_schema_detail(
+                    &tx, project_id, &puid, &table_uid, &agent_uid, &role,
+                )?
+                .ok_or_else(|| DbError::InvalidConfig("created table missing in db".to_owned()))?;
                 tx.commit()?;
                 Ok(loaded)
             })
@@ -2082,7 +2078,8 @@ impl ExternalOpsService {
                             view_type: r.view_type,
                             scope: r.scope,
                             owner_uid: r.owner_uid,
-                            config: serde_json::from_str(&r.config_json).unwrap_or_else(|_| json!({})),
+                            config: serde_json::from_str(&r.config_json)
+                                .unwrap_or_else(|_| json!({})),
                             position: r.position,
                             is_default: r.is_default != 0,
                             created_by_uid: r.created_by_uid,
@@ -3541,7 +3538,9 @@ impl ExternalOpsService {
                             &rid,
                             &agent_uid,
                             "ext.export_denied",
-                            &format!("project_uid={puid} table_uid={tuid} reason=export_not_granted"),
+                            &format!(
+                                "project_uid={puid} table_uid={tuid} reason=export_not_granted"
+                            ),
                         );
                         tx.commit()?;
                         return Ok(Err(ExternalOpsError::Forbidden(
@@ -3591,10 +3590,8 @@ impl ExternalOpsService {
                     .map_err(|e| DbError::InvalidConfig(e.to_string()))?;
                     strip_redacted_fields_from_records(&mut records, &redacted_set);
 
-                    let exported_field_uids: Vec<String> = visible_fields
-                        .iter()
-                        .map(|f| f.field_uid.clone())
-                        .collect();
+                    let exported_field_uids: Vec<String> =
+                        visible_fields.iter().map(|f| f.field_uid.clone()).collect();
                     let sensitive_columns_stripped: Vec<String> =
                         redacted_set.into_iter().collect();
 

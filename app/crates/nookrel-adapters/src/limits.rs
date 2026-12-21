@@ -215,10 +215,7 @@ impl GovernorConfig {
     /// Build a `GovernorConfig` aligned with `RuntimeConfig.budget` and optional explicit
     /// `storage_quota_bytes` (`NOOKREL_STORAGE_QUOTA_BYTES`), scaling reserved auth/recovery
     /// headroom cleanly (5%, clamped to `[64 KiB, 128 MiB]`).
-    pub fn from_resource_budget(
-        budget: &ResourceBudget,
-        storage_quota_bytes: Option<u64>,
-    ) -> Self {
+    pub fn from_resource_budget(budget: &ResourceBudget, storage_quota_bytes: Option<u64>) -> Self {
         let disk_total_bytes = storage_quota_bytes
             .unwrap_or(10 * 1024 * 1024 * 1024)
             .max(256 * 1024);
@@ -366,15 +363,24 @@ pub fn parse_proc_meminfo_bytes(meminfo_text: &str) -> (Option<u64>, Option<u64>
     let mut free = None;
     for line in meminfo_text.lines() {
         if let Some(rest) = line.strip_prefix("MemTotal:")
-            && let Some(kb) = rest.split_whitespace().next().and_then(|s| s.parse::<u64>().ok())
+            && let Some(kb) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u64>().ok())
         {
             total = Some(kb.saturating_mul(1024));
         } else if let Some(rest) = line.strip_prefix("MemAvailable:")
-            && let Some(kb) = rest.split_whitespace().next().and_then(|s| s.parse::<u64>().ok())
+            && let Some(kb) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u64>().ok())
         {
             available = Some(kb.saturating_mul(1024));
         } else if let Some(rest) = line.strip_prefix("MemFree:")
-            && let Some(kb) = rest.split_whitespace().next().and_then(|s| s.parse::<u64>().ok())
+            && let Some(kb) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u64>().ok())
         {
             free = Some(kb.saturating_mul(1024));
         }
@@ -388,10 +394,7 @@ pub fn parse_cgroup_u64(raw: &str) -> Option<u64> {
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("max") {
         return None;
     }
-    trimmed
-        .parse::<u64>()
-        .ok()
-        .filter(|&v| v < (1u64 << 60))
+    trimmed.parse::<u64>().ok().filter(|&v| v < (1u64 << 60))
 }
 
 /// Parse reclaimable `inactive_file` (cgroup v2) or `total_inactive_file` (cgroup v1) from `memory.stat`.
@@ -700,7 +703,8 @@ impl ResourceGovernor {
         };
 
         let measured = if let Some(quota) = ls.quota_bytes {
-            let used = measure_volume_used_bytes(&ls.data_dir, &ls.state_dir, ls.backup_dir.as_deref());
+            let used =
+                measure_volume_used_bytes(&ls.data_dir, &ls.state_dir, ls.backup_dir.as_deref());
             Some((used, quota.max(256 * 1024), true))
         } else {
             let (fs_tot, fs_avail) = query_fs_total_and_avail(&ls.data_dir);
@@ -788,12 +792,14 @@ impl ResourceGovernor {
         let limit_bytes = st
             .mem_cfg
             .effective_limit_override_bytes
-            .or_else(|| match (sample.cgroup_limit_bytes, sample.host_mem_total_bytes) {
-                (Some(cg), Some(host)) => Some(cg.min(host)),
-                (Some(cg), None) => Some(cg),
-                (None, Some(host)) => Some(host),
-                (None, None) => None,
-            })
+            .or_else(
+                || match (sample.cgroup_limit_bytes, sample.host_mem_total_bytes) {
+                    (Some(cg), Some(host)) => Some(cg.min(host)),
+                    (Some(cg), None) => Some(cg),
+                    (None, Some(host)) => Some(host),
+                    (None, None) => None,
+                },
+            )
             .unwrap_or(0);
 
         let low_spec_mode = limit_bytes > 0 && limit_bytes <= LOW_SPEC_MEMORY_THRESHOLD_BYTES;

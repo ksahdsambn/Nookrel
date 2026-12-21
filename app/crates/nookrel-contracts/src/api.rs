@@ -126,12 +126,7 @@ pub fn validate_page_limit(limit: usize) -> Result<usize, ErrorCode> {
 
 /// Validate an idempotency key (1..=128 printable non-whitespace ASCII characters).
 pub fn validate_idempotency_key(key: &str) -> Result<&str, ErrorCode> {
-    if key.is_empty()
-        || key.len() > 128
-        || !key
-            .bytes()
-            .all(|b| b.is_ascii_graphic())
-    {
+    if key.is_empty() || key.len() > 128 || !key.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(ErrorCode::ValidationError);
     }
     Ok(key)

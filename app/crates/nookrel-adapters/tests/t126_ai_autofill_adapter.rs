@@ -252,7 +252,10 @@ async fn t126_autofill_self_loop_dedup_manual_protection_type_validation_and_quo
         )
         .await
         .expect("run 2 dedup");
-    assert_eq!(run2.model_calls_made, 0, "unchanged input MUST skip with 0 model calls");
+    assert_eq!(
+        run2.model_calls_made, 0,
+        "unchanged input MUST skip with 0 model calls"
+    );
     assert_eq!(run2.skipped_dedup_count, 2);
 
     // -------------------------------------------------------------------------

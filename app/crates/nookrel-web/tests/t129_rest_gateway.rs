@@ -374,7 +374,10 @@ async fn t129_rest_gateway_auth_bilingual_cursor_idempotency_and_result_refs() {
         })
         .await
         .expect("query last_used_at_ms");
-    assert!(last_used.unwrap_or(0) > 0, "last_used_at_ms must be updated");
+    assert!(
+        last_used.unwrap_or(0) > 0,
+        "last_used_at_ms must be updated"
+    );
 
     // -------------------------------------------------------------------------
     // 3. Auth rejection matrix (401 + 403 CHANNEL_MISMATCH + denied audit)
@@ -422,13 +425,25 @@ async fn t129_rest_gateway_auth_bilingual_cursor_idempotency_and_result_refs() {
     assert_eq!(b_exp["code"], "TOKEN_EXPIRED");
 
     let (s_mcp, _, b_mcp) = h
-        .ext_request(Method::GET, "/api/v1/ext/meta", Some(&bearer_mcp), &[], None)
+        .ext_request(
+            Method::GET,
+            "/api/v1/ext/meta",
+            Some(&bearer_mcp),
+            &[],
+            None,
+        )
         .await;
     assert_eq!(s_mcp, StatusCode::FORBIDDEN);
     assert_eq!(b_mcp["code"], "CHANNEL_MISMATCH");
 
     let (s_web_tok, _, b_web_tok) = h
-        .ext_request(Method::GET, "/api/v1/ext/meta", Some(&bearer_web), &[], None)
+        .ext_request(
+            Method::GET,
+            "/api/v1/ext/meta",
+            Some(&bearer_web),
+            &[],
+            None,
+        )
         .await;
     assert_eq!(s_web_tok, StatusCode::FORBIDDEN);
     assert_eq!(b_web_tok["code"], "CHANNEL_MISMATCH");
@@ -801,5 +816,8 @@ async fn t129_rest_gateway_sliding_window_rate_limit_429_and_retry_after() {
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
-    assert!(retry_after >= 1, "expected Retry-After >= 1, got {retry_after}");
+    assert!(
+        retry_after >= 1,
+        "expected Retry-After >= 1, got {retry_after}"
+    );
 }

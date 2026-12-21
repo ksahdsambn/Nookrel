@@ -91,7 +91,11 @@ async fn send_json(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024)
         .await
@@ -280,12 +284,33 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
     let b2 = doc["blocks"][2]["block_uid"].as_str().unwrap().to_owned();
     assert_ne!(b0, b1);
     assert_ne!(b1, b2);
-    assert!(doc["plain_text"].as_str().unwrap().contains("第一段：保持不变"));
+    assert!(
+        doc["plain_text"]
+            .as_str()
+            .unwrap()
+            .contains("第一段：保持不变")
+    );
 
     // Outsider cannot read doc (404); viewer CAN read doc (200) but cannot acquire lease (403).
-    let (st, _, _) = send_json(&app, "GET", &format!("/api/v1/docs/{doc_uid}"), Some(&outsider_c), None, None).await;
+    let (st, _, _) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/docs/{doc_uid}"),
+        Some(&outsider_c),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
-    let (st, _, _) = send_json(&app, "GET", &format!("/api/v1/docs/{doc_uid}"), Some(&viewer_c), None, None).await;
+    let (st, _, _) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/docs/{doc_uid}"),
+        Some(&viewer_c),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     let (st, _, _) = send_json(
         &app,
@@ -309,7 +334,10 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "acquire lease: {lease_val}");
-    let editor_lease = lease_val["lease"]["lease_token"].as_str().unwrap().to_owned();
+    let editor_lease = lease_val["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, locked) = send_json(
         &app,
@@ -320,7 +348,11 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::LOCKED, "concurrent acquire must lock: {locked}");
+    assert_eq!(
+        st,
+        StatusCode::LOCKED,
+        "concurrent acquire must lock: {locked}"
+    );
 
     // 4. Insert new block, move b2 before b0, delete b1 -> unchanged blocks b0 & b2 must NOT be rewritten!
     let (st, _, saved_v2) = send_json(
@@ -365,14 +397,25 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
     let blocks = reloaded["document"]["blocks"].as_array().unwrap();
     assert_eq!(blocks.len(), 3);
     assert_eq!(blocks[0]["block_uid"], b2);
-    assert_eq!(blocks[0]["updated_version"], 1, "b2 content unchanged -> not rewritten");
+    assert_eq!(
+        blocks[0]["updated_version"], 1,
+        "b2 content unchanged -> not rewritten"
+    );
     assert_eq!(blocks[1]["block_uid"], b0);
-    assert_eq!(blocks[1]["updated_version"], 1, "b0 content unchanged -> not rewritten");
+    assert_eq!(
+        blocks[1]["updated_version"], 1,
+        "b0 content unchanged -> not rewritten"
+    );
     let b3 = blocks[2]["block_uid"].as_str().unwrap().to_owned();
     assert_eq!(blocks[2]["updated_version"], 2);
 
     // 5. Save v3 (auto), v4 (auto), v5 (periodic Zstd snapshot!), v6 (delta after v5).
-    for (ver, text) in [(2, "v3 变更"), (3, "v4 变更"), (4, "v5 周期快照"), (5, "v6 增量")] {
+    for (ver, text) in [
+        (2, "v3 变更"),
+        (3, "v4 变更"),
+        (4, "v5 周期快照"),
+        (5, "v6 增量"),
+    ] {
         let (st, _, sv) = send_json(
             &app,
             "POST",
@@ -393,7 +436,10 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
         .await;
         assert_eq!(st, StatusCode::OK, "save v{}: {sv}", ver + 1);
         if ver + 1 == 5 {
-            assert_eq!(sv["receipt"]["snapshot_created"], true, "v5 must create periodic Zstd snapshot");
+            assert_eq!(
+                sv["receipt"]["snapshot_created"], true,
+                "v5 must create periodic Zstd snapshot"
+            );
         }
     }
 
@@ -445,8 +491,16 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
     .await;
     assert_eq!(st, StatusCode::OK, "diff: {diff_val}");
     let items = diff_val["diff"]["items"].as_array().unwrap();
-    assert!(items.iter().any(|i| i["block_uid"] == b3 && i["change"] == "added"));
-    assert!(items.iter().any(|i| i["block_uid"] == b1 && i["change"] == "removed"));
+    assert!(
+        items
+            .iter()
+            .any(|i| i["block_uid"] == b3 && i["change"] == "added")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i["block_uid"] == b1 && i["change"] == "removed")
+    );
 
     // 7. Admin takeover: empty reason rejected (400), valid reason succeeds; old editor save rejected (423)!
     let (st, _, _) = send_json(
@@ -472,7 +526,10 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
     assert_eq!(st, StatusCode::OK, "takeover: {takeover}");
     assert_eq!(takeover["previous_holder_uid"], editor_uid);
     assert!(takeover["notification_event_uid"].as_str().is_some());
-    let admin_lease = takeover["lease"]["lease_token"].as_str().unwrap().to_owned();
+    let admin_lease = takeover["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Old editor cannot overwrite after takeover!
     let (st, _, stale_save) = send_json(
@@ -489,7 +546,11 @@ async fn t054_block_storage_leases_snapshots_replay_and_rbac() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::LOCKED, "displaced holder must be rejected: {stale_save}");
+    assert_eq!(
+        st,
+        StatusCode::LOCKED,
+        "displaced holder must be rejected: {stale_save}"
+    );
 
     // 8. Admin restores v1 -> creates v7, resurrects b1 with original stable block_uid!
     let (st, _, restored) = send_json(

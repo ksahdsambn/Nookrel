@@ -189,7 +189,10 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, lv, _) = json_req(
         &app,
@@ -213,7 +216,10 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "add sheet: {add_v}");
-    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"].as_str().unwrap().to_owned();
+    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let ver = add_v["workbook"]["current_version"].as_i64().unwrap();
 
     // 2. Define named range TaxRate = Sheet1!$D$1 and structured table Orders on Sheet1 A1:C3
@@ -281,9 +287,13 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     assert_eq!(st, StatusCode::OK, "set tables: {tbl_v}");
 
     // Verify structured ref + named range evaluation
-    let c2 = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 1, 2).await.unwrap();
+    let c2 = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 1, 2)
+        .await
+        .unwrap();
     assert_eq!(c2["display_text"], "110");
-    let sum_a1 = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 0, 0).await.unwrap();
+    let sum_a1 = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 0, 0)
+        .await
+        .unwrap();
     assert_eq!(sum_a1["display_text"], "330");
 
     // 3. Trace precedents & dependents across sheets
@@ -319,7 +329,9 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "rename named range: {ren_v}");
-    let c2_after = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 1, 2).await.unwrap();
+    let c2_after = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 1, 2)
+        .await
+        .unwrap();
     assert_eq!(c2_after["formula"], "=Orders[@Amount]*(1+VatRate)");
     assert_eq!(c2_after["display_text"], "110");
 
@@ -343,7 +355,9 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "copy_paste: {cp_v}");
-    let b3 = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 2, 1).await.unwrap();
+    let b3 = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 2, 1)
+        .await
+        .unwrap();
     assert_eq!(b3["formula"], "=Sheet1!C3+$A$1");
 
     // 6. Insert row on Sheet1 at row 1 -> Summary!A2 (=Sheet1!B2+$A$1) shifts to =Sheet1!B3+$A$1
@@ -363,7 +377,9 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "insert_rows: {ins_v}");
-    let a2_shifted = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 1, 0).await.unwrap();
+    let a2_shifted = get_cell(&app, &cookie, &puid, &wb_uid, &s2_uid, 1, 0)
+        .await
+        .unwrap();
     assert_eq!(a2_shifted["formula"], "=Sheet1!B3+$A$1");
 
     // 7. Delete named range VatRate -> formulas referencing it propagate #NAME?
@@ -380,7 +396,9 @@ async fn t086_named_ranges_structured_refs_relocation_tracing_and_cycles() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "delete named range: {del_v}");
-    let c3_err = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 2, 2).await.unwrap();
+    let c3_err = get_cell(&app, &cookie, &puid, &wb_uid, &s1_uid, 2, 2)
+        .await
+        .unwrap();
     assert_eq!(c3_err["display_text"], "#NAME?");
 
     // 8. Circular reference terminates cleanly and reports cycles

@@ -575,7 +575,10 @@ impl DataExchangeService {
         self
     }
 
-    fn admit_heavy_job(&self, requested_disk_bytes: u64) -> Result<Option<SlotPermit>, ExchangeError> {
+    fn admit_heavy_job(
+        &self,
+        requested_disk_bytes: u64,
+    ) -> Result<Option<SlotPermit>, ExchangeError> {
         let Some(ref gov) = self.governor else {
             return Ok(None);
         };
@@ -1596,12 +1599,8 @@ impl DataExchangeService {
                         "only uploader or admin can update file policy".to_owned(),
                     )));
                 }
-                let orig = input
-                    .original_access
-                    .unwrap_or(existing.original_access);
-                let prev = input
-                    .preview_access
-                    .unwrap_or(existing.preview_access);
+                let orig = input.original_access.unwrap_or(existing.original_access);
+                let prev = input.preview_access.unwrap_or(existing.preview_access);
                 let unsan = input
                     .unsanitized_copy_access
                     .unwrap_or(existing.unsanitized_copy_access);
@@ -1661,7 +1660,9 @@ impl DataExchangeService {
                         "only creator or admin can update derivation access".to_owned(),
                     )));
                 }
-                let san = is_sanitized.map(|b| if b { 1 } else { 0 }).unwrap_or(cur_san);
+                let san = is_sanitized
+                    .map(|b| if b { 1 } else { 0 })
+                    .unwrap_or(cur_san);
                 conn.execute(
                     "UPDATE file_derivations
                      SET copy_access = ?3, is_sanitized = ?4, updated_at_ms = ?5
@@ -1711,12 +1712,9 @@ impl DataExchangeService {
         file_store: &FileStore,
     ) -> Result<(String, Vec<u8>), ExchangeError> {
         if sess.source_kind == "workbook_range" {
-            let wb_uid = sess
-                .source_workbook_uid
-                .as_deref()
-                .ok_or_else(|| {
-                    ExchangeError::InvalidInput("session has no source_workbook_uid".to_owned())
-                })?;
+            let wb_uid = sess.source_workbook_uid.as_deref().ok_or_else(|| {
+                ExchangeError::InvalidInput("session has no source_workbook_uid".to_owned())
+            })?;
             self.check_derivation_access(actor_uid, project_uid, "workbook_copy", wb_uid)
                 .await?;
             self.check_derivation_access(actor_uid, project_uid, "view_workbook", wb_uid)
@@ -1730,12 +1728,9 @@ impl DataExchangeService {
             .map_err(|e| ExchangeError::InvalidInput(format!("workbook export failed: {e}")))?;
             Ok(("xlsx".to_owned(), bytes))
         } else {
-            let file_uid = sess
-                .source_file_uid
-                .as_deref()
-                .ok_or_else(|| {
-                    ExchangeError::InvalidInput("session has no source_file_uid".to_owned())
-                })?;
+            let file_uid = sess.source_file_uid.as_deref().ok_or_else(|| {
+                ExchangeError::InvalidInput("session has no source_file_uid".to_owned())
+            })?;
             self.check_file_surface_access(actor_uid, project_uid, file_uid, "original")
                 .await?;
             let (_meta, bytes) = file_store
@@ -1766,12 +1761,9 @@ impl DataExchangeService {
         sess: &ImportSession,
         file_store: &FileStore,
     ) -> Result<(crate::file_store::StoredFileVersion, std::path::PathBuf), ExchangeError> {
-        let file_uid = sess
-            .source_file_uid
-            .as_deref()
-            .ok_or_else(|| {
-                ExchangeError::InvalidInput("session has no source_file_uid".to_owned())
-            })?;
+        let file_uid = sess.source_file_uid.as_deref().ok_or_else(|| {
+            ExchangeError::InvalidInput("session has no source_file_uid".to_owned())
+        })?;
         self.check_file_surface_access(actor_uid, project_uid, file_uid, "original")
             .await?;
         file_store
@@ -1953,9 +1945,7 @@ impl DataExchangeService {
         }
         let mut mapping: ImportMappingConfig = serde_json::from_value(sess.config.clone())
             .map_err(|_| {
-                ExchangeError::InvalidInput(
-                    "import session mapping not configured yet".to_owned(),
-                )
+                ExchangeError::InvalidInput("import session mapping not configured yet".to_owned())
             })?;
         if mapping.regions.is_empty() {
             return Err(ExchangeError::InvalidInput(
@@ -2201,8 +2191,8 @@ impl DataExchangeService {
         let plan: ImportChangePlan = serde_json::from_value(sess.plan.clone()).map_err(|_| {
             ExchangeError::InvalidInput("import session has no generated plan".to_owned())
         })?;
-        let mut mapping: ImportMappingConfig =
-            serde_json::from_value(sess.config.clone()).map_err(|_| {
+        let mut mapping: ImportMappingConfig = serde_json::from_value(sess.config.clone())
+            .map_err(|_| {
                 ExchangeError::InvalidInput("import session has no saved mapping".to_owned())
             })?;
         for reg in &mut mapping.regions {
@@ -3021,7 +3011,11 @@ impl DataExchangeService {
                                 }
                                 parts.push(p);
                             }
-                            if any { Some(parts.join("\u{001f}")) } else { None }
+                            if any {
+                                Some(parts.join("\u{001f}"))
+                            } else {
+                                None
+                            }
                         };
                         if let Some(k) = key {
                             existing_by_key.insert(k, rec);
@@ -3526,8 +3520,8 @@ impl DataExchangeService {
                 sess.status
             )));
         }
-        let mut report: ImportExecutionReport =
-            serde_json::from_value(sess.report.clone()).map_err(|_| {
+        let mut report: ImportExecutionReport = serde_json::from_value(sess.report.clone())
+            .map_err(|_| {
                 ExchangeError::InvalidInput("import session not published yet".to_owned())
             })?;
         let mapping: ImportMappingConfig =
@@ -3895,8 +3889,8 @@ impl DataExchangeService {
         let sess = self
             .get_import_session(actor_uid, project_uid, session_uid)
             .await?;
-        let mut report: ImportExecutionReport =
-            serde_json::from_value(sess.report.clone()).map_err(|_| {
+        let mut report: ImportExecutionReport = serde_json::from_value(sess.report.clone())
+            .map_err(|_| {
                 ExchangeError::InvalidInput("import session has no published report".to_owned())
             })?;
         if sess.status == "rolled_back" {
@@ -4427,7 +4421,9 @@ impl DataExchangeService {
                     now_ms,
                 )
                 .await
-                .map_err(|e| ExchangeError::InvalidInput(format!("workbook snapshot failed: {e}")))?;
+                .map_err(|e| {
+                    ExchangeError::InvalidInput(format!("workbook snapshot failed: {e}"))
+                })?;
                 let new_wb_uid = imported.workbook.workbook_uid.clone();
 
                 let (src_fid, src_vid, src_sha) = snap.source_file_lineage.unwrap_or_else(|| {

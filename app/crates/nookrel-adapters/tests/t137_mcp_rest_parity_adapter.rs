@@ -41,12 +41,7 @@ fn temp_dir(label: &str) -> PathBuf {
     dir
 }
 
-async fn seed_human(
-    pool: &Arc<DbPool>,
-    user_uid: &str,
-    username: &str,
-    team_role: &str,
-) -> i64 {
+async fn seed_human(pool: &Arc<DbPool>, user_uid: &str, username: &str, team_role: &str) -> i64 {
     let uid = user_uid.to_owned();
     let uname = username.to_owned();
     let unorm = username.to_ascii_lowercase();
@@ -102,7 +97,15 @@ async fn seed_preauth(
                 '[\"rest\",\"mcp\"]', '[\"tasks\",\"docs\"]', 100, 1000,
                 3600, 'active', ?5, ?6, ?7, ?7
              )",
-            params![pre_uid, project_id, proj_uid, auid, ouid, now + 86_400_000, now],
+            params![
+                pre_uid,
+                project_id,
+                proj_uid,
+                auid,
+                ouid,
+                now + 86_400_000,
+                now
+            ],
         )?;
         Ok(())
     })
@@ -237,11 +240,21 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .expect("tasks mcp tok");
 
     let rest_caller = ext
-        .verify_rest_caller(&rest_tok.raw_token_once, Some("en"), "req-auth-rest", Some(now))
+        .verify_rest_caller(
+            &rest_tok.raw_token_once,
+            Some("en"),
+            "req-auth-rest",
+            Some(now),
+        )
         .await
         .expect("verify rest");
     let mcp_caller_en = mcp
-        .authenticate_mcp_bearer(&mcp_tok.raw_token_once, Some("en"), "req-auth-mcp-en", Some(now))
+        .authenticate_mcp_bearer(
+            &mcp_tok.raw_token_once,
+            Some("en"),
+            "req-auth-mcp-en",
+            Some(now),
+        )
         .await
         .expect("verify mcp en");
     let mcp_caller_zh = mcp
@@ -308,8 +321,14 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
             .iter()
             .find(|t| t.name == tool_name)
             .unwrap_or_else(|| panic!("missing ZH tool {tool_name}"));
-        assert_eq!(te.input_schema, tz.input_schema, "schema drifted for {tool_name}");
-        assert_ne!(te.description, tz.description, "description not localized for {tool_name}");
+        assert_eq!(
+            te.input_schema, tz.input_schema,
+            "schema drifted for {tool_name}"
+        );
+        assert_ne!(
+            te.description, tz.description,
+            "description not localized for {tool_name}"
+        );
     }
 
     // Tasks-only agent hides docs.* and projects.request_create; direct calls denied!
@@ -402,12 +421,16 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("mcp projects.get");
-    assert_eq!(mcp_pget.structured_content["data"]["project_uid"], rest_pget.project_uid);
+    assert_eq!(
+        mcp_pget.structured_content["data"]["project_uid"],
+        rest_pget.project_uid
+    );
     assert_eq!(mcp_pget.structured_content["data"]["name"], rest_pget.name);
 
     // Unauthorized project -> uniform NotFound (404) on BOTH channels
     assert!(matches!(
-        ext.get_project(&rest_caller, &proj_secret.project_uid).await,
+        ext.get_project(&rest_caller, &proj_secret.project_uid)
+            .await,
         Err(ExternalOpsError::NotFound(_))
     ));
     assert!(matches!(
@@ -457,7 +480,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .expect("mcp request_create");
     assert_eq!(rest_req.status, "pending_human_confirmation");
     assert_eq!(rest_req.channel, "rest");
-    assert_eq!(mcp_req.structured_content["data"]["status"], "pending_human_confirmation");
+    assert_eq!(
+        mcp_req.structured_content["data"]["status"],
+        "pending_human_confirmation"
+    );
     assert_eq!(mcp_req.structured_content["data"]["channel"], "mcp");
 
     // -------------------------------------------------------------------------
@@ -494,7 +520,11 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
 
     // Verify zero tasks persisted before preauth is granted, then grant preauth!
     let zero_tasks = ext
-        .list_tasks(&rest_caller, &proj_a.project_uid, ExtListTasksQuery::default())
+        .list_tasks(
+            &rest_caller,
+            &proj_a.project_uid,
+            ExtListTasksQuery::default(),
+        )
         .await
         .expect("list zero tasks");
     assert!(zero_tasks.items.is_empty());
@@ -552,7 +582,11 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
 
     // tasks.list & tasks.get parity
     let rest_tlist = ext
-        .list_tasks(&rest_caller, &proj_a.project_uid, ExtListTasksQuery::default())
+        .list_tasks(
+            &rest_caller,
+            &proj_a.project_uid,
+            ExtListTasksQuery::default(),
+        )
         .await
         .expect("rest tasks.list");
     let mcp_tlist = mcp
@@ -567,7 +601,11 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("mcp tasks.list");
-    let rest_tuids: Vec<&str> = rest_tlist.items.iter().map(|t| t.task_uid.as_str()).collect();
+    let rest_tuids: Vec<&str> = rest_tlist
+        .items
+        .iter()
+        .map(|t| t.task_uid.as_str())
+        .collect();
     let mcp_tuids: Vec<&str> = mcp_tlist.structured_content["data"]["items"]
         .as_array()
         .unwrap()
@@ -593,8 +631,14 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("mcp tasks.get");
-    assert_eq!(mcp_tget.structured_content["data"]["title"], rest_tget.title);
-    assert_eq!(mcp_tget.structured_content["data"]["version"], rest_tget.version);
+    assert_eq!(
+        mcp_tget.structured_content["data"]["title"],
+        rest_tget.title
+    );
+    assert_eq!(
+        mcp_tget.structured_content["data"]["version"],
+        rest_tget.version
+    );
 
     // tasks.update: stale version -> VERSION_CONFLICT on MCP; valid version succeeds
     let mcp_tupd_ok = mcp
@@ -762,7 +806,13 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .await
         .expect("mcp comment");
     let rest_cmts = ext
-        .list_task_comments(&rest_caller, &proj_a.project_uid, &rest_task.task_uid, None, Some(20))
+        .list_task_comments(
+            &rest_caller,
+            &proj_a.project_uid,
+            &rest_task.task_uid,
+            None,
+            Some(20),
+        )
         .await
         .expect("rest list comments");
     let mcp_cmts = mcp
@@ -779,7 +829,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .expect("mcp list comments");
     assert_eq!(rest_cmts.items.len(), 2);
     assert_eq!(
-        mcp_cmts.structured_content["data"]["items"].as_array().unwrap().len(),
+        mcp_cmts.structured_content["data"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
 
@@ -851,7 +904,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .await
         .expect("mcp docs.list");
     assert_eq!(
-        mcp_dlist.structured_content["data"]["items"].as_array().unwrap().len(),
+        mcp_dlist.structured_content["data"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
         rest_dlist.items.len()
     );
 
@@ -871,7 +927,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("mcp docs.get");
-    assert_eq!(mcp_dget.structured_content["data"]["current_version"], rest_dget.current_version);
+    assert_eq!(
+        mcp_dget.structured_content["data"]["current_version"],
+        rest_dget.current_version
+    );
 
     let rest_blks = ext
         .read_doc_blocks(&rest_caller, &proj_a.project_uid, &doc_uid)
@@ -890,7 +949,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .await
         .expect("mcp read_blocks");
     assert_eq!(
-        mcp_blks.structured_content["data"]["blocks"].as_array().unwrap().len(),
+        mcp_blks.structured_content["data"]["blocks"]
+            .as_array()
+            .unwrap()
+            .len(),
         rest_blks.len()
     );
     let blk1_hash_before = rest_blks[0].content_hash.clone();
@@ -1017,7 +1079,10 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         .expect("mcp docs.versions");
     assert_eq!(rest_dvers.len(), 2);
     assert_eq!(
-        mcp_dvers.structured_content["data"]["versions"].as_array().unwrap().len(),
+        mcp_dvers.structured_content["data"]["versions"]
+            .as_array()
+            .unwrap()
+            .len(),
         rest_dvers.len()
     );
 
@@ -1053,7 +1118,11 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
     );
 
     let rest_act = ext
-        .list_project_activity(&rest_caller, &proj_a.project_uid, ExtActivityQuery::default())
+        .list_project_activity(
+            &rest_caller,
+            &proj_a.project_uid,
+            ExtActivityQuery::default(),
+        )
         .await
         .expect("rest activity");
     let mcp_act = mcp
@@ -1068,7 +1137,9 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("mcp activity");
-    let act_items = mcp_act.structured_content["data"]["items"].as_array().unwrap();
+    let act_items = mcp_act.structured_content["data"]["items"]
+        .as_array()
+        .unwrap();
     assert_eq!(act_items.len(), rest_act.items.len());
     assert!(act_items.iter().any(|a| a["channel"] == "rest"));
     assert!(act_items.iter().any(|a| a["channel"] == "mcp"));
@@ -1191,8 +1262,14 @@ async fn t137_mcp_rest_parity_all_20_collab_tools_and_oauth_ceiling() {
         )
         .await
         .expect("dlg tasks.list ok");
-    assert_eq!(dlg_tlist.structured_content["identity_mode"], "user_delegated");
-    assert_eq!(dlg_tlist.structured_content["delegated_user_uid"], "usr-member-137");
+    assert_eq!(
+        dlg_tlist.structured_content["identity_mode"],
+        "user_delegated"
+    );
+    assert_eq!(
+        dlg_tlist.structured_content["delegated_user_uid"],
+        "usr-member-137"
+    );
 
     let dlg_tcreate = mcp
         .call_tool(

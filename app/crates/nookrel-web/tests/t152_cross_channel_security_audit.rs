@@ -108,7 +108,11 @@ async fn seed_human_with_session(
         })
         .await
         .expect("seed human");
-    (user_id, format!("nookrel_session={raw_sess_token}"), csrf.to_owned())
+    (
+        user_id,
+        format!("nookrel_session={raw_sess_token}"),
+        csrf.to_owned(),
+    )
 }
 
 async fn seed_session_for_existing(
@@ -399,7 +403,13 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
         .pool
         .read({
             let u = web_agent_uid_user.clone();
-            move |conn| Ok(conn.query_row("SELECT id FROM users WHERE user_uid = ?1", (u,), |r| r.get(0))?)
+            move |conn| {
+                Ok(
+                    conn.query_row("SELECT id FROM users WHERE user_uid = ?1", (u,), |r| {
+                        r.get(0)
+                    })?,
+                )
+            }
         })
         .await
         .expect("web agent id");
@@ -656,9 +666,18 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     )
     .await;
     assert_eq!(st, 201);
-    let alpha_tbl_uid = a_tbl_v["table"]["table_uid"].as_str().expect("atbl").to_owned();
-    let a_f0 = a_tbl_v["table"]["fields"][0]["field_uid"].as_str().expect("af0").to_owned();
-    let a_f1 = a_tbl_v["table"]["fields"][1]["field_uid"].as_str().expect("af1").to_owned();
+    let alpha_tbl_uid = a_tbl_v["table"]["table_uid"]
+        .as_str()
+        .expect("atbl")
+        .to_owned();
+    let a_f0 = a_tbl_v["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .expect("af0")
+        .to_owned();
+    let a_f1 = a_tbl_v["table"]["fields"][1]["field_uid"]
+        .as_str()
+        .expect("af1")
+        .to_owned();
     let mut a_vals = serde_json::Map::new();
     a_vals.insert(a_f0, json!(format!("Row {ALPHA_SECRET_CANARY}")));
     a_vals.insert(a_f1, json!(SENSITIVE_COL_CANARY));
@@ -702,9 +721,18 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     )
     .await;
     assert_eq!(st, 201);
-    let beta_tbl_uid = b_tbl_v["table"]["table_uid"].as_str().expect("btbl").to_owned();
-    let b_f0 = b_tbl_v["table"]["fields"][0]["field_uid"].as_str().expect("bf0").to_owned();
-    let b_f1 = b_tbl_v["table"]["fields"][1]["field_uid"].as_str().expect("bf1").to_owned();
+    let beta_tbl_uid = b_tbl_v["table"]["table_uid"]
+        .as_str()
+        .expect("btbl")
+        .to_owned();
+    let b_f0 = b_tbl_v["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .expect("bf0")
+        .to_owned();
+    let b_f1 = b_tbl_v["table"]["fields"][1]["field_uid"]
+        .as_str()
+        .expect("bf1")
+        .to_owned();
     let mut b_vals = serde_json::Map::new();
     b_vals.insert(b_f0, json!("Beta Public Topic"));
     b_vals.insert(b_f1, json!(BETA_SENSITIVE_COL_CANARY));
@@ -753,7 +781,11 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
         })
         .await
         .expect("seed tasks & beta docs");
-    services.search_index.rebuild_all().await.expect("rebuild fts");
+    services
+        .search_index
+        .rebuild_all()
+        .await
+        .expect("rebuild fts");
 
     // =========================================================================
     // 1. Cross-Identity & Cross-Channel Access Control + Zero-Leakage Checks
@@ -772,7 +804,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
             format!("/api/v1/docs/{alpha_doc_uid}"),
             format!("/api/v1/docs/{alpha_doc_uid}/versions"),
             format!("/api/v1/projects/{alpha_uid}/tables/{alpha_tbl_uid}/records"),
-            format!("/api/v1/projects/{alpha_uid}/files/{}/download", alpha_file.file_uid),
+            format!(
+                "/api/v1/projects/{alpha_uid}/files/{}/download",
+                alpha_file.file_uid
+            ),
             format!("/api/v1/projects/{alpha_uid}/activity"),
         ] {
             let (st, txt, _) = resp_text_and_json(
@@ -805,7 +840,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
             assert_eq!(st, 200);
             assert_eq!(v["total"], 0, "web search {label} {q} must return 0 total");
             assert_eq!(v["hits"].as_array().map_or(0, Vec::len), 0);
-            assert_no_alpha_canaries(&format!("web search hits {label} {q}"), &v["hits"].to_string());
+            assert_no_alpha_canaries(
+                &format!("web search hits {label} {q}"),
+                &v["hits"].to_string(),
+            );
         }
         let (_, notif_txt, _) = resp_text_and_json(
             client
@@ -840,7 +878,9 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     }
     let (st, _, rest_s_v) = resp_text_and_json(
         client
-            .get(format!("{origin}/api/v1/ext/search?q={ALPHA_SECRET_CANARY}"))
+            .get(format!(
+                "{origin}/api/v1/ext/search?q={ALPHA_SECRET_CANARY}"
+            ))
             .header("Authorization", format!("Bearer {rest_tok}"))
             .send()
             .await
@@ -857,7 +897,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     assert_no_alpha_canaries("rest search hits", &rest_hits.to_string());
 
     // MCP Bearer & MCP OAuth Agents denied on Alpha & search zero-leak
-    for (label, tok) in [("mcp_bearer", &mcp_tok), ("mcp_oauth", &oa_tok.access_token)] {
+    for (label, tok) in [
+        ("mcp_bearer", &mcp_tok),
+        ("mcp_oauth", &oa_tok.access_token),
+    ] {
         let (_, txt, val) = resp_text_and_json(
             client
                 .post(&mcp_url)
@@ -962,7 +1005,11 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     .await;
     assert_eq!(st, 200);
     assert_eq!(vw_search_sens_v["total"], 0);
-    assert!(!vw_search_sens_v["hits"].to_string().contains(BETA_SENSITIVE_COL_CANARY));
+    assert!(
+        !vw_search_sens_v["hits"]
+            .to_string()
+            .contains(BETA_SENSITIVE_COL_CANARY)
+    );
 
     // Positive Browser Agent visibility on authorized Beta + 4 main navs + search + doc versions +
     // zero Alpha leak + strict `sensitive_policy.allow_agent = false` enforcement!
@@ -992,7 +1039,12 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     );
     assert_no_alpha_canaries("web_agent /projects", &web_ag_projs_txt);
 
-    for nav_path in ["/api/v1/progress", "/api/v1/activity", "/api/v1/mine", "/api/v1/notifications"] {
+    for nav_path in [
+        "/api/v1/progress",
+        "/api/v1/activity",
+        "/api/v1/mine",
+        "/api/v1/notifications",
+    ] {
         let (st, nav_txt, nav_v) = resp_text_and_json(
             client
                 .get(format!("{origin}{nav_path}"))
@@ -1237,7 +1289,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     )
     .await;
     assert_eq!(st, 201);
-    let model_uid = mdl_v["model"]["model_uid"].as_str().expect("muid").to_owned();
+    let model_uid = mdl_v["model"]["model_uid"]
+        .as_str()
+        .expect("muid")
+        .to_owned();
 
     let (st, _, _) = resp_text_and_json(
         client
@@ -1323,7 +1378,9 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
 
     let (st, _, _) = resp_text_and_json(
         client
-            .post(format!("{origin}/api/v1/ai/sessions/{ai_sess_uid}/disclosure"))
+            .post(format!(
+                "{origin}/api/v1/ai/sessions/{ai_sess_uid}/disclosure"
+            ))
             .header("Cookie", &beta_ed_ck)
             .header("Origin", &origin)
             .header("X-CSRF-Token", &beta_ed_csrf)
@@ -1422,11 +1479,13 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     assert_eq!(cap_wh.len(), 1);
     let (wh_hdrs, wh_body) = &cap_wh[0];
     let ev_id = wh_hdrs.get("x-nookrel-event-id").expect("ev id");
-    let ts: i64 = wh_hdrs.get("x-nookrel-timestamp").expect("ts").parse().expect("i64");
+    let ts: i64 = wh_hdrs
+        .get("x-nookrel-timestamp")
+        .expect("ts")
+        .parse()
+        .expect("i64");
     let sig = wh_hdrs.get("x-nookrel-signature").expect("sig");
-    assert!(
-        verify_webhook_signature(&wh_secret, ts, ev_id, wh_body.as_bytes(), sig, ts).is_ok()
-    );
+    assert!(verify_webhook_signature(&wh_secret, ts, ev_id, wh_body.as_bytes(), sig, ts).is_ok());
     assert_no_alpha_canaries("EC-19 loopback webhook receiver", wh_body);
     assert!(!wh_body.contains(&wh_secret));
 
@@ -1519,7 +1578,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
             .expect("post-rev chunk 1"),
     )
     .await;
-    assert!(st == 403 || st == 404, "chunk upload after revoke must fail, got {st}");
+    assert!(
+        st == 403 || st == 404,
+        "chunk upload after revoke must fail, got {st}"
+    );
 
     let (st, _, _) = resp_text_and_json(
         client
@@ -1534,7 +1596,10 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
             .expect("post-rev complete"),
     )
     .await;
-    assert!(st == 403 || st == 404, "upload complete after revoke must fail, got {st}");
+    assert!(
+        st == 403 || st == 404,
+        "upload complete after revoke must fail, got {st}"
+    );
 
     let post_dl = client
         .get(format!(
@@ -1562,7 +1627,11 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     assert_eq!(st, 200);
     assert_eq!(post_search_v["total"], 0);
     assert_eq!(post_search_v["hits"].as_array().map_or(0, Vec::len), 0);
-    assert!(!post_search_v["hits"].to_string().contains("BETA_AUTHORIZED_BODY_152"));
+    assert!(
+        !post_search_v["hits"]
+            .to_string()
+            .contains("BETA_AUTHORIZED_BODY_152")
+    );
 
     // Downgrade beta_editor to `viewer` -> delegated mcp_oauth_agent write MUST immediately fail!
     services
@@ -1611,7 +1680,12 @@ async fn t152_cross_role_cross_project_cross_channel_security_and_zero_leak_audi
     // Revoke rest_agent -> subsequent REST call immediately fails (401)!
     services
         .agent_management
-        .emergency_revoke_agent(&root_uid, &rest_agent.agent_uid, "req-rev-ra-152", now_ms + 5_000)
+        .emergency_revoke_agent(
+            &root_uid,
+            &rest_agent.agent_uid,
+            "req-rev-ra-152",
+            now_ms + 5_000,
+        )
         .await
         .expect("revoke rest_agent");
     let (st, _, _) = resp_text_and_json(

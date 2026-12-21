@@ -16,9 +16,7 @@
 //! - Cursor-paginated collections with strict `1..=100` limit validation and expiring
 //!   controlled large-result references (`ext_result_refs`, `410 RESULT_REF_EXPIRED`).
 
-use crate::auth_api::{
-    AppServices, now_ms, request_id, require_active_session, require_services,
-};
+use crate::auth_api::{AppServices, now_ms, request_id, require_active_session, require_services};
 use crate::{WebState, with_private_headers};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -56,10 +54,7 @@ pub fn rest_ext_routes() -> Router<WebState> {
             "/api/v1/ext/projects/creation-requests/{request_uid}",
             get(ext_get_project_creation_request),
         )
-        .route(
-            "/api/v1/ext/projects/{project_uid}",
-            get(ext_get_project),
-        )
+        .route("/api/v1/ext/projects/{project_uid}", get(ext_get_project))
         .route(
             "/api/v1/ext/projects/{project_uid}/progress",
             get(ext_get_project_progress),
@@ -218,8 +213,7 @@ pub(crate) fn has_web_session_cookie(headers: &HeaderMap) -> bool {
 
 pub(crate) fn set_header_str(resp: &mut Response, name: &'static str, value: &str) {
     if let Ok(hv) = HeaderValue::from_str(value) {
-        resp.headers_mut()
-            .insert(HeaderName::from_static(name), hv);
+        resp.headers_mut().insert(HeaderName::from_static(name), hv);
     }
 }
 
@@ -233,8 +227,16 @@ pub(crate) fn attach_standard_ext_headers(
     set_header_str(&mut resp, "content-language", locale.as_tag());
     if let Some(rl) = rate_limit {
         set_header_str(&mut resp, "x-ratelimit-limit", &rl.limit.to_string());
-        set_header_str(&mut resp, "x-ratelimit-remaining", &rl.remaining.to_string());
-        set_header_str(&mut resp, "x-ratelimit-reset", &rl.reset_epoch_s.to_string());
+        set_header_str(
+            &mut resp,
+            "x-ratelimit-remaining",
+            &rl.remaining.to_string(),
+        );
+        set_header_str(
+            &mut resp,
+            "x-ratelimit-reset",
+            &rl.reset_epoch_s.to_string(),
+        );
         if rl.retry_after_secs > 0 {
             set_header_str(&mut resp, "retry-after", &rl.retry_after_secs.to_string());
         }
@@ -360,12 +362,7 @@ pub(crate) async fn require_rest_agent(
     let rate_limit = match services.external_ops.check_rate_limit(&caller, None) {
         Ok(rl) => rl,
         Err(e) => {
-            return Err(ext_error_response(
-                e,
-                caller.effective_locale,
-                &rid,
-                None,
-            ));
+            return Err(ext_error_response(e, caller.effective_locale, &rid, None));
         }
     };
 
@@ -391,9 +388,9 @@ pub(crate) fn parse_optional_limit(raw: Option<&str>) -> Result<Option<usize>, E
     let Some(s) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
-    let parsed = s
-        .parse::<usize>()
-        .map_err(|_| ExternalOpsError::Validation("limit must be an integer between 1 and 100".to_owned()))?;
+    let parsed = s.parse::<usize>().map_err(|_| {
+        ExternalOpsError::Validation("limit must be an integer between 1 and 100".to_owned())
+    })?;
     Ok(Some(parsed))
 }
 
@@ -413,7 +410,9 @@ async fn ext_get_meta(State(state): State<WebState>, headers: HeaderMap) -> Resp
         Ok(v) => v,
         Err(r) => return r,
     };
-    let meta = services.external_ops.build_meta(&auth.caller, auth.rate_limit);
+    let meta = services
+        .external_ops
+        .build_meta(&auth.caller, auth.rate_limit);
     let _ = services
         .agent_management
         .record_call_log(
@@ -628,7 +627,12 @@ async fn ext_list_member_changes(
             Some(auth.rate_limit),
         );
     }
-    let Some(grant) = auth.caller.grants.iter().find(|g| g.project_uid == clean_puid) else {
+    let Some(grant) = auth
+        .caller
+        .grants
+        .iter()
+        .find(|g| g.project_uid == clean_puid)
+    else {
         let _ = services
             .agent_management
             .record_call_log(
@@ -1499,9 +1503,7 @@ async fn ext_echo_idempotent(
             }
         }
     };
-    let idem_key = headers
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok());
+    let idem_key = headers.get("idempotency-key").and_then(|v| v.to_str().ok());
 
     match services
         .external_ops
@@ -1509,8 +1511,7 @@ async fn ext_echo_idempotent(
         .await
     {
         Ok(res) => {
-            let status =
-                StatusCode::from_u16(res.status_code).unwrap_or(StatusCode::OK);
+            let status = StatusCode::from_u16(res.status_code).unwrap_or(StatusCode::OK);
             let mut resp = ext_json_response(status, &res.body, &auth);
             set_header_str(
                 &mut resp,
@@ -1548,10 +1549,7 @@ async fn ext_create_result_ref(
             );
         }
     };
-    let content_type = input
-        .content_type
-        .as_deref()
-        .unwrap_or("application/json");
+    let content_type = input.content_type.as_deref().unwrap_or("application/json");
     let ttl_secs = input.ttl_secs.unwrap_or(300);
 
     match services
@@ -2013,7 +2011,14 @@ async fn human_approve_project_creation_request(
     let input = body.map(|Json(v)| v).unwrap_or_default();
     match services
         .external_ops
-        .approve_project_creation_request(&active.user_uid, is_root, &rid, &request_uid, input, None)
+        .approve_project_creation_request(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &request_uid,
+            input,
+            None,
+        )
         .await
     {
         Ok(req_rec) => with_private_headers(
@@ -2341,7 +2346,13 @@ async fn ext_list_task_comments(
     };
     match services
         .external_ops
-        .list_task_comments(&auth.caller, &project_uid, &task_uid, query.cursor.as_deref(), limit)
+        .list_task_comments(
+            &auth.caller,
+            &project_uid,
+            &task_uid,
+            query.cursor.as_deref(),
+            limit,
+        )
         .await
     {
         Ok(page) => ext_json_response(StatusCode::OK, &page, &auth),
@@ -2393,7 +2404,9 @@ async fn ext_create_task_comment(
         )
         .await
     {
-        Ok(comment) => ext_json_response(StatusCode::CREATED, &json!({ "comment": comment }), &auth),
+        Ok(comment) => {
+            ext_json_response(StatusCode::CREATED, &json!({ "comment": comment }), &auth)
+        }
         Err(e) => ext_error_response(
             e,
             auth.caller.effective_locale,

@@ -152,7 +152,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -166,7 +170,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -222,7 +229,10 @@ impl TestHarness {
             .expect("count docs")
     }
 
-    async fn load_doc_blocks_raw(&self, doc_uid: &str) -> Vec<(String, String, String, String, i64)> {
+    async fn load_doc_blocks_raw(
+        &self,
+        doc_uid: &str,
+    ) -> Vec<(String, String, String, String, i64)> {
         let duid = doc_uid.to_owned();
         self.services
             .pool
@@ -666,9 +676,7 @@ async fn t123_ai_documents_selection_report_freshness_and_private_publish() {
         .expect("stale_sources");
     assert!(
         stale_list.iter().any(|s| {
-            s["resource_uid"] == rec_uids[2]
-                && s["bound_version"] == 1
-                && s["current_version"] == 2
+            s["resource_uid"] == rec_uids[2] && s["bound_version"] == 1 && s["current_version"] == 2
         }),
         "expected rec_uids[2] v1->v2 in stale_sources, got {fresh_stale}"
     );
@@ -706,7 +714,10 @@ async fn t123_ai_documents_selection_report_freshness_and_private_publish() {
         .await;
     assert_eq!(st, StatusCode::CREATED, "body={refresh_prev}");
     assert_eq!(refresh_prev["report_preview"]["total_amount"], 75.0);
-    let refresh_plan_uid = refresh_prev["plan"]["plan_uid"].as_str().unwrap().to_owned();
+    let refresh_plan_uid = refresh_prev["plan"]["plan_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let _ = h
         .approve_and_execute_plan(&puid, &refresh_plan_uid, &editor_a_cookie, &editor_a_csrf)
         .await;

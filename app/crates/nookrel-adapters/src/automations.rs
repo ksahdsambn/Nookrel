@@ -372,7 +372,11 @@ fn last_sunday_of_month(year: i32, month: Month) -> Option<Date> {
 
 fn utc_secs_for(date: Date, hour: u8, minute: u8) -> Option<i64> {
     let t = Time::from_hms(hour, minute, 0).ok()?;
-    Some(PrimitiveDateTime::new(date, t).assume_utc().unix_timestamp())
+    Some(
+        PrimitiveDateTime::new(date, t)
+            .assume_utc()
+            .unix_timestamp(),
+    )
 }
 
 fn us_eastern_transitions_utc(year: i32) -> Option<(i64, i64)> {
@@ -1238,8 +1242,12 @@ impl AutomationService {
             }
         }
         for arr in [
-            action_cfg_val.get("input_field_uids").and_then(Value::as_array),
-            filter_val.get("watched_field_uids").and_then(Value::as_array),
+            action_cfg_val
+                .get("input_field_uids")
+                .and_then(Value::as_array),
+            filter_val
+                .get("watched_field_uids")
+                .and_then(Value::as_array),
             action_cfg_val
                 .get("referenced_field_uids")
                 .and_then(Value::as_array),
@@ -1254,7 +1262,9 @@ impl AutomationService {
             }
         }
         for s in [
-            action_cfg_val.get("target_field_uid").and_then(Value::as_str),
+            action_cfg_val
+                .get("target_field_uid")
+                .and_then(Value::as_str),
             action_cfg_val.get("field_uid").and_then(Value::as_str),
         ]
         .into_iter()
@@ -2744,7 +2754,12 @@ impl AutomationService {
                     &rule.rule_uid,
                     ExecuteTargetInput {
                         trigger_mode: Some(
-                            if ttype == "schedule" { "schedule" } else { "event" }.to_owned(),
+                            if ttype == "schedule" {
+                                "schedule"
+                            } else {
+                                "event"
+                            }
+                            .to_owned(),
                         ),
                         trigger_source: trigger_source.to_owned(),
                         trigger_depth,

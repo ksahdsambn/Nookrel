@@ -1,7 +1,9 @@
 //! SQLite-backed idempotency store, cursor pagination, and optimistic version-conflict checks (T010).
 
 use crate::db::DbError;
-use nookrel_contracts::api::{CursorPage, ErrorCode, validate_idempotency_key, validate_page_limit};
+use nookrel_contracts::api::{
+    CursorPage, ErrorCode, validate_idempotency_key, validate_page_limit,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

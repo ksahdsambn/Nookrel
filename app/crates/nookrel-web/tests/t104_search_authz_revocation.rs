@@ -369,7 +369,11 @@ async fn t104_realtime_revocation_before_index_update_and_filters() {
         None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "member index-status: {member_idx_status}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "member index-status: {member_idx_status}"
+    );
     let admin_indexed_count = admin_idx_status["indexed_count"].as_i64().unwrap();
     let member_indexed_count = member_idx_status["indexed_count"].as_i64().unwrap();
     assert!(

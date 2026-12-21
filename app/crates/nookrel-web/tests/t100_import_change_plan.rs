@@ -139,7 +139,10 @@ async fn upload_csv(
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .body(Body::from(data.to_vec()))
         .unwrap();
-    assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::OK
+    );
     let (s, done, _) = json_req(
         app,
         "POST",
@@ -346,9 +349,21 @@ async fn t100_import_change_plans_modes_blank_clear_keep_and_zero_write() {
         json!({ "amount": "35.00", "currency": "USD" })
     );
     let diffs = items[0]["diffs"].as_array().unwrap();
-    assert!(diffs.iter().any(|d| d["field_name"] == "Owner" && d["change_kind"] == "kept_blank"));
-    assert!(diffs.iter().any(|d| d["field_name"] == "Note" && d["change_kind"] == "cleared"));
-    assert!(diffs.iter().any(|d| d["field_name"] == "Fee" && d["change_kind"] == "modified"));
+    assert!(
+        diffs
+            .iter()
+            .any(|d| d["field_name"] == "Owner" && d["change_kind"] == "kept_blank")
+    );
+    assert!(
+        diffs
+            .iter()
+            .any(|d| d["field_name"] == "Note" && d["change_kind"] == "cleared")
+    );
+    assert!(
+        diffs
+            .iter()
+            .any(|d| d["field_name"] == "Fee" && d["change_kind"] == "modified")
+    );
 
     // Pre-overwrite snapshot present
     let snaps = plan1["regions"][0]["pre_overwrite_snapshots"]
@@ -426,7 +441,11 @@ async fn t100_import_change_plans_modes_blank_clear_keep_and_zero_write() {
     .await;
     assert_eq!(s, StatusCode::OK);
     let rec_arr = recs["records"].as_array().unwrap();
-    assert_eq!(rec_arr.len(), 1, "generating plans must NOT write to business table");
+    assert_eq!(
+        rec_arr.len(),
+        1,
+        "generating plans must NOT write to business table"
+    );
     assert_eq!(rec_arr[0]["version"], json!(1));
     assert_eq!(rec_arr[0]["values"][&f_note], json!("Legacy note"));
 }

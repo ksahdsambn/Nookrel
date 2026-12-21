@@ -84,8 +84,7 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
     let now_ms = 1_766_000_000_000i64;
     let root_id = seed_human(&pool, "usr-root-145", "root145", "root_admin", "en", now_ms).await;
     let _zh_id = seed_human(&pool, "usr-zh-145", "zh145", "member", "zh-CN", now_ms).await;
-    let _empty_loc_id =
-        seed_human(&pool, "usr-empty-145", "empty145", "member", "", now_ms).await;
+    let _empty_loc_id = seed_human(&pool, "usr-empty-145", "empty145", "member", "", now_ms).await;
 
     let proj = projects
         .create_blank_project(
@@ -351,7 +350,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("renewal template");
     assert!(!r_renew.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_renew.rule_uid, Some(true), "req-en-1", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_renew.rule_uid,
+            Some(true),
+            "req-en-1",
+            now_ms,
+        )
         .await
         .expect("en renew");
 
@@ -385,7 +390,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("weekly en");
     assert!(!r_weekly_en.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_weekly_en.rule_uid, Some(true), "req-en-2a", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_weekly_en.rule_uid,
+            Some(true),
+            "req-en-2a",
+            now_ms,
+        )
         .await
         .expect("en weekly en");
 
@@ -419,7 +430,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .await
         .expect("weekly fallback");
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_weekly_fallback.rule_uid, Some(true), "req-en-2b", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_weekly_fallback.rule_uid,
+            Some(true),
+            "req-en-2b",
+            now_ms,
+        )
         .await
         .expect("en weekly fallback");
 
@@ -453,7 +470,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("upload template");
     assert!(!r_upload.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_upload.rule_uid, Some(true), "req-en-3", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_upload.rule_uid,
+            Some(true),
+            "req-en-3",
+            now_ms,
+        )
         .await
         .expect("en upload");
 
@@ -496,7 +519,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("autofill template");
     assert!(!r_autofill_upd.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_autofill_upd.rule_uid, Some(true), "req-en-4", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_autofill_upd.rule_uid,
+            Some(true),
+            "req-en-4",
+            now_ms,
+        )
         .await
         .expect("en autofill");
 
@@ -530,7 +559,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("due soon template");
     assert!(!r_due.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_due.rule_uid, Some(true), "req-en-5", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_due.rule_uid,
+            Some(true),
+            "req-en-5",
+            now_ms,
+        )
         .await
         .expect("en due");
 
@@ -564,7 +599,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .expect("overdue template");
     assert!(!r_overdue.enabled);
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_overdue.rule_uid, Some(true), "req-en-6", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_overdue.rule_uid,
+            Some(true),
+            "req-en-6",
+            now_ms,
+        )
         .await
         .expect("en overdue");
 
@@ -599,7 +640,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
         .await
         .expect("task changed rule");
     let _ = automations
-        .set_rule_enabled("usr-root-145", &r_task_chg.rule_uid, Some(true), "req-en-tc", now_ms)
+        .set_rule_enabled(
+            "usr-root-145",
+            &r_task_chg.rule_uid,
+            Some(true),
+            "req-en-tc",
+            now_ms,
+        )
         .await
         .expect("en tc");
 
@@ -863,7 +910,8 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
             let bf = backup_f.field_uid.clone();
             move |conn| {
                 let tx = conn.transaction()?;
-                let r = delete_field_in_tx(&tx, tbl_id, &sf, true, Some(&bf), "usr-root-145", now_ms);
+                let r =
+                    delete_field_in_tx(&tx, tbl_id, &sf, true, Some(&bf), "usr-root-145", now_ms);
                 if r.is_ok() {
                     tx.commit()?;
                 }
@@ -879,7 +927,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
     // 5. Project Archive stops all templates; Restore keeps them disabled!
     // -------------------------------------------------------------------------
     projects
-        .archive_project(root_id, "usr-root-145", "req-arch-145", &puid, now_ms + 5_000)
+        .archive_project(
+            root_id,
+            "usr-root-145",
+            "req-arch-145",
+            &puid,
+            now_ms + 5_000,
+        )
         .await
         .expect("archive");
     let arch_runs = automations
@@ -898,7 +952,13 @@ async fn t145_all_6_templates_7_triggers_autofill_field_deps_locale_and_archive(
     assert!(arch_runs.is_empty());
 
     projects
-        .restore_archived_project(root_id, "usr-root-145", "req-rest-145", &puid, now_ms + 7_000)
+        .restore_archived_project(
+            root_id,
+            "usr-root-145",
+            "req-rest-145",
+            &puid,
+            now_ms + 7_000,
+        )
         .await
         .expect("restore");
     let rules_after = automations

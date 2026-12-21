@@ -135,9 +135,16 @@ impl ProjectService {
     ) -> Result<ProjectRecord, ProjectError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() || name.len() > 120 {
-            return Err(ProjectError::InvalidInput("name must be 1..=120 chars".to_owned()));
+            return Err(ProjectError::InvalidInput(
+                "name must be 1..=120 chars".to_owned(),
+            ));
         }
-        let desc = input.description.trim().chars().take(1000).collect::<String>();
+        let desc = input
+            .description
+            .trim()
+            .chars()
+            .take(1000)
+            .collect::<String>();
         let icon = if input.icon.trim().is_empty() {
             "folder".to_owned()
         } else {
@@ -410,7 +417,9 @@ impl ProjectService {
         actor_uid: &str,
         project_uid: &str,
     ) -> Result<ProjectRecord, ProjectError> {
-        let list = self.list_visible_projects(actor_user_id, actor_uid, true).await?;
+        let list = self
+            .list_visible_projects(actor_user_id, actor_uid, true)
+            .await?;
         list.into_iter()
             .find(|p| p.project_uid == project_uid)
             .ok_or(ProjectError::NotFound)
@@ -423,7 +432,9 @@ impl ProjectService {
         actor_uid: &str,
         project_uid: &str,
     ) -> Result<Vec<ProjectMemberInfo>, ProjectError> {
-        let proj = self.get_visible_project(actor_user_id, actor_uid, project_uid).await?;
+        let proj = self
+            .get_visible_project(actor_user_id, actor_uid, project_uid)
+            .await?;
         let pid = proj.id;
         let rows = self
             .pool
@@ -473,7 +484,9 @@ impl ProjectService {
         granted_actions: &str,
         now_ms: i64,
     ) -> Result<(), ProjectError> {
-        let proj = self.get_visible_project(actor_user_id, actor_uid, project_uid).await?;
+        let proj = self
+            .get_visible_project(actor_user_id, actor_uid, project_uid)
+            .await?;
         if proj.my_role != "project_admin" {
             return Err(ProjectError::Forbidden);
         }
@@ -490,7 +503,9 @@ impl ProjectService {
             ("agent".to_owned(), "agent".to_owned(), actions)
         } else {
             if !matches!(role, "project_admin" | "editor" | "viewer") {
-                return Err(ProjectError::InvalidInput("invalid project role".to_owned()));
+                return Err(ProjectError::InvalidInput(
+                    "invalid project role".to_owned(),
+                ));
             }
             ("human".to_owned(), role.to_owned(), String::new())
         };
@@ -559,7 +574,9 @@ impl ProjectService {
         subject_uid: &str,
         now_ms: i64,
     ) -> Result<(), ProjectError> {
-        let proj = self.get_visible_project(actor_user_id, actor_uid, project_uid).await?;
+        let proj = self
+            .get_visible_project(actor_user_id, actor_uid, project_uid)
+            .await?;
         if proj.my_role != "project_admin" {
             return Err(ProjectError::Forbidden);
         }
@@ -815,7 +832,9 @@ pub fn default_home_modules() -> Vec<HomeModuleConfig> {
 
 fn validate_home_modules(modules: &[HomeModuleConfig]) -> Result<(), ProjectError> {
     if modules.len() > 32 {
-        return Err(ProjectError::InvalidInput("too many home modules".to_owned()));
+        return Err(ProjectError::InvalidInput(
+            "too many home modules".to_owned(),
+        ));
     }
     let mut seen = std::collections::HashSet::new();
     for m in modules {
@@ -832,7 +851,9 @@ fn validate_home_modules(modules: &[HomeModuleConfig]) -> Result<(), ProjectErro
             return Err(ProjectError::InvalidInput("invalid module kind".to_owned()));
         }
         if !matches!(m.width.as_str(), "half" | "full") {
-            return Err(ProjectError::InvalidInput("invalid module width".to_owned()));
+            return Err(ProjectError::InvalidInput(
+                "invalid module width".to_owned(),
+            ));
         }
         for link in &m.quick_links {
             let url = link.url.trim();

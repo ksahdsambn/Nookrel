@@ -1070,8 +1070,9 @@ fn parse_args<T: for<'de> Deserialize<'de>>(
     tool_name: &str,
     raw: Value,
 ) -> Result<T, ExternalOpsError> {
-    serde_json::from_value(raw)
-        .map_err(|e| ExternalOpsError::Validation(format!("invalid arguments for {tool_name}: {e}")))
+    serde_json::from_value(raw).map_err(|e| {
+        ExternalOpsError::Validation(format!("invalid arguments for {tool_name}: {e}"))
+    })
 }
 
 fn wrap_ok(
@@ -1122,540 +1123,587 @@ pub(crate) async fn dispatch_collab_tool(
     now_override: Option<i64>,
 ) -> Option<Result<McpCallToolOutput, ExternalOpsError>> {
     let res: Result<McpCallToolOutput, ExternalOpsError> = match tool_name {
-        "nookrel.projects.list" => async {
-            let args: ProjectsListArgs = parse_args(tool_name, arguments)?;
-            let mut page = external_ops
-                .list_authorized_projects_page(caller, args.cursor.as_deref(), args.limit)
-                .await?;
-            if caller.oauth_delegation_uid.is_some() {
-                page.items.retain_mut(|item| {
-                    if let Some(row) = caps
+        "nookrel.projects.list" => {
+            async {
+                let args: ProjectsListArgs = parse_args(tool_name, arguments)?;
+                let mut page = external_ops
+                    .list_authorized_projects_page(caller, args.cursor.as_deref(), args.limit)
+                    .await?;
+                if caller.oauth_delegation_uid.is_some() {
+                    page.items.retain_mut(|item| {
+                        if let Some(row) = caps
+                            .projects
+                            .iter()
+                            .find(|p| p.project_uid == item.project_uid)
+                        {
+                            item.my_role = row.role.clone();
+                            item.granted_actions = row.grants.clone();
+                            true
+                        } else {
+                            false
+                        }
+                    });
+                }
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已返回 {n} 个已授权项目"),
+                    format!("Returned {n} authorized project(s)"),
+                    serialize_data(&page)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.projects.get" => {
+            async {
+                let args: ProjectUidArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let mut detail = external_ops.get_project(caller, &args.project_uid).await?;
+                if caller.oauth_delegation_uid.is_some()
+                    && let Some(row) = caps
                         .projects
                         .iter()
-                        .find(|p| p.project_uid == item.project_uid)
-                    {
-                        item.my_role = row.role.clone();
-                        item.granted_actions = row.grants.clone();
-                        true
-                    } else {
-                        false
-                    }
-                });
+                        .find(|p| p.project_uid == detail.project_uid)
+                {
+                    detail.my_role = row.role.clone();
+                    detail.granted_actions = row.grants.clone();
+                }
+                let name = detail.name.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已获取项目详情：{name}"),
+                    format!("Fetched project details: {name}"),
+                    serialize_data(&detail)?,
+                ))
             }
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 个已授权项目"),
-                format!("Returned {n} authorized project(s)"),
-                serialize_data(&page)?,
-            ))
+            .await
         }
-        .await,
-        "nookrel.projects.get" => async {
-            let args: ProjectUidArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let mut detail = external_ops.get_project(caller, &args.project_uid).await?;
-            if caller.oauth_delegation_uid.is_some()
-                && let Some(row) = caps
-                    .projects
-                    .iter()
-                    .find(|p| p.project_uid == detail.project_uid)
-            {
-                detail.my_role = row.role.clone();
-                detail.granted_actions = row.grants.clone();
+        "nookrel.projects.request_create" => {
+            async {
+                let args: RequestCreateProjectArgs = parse_args(tool_name, arguments)?;
+                let rec = external_ops
+                    .request_project_creation(
+                        caller,
+                        request_id,
+                        CreateProjectRequestInput {
+                            name: args.name,
+                            description: args.description,
+                            icon: args.icon,
+                            color: args.color,
+                            timezone: args.timezone,
+                            owner_user_uid: args.owner_user_uid,
+                            requested_agent_scope: args.requested_agent_scope,
+                            idempotency_key: args.idempotency_key,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let ruid = rec.request_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已提交项目创建申请（待人类确认）：{ruid}"),
+                    format!(
+                        "Submitted project creation request (pending human confirmation): {ruid}"
+                    ),
+                    serialize_data(&rec)?,
+                ))
             }
-            let name = detail.name.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已获取项目详情：{name}"),
-                format!("Fetched project details: {name}"),
-                serialize_data(&detail)?,
-            ))
+            .await
         }
-        .await,
-        "nookrel.projects.request_create" => async {
-            let args: RequestCreateProjectArgs = parse_args(tool_name, arguments)?;
-            let rec = external_ops
-                .request_project_creation(
+        "nookrel.projects.progress" => {
+            async {
+                let args: ProjectProgressArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let report = external_ops
+                    .get_project_progress(
+                        caller,
+                        &args.project_uid,
+                        ExtProgressQuery {
+                            due_soon_days: args.due_soon_days,
+                            timezone: args.timezone,
+                            as_of_ms: args.as_of_ms,
+                        },
+                    )
+                    .await?;
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    CreateProjectRequestInput {
-                        name: args.name,
-                        description: args.description,
-                        icon: args.icon,
-                        color: args.color,
-                        timezone: args.timezone,
-                        owner_user_uid: args.owner_user_uid,
-                        requested_agent_scope: args.requested_agent_scope,
-                        idempotency_key: args.idempotency_key,
-                    },
-                    now_override,
-                )
-                .await?;
-            let ruid = rec.request_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已提交项目创建申请（待人类确认）：{ruid}"),
-                format!("Submitted project creation request (pending human confirmation): {ruid}"),
-                serialize_data(&rec)?,
-            ))
-        }
-        .await,
-        "nookrel.projects.progress" => async {
-            let args: ProjectProgressArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let report = external_ops
-                .get_project_progress(
-                    caller,
-                    &args.project_uid,
-                    ExtProgressQuery {
-                        due_soon_days: args.due_soon_days,
-                        timezone: args.timezone,
-                        as_of_ms: args.as_of_ms,
-                    },
-                )
-                .await?;
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已获取项目 {} 的进度报表", args.project_uid),
-                format!("Fetched progress report for project {}", args.project_uid),
-                serialize_data(&report)?,
-            ))
-        }
-        .await,
-        "nookrel.projects.activity" => async {
-            let args: ProjectActivityArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let page = external_ops
-                .list_project_activity(
-                    caller,
-                    &args.project_uid,
-                    ExtActivityQuery {
-                        action: args.action,
-                        cursor: args.cursor,
-                        limit: args.limit,
-                    },
-                )
-                .await?;
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条项目活动动态"),
-                format!("Returned {n} project activity item(s)"),
-                serialize_data(&page)?,
-            ))
-        }
-        .await,
-        "nookrel.search.query" => async {
-            let args: SearchQueryArgs = parse_args(tool_name, arguments)?;
-            if let Some(ref puid) = args.project_uid
-                && !puid.trim().is_empty()
-            {
-                caps.enforce_delegated_project_access(caller, puid, false)?;
+                    format!("已获取项目 {} 的进度报表", args.project_uid),
+                    format!("Fetched progress report for project {}", args.project_uid),
+                    serialize_data(&report)?,
+                ))
             }
-            let mut page = external_ops
-                .search_authorized(
+            .await
+        }
+        "nookrel.projects.activity" => {
+            async {
+                let args: ProjectActivityArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let page = external_ops
+                    .list_project_activity(
+                        caller,
+                        &args.project_uid,
+                        ExtActivityQuery {
+                            action: args.action,
+                            cursor: args.cursor,
+                            limit: args.limit,
+                        },
+                    )
+                    .await?;
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
-                    ExtSearchQuery {
-                        q: args.q,
-                        project_uid: args.project_uid,
-                        types: args.types,
-                        cursor: args.cursor,
-                        limit: args.limit,
-                    },
-                )
-                .await?;
-            if caller.oauth_delegation_uid.is_some() {
-                page.items.retain(|hit| {
-                    let Some(row) = caps
-                        .projects
-                        .iter()
-                        .find(|p| p.project_uid == hit.project_uid)
-                    else {
-                        return false;
-                    };
-                    let required_cats: &[&str] = match hit.resource_type.as_str() {
-                        "task" => &["tasks"],
-                        "document" | "doc" => &["documents"],
-                        "table" | "table_record" => &["table_records"],
-                        "workbook" => &["workbooks"],
-                        "file" => &["files", "files_read", "files_download"],
-                        _ => &[],
-                    };
-                    if required_cats.is_empty() {
-                        return true;
-                    }
-                    !row.denies.iter().any(|d| d == "*")
-                        && required_cats.iter().any(|cat| {
-                            !row.denies.iter().any(|d| d == cat)
-                                && row.grants.iter().any(|g| g == cat || g == "*")
-                        })
-                });
+                    request_id,
+                    format!("已返回 {n} 条项目活动动态"),
+                    format!("Returned {n} project activity item(s)"),
+                    serialize_data(&page)?,
+                ))
             }
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("搜索命中 {n} 条已授权结果"),
-                format!("Search matched {n} authorized result(s)"),
-                serialize_data(&page)?,
-            ))
+            .await
         }
-        .await,
-        "nookrel.tasks.list" => async {
-            let args: TasksListArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let page = external_ops
-                .list_tasks(
-                    caller,
-                    &args.project_uid,
-                    ExtListTasksQuery {
-                        status: args.status,
-                        assignee_uid: args.assignee_uid,
-                        cursor: args.cursor,
-                        limit: args.limit,
-                    },
-                )
-                .await?;
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条任务"),
-                format!("Returned {n} task(s)"),
-                serialize_data(&page)?,
-            ))
-        }
-        .await,
-        "nookrel.tasks.get" => async {
-            let args: TaskRefArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let task = external_ops
-                .get_task(caller, &args.project_uid, &args.task_uid)
-                .await?;
-            let title = task.title.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已获取任务详情：{title}"),
-                format!("Fetched task details: {title}"),
-                serialize_data(&task)?,
-            ))
-        }
-        .await,
-        "nookrel.tasks.create" => async {
-            let args: TasksCreateArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let task = external_ops
-                .create_task(
+        "nookrel.search.query" => {
+            async {
+                let args: SearchQueryArgs = parse_args(tool_name, arguments)?;
+                if let Some(ref puid) = args.project_uid
+                    && !puid.trim().is_empty()
+                {
+                    caps.enforce_delegated_project_access(caller, puid, false)?;
+                }
+                let mut page = external_ops
+                    .search_authorized(
+                        caller,
+                        ExtSearchQuery {
+                            q: args.q,
+                            project_uid: args.project_uid,
+                            types: args.types,
+                            cursor: args.cursor,
+                            limit: args.limit,
+                        },
+                    )
+                    .await?;
+                if caller.oauth_delegation_uid.is_some() {
+                    page.items.retain(|hit| {
+                        let Some(row) = caps
+                            .projects
+                            .iter()
+                            .find(|p| p.project_uid == hit.project_uid)
+                        else {
+                            return false;
+                        };
+                        let required_cats: &[&str] = match hit.resource_type.as_str() {
+                            "task" => &["tasks"],
+                            "document" | "doc" => &["documents"],
+                            "table" | "table_record" => &["table_records"],
+                            "workbook" => &["workbooks"],
+                            "file" => &["files", "files_read", "files_download"],
+                            _ => &[],
+                        };
+                        if required_cats.is_empty() {
+                            return true;
+                        }
+                        !row.denies.iter().any(|d| d == "*")
+                            && required_cats.iter().any(|cat| {
+                                !row.denies.iter().any(|d| d == cat)
+                                    && row.grants.iter().any(|g| g == cat || g == "*")
+                            })
+                    });
+                }
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    ExtCreateTaskInput {
-                        title: args.title,
-                        description: args.description,
-                        priority: args.priority,
-                        status: args.status,
-                        assignee_uid: args.assignee_uid,
-                        due_date: args.due_date,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            let tuid = task.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已创建任务：{tuid}"),
-                format!("Created task: {tuid}"),
-                serialize_data(&task)?,
-            ))
+                    format!("搜索命中 {n} 条已授权结果"),
+                    format!("Search matched {n} authorized result(s)"),
+                    serialize_data(&page)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.tasks.update" => async {
-            let args: TasksUpdateArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let task = external_ops
-                .update_task(
+        "nookrel.tasks.list" => {
+            async {
+                let args: TasksListArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let page = external_ops
+                    .list_tasks(
+                        caller,
+                        &args.project_uid,
+                        ExtListTasksQuery {
+                            status: args.status,
+                            assignee_uid: args.assignee_uid,
+                            cursor: args.cursor,
+                            limit: args.limit,
+                        },
+                    )
+                    .await?;
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    &args.task_uid,
-                    ExtUpdateTaskInput {
-                        expected_version: args.expected_version,
-                        title: args.title,
-                        description: args.description,
-                        status: args.status,
-                        priority: args.priority,
-                        due_date: args.due_date,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            let ver = task.version;
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已更新任务 {}（版本 v{ver}）", args.task_uid),
-                format!("Updated task {} (version v{ver})", args.task_uid),
-                serialize_data(&task)?,
-            ))
+                    format!("已返回 {n} 条任务"),
+                    format!("Returned {n} task(s)"),
+                    serialize_data(&page)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.tasks.complete" => async {
-            let args: TasksCompleteArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let task = external_ops
-                .complete_task(
+        "nookrel.tasks.get" => {
+            async {
+                let args: TaskRefArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let task = external_ops
+                    .get_task(caller, &args.project_uid, &args.task_uid)
+                    .await?;
+                let title = task.title.clone();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    &args.task_uid,
-                    ExtCompleteTaskInput {
-                        expected_version: args.expected_version,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已完成任务 {}", args.task_uid),
-                format!("Completed task {}", args.task_uid),
-                serialize_data(&task)?,
-            ))
+                    format!("已获取任务详情：{title}"),
+                    format!("Fetched task details: {title}"),
+                    serialize_data(&task)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.tasks.comments.list" => async {
-            let args: TaskCommentsListArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let page = external_ops
-                .list_task_comments(
-                    caller,
-                    &args.project_uid,
-                    &args.task_uid,
-                    args.cursor.as_deref(),
-                    args.limit,
-                )
-                .await?;
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条任务评论"),
-                format!("Returned {n} task comment(s)"),
-                serialize_data(&page)?,
-            ))
-        }
-        .await,
-        "nookrel.tasks.comments.create" => async {
-            let args: TaskCommentsCreateArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let cmt = external_ops
-                .create_task_comment(
+        "nookrel.tasks.create" => {
+            async {
+                let args: TasksCreateArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let task = external_ops
+                    .create_task(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        ExtCreateTaskInput {
+                            title: args.title,
+                            description: args.description,
+                            priority: args.priority,
+                            status: args.status,
+                            assignee_uid: args.assignee_uid,
+                            due_date: args.due_date,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let tuid = task.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    &args.task_uid,
-                    ExtCreateCommentInput {
-                        body: args.body,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            let cuid = cmt.comment_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已发表任务评论：{cuid}"),
-                format!("Created task comment: {cuid}"),
-                serialize_data(&cmt)?,
-            ))
+                    format!("已创建任务：{tuid}"),
+                    format!("Created task: {tuid}"),
+                    serialize_data(&task)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.docs.list" => async {
-            let args: DocsListArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let page = external_ops
-                .list_docs(
-                    caller,
-                    &args.project_uid,
-                    args.cursor.as_deref(),
-                    args.limit,
-                )
-                .await?;
-            let n = page.items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 篇文档"),
-                format!("Returned {n} document(s)"),
-                serialize_data(&page)?,
-            ))
-        }
-        .await,
-        "nookrel.docs.get" => async {
-            let args: DocRefArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let doc = external_ops
-                .get_doc(caller, &args.project_uid, &args.doc_uid)
-                .await?;
-            let title = doc.title.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已获取文档详情：{title}"),
-                format!("Fetched document details: {title}"),
-                serialize_data(&doc)?,
-            ))
-        }
-        .await,
-        "nookrel.docs.read_blocks" => async {
-            let args: DocRefArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let blocks = external_ops
-                .read_doc_blocks(caller, &args.project_uid, &args.doc_uid)
-                .await?;
-            let n = blocks.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已读取 {n} 个文档块"),
-                format!("Read {n} document block(s)"),
-                json!({ "blocks": serialize_data(&blocks)? }),
-            ))
-        }
-        .await,
-        "nookrel.docs.create" => async {
-            let args: DocsCreateArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let doc = external_ops
-                .create_doc(
+        "nookrel.tasks.update" => {
+            async {
+                let args: TasksUpdateArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let task = external_ops
+                    .update_task(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        &args.task_uid,
+                        ExtUpdateTaskInput {
+                            expected_version: args.expected_version,
+                            title: args.title,
+                            description: args.description,
+                            status: args.status,
+                            priority: args.priority,
+                            due_date: args.due_date,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let ver = task.version;
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    ExtCreateDocInput {
-                        title: args.title,
-                        blocks: args.blocks,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            let duid = doc.doc_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已创建文档：{duid}"),
-                format!("Created document: {duid}"),
-                serialize_data(&doc)?,
-            ))
+                    format!("已更新任务 {}（版本 v{ver}）", args.task_uid),
+                    format!("Updated task {} (version v{ver})", args.task_uid),
+                    serialize_data(&task)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.docs.local_edit" => async {
-            let args: DocsLocalEditArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
-            let doc = external_ops
-                .local_edit_doc_blocks(
+        "nookrel.tasks.complete" => {
+            async {
+                let args: TasksCompleteArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let task = external_ops
+                    .complete_task(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        &args.task_uid,
+                        ExtCompleteTaskInput {
+                            expected_version: args.expected_version,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
                     request_id,
-                    &args.project_uid,
-                    &args.doc_uid,
-                    ExtDocLocalEditInput {
-                        expected_version: args.expected_version,
-                        ops: args.ops,
-                        approval_uid: args.approval_uid,
-                        preauth_uid: args.preauth_uid,
-                    },
-                    now_override,
-                )
-                .await?;
-            let ver = doc.current_version;
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已完成文档 {} 的局部块编辑（版本 v{ver}）", args.doc_uid),
-                format!("Applied local block edit on document {} (version v{ver})", args.doc_uid),
-                serialize_data(&doc)?,
-            ))
+                    format!("已完成任务 {}", args.task_uid),
+                    format!("Completed task {}", args.task_uid),
+                    serialize_data(&task)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.docs.diff_preview" => async {
-            let args: DocsDiffPreviewArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let preview = external_ops
-                .preview_doc_diff(
+        "nookrel.tasks.comments.list" => {
+            async {
+                let args: TaskCommentsListArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let page = external_ops
+                    .list_task_comments(
+                        caller,
+                        &args.project_uid,
+                        &args.task_uid,
+                        args.cursor.as_deref(),
+                        args.limit,
+                    )
+                    .await?;
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
                     caller,
-                    &args.project_uid,
-                    &args.doc_uid,
-                    ExtDocLocalEditInput {
-                        expected_version: args.expected_version,
-                        ops: args.ops,
-                        approval_uid: None,
-                        preauth_uid: None,
-                    },
-                )
-                .await?;
-            let changed = preview.diffs.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已生成文档块差异预览（{changed} 处变更，零写入）"),
-                format!("Generated document block diff preview ({changed} change(s), zero writes)"),
-                serialize_data(&preview)?,
-            ))
+                    request_id,
+                    format!("已返回 {n} 条任务评论"),
+                    format!("Returned {n} task comment(s)"),
+                    serialize_data(&page)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.docs.versions" => async {
-            let args: DocRefArgs = parse_args(tool_name, arguments)?;
-            caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
-            let versions = external_ops
-                .list_doc_versions(caller, &args.project_uid, &args.doc_uid)
-                .await?;
-            let n = versions.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条文档版本记录"),
-                format!("Returned {n} document version(s)"),
-                json!({ "versions": serialize_data(&versions)? }),
-            ))
+        "nookrel.tasks.comments.create" => {
+            async {
+                let args: TaskCommentsCreateArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let cmt = external_ops
+                    .create_task_comment(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        &args.task_uid,
+                        ExtCreateCommentInput {
+                            body: args.body,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let cuid = cmt.comment_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已发表任务评论：{cuid}"),
+                    format!("Created task comment: {cuid}"),
+                    serialize_data(&cmt)?,
+                ))
+            }
+            .await
         }
-        .await,
+        "nookrel.docs.list" => {
+            async {
+                let args: DocsListArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let page = external_ops
+                    .list_docs(
+                        caller,
+                        &args.project_uid,
+                        args.cursor.as_deref(),
+                        args.limit,
+                    )
+                    .await?;
+                let n = page.items.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已返回 {n} 篇文档"),
+                    format!("Returned {n} document(s)"),
+                    serialize_data(&page)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.get" => {
+            async {
+                let args: DocRefArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let doc = external_ops
+                    .get_doc(caller, &args.project_uid, &args.doc_uid)
+                    .await?;
+                let title = doc.title.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已获取文档详情：{title}"),
+                    format!("Fetched document details: {title}"),
+                    serialize_data(&doc)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.read_blocks" => {
+            async {
+                let args: DocRefArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let blocks = external_ops
+                    .read_doc_blocks(caller, &args.project_uid, &args.doc_uid)
+                    .await?;
+                let n = blocks.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已读取 {n} 个文档块"),
+                    format!("Read {n} document block(s)"),
+                    json!({ "blocks": serialize_data(&blocks)? }),
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.create" => {
+            async {
+                let args: DocsCreateArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let doc = external_ops
+                    .create_doc(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        ExtCreateDocInput {
+                            title: args.title,
+                            blocks: args.blocks,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let duid = doc.doc_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已创建文档：{duid}"),
+                    format!("Created document: {duid}"),
+                    serialize_data(&doc)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.local_edit" => {
+            async {
+                let args: DocsLocalEditArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, true)?;
+                let doc = external_ops
+                    .local_edit_doc_blocks(
+                        caller,
+                        request_id,
+                        &args.project_uid,
+                        &args.doc_uid,
+                        ExtDocLocalEditInput {
+                            expected_version: args.expected_version,
+                            ops: args.ops,
+                            approval_uid: args.approval_uid,
+                            preauth_uid: args.preauth_uid,
+                        },
+                        now_override,
+                    )
+                    .await?;
+                let ver = doc.current_version;
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已完成文档 {} 的局部块编辑（版本 v{ver}）", args.doc_uid),
+                    format!(
+                        "Applied local block edit on document {} (version v{ver})",
+                        args.doc_uid
+                    ),
+                    serialize_data(&doc)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.diff_preview" => {
+            async {
+                let args: DocsDiffPreviewArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let preview = external_ops
+                    .preview_doc_diff(
+                        caller,
+                        &args.project_uid,
+                        &args.doc_uid,
+                        ExtDocLocalEditInput {
+                            expected_version: args.expected_version,
+                            ops: args.ops,
+                            approval_uid: None,
+                            preauth_uid: None,
+                        },
+                    )
+                    .await?;
+                let changed = preview.diffs.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已生成文档块差异预览（{changed} 处变更，零写入）"),
+                    format!(
+                        "Generated document block diff preview ({changed} change(s), zero writes)"
+                    ),
+                    serialize_data(&preview)?,
+                ))
+            }
+            .await
+        }
+        "nookrel.docs.versions" => {
+            async {
+                let args: DocRefArgs = parse_args(tool_name, arguments)?;
+                caps.enforce_delegated_project_access(caller, &args.project_uid, false)?;
+                let versions = external_ops
+                    .list_doc_versions(caller, &args.project_uid, &args.doc_uid)
+                    .await?;
+                let n = versions.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已返回 {n} 条文档版本记录"),
+                    format!("Returned {n} document version(s)"),
+                    json!({ "versions": serialize_data(&versions)? }),
+                ))
+            }
+            .await
+        }
         "nookrel.projects.members.request_change" => async {
             let args: MemberChangeRequestArgs = parse_args(tool_name, arguments)?;
             let clean_puid = args.project_uid.trim();
@@ -1695,347 +1743,368 @@ pub(crate) async fn dispatch_collab_tool(
                 caller,
                 request_id,
                 format!("已提交项目成员变更申请（待人类管理员确认）：{ruid}"),
-                format!("Submitted project member change request (pending human confirmation): {ruid}"),
+                format!(
+                    "Submitted project member change request (pending human confirmation): {ruid}"
+                ),
                 serialize_data(&rec)?,
             ))
         }
         .await,
-        "nookrel.projects.members.list_changes" => async {
-            let args: ProjectUidArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, false)?;
-            if caller
-                .scoped_project_uid
-                .as_deref()
-                .is_some_and(|sp| sp != clean_puid)
-            {
-                return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+        "nookrel.projects.members.list_changes" => {
+            async {
+                let args: ProjectUidArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, false)?;
+                if caller
+                    .scoped_project_uid
+                    .as_deref()
+                    .is_some_and(|sp| sp != clean_puid)
+                {
+                    return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+                }
+                let Some(row) = caps.projects.iter().find(|p| p.project_uid == clean_puid) else {
+                    return Err(ExternalOpsError::NotFound("project not found".to_owned()));
+                };
+                if row.denies.iter().any(|d| d == "member_manage" || d == "*")
+                    || !row.grants.iter().any(|g| g == "member_manage")
+                {
+                    return Err(ExternalOpsError::CodedForbidden {
+                        code: "MEMBER_MANAGE_NOT_GRANTED",
+                        detail: "agent lacks explicit member_manage grant on this project"
+                            .to_owned(),
+                    });
+                }
+                let reqs = agent_mgmt
+                    .list_member_change_requests(clean_puid, Some(&caller.agent_uid))
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let n = reqs.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已返回 {n} 条项目成员变更申请"),
+                    format!("Returned {n} project member change request(s)"),
+                    json!({ "requests": serialize_data(&reqs)? }),
+                ))
             }
-            let Some(row) = caps.projects.iter().find(|p| p.project_uid == clean_puid) else {
-                return Err(ExternalOpsError::NotFound("project not found".to_owned()));
-            };
-            if row.denies.iter().any(|d| d == "member_manage" || d == "*")
-                || !row.grants.iter().any(|g| g == "member_manage")
-            {
-                return Err(ExternalOpsError::CodedForbidden {
-                    code: "MEMBER_MANAGE_NOT_GRANTED",
-                    detail: "agent lacks explicit member_manage grant on this project".to_owned(),
+            .await
+        }
+        "nookrel.agent.tasks.poll" => {
+            async {
+                let args: AgentTasksPollArgs = parse_args(tool_name, arguments)?;
+                let _ = external_ops.check_rate_limit(caller, now_override)?;
+                if let Some(ref puid) = args.project_uid
+                    && !puid.trim().is_empty()
+                {
+                    caps.enforce_delegated_project_access(caller, puid, false)?;
+                }
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
                 });
+                let mut items = agent_dispatch
+                    .poll_pending_dispatches(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        args.project_uid.as_deref(),
+                        args.limit,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                if caller.oauth_delegation_uid.is_some() {
+                    items.retain(|it| {
+                        caps.projects
+                            .iter()
+                            .any(|p| p.project_uid == it.project_uid)
+                    });
+                }
+                let n = items.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("轮询返回 {n} 条待接单任务"),
+                    format!("Polled {n} waiting_pickup agent task(s)"),
+                    json!({
+                        "items": serialize_data(&items)?,
+                        "poll_after_secs": DEFAULT_POLL_AFTER_SECS,
+                    }),
+                ))
             }
-            let reqs = agent_mgmt
-                .list_member_change_requests(clean_puid, Some(&caller.agent_uid))
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let n = reqs.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条项目成员变更申请"),
-                format!("Returned {n} project member change request(s)"),
-                json!({ "requests": serialize_data(&reqs)? }),
-            ))
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.poll" => async {
-            let args: AgentTasksPollArgs = parse_args(tool_name, arguments)?;
-            let _ = external_ops.check_rate_limit(caller, now_override)?;
-            if let Some(ref puid) = args.project_uid
-                && !puid.trim().is_empty()
-            {
-                caps.enforce_delegated_project_access(caller, puid, false)?;
-            }
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let mut items = agent_dispatch
-                .poll_pending_dispatches(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    args.project_uid.as_deref(),
-                    args.limit,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            if caller.oauth_delegation_uid.is_some() {
-                items.retain(|it| {
-                    caps.projects
-                        .iter()
-                        .any(|p| p.project_uid == it.project_uid)
+        "nookrel.agent.tasks.claim" => {
+            async {
+                let args: AgentTaskClaimArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
                 });
+                let receipt = agent_dispatch
+                    .claim_dispatch(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        args.holder_id.as_deref(),
+                        args.lease_ttl_secs,
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let gen_no = receipt.lease_generation;
+                let tuid = receipt.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
+                    request_id,
+                    format!("已原子认领任务 {tuid}（租约代次 {gen_no}）"),
+                    format!("Atomically claimed task {tuid} (lease generation {gen_no})"),
+                    serialize_data(&receipt)?,
+                ))
             }
-            let n = items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("轮询返回 {n} 条待接单任务"),
-                format!("Polled {n} waiting_pickup agent task(s)"),
-                json!({
-                    "items": serialize_data(&items)?,
-                    "poll_after_secs": DEFAULT_POLL_AFTER_SECS,
-                }),
-            ))
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.claim" => async {
-            let args: AgentTaskClaimArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let receipt = agent_dispatch
-                .claim_dispatch(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    args.holder_id.as_deref(),
-                    args.lease_ttl_secs,
+        "nookrel.agent.tasks.renew" => {
+            async {
+                let args: AgentTaskRenewArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
+                });
+                let receipt = agent_dispatch
+                    .renew_lease(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        &args.lease_token,
+                        args.lease_generation,
+                        args.lease_ttl_secs,
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let gen_no = receipt.lease_generation;
+                let tuid = receipt.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let gen_no = receipt.lease_generation;
-            let tuid = receipt.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已原子认领任务 {tuid}（租约代次 {gen_no}）"),
-                format!("Atomically claimed task {tuid} (lease generation {gen_no})"),
-                serialize_data(&receipt)?,
-            ))
+                    format!("已续期任务 {tuid} 租约（代次 {gen_no}）"),
+                    format!("Renewed task {tuid} lease (generation {gen_no})"),
+                    serialize_data(&receipt)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.renew" => async {
-            let args: AgentTaskRenewArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let receipt = agent_dispatch
-                .renew_lease(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    &args.lease_token,
-                    args.lease_generation,
-                    args.lease_ttl_secs,
+        "nookrel.agent.tasks.progress" => {
+            async {
+                let args: AgentTaskProgressArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
+                });
+                let detail = agent_dispatch
+                    .report_progress(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        &args.lease_token,
+                        args.lease_generation,
+                        args.percent,
+                        &args.summary,
+                        args.step_name.as_deref(),
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let pct = detail.progress_percent;
+                let tuid = detail.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let gen_no = receipt.lease_generation;
-            let tuid = receipt.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已续期任务 {tuid} 租约（代次 {gen_no}）"),
-                format!("Renewed task {tuid} lease (generation {gen_no})"),
-                serialize_data(&receipt)?,
-            ))
+                    format!("已上报任务 {tuid} 进度（{pct}%）"),
+                    format!("Reported task {tuid} progress ({pct}%)"),
+                    serialize_data(&detail)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.progress" => async {
-            let args: AgentTaskProgressArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let detail = agent_dispatch
-                .report_progress(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    &args.lease_token,
-                    args.lease_generation,
-                    args.percent,
-                    &args.summary,
-                    args.step_name.as_deref(),
+        "nookrel.agent.tasks.block" => {
+            async {
+                let args: AgentTaskBlockArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
+                });
+                let detail = agent_dispatch
+                    .report_blocked_or_failed(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        &args.lease_token,
+                        args.lease_generation,
+                        &args.kind,
+                        &args.reason,
+                        args.next_step.as_deref(),
+                        &args.missing_permissions,
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let tuid = detail.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let pct = detail.progress_percent;
-            let tuid = detail.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已上报任务 {tuid} 进度（{pct}%）"),
-                format!("Reported task {tuid} progress ({pct}%)"),
-                serialize_data(&detail)?,
-            ))
+                    format!("已上报任务 {tuid} 阻塞/失败状态并通知指派人"),
+                    format!("Reported task {tuid} blocked/failed and notified assigner"),
+                    serialize_data(&detail)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.block" => async {
-            let args: AgentTaskBlockArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let detail = agent_dispatch
-                .report_blocked_or_failed(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    &args.lease_token,
-                    args.lease_generation,
-                    &args.kind,
-                    &args.reason,
-                    args.next_step.as_deref(),
-                    &args.missing_permissions,
+        "nookrel.agent.tasks.pause_approval" => {
+            async {
+                let args: AgentTaskPauseApprovalArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
+                });
+                let detail = agent_dispatch
+                    .pause_for_approval(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        &args.lease_token,
+                        args.lease_generation,
+                        &args.approval_uid,
+                        args.summary.as_deref(),
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let tuid = detail.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let tuid = detail.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已上报任务 {tuid} 阻塞/失败状态并通知指派人"),
-                format!("Reported task {tuid} blocked/failed and notified assigner"),
-                serialize_data(&detail)?,
-            ))
+                    format!("任务 {tuid} 已进入审批等待并释放租约"),
+                    format!("Task {tuid} paused for approval and lease released"),
+                    serialize_data(&detail)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.pause_approval" => async {
-            let args: AgentTaskPauseApprovalArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let detail = agent_dispatch
-                .pause_for_approval(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    &args.lease_token,
-                    args.lease_generation,
-                    &args.approval_uid,
-                    args.summary.as_deref(),
+        "nookrel.agent.tasks.deliver" => {
+            async {
+                let args: AgentTaskDeliverArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, true)?;
+                let now = now_override.unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(0)
+                });
+                let res = agent_dispatch
+                    .submit_delivery(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        "mcp",
+                        clean_puid,
+                        args.task_uid.trim(),
+                        SubmitDeliveryInput {
+                            lease_token: args.lease_token,
+                            lease_generation: args.lease_generation,
+                            deliverable_links: args.deliverable_links,
+                            change_summary: args.change_summary,
+                            self_check_passed: args.self_check_passed,
+                        },
+                        request_id,
+                        now,
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let rev = res.delivery.revision_no;
+                let status = res.delivery.status.clone();
+                let tuid = res.delivery.task_uid.clone();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let tuid = detail.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("任务 {tuid} 已进入审批等待并释放租约"),
-                format!("Task {tuid} paused for approval and lease released"),
-                serialize_data(&detail)?,
-            ))
+                    format!("已提交任务 {tuid} 交付物 v{rev}（状态：{status}）"),
+                    format!("Submitted deliverable v{rev} for task {tuid} (status: {status})"),
+                    serialize_data(&res)?,
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.deliver" => async {
-            let args: AgentTaskDeliverArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, true)?;
-            let now = now_override.unwrap_or_else(|| {
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0)
-            });
-            let res = agent_dispatch
-                .submit_delivery(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    "mcp",
-                    clean_puid,
-                    args.task_uid.trim(),
-                    SubmitDeliveryInput {
-                        lease_token: args.lease_token,
-                        lease_generation: args.lease_generation,
-                        deliverable_links: args.deliverable_links,
-                        change_summary: args.change_summary,
-                        self_check_passed: args.self_check_passed,
-                    },
+        "nookrel.agent.tasks.deliveries.list" => {
+            async {
+                let args: AgentTaskDeliveriesListArgs = parse_args(tool_name, arguments)?;
+                let clean_puid = args.project_uid.trim();
+                caps.enforce_delegated_project_access(caller, clean_puid, false)?;
+                let items = agent_dispatch
+                    .list_deliveries_for_agent(
+                        &caller.agent_uid,
+                        caller.scoped_project_uid.as_deref(),
+                        clean_puid,
+                        args.task_uid.trim(),
+                    )
+                    .await
+                    .map_err(ExternalOpsError::from)?;
+                let n = items.len();
+                Ok(wrap_ok(
+                    tool_name,
+                    caller,
                     request_id,
-                    now,
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let rev = res.delivery.revision_no;
-            let status = res.delivery.status.clone();
-            let tuid = res.delivery.task_uid.clone();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已提交任务 {tuid} 交付物 v{rev}（状态：{status}）"),
-                format!("Submitted deliverable v{rev} for task {tuid} (status: {status})"),
-                serialize_data(&res)?,
-            ))
+                    format!("已返回 {n} 条任务交付记录"),
+                    format!("Returned {n} task delivery revision(s)"),
+                    json!({ "items": serialize_data(&items)? }),
+                ))
+            }
+            .await
         }
-        .await,
-        "nookrel.agent.tasks.deliveries.list" => async {
-            let args: AgentTaskDeliveriesListArgs = parse_args(tool_name, arguments)?;
-            let clean_puid = args.project_uid.trim();
-            caps.enforce_delegated_project_access(caller, clean_puid, false)?;
-            let items = agent_dispatch
-                .list_deliveries_for_agent(
-                    &caller.agent_uid,
-                    caller.scoped_project_uid.as_deref(),
-                    clean_puid,
-                    args.task_uid.trim(),
-                )
-                .await
-                .map_err(ExternalOpsError::from)?;
-            let n = items.len();
-            Ok(wrap_ok(
-                tool_name,
-                caller,
-                request_id,
-                format!("已返回 {n} 条任务交付记录"),
-                format!("Returned {n} task delivery revision(s)"),
-                json!({ "items": serialize_data(&items)? }),
-            ))
-        }
-        .await,
         _ => return None,
     };
     Some(res)

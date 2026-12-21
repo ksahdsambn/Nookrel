@@ -9,9 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
-use nookrel_adapters::ai_autofill::{
-    AiAutofillError, ConfigureAutofillInput, RunAutofillInput,
-};
+use nookrel_adapters::ai_autofill::{AiAutofillError, ConfigureAutofillInput, RunAutofillInput};
 use nookrel_adapters::observability::redact_secrets;
 use nookrel_adapters::tables::TableError;
 use serde_json::json;
@@ -45,9 +43,13 @@ pub(crate) fn map_autofill_err(err: AiAutofillError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiAutofillError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiAutofillError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiAutofillError::InvalidInput(m) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INPUT",
@@ -94,13 +96,9 @@ pub(crate) fn map_autofill_err(err: AiAutofillError, rid: String) -> Response {
             )
                 .into_response(),
         ),
-        AiAutofillError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiAutofillError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiAutofillError::Table(e) => match e {
             TableError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
@@ -109,9 +107,13 @@ pub(crate) fn map_autofill_err(err: AiAutofillError, rid: String) -> Response {
                 m,
                 rid,
             ),
-            TableError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            TableError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             TableError::Conflict(m) => {
                 api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
             }
@@ -191,7 +193,13 @@ async fn get_autofill_config(
 
     match services
         .ai_autofill
-        .get_autofill_config(&active.user_uid, is_root, &project_uid, &table_uid, &field_uid)
+        .get_autofill_config(
+            &active.user_uid,
+            is_root,
+            &project_uid,
+            &table_uid,
+            &field_uid,
+        )
         .await
     {
         Ok(config) => with_private_headers(
@@ -348,7 +356,13 @@ async fn list_autofill_states(
 
     match services
         .ai_autofill
-        .list_autofill_states(&active.user_uid, is_root, &project_uid, &table_uid, &field_uid)
+        .list_autofill_states(
+            &active.user_uid,
+            is_root,
+            &project_uid,
+            &table_uid,
+            &field_uid,
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::OK, Json(res)).into_response()),

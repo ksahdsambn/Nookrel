@@ -261,8 +261,7 @@ impl ObjectGcService {
                          WHERE f.deleted_at_ms IS NULL",
                     )?;
                     for r in stmt.query_map([], |row| row.get::<_, String>(0))? {
-                        sets.business_and_history
-                            .insert(r?.to_ascii_lowercase());
+                        sets.business_and_history.insert(r?.to_ascii_lowercase());
                     }
                 }
                 // Also protect derived dependencies
@@ -270,8 +269,7 @@ impl ObjectGcService {
                     conn.prepare("SELECT DISTINCT checksum_blake3 FROM file_derived_deps")
                 {
                     for r in stmt.query_map([], |row| row.get::<_, String>(0))? {
-                        sets.business_and_history
-                            .insert(r?.to_ascii_lowercase());
+                        sets.business_and_history.insert(r?.to_ascii_lowercase());
                     }
                 }
 
@@ -319,7 +317,9 @@ impl ObjectGcService {
                      JOIN file_upload_sessions s ON s.session_uid = c.session_uid
                      WHERE s.status = 'open' AND s.expires_at_ms >= ?1",
                 ) {
-                    for r in stmt.query_map(params![effective_now], |row| row.get::<_, String>(0))? {
+                    for r in
+                        stmt.query_map(params![effective_now], |row| row.get::<_, String>(0))?
+                    {
                         sets.staging_uploads.insert(r?.to_ascii_lowercase());
                     }
                 }
@@ -338,9 +338,9 @@ impl ObjectGcService {
                         extract_hex64_tokens(&chk, &mut sets.active_jobs);
                     }
                 }
-                if let Ok(mut stmt) = conn.prepare(
-                    "SELECT manifest_sha256, package_sha256 FROM project_export_packages",
-                ) {
+                if let Ok(mut stmt) = conn
+                    .prepare("SELECT manifest_sha256, package_sha256 FROM project_export_packages")
+                {
                     for r in stmt.query_map([], |row| {
                         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
                     })? {
@@ -383,8 +383,12 @@ impl ObjectGcService {
                             sets.backup_manifest_paths
                                 .push(PathBuf::from(local_p.trim()).join("manifest.json"));
                         }
-                        sets.backup_manifest_paths
-                            .push(effective_bak_root.join("points").join(&bid).join("manifest.json"));
+                        sets.backup_manifest_paths.push(
+                            effective_bak_root
+                                .join("points")
+                                .join(&bid)
+                                .join("manifest.json"),
+                        );
                     }
                 }
 
@@ -398,7 +402,8 @@ impl ObjectGcService {
                 && let Ok(man) = serde_json::from_slice::<BackupPointManifest>(&bytes)
             {
                 for b in man.file_blobs {
-                    refs.backup_manifests.insert(b.blake3_hex.to_ascii_lowercase());
+                    refs.backup_manifests
+                        .insert(b.blake3_hex.to_ascii_lowercase());
                 }
             }
         }

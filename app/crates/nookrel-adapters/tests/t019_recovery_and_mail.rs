@@ -132,7 +132,10 @@ async fn c01_mail_free_admin_reset_forced_change_reauth_and_unverified_email_blo
     assert!(!ses2.principal.must_change_password);
 
     // 3. Identifier change requires recent re-auth
-    let active2 = sessions.validate_session(&ses2.raw_token, 500_000).await.unwrap();
+    let active2 = sessions
+        .validate_session(&ses2.raw_token, 500_000)
+        .await
+        .unwrap();
     assert_eq!(
         rec.change_identifier_with_reauth(
             &active2,
@@ -146,10 +149,20 @@ async fn c01_mail_free_admin_reset_forced_change_reauth_and_unverified_email_blo
         Err(RecoveryError::Session(SessionError::ReauthRequired))
     );
     sessions
-        .reauthenticate(&auth, &active2, "reauth-id", "NewStrongPass#2026", "10.0.0.1", 500_000)
+        .reauthenticate(
+            &auth,
+            &active2,
+            "reauth-id",
+            "NewStrongPass#2026",
+            "10.0.0.1",
+            500_000,
+        )
         .await
         .unwrap();
-    let refreshed2 = sessions.validate_session(&ses2.raw_token, 500_100).await.unwrap();
+    let refreshed2 = sessions
+        .validate_session(&ses2.raw_token, 500_100)
+        .await
+        .unwrap();
     rec.change_identifier_with_reauth(
         &refreshed2,
         "id-chg-ok",
@@ -175,7 +188,9 @@ async fn c01_mail_free_admin_reset_forced_change_reauth_and_unverified_email_blo
         .await
         .unwrap();
     assert!(!mailed);
-    rec.confirm_email_verification(&vtok, 502_500).await.unwrap();
+    rec.confirm_email_verification(&vtok, 502_500)
+        .await
+        .unwrap();
 
     let ResetRequestOutcome::Issued {
         raw_token: rst_tok,
@@ -240,7 +255,9 @@ async fn start_loopback_mock_smtp() -> (u16, Arc<Mutex<Vec<String>>>) {
                                 }
                             } else if line.starts_with("DATA") {
                                 in_data = true;
-                                let _ = w.write_all(b"354 End data with <CR><LF>.<CR><LF>\r\n").await;
+                                let _ = w
+                                    .write_all(b"354 End data with <CR><LF>.<CR><LF>\r\n")
+                                    .await;
                             } else if line.starts_with("QUIT") {
                                 let _ = w.write_all(b"221 Bye\r\n").await;
                                 break;
@@ -335,11 +352,17 @@ async fn c02_bilingual_smtp_invite_and_reset_for_known_and_unknown_recipients() 
     let rec = AccountRecoveryService::new(pool.clone(), hasher, sessions, Some(smtp_cfg));
 
     // Verify both known users' emails via SMTP
-    let (v_zh, m1) = rec.request_email_verification(u_zh.id, 900_000, 1_000).await.unwrap();
+    let (v_zh, m1) = rec
+        .request_email_verification(u_zh.id, 900_000, 1_000)
+        .await
+        .unwrap();
     assert!(m1);
     rec.confirm_email_verification(&v_zh, 1_500).await.unwrap();
 
-    let (v_en, m2) = rec.request_email_verification(u_en.id, 900_000, 2_000).await.unwrap();
+    let (v_en, m2) = rec
+        .request_email_verification(u_en.id, 900_000, 2_000)
+        .await
+        .unwrap();
     assert!(m2);
     rec.confirm_email_verification(&v_en, 2_500).await.unwrap();
 
@@ -352,16 +375,30 @@ async fn c02_bilingual_smtp_invite_and_reset_for_known_and_unknown_recipients() 
         .request_password_reset_by_email("en-user@nookrel.test", 1_800_000, 3_500)
         .await
         .unwrap();
-    assert!(matches!(r_zh, ResetRequestOutcome::Issued { mailed: true, ref locale, .. } if locale == "zh-CN"));
-    assert!(matches!(r_en, ResetRequestOutcome::Issued { mailed: true, ref locale, .. } if locale == "en"));
+    assert!(
+        matches!(r_zh, ResetRequestOutcome::Issued { mailed: true, ref locale, .. } if locale == "zh-CN")
+    );
+    assert!(
+        matches!(r_en, ResetRequestOutcome::Issued { mailed: true, ref locale, .. } if locale == "en")
+    );
 
     // Unknown invited recipients receive bilingual invite emails with identical invite path & expiry
     let m_inv_zh = rec
-        .send_invite_email("guest-zh@nookrel.test", "/invite/tok-same-123", Some("zh-CN"), 60)
+        .send_invite_email(
+            "guest-zh@nookrel.test",
+            "/invite/tok-same-123",
+            Some("zh-CN"),
+            60,
+        )
         .await
         .unwrap();
     let m_inv_en = rec
-        .send_invite_email("guest-en@nookrel.test", "/invite/tok-same-123", Some("en"), 60)
+        .send_invite_email(
+            "guest-en@nookrel.test",
+            "/invite/tok-same-123",
+            Some("en"),
+            60,
+        )
         .await
         .unwrap();
     assert_eq!(m_inv_zh.locale, "zh-CN");
@@ -372,10 +409,22 @@ async fn c02_bilingual_smtp_invite_and_reset_for_known_and_unknown_recipients() 
     if let Some(cap) = mock_capture {
         let msgs = cap.lock().await;
         assert_eq!(msgs.len(), 6); // 2 verify + 2 reset + 2 invite
-        assert!(msgs.iter().any(|m| m.contains("X-Nookrel-Locale: zh-CN") && m.contains("邀请加入 Nookrel 团队")));
-        assert!(msgs.iter().any(|m| m.contains("X-Nookrel-Locale: en") && m.contains("You are invited to join Nookrel")));
-        assert!(msgs.iter().any(|m| m.contains("X-Nookrel-Locale: zh-CN") && m.contains("重置您的 Nookrel 登录密码")));
-        assert!(msgs.iter().any(|m| m.contains("X-Nookrel-Locale: en") && m.contains("Reset your Nookrel password")));
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("X-Nookrel-Locale: zh-CN")
+                    && m.contains("邀请加入 Nookrel 团队"))
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("X-Nookrel-Locale: en")
+                && m.contains("You are invited to join Nookrel"))
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("X-Nookrel-Locale: zh-CN")
+                && m.contains("重置您的 Nookrel 登录密码"))
+        );
+        assert!(msgs.iter().any(
+            |m| m.contains("X-Nookrel-Locale: en") && m.contains("Reset your Nookrel password")
+        ));
     }
 
     let _ = fs::remove_dir_all(&dir);

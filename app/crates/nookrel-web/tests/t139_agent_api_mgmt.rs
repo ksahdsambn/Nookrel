@@ -313,11 +313,23 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
         .as_array()
         .expect("issued_tokens_once");
     assert_eq!(issued.len(), 2);
-    let rest_tok_obj = issued.iter().find(|t| t["channel"] == "rest").expect("rest");
+    let rest_tok_obj = issued
+        .iter()
+        .find(|t| t["channel"] == "rest")
+        .expect("rest");
     let mcp_tok_obj = issued.iter().find(|t| t["channel"] == "mcp").expect("mcp");
-    let rest_uid = rest_tok_obj["token_uid"].as_str().expect("rest uid").to_owned();
-    let rest_raw = rest_tok_obj["raw_token_once"].as_str().expect("rest raw").to_owned();
-    let mcp_raw = mcp_tok_obj["raw_token_once"].as_str().expect("mcp raw").to_owned();
+    let rest_uid = rest_tok_obj["token_uid"]
+        .as_str()
+        .expect("rest uid")
+        .to_owned();
+    let rest_raw = rest_tok_obj["raw_token_once"]
+        .as_str()
+        .expect("rest raw")
+        .to_owned();
+    let mcp_raw = mcp_tok_obj["raw_token_once"]
+        .as_str()
+        .expect("mcp raw")
+        .to_owned();
 
     // 3. Re-read detailed list, single detail, and API overview -> NEVER echo plaintext secrets!
     for url in [
@@ -333,7 +345,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
             .expect("get url");
         assert_eq!(r.status().as_u16(), 200, "url={url}");
         assert_eq!(
-            r.headers().get("cache-control").and_then(|v| v.to_str().ok()),
+            r.headers()
+                .get("cache-control")
+                .and_then(|v| v.to_str().ok()),
             Some("private, no-store, max-age=0")
         );
         let text = r.text().await.expect("body text");
@@ -381,7 +395,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
     assert_eq!(cfg_body["approval_policy"], "manual_all");
 
     let tc_resp = client
-        .post(format!("{origin}/api/v1/agents/{agent_uid}/test-connection"))
+        .post(format!(
+            "{origin}/api/v1/agents/{agent_uid}/test-connection"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -446,7 +462,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
 
     // 6. Isolated token lifecycle over HTTP: rotate -> single-channel revoke -> reissue
     let rot_resp = client
-        .post(format!("{origin}/api/v1/agents/{agent_uid}/tokens/{rest_uid}/rotate"))
+        .post(format!(
+            "{origin}/api/v1/agents/{agent_uid}/tokens/{rest_uid}/rotate"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -458,7 +476,10 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
     assert_eq!(rot_resp.status().as_u16(), 201);
     let rot_body = resp_json(rot_resp).await;
     let rot_uid = rot_body["token_uid"].as_str().expect("rot uid").to_owned();
-    let rot_raw = rot_body["raw_token_once"].as_str().expect("rot raw").to_owned();
+    let rot_raw = rot_body["raw_token_once"]
+        .as_str()
+        .expect("rot raw")
+        .to_owned();
 
     // Old REST key -> 401; rotated REST key -> 200
     let old_meta = client
@@ -479,7 +500,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
 
     // Single-channel revoke of rotated REST key -> REST 401, MCP STILL 200!
     let rev_resp = client
-        .post(format!("{origin}/api/v1/agents/{agent_uid}/tokens/{rot_uid}/revoke"))
+        .post(format!(
+            "{origin}/api/v1/agents/{agent_uid}/tokens/{rot_uid}/revoke"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -527,7 +550,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
 
     // Lost-key reissue -> brand new working REST key!
     let reiss_resp = client
-        .post(format!("{origin}/api/v1/agents/{agent_uid}/tokens/{rot_uid}/reissue"))
+        .post(format!(
+            "{origin}/api/v1/agents/{agent_uid}/tokens/{rot_uid}/reissue"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -626,7 +651,10 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
         .await
         .expect("rest ceil");
     assert_eq!(rest_ceil.status().as_u16(), 403);
-    assert_eq!(resp_json(rest_ceil).await["code"], "AGENT_ROLE_CEILING_EXCEEDED");
+    assert_eq!(
+        resp_json(rest_ceil).await["code"],
+        "AGENT_ROLE_CEILING_EXCEEDED"
+    );
 
     // REST negative: self-modify -> 403 AGENT_SELF_OR_AGENT_AUTH_FORBIDDEN
     let rest_self = client
@@ -694,7 +722,10 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
         .expect("rest list");
     assert_eq!(rest_list.status().as_u16(), 200);
     let rest_list_body = resp_json(rest_list).await;
-    assert_eq!(rest_list_body["requests"].as_array().expect("reqs").len(), 1);
+    assert_eq!(
+        rest_list_body["requests"].as_array().expect("reqs").len(),
+        1
+    );
 
     // MCP POST /mcp tools/call request_change for bob -> pending_confirmation
     let mcp_add = client
@@ -783,7 +814,10 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
         .expect("pa changes");
     assert_eq!(pa_changes.status().as_u16(), 200);
     let pa_changes_body = resp_json(pa_changes).await;
-    assert_eq!(pa_changes_body["requests"].as_array().expect("reqs").len(), 2);
+    assert_eq!(
+        pa_changes_body["requests"].as_array().expect("reqs").len(),
+        2
+    );
 
     let human_app = client
         .post(format!(
@@ -875,7 +909,9 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
         .expect("oauth exch");
 
     let emg_resp = client
-        .post(format!("{origin}/api/v1/agents/{agent_uid}/emergency-revoke"))
+        .post(format!(
+            "{origin}/api/v1/agents/{agent_uid}/emergency-revoke"
+        ))
         .header("Cookie", &root_cookie)
         .header("Origin", &origin)
         .header("X-CSRF-Token", &root_csrf)
@@ -905,7 +941,10 @@ async fn t139_full_http_agent_mgmt_api_overview_and_allowlisted_member_flow() {
 
     let dead_oauth = client
         .post(format!("{origin}/mcp"))
-        .header("Authorization", format!("Bearer {}", oauth_tok.access_token))
+        .header(
+            "Authorization",
+            format!("Bearer {}", oauth_tok.access_token),
+        )
         .header("Content-Type", "application/json")
         .body(json!({ "jsonrpc": "2.0", "id": 10, "method": "ping", "params": {} }).to_string())
         .send()

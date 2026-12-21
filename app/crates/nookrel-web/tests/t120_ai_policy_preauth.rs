@@ -218,7 +218,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -232,7 +236,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -434,7 +441,14 @@ async fn t120_ai_policy_preauth_precedence_and_zero_writes() {
     let _doc = h
         .services
         .documents
-        .create_document(&puid, pa_id, &pa_uid, "Immutable Spec", Vec::new(), now_ms())
+        .create_document(
+            &puid,
+            pa_id,
+            &pa_uid,
+            "Immutable Spec",
+            Vec::new(),
+            now_ms(),
+        )
         .await
         .expect("seed doc");
 
@@ -590,7 +604,10 @@ async fn t120_ai_policy_preauth_precedence_and_zero_writes() {
         )
         .await;
     assert_eq!(st, StatusCode::OK, "body={adj1}");
-    assert_eq!(adj1["adjudication"]["decision"], "auto_commit_pre_authorized");
+    assert_eq!(
+        adj1["adjudication"]["decision"],
+        "auto_commit_pre_authorized"
+    );
     assert_eq!(adj1["adjudication"]["reason_code"], "PRE_AUTHORIZED");
     assert_eq!(adj1["adjudication"]["preauth_uid"], preauth1_uid);
     assert_eq!(adj1["adjudication"]["verification_required"], true);

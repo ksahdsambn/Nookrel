@@ -158,10 +158,7 @@ fn compute_unique_key(
     let mut parts = Vec::with_capacity(unique_cols.len());
     let mut any_non_empty = false;
     for col in unique_cols {
-        let p = values
-            .get(col)
-            .map(value_to_key_part)
-            .unwrap_or_default();
+        let p = values.get(col).map(value_to_key_part).unwrap_or_default();
         if !p.is_empty() {
             any_non_empty = true;
         }
@@ -250,13 +247,7 @@ pub fn build_import_change_plan(
             .as_deref()
             .and_then(|uid| existing_tables.get(uid));
 
-        let rplan = build_region_plan(
-            rmap,
-            inspected,
-            existing_snap,
-            explicit_formula_policy,
-            req,
-        );
+        let rplan = build_region_plan(rmap, inspected, existing_snap, explicit_formula_policy, req);
         total_summary.read_count += rplan.summary.read_count;
         total_summary.create_count += rplan.summary.create_count;
         total_summary.update_count += rplan.summary.update_count;
@@ -344,13 +335,7 @@ pub fn build_xlsx_file_import_change_plan(
             .target_table_uid
             .as_deref()
             .and_then(|uid| existing_tables.get(uid));
-        let rplan = build_region_plan(
-            rmap,
-            inspected,
-            existing_snap,
-            explicit_formula_policy,
-            req,
-        );
+        let rplan = build_region_plan(rmap, inspected, existing_snap, explicit_formula_policy, req);
         total_summary.read_count += rplan.summary.read_count;
         total_summary.create_count += rplan.summary.create_count;
         total_summary.update_count += rplan.summary.update_count;
@@ -415,11 +400,7 @@ pub fn evaluate_csv_record_for_plan(
         if raw_s.trim() == req.clear_token || raw_s.trim().is_empty() {
             parsed_values.insert(col.target_field_name.clone(), serde_json::Value::Null);
         } else {
-            match parse_typed_value(
-                raw_s,
-                &col.target_field_type,
-                col.currency_code.as_deref(),
-            ) {
+            match parse_typed_value(raw_s, &col.target_field_type, col.currency_code.as_deref()) {
                 Ok(v) => {
                     parsed_values.insert(col.target_field_name.clone(), v);
                 }
@@ -775,7 +756,11 @@ pub fn build_csv_streaming_import_change_plan(
                 &existing_by_key,
                 &mut seen_source_keys,
                 req,
-                if region_streaming { None } else { Some(&mut items) },
+                if region_streaming {
+                    None
+                } else {
+                    Some(&mut items)
+                },
             );
 
             // Feed deterministic streaming hash
@@ -1038,11 +1023,8 @@ fn build_region_plan(
             if raw_s.trim() == req.clear_token || raw_s.trim().is_empty() {
                 parsed_values.insert(col.target_field_name.clone(), serde_json::Value::Null);
             } else {
-                match parse_typed_value(
-                    raw_s,
-                    &col.target_field_type,
-                    col.currency_code.as_deref(),
-                ) {
+                match parse_typed_value(raw_s, &col.target_field_type, col.currency_code.as_deref())
+                {
                     Ok(v) => {
                         parsed_values.insert(col.target_field_name.clone(), v);
                     }
@@ -1287,8 +1269,7 @@ fn build_region_plan(
             "create" => summary.create_count += 1,
             "update" => {
                 summary.update_count += 1;
-                if let (Some(ruid), Some(ver)) =
-                    (&it.target_record_uid, it.expected_record_version)
+                if let (Some(ruid), Some(ver)) = (&it.target_record_uid, it.expected_record_version)
                 {
                     pre_overwrite_snapshots.push(PreOverwriteSnapshot {
                         record_uid: ruid.clone(),

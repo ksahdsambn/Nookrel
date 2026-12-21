@@ -115,8 +115,14 @@ async fn c01_last_admin_protection_concurrent_removal_and_disable_revocation() {
         Err(GovernanceError::Forbidden)
     );
     assert_eq!(
-        gov.disable_user(&member.user_uid, surviving_admin_id, "dis-nonadm", "nope", 1_070)
-            .await,
+        gov.disable_user(
+            &member.user_uid,
+            surviving_admin_id,
+            "dis-nonadm",
+            "nope",
+            1_070
+        )
+        .await,
         Err(GovernanceError::Forbidden)
     );
 

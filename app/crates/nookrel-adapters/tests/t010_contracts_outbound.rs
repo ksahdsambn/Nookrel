@@ -62,9 +62,11 @@ fn c02_idempotency_cursor_pagination_and_version_conflict() {
     )
     .unwrap();
     let inst_id: i64 = conn
-        .query_row("SELECT id FROM instances WHERE instance_uid='i1'", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT id FROM instances WHERE instance_uid='i1'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
 
     // 1. Idempotency: first executes, duplicate replays without executing action, different hash conflicts, expired re-executes
@@ -78,7 +80,10 @@ fn c02_idempotency_cursor_pagination_and_version_conflict() {
         Ok("{\"created\":\"item-0\"}".to_owned())
     })
     .unwrap();
-    assert_eq!(r1, IdempotentOutcome::Executed("{\"created\":\"item-0\"}".to_owned()));
+    assert_eq!(
+        r1,
+        IdempotentOutcome::Executed("{\"created\":\"item-0\"}".to_owned())
+    );
     assert_eq!(executions, 1);
 
     let r2 = execute_idempotent(&mut conn, "kv.create", "k-1", "hash-a", 1010, 60, |_tx| {
@@ -86,13 +91,24 @@ fn c02_idempotency_cursor_pagination_and_version_conflict() {
         Ok("should-not-run".to_owned())
     })
     .unwrap();
-    assert_eq!(r2, IdempotentOutcome::Replayed("{\"created\":\"item-0\"}".to_owned()));
+    assert_eq!(
+        r2,
+        IdempotentOutcome::Replayed("{\"created\":\"item-0\"}".to_owned())
+    );
     assert_eq!(executions, 1);
 
-    let r_conflict = execute_idempotent(&mut conn, "kv.create", "k-1", "hash-DIFFERENT", 1020, 60, |_tx| {
-        executions += 1;
-        Ok("no".to_owned())
-    })
+    let r_conflict = execute_idempotent(
+        &mut conn,
+        "kv.create",
+        "k-1",
+        "hash-DIFFERENT",
+        1020,
+        60,
+        |_tx| {
+            executions += 1;
+            Ok("no".to_owned())
+        },
+    )
     .unwrap();
     assert_eq!(r_conflict, IdempotentOutcome::Conflict);
     assert_eq!(executions, 1);
@@ -103,11 +119,17 @@ fn c02_idempotency_cursor_pagination_and_version_conflict() {
         Ok("{\"re\":\"ok\"}".to_owned())
     })
     .unwrap();
-    assert_eq!(r_exp, IdempotentOutcome::Executed("{\"re\":\"ok\"}".to_owned()));
+    assert_eq!(
+        r_exp,
+        IdempotentOutcome::Executed("{\"re\":\"ok\"}".to_owned())
+    );
     assert_eq!(executions, 2);
 
     // 2. Version conflict: expected 1 succeeds (-> 2), stale expected 1 returns VersionConflict(Some(2))
-    assert_eq!(update_kv_checked(&mut conn, "item-0", "v1", 1).unwrap(), Ok(2));
+    assert_eq!(
+        update_kv_checked(&mut conn, "item-0", "v1", 1).unwrap(),
+        Ok(2)
+    );
     assert_eq!(
         update_kv_checked(&mut conn, "item-0", "stale", 1).unwrap(),
         Err((ErrorCode::VersionConflict, Some(2)))
@@ -184,7 +206,9 @@ fn c03_default_deny_outbound_and_redirect_ssrf_guard() {
         Err(OutboundError::PrivateIpForbidden(_))
     ));
     // Approved private target allows RFC1918, but ALWAYS blocks cloud metadata 169.254.169.254
-    assert!(validate_outbound_target("https://llm.internal.local:8443/v1", &[rfc1918], &policy).is_ok());
+    assert!(
+        validate_outbound_target("https://llm.internal.local:8443/v1", &[rfc1918], &policy).is_ok()
+    );
     assert!(matches!(
         validate_outbound_target("https://llm.internal.local:8443/v1", &[metadata], &policy),
         Err(OutboundError::MetadataEndpointForbidden(_))

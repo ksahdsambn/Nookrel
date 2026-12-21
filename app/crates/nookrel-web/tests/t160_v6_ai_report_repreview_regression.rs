@@ -123,7 +123,10 @@ async fn t160_v6_ai_report_preview_repreview_and_refresh_zero_double_count() {
     )
     .await;
     assert_eq!(st_p, StatusCode::CREATED);
-    let puid = proj_v["project"]["project_uid"].as_str().unwrap().to_owned();
+    let puid = proj_v["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st_t, tbl_v, _) = send_json(
         &app,
@@ -143,23 +146,21 @@ async fn t160_v6_ai_report_preview_repreview_and_refresh_zero_double_count() {
     assert_eq!(st_t, StatusCode::CREATED, "tbl={tbl_v}");
     let tuid = tbl_v["table"]["table_uid"].as_str().unwrap().to_owned();
     let fields = tbl_v["table"]["fields"].as_array().unwrap();
-    let f_item = fields
-        .iter()
-        .find(|f| f["name"] == "item")
-        .unwrap()["field_uid"]
+    let f_item = fields.iter().find(|f| f["name"] == "item").unwrap()["field_uid"]
         .as_str()
         .unwrap()
         .to_owned();
-    let f_amt = fields
-        .iter()
-        .find(|f| f["name"] == "amount")
-        .unwrap()["field_uid"]
+    let f_amt = fields.iter().find(|f| f["name"] == "amount").unwrap()["field_uid"]
         .as_str()
         .unwrap()
         .to_owned();
 
     let mut rec_uids = Vec::new();
-    for (name, amt) in [("Host", "100.00"), ("Compute", "400.00"), ("Backup", "200.00")] {
+    for (name, amt) in [
+        ("Host", "100.00"),
+        ("Compute", "400.00"),
+        ("Backup", "200.00"),
+    ] {
         let (st_r, rv, _) = send_json(
             &app,
             Method::POST,
@@ -206,7 +207,10 @@ async fn t160_v6_ai_report_preview_repreview_and_refresh_zero_double_count() {
     let (st_patch, _, _) = send_json(
         &app,
         Method::PATCH,
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{}", rec_uids[2]),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/records/{}",
+            rec_uids[2]
+        ),
         Some(&cookie),
         Some(&csrf),
         Some(json!({
@@ -270,7 +274,10 @@ async fn t160_v6_ai_report_preview_repreview_and_refresh_zero_double_count() {
     )
     .await;
     assert_eq!(st_sub, StatusCode::OK, "submit={sub_v}");
-    let apr_uid = sub_v["approval"]["approval_uid"].as_str().unwrap().to_owned();
+    let apr_uid = sub_v["approval"]["approval_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st_apr, apr_v, _) = send_json(
         &app,
@@ -315,7 +322,10 @@ async fn t160_v6_ai_report_preview_repreview_and_refresh_zero_double_count() {
     let (st_patch2, _, _) = send_json(
         &app,
         Method::PATCH,
-        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{}", rec_uids[2]),
+        &format!(
+            "/api/v1/projects/{puid}/tables/{tuid}/records/{}",
+            rec_uids[2]
+        ),
         Some(&cookie),
         Some(&csrf),
         Some(json!({

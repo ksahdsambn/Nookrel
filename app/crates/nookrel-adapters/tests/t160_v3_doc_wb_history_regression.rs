@@ -14,9 +14,7 @@ use nookrel_adapters::ai_approvals::{AiApprovalService, ApprovePlanInput};
 use nookrel_adapters::ai_change_plans::{
     AiChangePlanService, CreateChangePlanInput, CreateChangePlanItemInput,
 };
-use nookrel_adapters::ai_execution::{
-    AiExecutionService, AiRunStatus, CreateRunInput,
-};
+use nookrel_adapters::ai_execution::{AiExecutionService, AiRunStatus, CreateRunInput};
 use nookrel_adapters::ai_policy::AiPolicyService;
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::documents::{DocBlockInput, DocumentService};
@@ -29,9 +27,7 @@ use nookrel_adapters::tables::{CreateFieldInput, TableService};
 use nookrel_adapters::workbook_csv::import_csv_to_sheet;
 use nookrel_adapters::workbook_jobs::{WorkbookJobPayload, WorkbookJobService};
 use nookrel_adapters::workbook_xlsx_io::{export_workbook_xlsx, import_xlsx_workbook};
-use nookrel_adapters::workbooks::{
-    CellPatchInput, WorkbookService, workbook_resource_key,
-};
+use nookrel_adapters::workbooks::{CellPatchInput, WorkbookService, workbook_resource_key};
 use nookrel_domain::workbook_calc::DateSystem;
 use rusqlite::params;
 use serde_json::{Map, Value, json};
@@ -156,7 +152,11 @@ async fn execute_approved_item(
         )
         .await
         .expect("execute run");
-    assert_eq!(run.status, AiRunStatus::Succeeded, "run {tag} failed: {run:?}");
+    assert_eq!(
+        run.status,
+        AiRunStatus::Succeeded,
+        "run {tag} failed: {run:?}"
+    );
     run
 }
 
@@ -331,7 +331,15 @@ async fn ai_doc_create_patch_update_rollback_and_template_preserve_diff_restore(
         .await
         .expect("acquire doc lease");
     let restored = docs
-        .restore_version(&doc.doc_uid, admin_id, admin_uid, &lease.lease_token, 2, 1, now + 20)
+        .restore_version(
+            &doc.doc_uid,
+            admin_id,
+            admin_uid,
+            &lease.lease_token,
+            2,
+            1,
+            now + 20,
+        )
         .await
         .expect("restore v1->v3");
     assert_eq!(restored.version_no, 3);
@@ -599,9 +607,18 @@ async fn ai_table_record_update_and_rollback_sync_index_history_and_formula() {
         })
         .await
         .expect("read post-update state");
-    assert_eq!(total_after_upd, 50.0, "formula MUST recalc after AI tbl_record update");
-    assert_eq!(idx_after_upd, 5, "typed index MUST sync after AI tbl_record update");
-    assert!(hist_cnt_upd >= 1, "record history MUST append after AI tbl_record update");
+    assert_eq!(
+        total_after_upd, 50.0,
+        "formula MUST recalc after AI tbl_record update"
+    );
+    assert_eq!(
+        idx_after_upd, 5,
+        "typed index MUST sync after AI tbl_record update"
+    );
+    assert!(
+        hist_cnt_upd >= 1,
+        "record history MUST append after AI tbl_record update"
+    );
 
     let rolled = execution
         .restore_run_batch(admin_uid, true, "req-rb-tbl", &puid, &upd_run.run_uid, None)
@@ -646,9 +663,18 @@ async fn ai_table_record_update_and_rollback_sync_index_history_and_formula() {
         })
         .await
         .expect("read post-rollback state");
-    assert_eq!(total_after_rb, 20.0, "formula MUST recalc after AI tbl_record rollback");
-    assert_eq!(idx_after_rb, 2, "typed index MUST sync after AI tbl_record rollback");
-    assert!(hist_cnt_rb > hist_cnt_upd, "record history MUST append on rollback");
+    assert_eq!(
+        total_after_rb, 20.0,
+        "formula MUST recalc after AI tbl_record rollback"
+    );
+    assert_eq!(
+        idx_after_rb, 2,
+        "typed index MUST sync after AI tbl_record rollback"
+    );
+    assert!(
+        hist_cnt_rb > hist_cnt_upd,
+        "record history MUST append on rollback"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -759,7 +785,13 @@ async fn workbook_xlsx_csv_and_bg_recalc_versions_restore_cleanly() {
     let wb_uid = imported.workbook.workbook_uid.clone();
     let sheet_uid = imported.workbook.sheets[0].sheet_uid.clone();
     let lease = edit_lock
-        .acquire_lease(&workbook_resource_key(&wb_uid), admin_uid, "human", 60_000, now + 15)
+        .acquire_lease(
+            &workbook_resource_key(&wb_uid),
+            admin_uid,
+            "human",
+            60_000,
+            now + 15,
+        )
         .await
         .expect("imported wb lease");
     wb_svc

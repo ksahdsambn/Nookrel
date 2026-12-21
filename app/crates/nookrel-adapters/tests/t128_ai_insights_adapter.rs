@@ -256,9 +256,9 @@ async fn t128_home_summary_isolation_sources_and_preview_conversions() {
     assert_eq!(sum.kind, "home_summary");
     assert_eq!(sum.project_uid, proj_a.project_uid);
     assert!(
-        sum.source_versions
-            .iter()
-            .any(|s| s.resource_kind == "task" && s.resource_uid == "tsk-alpha-blk" && s.version == 2)
+        sum.source_versions.iter().any(|s| s.resource_kind == "task"
+            && s.resource_uid == "tsk-alpha-blk"
+            && s.version == 2)
     );
     // Zero cross-project leakage from Project Beta!
     let serialized = serde_json::to_string(&sum).expect("serialize");
@@ -344,13 +344,8 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
     let progress = ProgressService::new(pool.clone());
     let workbooks = WorkbookService::new(pool.clone());
     let activity = ActivityService::new(pool.clone());
-    let insights = AiInsightsService::new(
-        pool.clone(),
-        change_plans,
-        progress,
-        workbooks,
-        activity,
-    );
+    let insights =
+        AiInsightsService::new(pool.clone(), change_plans, progress, workbooks, activity);
 
     let alice_id = seed_user(&pool, "usr-alice-128b", "alice128b", "root_admin", true).await;
     let now = 1_760_600_000_000i64;
@@ -485,7 +480,13 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
         json!({ "amount": "99999.00", "currency": "CNY" }),
     );
     let rec1 = tables
-        .create_record(&proj.project_uid, &tbl.table_uid, r1, None, "usr-alice-128b")
+        .create_record(
+            &proj.project_uid,
+            &tbl.table_uid,
+            r1,
+            None,
+            "usr-alice-128b",
+        )
         .await
         .expect("rec1");
 
@@ -497,7 +498,13 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
         json!({ "amount": "400.25", "currency": "CNY" }),
     );
     let _rec2 = tables
-        .create_record(&proj.project_uid, &tbl.table_uid, r2, None, "usr-alice-128b")
+        .create_record(
+            &proj.project_uid,
+            &tbl.table_uid,
+            r2,
+            None,
+            "usr-alice-128b",
+        )
         .await
         .expect("rec2");
 
@@ -509,7 +516,13 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
         json!({ "amount": "749.50", "currency": "CNY" }),
     );
     let _rec3 = tables
-        .create_record(&proj.project_uid, &tbl.table_uid, r3, None, "usr-alice-128b")
+        .create_record(
+            &proj.project_uid,
+            &tbl.table_uid,
+            r3,
+            None,
+            "usr-alice-128b",
+        )
         .await
         .expect("rec3");
 
@@ -567,9 +580,14 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
         .expect("weekly report");
 
     assert_eq!(wk.kind, "weekly_report");
-    assert!(wk.stale_recalculating, "must flag stale_recalculating when formula cache is stale");
     assert!(
-        wk.omissions.iter().any(|o| o.contains("Secret Bonus Amount")),
+        wk.stale_recalculating,
+        "must flag stale_recalculating when formula cache is stale"
+    );
+    assert!(
+        wk.omissions
+            .iter()
+            .any(|o| o.contains("Secret Bonus Amount")),
         "sensitive column must be redacted and listed in omissions"
     );
     let cny = &wk.content["financial_totals"]["CNY"];
@@ -603,7 +621,10 @@ async fn t128_progress_weekly_report_financial_rollup_stale_formula_and_readonly
         .expect("risk analysis");
 
     assert_eq!(risk.kind, "risk_analysis");
-    assert_eq!(risk.content["health_status_modified"].as_bool(), Some(false));
+    assert_eq!(
+        risk.content["health_status_modified"].as_bool(),
+        Some(false)
+    );
     assert_eq!(
         risk.content["current_manual_health_status"].as_str(),
         Some("on_track")
@@ -662,13 +683,8 @@ async fn t128_full_workspace_plan_six_resources_cancel_and_idempotent_partial_fa
     let progress = ProgressService::new(pool.clone());
     let workbooks = WorkbookService::new(pool.clone());
     let activity = ActivityService::new(pool.clone());
-    let insights = AiInsightsService::new(
-        pool.clone(),
-        change_plans,
-        progress,
-        workbooks,
-        activity,
-    );
+    let insights =
+        AiInsightsService::new(pool.clone(), change_plans, progress, workbooks, activity);
 
     let _alice_id = seed_user(&pool, "usr-alice-128c", "alice128c", "root_admin", true).await;
     let _no_create_id = seed_user(&pool, "usr-denied-128c", "denied128c", "member", false).await;
@@ -735,7 +751,10 @@ async fn t128_full_workspace_plan_six_resources_cancel_and_idempotent_partial_fa
     assert_eq!(partial.created_resources.tables_by_key.len(), 1);
     assert_eq!(partial.created_resources.workbooks_by_key.len(), 1);
     assert_eq!(partial.created_resources.docs_by_key.len(), 0);
-    assert_eq!(partial.created_resources.failed_items, vec!["doc-1".to_owned()]);
+    assert_eq!(
+        partial.created_resources.failed_items,
+        vec!["doc-1".to_owned()]
+    );
 
     // Retry commit cleanly -> finishes ONLY remaining doc + doc_table_ref + home_layout with ZERO duplicates!
     let committed = insights
@@ -783,8 +802,8 @@ async fn t128_full_workspace_plan_six_resources_cancel_and_idempotent_partial_fa
         })
         .await
         .expect("read layout_json");
-    let home_mods: Vec<HomeModuleConfig> =
-        serde_json::from_str(&layout_json_str).expect("layout_json must parse as Vec<HomeModuleConfig>");
+    let home_mods: Vec<HomeModuleConfig> = serde_json::from_str(&layout_json_str)
+        .expect("layout_json must parse as Vec<HomeModuleConfig>");
     assert!(home_mods.iter().any(|m| m.kind == "ai_summary"));
     assert!(home_mods.iter().any(|m| m.pinned_table_uid.is_some()));
 
@@ -805,7 +824,10 @@ async fn t128_full_workspace_plan_six_resources_cancel_and_idempotent_partial_fa
         )
         .await
         .expect("replay commit");
-    assert_eq!(replay.created_project_uid.as_deref(), Some(created_puid.as_str()));
+    assert_eq!(
+        replay.created_project_uid.as_deref(),
+        Some(created_puid.as_str())
+    );
 
     // Verify exact counts in SQLite (ZERO duplicates across all 6 resource types!)
     struct WorkspaceCounts {
@@ -826,7 +848,8 @@ async fn t128_full_workspace_plan_six_resources_cancel_and_idempotent_partial_fa
                 params![&puid_check],
                 |r| r.get(0),
             )?;
-            let proj_cnt: i64 = conn.query_row("SELECT COUNT(1) FROM projects", [], |r| r.get(0))?;
+            let proj_cnt: i64 =
+                conn.query_row("SELECT COUNT(1) FROM projects", [], |r| r.get(0))?;
             let list_cnt: i64 = conn.query_row(
                 "SELECT COUNT(1) FROM task_lists WHERE project_id = ?1",
                 params![pid],

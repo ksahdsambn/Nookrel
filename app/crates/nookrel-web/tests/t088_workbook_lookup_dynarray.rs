@@ -155,7 +155,10 @@ async fn t088_ref_02_lookup_dynarray_full_http_roundtrip() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let wb_uid = wbv["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let s1_uid = wbv["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, lv, _) = json_req(
         &app,
@@ -191,7 +194,10 @@ async fn t088_ref_02_lookup_dynarray_full_http_roundtrip() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"].as_str().unwrap().to_owned();
+    let s2_uid = add_v["workbook"]["sheets"][1]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Define cross-sheet named ranges
     for (name, expr) in [

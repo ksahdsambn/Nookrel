@@ -41,9 +41,13 @@ pub fn ai_policy_routes() -> Router<WebState> {
 
 pub(crate) fn map_policy_err(err: AiPolicyError, rid: String) -> Response {
     match err {
-        AiPolicyError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiPolicyError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiPolicyError::ProjectAdminRequired(m) => api_err(
             StatusCode::FORBIDDEN,
             "PROJECT_ADMIN_REQUIRED",
@@ -79,13 +83,9 @@ pub(crate) fn map_policy_err(err: AiPolicyError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiPolicyError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiPolicyError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiPolicyError::Db(e) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "DB_ERROR",
@@ -247,11 +247,7 @@ async fn revoke_pre_authorization(
         .await
     {
         Ok(record) => with_private_headers(
-            (
-                StatusCode::OK,
-                Json(json!({ "pre_authorization": record })),
-            )
-                .into_response(),
+            (StatusCode::OK, Json(json!({ "pre_authorization": record }))).into_response(),
         ),
         Err(e) => map_policy_err(e, rid),
     }

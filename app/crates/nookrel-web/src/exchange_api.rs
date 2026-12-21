@@ -3,9 +3,7 @@
 //! - Separate original / preview / derivation copy authorization policies
 //! - Inspection, field inference, mapping, deterministic change plans
 
-use crate::auth_api::{
-    api_err, now_ms, request_id, require_active_session, require_services,
-};
+use crate::auth_api::{api_err, now_ms, request_id, require_active_session, require_services};
 use crate::{WebState, with_private_headers};
 use axum::extract::{Path, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
@@ -113,11 +111,7 @@ fn map_exchange_err(err: &ExchangeError, rid: String) -> Response {
             "INVALID_INPUT",
             "exchange.error.invalid_input",
         ),
-        ExchangeError::Conflict(_) => (
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "exchange.error.conflict",
-        ),
+        ExchangeError::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT", "exchange.error.conflict"),
         ExchangeError::Throttled(msg) => {
             let code = if msg.starts_with("QUEUE_FULL:") {
                 "QUEUE_FULL"
@@ -286,13 +280,21 @@ async fn get_file_exchange_policy(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .data_exchange
         .get_file_policy_and_derivations(&active.user_uid, &project_uid, &file_uid)
@@ -394,13 +396,21 @@ async fn list_import_sessions(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .data_exchange
         .list_import_sessions(&active.user_uid, &project_uid)
@@ -455,13 +465,21 @@ async fn get_import_session(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .data_exchange
         .get_import_session(&active.user_uid, &project_uid, &session_uid)
@@ -643,7 +661,11 @@ async fn generate_import_plan(
         .await
     {
         Ok((session, plan)) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "session": session, "plan": plan }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(json!({ "session": session, "plan": plan })),
+            )
+                .into_response(),
         ),
         Err(e) => map_exchange_err(&e, rid),
     }
@@ -724,13 +746,21 @@ async fn download_import_errors_csv(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .data_exchange
         .get_import_errors_csv_with_store(

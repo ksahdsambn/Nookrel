@@ -22,7 +22,10 @@ use serde_json::json;
 pub fn project_template_routes() -> Router<WebState> {
     Router::new()
         .route("/api/v1/project-templates", get(list_project_templates))
-        .route("/api/v1/projects/from-template", post(create_project_from_template))
+        .route(
+            "/api/v1/projects/from-template",
+            post(create_project_from_template),
+        )
         .route(
             "/api/v1/home-templates",
             get(list_home_templates).post(save_home_template),
@@ -44,9 +47,13 @@ struct SaveHomeTemplateReq {
 
 fn map_tpl_err(err: TemplateError, rid: String) -> Response {
     match err {
-        TemplateError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        TemplateError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         TemplateError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -316,7 +323,11 @@ async fn get_project_copy_options(
             rid,
         );
     }
-    match services.project_templates.get_copy_options(&project_uid).await {
+    match services
+        .project_templates
+        .get_copy_options(&project_uid)
+        .await
+    {
         Ok(opts) => with_private_headers((StatusCode::OK, Json(opts)).into_response()),
         Err(e) => map_tpl_err(e, rid),
     }

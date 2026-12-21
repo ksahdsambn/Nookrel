@@ -213,7 +213,10 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
         )
         .await
         .expect("selection edit preview");
-    assert_eq!(sel_preview.affected_block_uids, vec!["blk-intro".to_owned()]);
+    assert_eq!(
+        sel_preview.affected_block_uids,
+        vec!["blk-intro".to_owned()]
+    );
     assert_eq!(
         sel_preview.preserved_block_uids,
         vec!["blk-keep-text".to_owned(), "blk-keep-image".to_owned()]
@@ -404,7 +407,9 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
                 amount_field_uid: Some(fee_fuid.clone()),
                 folder_uid: None,
                 source_refs: Vec::new(),
-                unconfirmed_inferences: vec!["Q4 vendor renewal discount is unconfirmed.".to_owned()],
+                unconfirmed_inferences: vec![
+                    "Q4 vendor renewal discount is unconfirmed.".to_owned(),
+                ],
             },
         )
         .await
@@ -424,7 +429,10 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
         vec!["Q4 vendor renewal discount is unconfirmed.".to_owned()]
     );
     // Zero new docs created before approval!
-    let docs_before_gen = docs.list_documents(&puid, alice_id).await.expect("list docs");
+    let docs_before_gen = docs
+        .list_documents(&puid, alice_id)
+        .await
+        .expect("list docs");
     assert_eq!(docs_before_gen.len(), 1);
 
     // Also create a second preview plan BEFORE mutating the table so we can verify stale plan blocking (R06#9d).
@@ -496,7 +504,11 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
         .await
         .expect("get created report doc");
     assert!(created_report.plain_text.contains("70.00"));
-    assert!(created_report.plain_text.contains("[Unconfirmed Inference]"));
+    assert!(
+        created_report
+            .plain_text
+            .contains("[Unconfirmed Inference]")
+    );
 
     // Freshness & data check are clean before mutation.
     let fresh_clean = ai_docs
@@ -709,7 +721,11 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
     assert!(matches!(bob_err, AiDocumentError::Forbidden(_)));
 
     // Alice previews session-to-doc -> ZERO docs created until approved; rejecting leaves ZERO team docs!
-    let doc_count_before = docs.list_documents(&puid, alice_id).await.expect("list").len();
+    let doc_count_before = docs
+        .list_documents(&puid, alice_id)
+        .await
+        .expect("list")
+        .len();
     let ses_prev = ai_docs
         .preview_session_to_doc(
             "usr-alice-123",
@@ -727,7 +743,10 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
     assert!(ses_prev.session_remains_private);
     assert_eq!(ses_prev.message_count, 2);
     assert_eq!(
-        docs.list_documents(&puid, alice_id).await.expect("list").len(),
+        docs.list_documents(&puid, alice_id)
+            .await
+            .expect("list")
+            .len(),
         doc_count_before
     );
 
@@ -758,7 +777,10 @@ async fn t123_selection_edit_report_generation_freshness_refresh_and_session_pub
         .await
         .expect("reject ses publish");
     assert_eq!(
-        docs.list_documents(&puid, alice_id).await.expect("list").len(),
+        docs.list_documents(&puid, alice_id)
+            .await
+            .expect("list")
+            .len(),
         doc_count_before
     );
     let vis: String = pool

@@ -23,9 +23,7 @@ use nookrel_adapters::governance::GovernanceService;
 use nookrel_adapters::identity::BoundedArgon2Hasher;
 use nookrel_adapters::projects::{CreateProjectInput, ProjectService};
 use nookrel_adapters::session::SessionService;
-use nookrel_contracts::backup::{
-    BackupKind, BackupPointManifest, UpdateBackupConfigRequest,
-};
+use nookrel_contracts::backup::{BackupKind, BackupPointManifest, UpdateBackupConfigRequest};
 use rusqlite::params;
 use std::fs;
 use std::io::Cursor;
@@ -174,7 +172,14 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
 
     // Non-admin MUST be denied
     let denied = backups
-        .run_backup("usr-mem-148", Some(BackupKind::Full), None, None, "req-deny", now_ms)
+        .run_backup(
+            "usr-mem-148",
+            Some(BackupKind::Full),
+            None,
+            None,
+            "req-deny",
+            now_ms,
+        )
         .await;
     assert!(matches!(denied, Err(BackupError::Forbidden(_))));
 
@@ -334,7 +339,10 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
         .expect("run full online backup under concurrent R/W");
     stop_rw.store(true, Ordering::Relaxed);
     let writes_done = writer_task.await.expect("join writer");
-    assert!(writes_done > 0, "concurrent R/W worker should have executed");
+    assert!(
+        writes_done > 0,
+        "concurrent R/W worker should have executed"
+    );
 
     assert_eq!(full_pt.kind, "full");
     assert_eq!(full_pt.status, "published");
@@ -346,9 +354,13 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
     assert!(full_pt.object_count >= 3); // >= 1 db block + 2 blobs
 
     // Verify full manifest details (R16#4a SQLite runtime, T020 auth preservation, compensation state)
-    let full_manifest_bytes =
-        fs::read(backup_dir.join("points").join(&full_pt.backup_id).join("manifest.json"))
-            .expect("read full manifest");
+    let full_manifest_bytes = fs::read(
+        backup_dir
+            .join("points")
+            .join(&full_pt.backup_id)
+            .join("manifest.json"),
+    )
+    .expect("read full manifest");
     let full_manifest: BackupPointManifest =
         serde_json::from_slice(&full_manifest_bytes).expect("parse full manifest");
     assert_eq!(full_manifest.compression, "zstd");
@@ -356,17 +368,31 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
     assert!(full_manifest.sqlite_runtime.online_backup_api_used);
     assert!(full_manifest.sqlite_runtime.has_fts5);
     assert_eq!(full_manifest.sqlite_runtime.journal_mode, "wal");
-    assert!(full_manifest.auth_preservation.preserved_outside_business_rollback);
+    assert!(
+        full_manifest
+            .auth_preservation
+            .preserved_outside_business_rollback
+    );
     assert_eq!(full_manifest.auth_preservation.auth_generation, 2);
     assert!(full_manifest.auth_preservation.revocation_log_count >= 1);
     assert!(full_manifest.compensation_state.pending_jobs >= 1);
     assert_eq!(full_manifest.file_blobs.len(), 2);
 
     // Zero key material leaked into backup dir, replication dir, or SQLite DB!
-    assert!(!dir_contains_bytes_recursive(&backup_dir, key_secret.as_bytes()));
-    assert!(!dir_contains_bytes_recursive(&replication_dir, key_secret.as_bytes()));
+    assert!(!dir_contains_bytes_recursive(
+        &backup_dir,
+        key_secret.as_bytes()
+    ));
+    assert!(!dir_contains_bytes_recursive(
+        &replication_dir,
+        key_secret.as_bytes()
+    ));
     let db_raw = fs::read(data_dir.join("nookrel.sqlite")).expect("read sqlite file");
-    assert!(!db_raw.windows(key_secret.len()).any(|w| w == key_secret.as_bytes()));
+    assert!(
+        !db_raw
+            .windows(key_secret.len())
+            .any(|w| w == key_secret.as_bytes())
+    );
 
     // 3. Rotate backup master key to v2, add gamma.bin, delete beta.bin, run INCREMENTAL backup
     let key_v2 = blake3::derive_key("nookrel.backup.master.v2", b"rotated-key-v2-secret");
@@ -423,22 +449,34 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
     assert_eq!(inc_pt.kind, "incremental");
     assert_eq!(inc_pt.status, "published");
     assert_eq!(inc_pt.baseline_id, full_pt.backup_id);
-    assert_eq!(inc_pt.parent_id.as_deref(), Some(full_pt.backup_id.as_str()));
+    assert_eq!(
+        inc_pt.parent_id.as_deref(),
+        Some(full_pt.backup_id.as_str())
+    );
     assert_eq!(inc_pt.key_version, 2);
     assert!(inc_pt.replication_verified);
     assert!(inc_pt.tombstone_count >= 1);
 
     let inc_manifest: BackupPointManifest = serde_json::from_slice(
-        &fs::read(backup_dir.join("points").join(&inc_pt.backup_id).join("manifest.json"))
-            .expect("read inc manifest"),
+        &fs::read(
+            backup_dir
+                .join("points")
+                .join(&inc_pt.backup_id)
+                .join("manifest.json"),
+        )
+        .expect("read inc manifest"),
     )
     .expect("parse inc manifest");
     assert!(
-        inc_manifest.newly_stored_blobs.contains(&f_gamma.blake3_hex),
+        inc_manifest
+            .newly_stored_blobs
+            .contains(&f_gamma.blake3_hex),
         "gamma blob must be newly stored in incremental"
     );
     assert!(
-        !inc_manifest.newly_stored_blobs.contains(&f_alpha.blake3_hex),
+        !inc_manifest
+            .newly_stored_blobs
+            .contains(&f_alpha.blake3_hex),
         "unchanged alpha blob must be reused from full baseline"
     );
     assert!(
@@ -487,7 +525,10 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
             BackupFaultInjection::CorruptFirstBlock,
         )
         .await;
-    assert!(matches!(corrupt_err, Err(BackupError::VerificationFailed(_))));
+    assert!(matches!(
+        corrupt_err,
+        Err(BackupError::VerificationFailed(_))
+    ));
 
     let rep_err = backups
         .run_backup_with_fault(
@@ -509,7 +550,10 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
     assert_eq!(list_after_faults.chain_status.published_count, 2);
     assert_eq!(list_after_faults.chain_status.failed_count, 3);
     assert_eq!(
-        list_after_faults.chain_status.latest_published_id.as_deref(),
+        list_after_faults
+            .chain_status
+            .latest_published_id
+            .as_deref(),
         Some(inc_pt.backup_id.as_str())
     );
     // Confirm missing_objects was persisted on the dropped-blob failed record
@@ -535,9 +579,18 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
     assert!(!export_summary.manifest.key_material_embedded);
     assert_eq!(export_summary.manifest.compression, "zstd");
     assert_eq!(export_summary.manifest.cipher, "AES-256-GCM");
-    assert!(!export_summary.manifest.recovery_instructions.zh_cn.is_empty());
+    assert!(
+        !export_summary
+            .manifest
+            .recovery_instructions
+            .zh_cn
+            .is_empty()
+    );
     assert!(!export_summary.manifest.recovery_instructions.en.is_empty());
-    assert!(!dir_contains_bytes_recursive(&offline_dir, key_secret.as_bytes()));
+    assert!(!dir_contains_bytes_recursive(
+        &offline_dir,
+        key_secret.as_bytes()
+    ));
 
     // Standalone verification with separate keyring (v1 + v2) WITHOUT live DB!
     let mut standalone_ring = backup_keyring.clone();
@@ -559,7 +612,10 @@ async fn t148_online_backup_chain_concurrent_rw_encryption_replication_prune_and
         Some(Path::new(&export_summary.manifest_path)),
         &wrong_ring,
     );
-    assert!(wrong_ver.is_err(), "wrong backup key MUST fail offline verification");
+    assert!(
+        wrong_ver.is_err(),
+        "wrong backup key MUST fail offline verification"
+    );
 
     // 6. Broken baseline tamper detection on disk
     let baseline_manifest_path = backup_dir

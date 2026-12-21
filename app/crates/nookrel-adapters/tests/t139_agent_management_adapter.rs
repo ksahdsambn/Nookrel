@@ -368,22 +368,54 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
     let overview_json = serde_json::to_string(&overview).expect("serialize overview");
     assert!(!overview_json.contains(&rest_tok.raw_token_once));
     assert!(!overview_json.contains(&mcp_tok.raw_token_once));
-    assert!(overview.tokens.iter().any(|t| t.token_uid == rest_tok.token_uid));
+    assert!(
+        overview
+            .tokens
+            .iter()
+            .any(|t| t.token_uid == rest_tok.token_uid)
+    );
 
     // 4. Connection test: non-root_admin forbidden; root_admin succeeds!
     let test_denied = mgmt
-        .test_agent_connection("usr-padmin-139", &agent_uid, "https://nookrel.test", "req-tc-deny", now)
+        .test_agent_connection(
+            "usr-padmin-139",
+            &agent_uid,
+            "https://nookrel.test",
+            "req-tc-deny",
+            now,
+        )
         .await;
     assert!(matches!(test_denied, Err(AgentMgmtError::Forbidden(_))));
 
     let test_ok = mgmt
-        .test_agent_connection("usr-root-139", &agent_uid, "https://nookrel.test", "req-tc-ok", now)
+        .test_agent_connection(
+            "usr-root-139",
+            &agent_uid,
+            "https://nookrel.test",
+            "req-tc-ok",
+            now,
+        )
         .await
         .expect("test conn ok");
     assert!(test_ok.overall_ok);
-    assert!(test_ok.checks.iter().any(|c| c.check == "rest_channel_ready" && c.ok));
-    assert!(test_ok.checks.iter().any(|c| c.check == "mcp_channel_ready" && c.ok));
-    assert!(test_ok.checks.iter().any(|c| c.check == "web_channel_ready" && c.ok));
+    assert!(
+        test_ok
+            .checks
+            .iter()
+            .any(|c| c.check == "rest_channel_ready" && c.ok)
+    );
+    assert!(
+        test_ok
+            .checks
+            .iter()
+            .any(|c| c.check == "mcp_channel_ready" && c.ok)
+    );
+    assert!(
+        test_ok
+            .checks
+            .iter()
+            .any(|c| c.check == "web_channel_ready" && c.ok)
+    );
 
     // 5. Update config (shortened 7d default TTL) + issue token with empty project_uid normalized to None
     let updated = mgmt
@@ -469,7 +501,10 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
             now + 310,
         )
         .await;
-    assert!(matches!(padmin_other_proj, Err(AgentMgmtError::Forbidden(_))));
+    assert!(matches!(
+        padmin_other_proj,
+        Err(AgentMgmtError::Forbidden(_))
+    ));
 
     let padmin_issue_tok = mgmt
         .issue_channel_token(
@@ -486,7 +521,10 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
             now + 320,
         )
         .await;
-    assert!(matches!(padmin_issue_tok, Err(AgentMgmtError::Forbidden(_))));
+    assert!(matches!(
+        padmin_issue_tok,
+        Err(AgentMgmtError::Forbidden(_))
+    ));
 
     // 7. Planned rotation + single-channel revoke isolation + lost-key reissue validation
     let rotated_rest = mgmt
@@ -510,7 +548,12 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
 
     // Old REST token is revoked; new rotated REST token works!
     let old_verify = ext
-        .verify_rest_caller(&rest_tok.raw_token_once, Some("en"), "req-v-old", Some(now + 450))
+        .verify_rest_caller(
+            &rest_tok.raw_token_once,
+            Some("en"),
+            "req-v-old",
+            Some(now + 450),
+        )
         .await;
     assert!(matches!(old_verify, Err(ExternalOpsError::TokenRevoked(_))));
 
@@ -551,7 +594,12 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
         Err(ExternalOpsError::TokenRevoked(_))
     ));
     let mcp_still_ok = mcp
-        .authenticate_mcp_bearer(&mcp_tok.raw_token_once, Some("en"), "req-v-mcp", Some(now + 520))
+        .authenticate_mcp_bearer(
+            &mcp_tok.raw_token_once,
+            Some("en"),
+            "req-v-mcp",
+            Some(now + 520),
+        )
         .await
         .expect("mcp unaffected by rest revoke");
     assert_eq!(mcp_still_ok.agent_uid, agent_uid);
@@ -703,13 +751,23 @@ async fn t139_wizard_secret_isolation_lifecycle_and_emergency_revoke() {
 
     // All tokens, OAuth access token, and web session MUST be dead!
     assert!(matches!(
-        ext.verify_rest_caller(&reissued.raw_token_once, Some("en"), "req-emg-r", Some(now + 710))
-            .await,
+        ext.verify_rest_caller(
+            &reissued.raw_token_once,
+            Some("en"),
+            "req-emg-r",
+            Some(now + 710)
+        )
+        .await,
         Err(ExternalOpsError::TokenRevoked(_))
     ));
     assert!(matches!(
-        mcp.authenticate_mcp_bearer(&mcp_tok.raw_token_once, Some("en"), "req-emg-m", Some(now + 720))
-            .await,
+        mcp.authenticate_mcp_bearer(
+            &mcp_tok.raw_token_once,
+            Some("en"),
+            "req-emg-m",
+            Some(now + 720)
+        )
+        .await,
         Err(ExternalOpsError::TokenRevoked(_))
     ));
     assert!(matches!(
@@ -1110,7 +1168,10 @@ async fn t139_allowlisted_member_maintenance_human_confirm_toctou_and_mcp_parity
         })
         .await
         .expect("alice before");
-    assert_eq!(alice_before, 0, "must NOT mutate project_memberships before human confirmation");
+    assert_eq!(
+        alice_before, 0,
+        "must NOT mutate project_memberships before human confirmation"
+    );
 
     // 4. Agent self-approval MUST fail 403 AGENT_SELF_APPROVAL_FORBIDDEN!
     let mgr_web_uid: String = pool
@@ -1195,8 +1256,16 @@ async fn t139_allowlisted_member_maintenance_human_confirm_toctou_and_mcp_parity
         .authenticate_mcp_bearer(&nomgr_mcp_tok, Some("en"), "req-mcp-nm", Some(now + 60))
         .await
         .expect("auth nomgr mcp");
-    let nomgr_tools = mcp.list_tools(&nomgr_caller, None, Some(100)).await.expect("nomgr tools");
-    assert!(!nomgr_tools.tools.iter().any(|t| t.name.starts_with("nookrel.projects.members.")));
+    let nomgr_tools = mcp
+        .list_tools(&nomgr_caller, None, Some(100))
+        .await
+        .expect("nomgr tools");
+    assert!(
+        !nomgr_tools
+            .tools
+            .iter()
+            .any(|t| t.name.starts_with("nookrel.projects.members."))
+    );
     assert!(matches!(
         mcp.call_tool(
             &nomgr_caller,
@@ -1215,9 +1284,22 @@ async fn t139_allowlisted_member_maintenance_human_confirm_toctou_and_mcp_parity
         .authenticate_mcp_bearer(&mgr_mcp_tok, Some("en"), "req-mcp-m", Some(now + 62))
         .await
         .expect("auth mgr mcp");
-    let mgr_tools = mcp.list_tools(&mgr_caller, None, Some(100)).await.expect("mgr tools");
-    assert!(mgr_tools.tools.iter().any(|t| t.name == "nookrel.projects.members.request_change"));
-    assert!(mgr_tools.tools.iter().any(|t| t.name == "nookrel.projects.members.list_changes"));
+    let mgr_tools = mcp
+        .list_tools(&mgr_caller, None, Some(100))
+        .await
+        .expect("mgr tools");
+    assert!(
+        mgr_tools
+            .tools
+            .iter()
+            .any(|t| t.name == "nookrel.projects.members.request_change")
+    );
+    assert!(
+        mgr_tools
+            .tools
+            .iter()
+            .any(|t| t.name == "nookrel.projects.members.list_changes")
+    );
 
     // Submit bob via MCP (2nd request -> hits cap=2)
     let mcp_req = mcp
@@ -1239,7 +1321,10 @@ async fn t139_allowlisted_member_maintenance_human_confirm_toctou_and_mcp_parity
         .await
         .expect("mcp request bob");
     assert_eq!(mcp_req.structured_content["data"]["channel"], "mcp");
-    assert_eq!(mcp_req.structured_content["data"]["status"], "pending_confirmation");
+    assert_eq!(
+        mcp_req.structured_content["data"]["status"],
+        "pending_confirmation"
+    );
     let bob_req_uid = mcp_req.structured_content["data"]["request_uid"]
         .as_str()
         .expect("bob req uid")
@@ -1359,5 +1444,8 @@ async fn t139_allowlisted_member_maintenance_human_confirm_toctou_and_mcp_parity
         })
         .await
         .expect("bob role");
-    assert_eq!(bob_role, "project_admin", "project_admin must NEVER be downgraded by TOCTOU");
+    assert_eq!(
+        bob_role, "project_admin",
+        "project_admin must NEVER be downgraded by TOCTOU"
+    );
 }

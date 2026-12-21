@@ -155,7 +155,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -221,7 +224,8 @@ impl TestHarness {
         self.services
             .pool
             .read(|conn| {
-                let projects: i64 = conn.query_row("SELECT COUNT(*) FROM projects", (), |r| r.get(0))?;
+                let projects: i64 =
+                    conn.query_row("SELECT COUNT(*) FROM projects", (), |r| r.get(0))?;
                 let tasks: i64 = conn.query_row("SELECT COUNT(*) FROM tasks", (), |r| r.get(0))?;
                 let doc_documents: i64 =
                     conn.query_row("SELECT COUNT(*) FROM doc_documents", (), |r| r.get(0))?;
@@ -466,9 +470,7 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
         .as_str()
         .expect("table_uid")
         .to_owned();
-    let table_fields = tbl_val["table"]["fields"]
-        .as_array()
-        .expect("table fields");
+    let table_fields = tbl_val["table"]["fields"].as_array().expect("table fields");
     let title_fuid = table_fields
         .iter()
         .find(|f| f["name"] == "title")
@@ -578,7 +580,10 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
     let (st, catalog_mcp, _) = h
         .request_json(
             Method::GET,
-            &format!("/api/v1/projects/{}/ai/tools?channel=mcp", proj_a.project_uid),
+            &format!(
+                "/api/v1/projects/{}/ai/tools?channel=mcp",
+                proj_a.project_uid
+            ),
             &bob_cookie,
             None,
             None,
@@ -613,7 +618,10 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
         .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(tbl_res["decision"], "allowed");
-    assert_eq!(tbl_res["provenance"]["source"], format!("table:{table_uid}"));
+    assert_eq!(
+        tbl_res["provenance"]["source"],
+        format!("table:{table_uid}")
+    );
     assert_eq!(tbl_res["provenance"]["scope"], json!([proj_a.project_uid]));
     assert_eq!(tbl_res["provenance"]["row_count"], 1);
     assert!(tbl_res["provenance"]["timestamp_ms"].as_i64().unwrap_or(0) > 0);
@@ -646,7 +654,12 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
     assert_eq!(search_res["decision"], "allowed");
     assert_eq!(search_res["provenance"]["source"], "project_items");
     assert!(search_res["provenance"]["row_count"].as_u64().unwrap_or(0) >= 2);
-    assert!(search_res["provenance"]["timestamp_ms"].as_i64().unwrap_or(0) > 0);
+    assert!(
+        search_res["provenance"]["timestamp_ms"]
+            .as_i64()
+            .unwrap_or(0)
+            > 0
+    );
 
     let (st, doc_res, _) = h
         .request_json(
@@ -663,7 +676,10 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
         .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(doc_res["decision"], "allowed");
-    assert_eq!(doc_res["provenance"]["source"], format!("document:{doc_a_uid}"));
+    assert_eq!(
+        doc_res["provenance"]["source"],
+        format!("document:{doc_a_uid}")
+    );
     assert_eq!(doc_res["provenance"]["row_count"], 1);
     assert_eq!(doc_res["result"]["untrusted_data_only"], true);
 
@@ -744,12 +760,18 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
         counts_after_drafts.doc_documents,
         counts_before_drafts.doc_documents
     );
-    assert_eq!(counts_after_drafts.tbl_tables, counts_before_drafts.tbl_tables);
+    assert_eq!(
+        counts_after_drafts.tbl_tables,
+        counts_before_drafts.tbl_tables
+    );
     assert_eq!(
         counts_after_drafts.tbl_records,
         counts_before_drafts.tbl_records
     );
-    assert_eq!(counts_after_drafts.ai_drafts, counts_before_drafts.ai_drafts + 3);
+    assert_eq!(
+        counts_after_drafts.ai_drafts,
+        counts_before_drafts.ai_drafts + 3
+    );
 
     // =========================================================================
     // 4. mutation across all 5 channels NEVER directly mutates business tables
@@ -820,7 +842,11 @@ async fn t117_unified_tool_catalog_five_categories_injection_and_scope_defense()
                 })),
             )
             .await;
-        assert_eq!(st, StatusCode::FORBIDDEN, "channel {agent_ch} must be denied");
+        assert_eq!(
+            st,
+            StatusCode::FORBIDDEN,
+            "channel {agent_ch} must be denied"
+        );
         assert_eq!(val["denial_code"], "AGENT_WRITE_DENIED");
         assert!(val["call_uid"].as_str().unwrap_or("").starts_with("tcl-"));
         assert!(!val["audit_request_id"].as_str().unwrap_or("").is_empty());

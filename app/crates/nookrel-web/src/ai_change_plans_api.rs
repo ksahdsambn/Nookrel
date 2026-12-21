@@ -56,9 +56,13 @@ fn request_locale_header(headers: &HeaderMap) -> Option<&str> {
 
 pub(crate) fn map_plan_err(err: AiChangePlanError, rid: String) -> Response {
     match err {
-        AiChangePlanError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiChangePlanError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiChangePlanError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -73,13 +77,9 @@ pub(crate) fn map_plan_err(err: AiChangePlanError, rid: String) -> Response {
             m,
             rid,
         ),
-        AiChangePlanError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiChangePlanError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiChangePlanError::PlanInvalid {
             plan_uid,
             broken_dependency_count,
@@ -211,9 +211,9 @@ async fn list_change_plans(
         .list_plans(&active.user_uid, is_root, &project_uid)
         .await
     {
-        Ok(plans) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "plans": plans }))).into_response(),
-        ),
+        Ok(plans) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "plans": plans }))).into_response())
+        }
         Err(e) => map_plan_err(e, rid),
     }
 }
@@ -302,9 +302,9 @@ async fn get_change_plan(
         .get_plan(&active.user_uid, is_root, &project_uid, &plan_uid)
         .await
     {
-        Ok(plan) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "plan": plan }))).into_response(),
-        ),
+        Ok(plan) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "plan": plan }))).into_response())
+        }
         Err(e) => map_plan_err(e, rid),
     }
 }
@@ -401,7 +401,14 @@ async fn patch_change_plan_items(
 
     match services
         .ai_change_plans
-        .patch_plan_items(&active.user_uid, is_root, &rid, &project_uid, &plan_uid, body)
+        .patch_plan_items(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &plan_uid,
+            body,
+        )
         .await
     {
         Ok(res) => with_private_headers(
@@ -456,9 +463,9 @@ async fn repreview_change_plan(
         .repreview_plan(&active.user_uid, is_root, &rid, &project_uid, &plan_uid)
         .await
     {
-        Ok(plan) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "plan": plan }))).into_response(),
-        ),
+        Ok(plan) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "plan": plan }))).into_response())
+        }
         Err(e) => map_plan_err(e, rid),
     }
 }
@@ -498,7 +505,14 @@ async fn submit_change_plan_for_approval(
 
     match services
         .ai_approvals
-        .submit_plan_for_approval(&active.user_uid, is_root, &rid, &project_uid, &plan_uid, None)
+        .submit_plan_for_approval(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &plan_uid,
+            None,
+        )
         .await
     {
         Ok((plan, approval)) => with_private_headers(

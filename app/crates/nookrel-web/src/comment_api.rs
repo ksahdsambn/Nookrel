@@ -78,16 +78,29 @@ async fn list_thread(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc
         .comments
-        .list_thread(&project_uid, &active.user_uid, &q.resource_type, &q.resource_uid)
+        .list_thread(
+            &project_uid,
+            &active.user_uid,
+            &q.resource_type,
+            &q.resource_uid,
+        )
         .await
     {
         Ok(res) => with_private_headers((StatusCode::OK, Json(res)).into_response()),
@@ -284,7 +297,11 @@ async fn invalidate_anchor(
         .await
     {
         Ok(count) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "invalidated_count": count }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "invalidated_count": count })),
+            )
+                .into_response(),
         ),
         Err(e) => map_comment_err(&e, rid),
     }
@@ -329,7 +346,11 @@ async fn set_watch(
         .await
     {
         Ok(watching) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "watching": watching }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "watching": watching })),
+            )
+                .into_response(),
         ),
         Err(e) => map_comment_err(&e, rid),
     }

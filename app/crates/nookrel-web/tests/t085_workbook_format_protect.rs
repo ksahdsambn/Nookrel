@@ -79,7 +79,11 @@ async fn req_json(
     } else {
         Body::empty()
     };
-    let resp = app.clone().oneshot(b.body(body_bytes).unwrap()).await.unwrap();
+    let resp = app
+        .clone()
+        .oneshot(b.body(body_bytes).unwrap())
+        .await
+        .unwrap();
     let status = resp.status();
     let set_cookies: Vec<String> = resp
         .headers()
@@ -155,8 +159,14 @@ async fn t085_formatting_sort_validation_protection_and_comments() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let wb_uid = wval["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wval["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, lres) = req_json(
         &app,
@@ -306,7 +316,11 @@ async fn t085_formatting_sort_validation_protection_and_comments() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "protected range must reject: {pr_err}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "protected range must reject: {pr_err}"
+    );
 
     // 5. Writing invalid option "Broken" to validated cell C2 MUST be rejected with 400!
     let (st, _, val_err) = req_json(
@@ -322,7 +336,11 @@ async fn t085_formatting_sort_validation_protection_and_comments() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "validation must reject: {val_err}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "validation must reject: {val_err}"
+    );
 
     // 6. Writing valid option "Paused" to C2 succeeds!
     let (st, _, ok_res) = req_json(

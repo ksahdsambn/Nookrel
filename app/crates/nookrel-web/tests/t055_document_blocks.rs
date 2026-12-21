@@ -63,7 +63,11 @@ async fn send_json(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
     let val: Value = serde_json::from_slice(&bytes).unwrap_or(json!({}));
@@ -179,12 +183,30 @@ async fn t055_all_prd_section_06_blocks_toc_and_plain_text() {
 
     // Verify plain_text includes table cells, list items, task items, image alt, attachment name.
     let plain = doc["plain_text"].as_str().unwrap();
-    for needle in ["第一章 概述", "无序项一", "完成待办", "节点A | $30", "架构拓扑图", "预算清单.pdf"] {
-        assert!(plain.contains(needle), "plain_text missing '{needle}': {plain}");
+    for needle in [
+        "第一章 概述",
+        "无序项一",
+        "完成待办",
+        "节点A | $30",
+        "架构拓扑图",
+        "预算清单.pdf",
+    ] {
+        assert!(
+            plain.contains(needle),
+            "plain_text missing '{needle}': {plain}"
+        );
     }
 
     // Reopen and verify all 12 blocks round-trip cleanly.
-    let (st, _, reloaded) = send_json(&app, "GET", &format!("/api/v1/docs/{doc_uid}"), Some(&ck), None, None).await;
+    let (st, _, reloaded) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/docs/{doc_uid}"),
+        Some(&ck),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(reloaded["document"]["blocks"].as_array().unwrap().len(), 12);
     assert_eq!(reloaded["document"]["toc"].as_array().unwrap().len(), 2);

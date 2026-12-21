@@ -44,9 +44,13 @@ pub fn ai_execution_routes() -> Router<WebState> {
 
 pub(crate) fn map_execution_err(err: AiExecutionError, rid: String) -> Response {
     match err {
-        AiExecutionError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiExecutionError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiExecutionError::Forbidden(m) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -70,13 +74,9 @@ pub(crate) fn map_execution_err(err: AiExecutionError, rid: String) -> Response 
         ),
         AiExecutionError::Approval(e) => crate::ai_approvals_api::map_approval_err(e, rid),
         AiExecutionError::Policy(e) => crate::ai_policy_api::map_policy_err(e, rid),
-        AiExecutionError::Conflict(m) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "ui.state.error",
-            m,
-            rid,
-        ),
+        AiExecutionError::Conflict(m) => {
+            api_err(StatusCode::CONFLICT, "CONFLICT", "ui.state.error", m, rid)
+        }
         AiExecutionError::Db(e) => api_err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "DB_ERROR",
@@ -133,9 +133,9 @@ async fn list_runs(
         .list_runs(&active.user_uid, is_root, &project_uid, filter)
         .await
     {
-        Ok(runs) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "runs": runs }))).into_response(),
-        ),
+        Ok(runs) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "runs": runs }))).into_response())
+        }
         Err(e) => map_execution_err(e, rid),
     }
 }
@@ -199,9 +199,9 @@ async fn create_and_execute_run(
         .create_and_execute_run(&active.user_uid, is_root, &rid, &project_uid, body, None)
         .await
     {
-        Ok(run) => with_private_headers(
-            (StatusCode::CREATED, Json(json!({ "run": run }))).into_response(),
-        ),
+        Ok(run) => {
+            with_private_headers((StatusCode::CREATED, Json(json!({ "run": run }))).into_response())
+        }
         Err(e) => map_execution_err(e, rid),
     }
 }
@@ -286,7 +286,14 @@ async fn cancel_run(
 
     match services
         .ai_execution
-        .cancel_run(&active.user_uid, is_root, &rid, &project_uid, &run_uid, None)
+        .cancel_run(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &run_uid,
+            None,
+        )
         .await
     {
         Ok(run) => {
@@ -386,7 +393,14 @@ async fn restore_run_batch(
 
     match services
         .ai_execution
-        .restore_run_batch(&active.user_uid, is_root, &rid, &project_uid, &run_uid, None)
+        .restore_run_batch(
+            &active.user_uid,
+            is_root,
+            &rid,
+            &project_uid,
+            &run_uid,
+            None,
+        )
         .await
     {
         Ok(run) => {

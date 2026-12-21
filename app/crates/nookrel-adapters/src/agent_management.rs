@@ -580,9 +580,8 @@ fn build_connection_guide(
         "agent={agent_uid}; rest={rest_enabled}; mcp={mcp_enabled}; projects=[{}]",
         project_names.join("; ")
     );
-    let rest_curl_template = format!(
-        "curl -H \"Authorization: Bearer <NOOKREL_REST_TOKEN>\" \"{rest_base_url}/meta\""
-    );
+    let rest_curl_template =
+        format!("curl -H \"Authorization: Bearer <NOOKREL_REST_TOKEN>\" \"{rest_base_url}/meta\"");
     let mcp_config_template = json!({
         "mcpServers": {
             "nookrel": {
@@ -872,8 +871,13 @@ fn load_agent_detail_tx(
 
     let rest_enabled = ar.rest_enabled != 0;
     let mcp_enabled = ar.mcp_enabled != 0;
-    let connection_guide =
-        build_connection_guide(origin, &ar.agent_uid, rest_enabled, mcp_enabled, &project_grants);
+    let connection_guide = build_connection_guide(
+        origin,
+        &ar.agent_uid,
+        rest_enabled,
+        mcp_enabled,
+        &project_grants,
+    );
 
     let last_used = ar
         .last_used_at_ms
@@ -1330,8 +1334,9 @@ impl AgentManagementService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<AgentDetail, AgentMgmtError> {
-                    load_agent_detail_tx(conn, &auid, &origin_s, now_ms)?
-                        .ok_or_else(|| AgentMgmtError::NotFound(format!("agent '{auid}' not found")))
+                    load_agent_detail_tx(conn, &auid, &origin_s, now_ms)?.ok_or_else(|| {
+                        AgentMgmtError::NotFound(format!("agent '{auid}' not found"))
+                    })
                 })())
             })
             .await
@@ -2237,7 +2242,18 @@ impl AgentManagementService {
                         call_uid, agent_uid, token_uid, channel, operation,
                         project_uid, outcome, status_code, request_id, created_at_ms
                      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                    params![call_uid, auid, tuid, ch, op, puid, out, status_code, rid, now_ms],
+                    params![
+                        call_uid,
+                        auid,
+                        tuid,
+                        ch,
+                        op,
+                        puid,
+                        out,
+                        status_code,
+                        rid,
+                        now_ms
+                    ],
                 )?;
                 conn.execute(
                     "UPDATE agents SET last_used_at_ms = ?1 WHERE agent_uid = ?2",
@@ -2667,38 +2683,40 @@ impl AgentManagementService {
         let puid = project_uid.trim().to_owned();
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<Vec<AgentMemberPolicyRecord>, AgentMgmtError> {
-                    let mut stmt = conn.prepare(
-                        "SELECT policy_uid, project_uid, agent_uid, enabled,
+                Ok(
+                    (|| -> Result<Vec<AgentMemberPolicyRecord>, AgentMgmtError> {
+                        let mut stmt = conn.prepare(
+                            "SELECT policy_uid, project_uid, agent_uid, enabled,
                                 allowed_user_uids_json, allowed_roles_json,
                                 max_members_per_run, max_total_managed,
                                 created_by_uid, created_at_ms, updated_at_ms
                          FROM agent_member_policies
                          WHERE project_uid = ?1
                          ORDER BY id ASC",
-                    )?;
-                    let mut out = Vec::new();
-                    for r in stmt.query_map(params![puid], |row| {
-                        let ujson: String = row.get(4)?;
-                        let rjson: String = row.get(5)?;
-                        Ok(AgentMemberPolicyRecord {
-                            policy_uid: row.get(0)?,
-                            project_uid: row.get(1)?,
-                            agent_uid: row.get(2)?,
-                            enabled: row.get::<_, i64>(3)? != 0,
-                            allowed_user_uids: parse_csv_or_json_list(&ujson),
-                            allowed_roles: parse_csv_or_json_list(&rjson),
-                            max_members_per_run: row.get(6)?,
-                            max_total_managed: row.get(7)?,
-                            created_by_uid: row.get(8)?,
-                            created_at_ms: row.get(9)?,
-                            updated_at_ms: row.get(10)?,
-                        })
-                    })? {
-                        out.push(r?);
-                    }
-                    Ok(out)
-                })())
+                        )?;
+                        let mut out = Vec::new();
+                        for r in stmt.query_map(params![puid], |row| {
+                            let ujson: String = row.get(4)?;
+                            let rjson: String = row.get(5)?;
+                            Ok(AgentMemberPolicyRecord {
+                                policy_uid: row.get(0)?,
+                                project_uid: row.get(1)?,
+                                agent_uid: row.get(2)?,
+                                enabled: row.get::<_, i64>(3)? != 0,
+                                allowed_user_uids: parse_csv_or_json_list(&ujson),
+                                allowed_roles: parse_csv_or_json_list(&rjson),
+                                max_members_per_run: row.get(6)?,
+                                max_total_managed: row.get(7)?,
+                                created_by_uid: row.get(8)?,
+                                created_at_ms: row.get(9)?,
+                                updated_at_ms: row.get(10)?,
+                            })
+                        })? {
+                            out.push(r?);
+                        }
+                        Ok(out)
+                    })(),
+                )
             })
             .await
             .map_err(AgentMgmtError::from)?
@@ -3123,9 +3141,10 @@ impl AgentManagementService {
         let afilt = agent_uid_filter.map(|s| s.trim().to_owned());
         self.pool
             .read(move |conn| {
-                Ok((|| -> Result<Vec<AgentMemberChangeRequestRecord>, AgentMgmtError> {
-                    let sql = if afilt.is_some() {
-                        "SELECT r.request_uid, r.project_uid, r.agent_uid, r.channel, r.action,
+                Ok(
+                    (|| -> Result<Vec<AgentMemberChangeRequestRecord>, AgentMgmtError> {
+                        let sql = if afilt.is_some() {
+                            "SELECT r.request_uid, r.project_uid, r.agent_uid, r.channel, r.action,
                                 r.target_user_uid, COALESCE(u.username_raw, r.target_user_uid),
                                 r.target_role, r.reason, r.status, r.decided_by_uid,
                                 r.decided_note, r.decided_at_ms, r.created_at_ms
@@ -3133,8 +3152,8 @@ impl AgentManagementService {
                          LEFT JOIN users u ON u.user_uid = r.target_user_uid
                          WHERE r.project_uid = ?1 AND r.agent_uid = ?2
                          ORDER BY r.created_at_ms DESC"
-                    } else {
-                        "SELECT r.request_uid, r.project_uid, r.agent_uid, r.channel, r.action,
+                        } else {
+                            "SELECT r.request_uid, r.project_uid, r.agent_uid, r.channel, r.action,
                                 r.target_user_uid, COALESCE(u.username_raw, r.target_user_uid),
                                 r.target_role, r.reason, r.status, r.decided_by_uid,
                                 r.decided_note, r.decided_at_ms, r.created_at_ms
@@ -3142,38 +3161,39 @@ impl AgentManagementService {
                          LEFT JOIN users u ON u.user_uid = r.target_user_uid
                          WHERE r.project_uid = ?1
                          ORDER BY r.created_at_ms DESC"
-                    };
-                    let mut stmt = conn.prepare(sql)?;
-                    let mapper = |row: &rusqlite::Row<'_>| {
-                        Ok(AgentMemberChangeRequestRecord {
-                            request_uid: row.get(0)?,
-                            project_uid: row.get(1)?,
-                            agent_uid: row.get(2)?,
-                            channel: row.get(3)?,
-                            action: row.get(4)?,
-                            target_user_uid: row.get(5)?,
-                            target_username: row.get(6)?,
-                            target_role: row.get(7)?,
-                            reason: row.get(8)?,
-                            status: row.get(9)?,
-                            decided_by_uid: row.get(10)?,
-                            decided_note: row.get(11)?,
-                            decided_at_ms: row.get(12)?,
-                            created_at_ms: row.get(13)?,
-                        })
-                    };
-                    let mut out = Vec::new();
-                    if let Some(af) = afilt {
-                        for r in stmt.query_map(params![puid, af], mapper)? {
-                            out.push(r?);
+                        };
+                        let mut stmt = conn.prepare(sql)?;
+                        let mapper = |row: &rusqlite::Row<'_>| {
+                            Ok(AgentMemberChangeRequestRecord {
+                                request_uid: row.get(0)?,
+                                project_uid: row.get(1)?,
+                                agent_uid: row.get(2)?,
+                                channel: row.get(3)?,
+                                action: row.get(4)?,
+                                target_user_uid: row.get(5)?,
+                                target_username: row.get(6)?,
+                                target_role: row.get(7)?,
+                                reason: row.get(8)?,
+                                status: row.get(9)?,
+                                decided_by_uid: row.get(10)?,
+                                decided_note: row.get(11)?,
+                                decided_at_ms: row.get(12)?,
+                                created_at_ms: row.get(13)?,
+                            })
+                        };
+                        let mut out = Vec::new();
+                        if let Some(af) = afilt {
+                            for r in stmt.query_map(params![puid, af], mapper)? {
+                                out.push(r?);
+                            }
+                        } else {
+                            for r in stmt.query_map(params![puid], mapper)? {
+                                out.push(r?);
+                            }
                         }
-                    } else {
-                        for r in stmt.query_map(params![puid], mapper)? {
-                            out.push(r?);
-                        }
-                    }
-                    Ok(out)
-                })())
+                        Ok(out)
+                    })(),
+                )
             })
             .await
             .map_err(AgentMgmtError::from)?

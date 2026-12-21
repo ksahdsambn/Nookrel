@@ -28,7 +28,9 @@ pub fn ai_sessions_routes() -> Router<WebState> {
         )
         .route(
             "/api/v1/ai/sessions/{session_uid}",
-            get(get_session).patch(update_session).delete(delete_session),
+            get(get_session)
+                .patch(update_session)
+                .delete(delete_session),
         )
         .route(
             "/api/v1/ai/sessions/{session_uid}/disclosure",
@@ -495,9 +497,9 @@ async fn delete_session(
         .delete_session(&active.user_uid, &rid, &session_uid)
         .await
     {
-        Ok(()) => with_private_headers(
-            (StatusCode::OK, Json(json!({ "deleted": true }))).into_response(),
-        ),
+        Ok(()) => {
+            with_private_headers((StatusCode::OK, Json(json!({ "deleted": true }))).into_response())
+        }
         Err(e) => map_session_err(e, rid),
     }
 }

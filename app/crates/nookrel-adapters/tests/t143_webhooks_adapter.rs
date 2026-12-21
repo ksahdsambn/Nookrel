@@ -167,7 +167,9 @@ fn t143_hmac_signature_replay_window_and_summary_payload() {
     let now_secs = 1_765_000_000i64;
     let sig = compute_webhook_signature(secret, now_secs, "evt_1", body);
 
-    assert!(verify_webhook_signature(secret, now_secs, "evt_1", body, &sig, now_secs + 120).is_ok());
+    assert!(
+        verify_webhook_signature(secret, now_secs, "evt_1", body, &sig, now_secs + 120).is_ok()
+    );
     assert!(matches!(
         verify_webhook_signature(secret, now_secs - 301, "evt_1", body, &sig, now_secs),
         Err(WebhookError::TimestampExpired)
@@ -238,8 +240,12 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         Err(WebhookError::OutboundTargetBlocked(_))
     ));
     assert!(matches!(
-        validate_webhook_target("http://metadata.google.internal/computeMetadata/v1/", true, false)
-            .await,
+        validate_webhook_target(
+            "http://metadata.google.internal/computeMetadata/v1/",
+            true,
+            false
+        )
+        .await,
         Err(WebhookError::OutboundTargetBlocked(_))
     ));
     assert!(matches!(
@@ -344,7 +350,12 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         .await
         .expect("sub redir");
     let redir_res = webhooks
-        .test_dispatch("usr-root-143", &sub_redir.webhook.webhook_uid, "req-t-redir", now_ms)
+        .test_dispatch(
+            "usr-root-143",
+            &sub_redir.webhook.webhook_uid,
+            "req-t-redir",
+            now_ms,
+        )
         .await
         .expect("test redir");
     assert_eq!(redir_res.status, "dead_letter");
@@ -369,7 +380,12 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         .await
         .expect("sub to");
     let to_1 = webhooks
-        .test_dispatch("usr-root-143", &sub_to.webhook.webhook_uid, "req-t-to", now_ms)
+        .test_dispatch(
+            "usr-root-143",
+            &sub_to.webhook.webhook_uid,
+            "req-t-to",
+            now_ms,
+        )
         .await
         .expect("test to");
     assert_eq!(to_1.status, "failed");
@@ -404,14 +420,24 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         .await
         .expect("sub flaky");
     let fl_1 = webhooks
-        .test_dispatch("usr-root-143", &sub_flaky.webhook.webhook_uid, "req-t-fl", now_ms)
+        .test_dispatch(
+            "usr-root-143",
+            &sub_flaky.webhook.webhook_uid,
+            "req-t-fl",
+            now_ms,
+        )
         .await
         .expect("test flaky");
     assert_eq!(fl_1.status, "dead_letter");
     assert_eq!(fl_1.last_http_status, Some(500));
 
     let fl_2 = webhooks
-        .manual_resend("usr-root-143", &fl_1.delivery_uid, "req-resend", now_ms + 5_000)
+        .manual_resend(
+            "usr-root-143",
+            &fl_1.delivery_uid,
+            "req-resend",
+            now_ms + 5_000,
+        )
         .await
         .expect("resend flaky");
     assert_eq!(fl_2.status, "delivered");
@@ -438,9 +464,14 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         .list_inbound_sources("usr-root-143", &proj.project_uid)
         .await
         .expect("list in src");
-    assert!(!serde_json::to_string(&src_list).expect("json").contains(&in_src.signing_secret_once));
+    assert!(
+        !serde_json::to_string(&src_list)
+            .expect("json")
+            .contains(&in_src.signing_secret_once)
+    );
 
-    let in_body = json!({ "event_type": "ci.build_finished", "summary": "build green" }).to_string();
+    let in_body =
+        json!({ "event_type": "ci.build_finished", "summary": "build green" }).to_string();
     let now_secs = now_ms / 1_000;
     let valid_sig = compute_webhook_signature(
         &in_src.signing_secret_once,
@@ -511,7 +542,10 @@ async fn t143_ssrf_target_validation_delivery_retry_dead_letter_resend_and_inbou
         .expect("in ok 2");
     assert!(rec2.accepted);
     assert!(rec2.deduplicated);
-    assert_eq!(rec2.inbound_event.inbound_event_uid, rec1.inbound_event.inbound_event_uid);
+    assert_eq!(
+        rec2.inbound_event.inbound_event_uid,
+        rec1.inbound_event.inbound_event_uid
+    );
 
     let events = webhooks
         .list_inbound_events("usr-root-143", &proj.project_uid, None, Some(20))

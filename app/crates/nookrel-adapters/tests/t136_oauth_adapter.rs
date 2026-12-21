@@ -83,12 +83,24 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
 
     let asm = OAuthService::authorization_server_metadata(origin);
     assert_eq!(asm["issuer"], origin);
-    assert_eq!(asm["authorization_endpoint"], "https://nookrel.local/oauth/authorize");
+    assert_eq!(
+        asm["authorization_endpoint"],
+        "https://nookrel.local/oauth/authorize"
+    );
     assert_eq!(asm["token_endpoint"], "https://nookrel.local/oauth/token");
-    assert_eq!(asm["registration_endpoint"], "https://nookrel.local/oauth/register");
-    assert_eq!(asm["revocation_endpoint"], "https://nookrel.local/oauth/revoke");
+    assert_eq!(
+        asm["registration_endpoint"],
+        "https://nookrel.local/oauth/register"
+    );
+    assert_eq!(
+        asm["revocation_endpoint"],
+        "https://nookrel.local/oauth/revoke"
+    );
     assert_eq!(asm["code_challenge_methods_supported"], json!(["S256"]));
-    assert_eq!(asm["token_endpoint_auth_methods_supported"], json!(["none"]));
+    assert_eq!(
+        asm["token_endpoint_auth_methods_supported"],
+        json!(["none"])
+    );
     assert_eq!(asm["client_id_metadata_document_supported"], json!(true));
 
     // Setup DB and services
@@ -104,8 +116,22 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
     let oauth = OAuthService::new(pool.clone());
 
     let now = 1_761_600_000_000i64;
-    let owner_id = seed_user(&pool, "usr-owner-136", "owner136", "human", Some("root_admin")).await;
-    let _member_id = seed_user(&pool, "usr-member-136", "member136", "human", Some("member")).await;
+    let owner_id = seed_user(
+        &pool,
+        "usr-owner-136",
+        "owner136",
+        "human",
+        Some("root_admin"),
+    )
+    .await;
+    let _member_id = seed_user(
+        &pool,
+        "usr-member-136",
+        "member136",
+        "human",
+        Some("member"),
+    )
+    .await;
     let _agent_user_id = seed_user(&pool, "usr-agent-136", "agent136", "agent", None).await;
 
     let proj_a = projects
@@ -369,7 +395,8 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
                 client_id: client.client_id.clone(),
                 code: raw_code.clone(),
                 redirect_uri: redirect_uri.to_owned(),
-                code_verifier: "wrong_verifier_0123456789abcdefghijklmnopqrstuvwxyz_WRONG".to_owned(),
+                code_verifier: "wrong_verifier_0123456789abcdefghijklmnopqrstuvwxyz_WRONG"
+                    .to_owned(),
                 resource: Some(expected_aud.to_owned()),
             },
             Some(now + 1000),
@@ -438,7 +465,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
             Some(now + 4000),
         )
         .await;
-    assert!(matches!(wrong_aud_err, Err(ExternalOpsError::InvalidAudience(_))));
+    assert!(matches!(
+        wrong_aud_err,
+        Err(ExternalOpsError::InvalidAudience(_))
+    ));
     if let Err(e) = wrong_aud_err {
         let (st, payload) = e.to_api_payload(nookrel_contracts::Locale::En, "req-wrong-aud");
         assert_eq!(st, 403);
@@ -513,8 +543,14 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
         )
         .await
         .expect("delegated tasks_probe");
-    assert_eq!(out_dlg.structured_content["identity_mode"], "user_delegated");
-    assert_eq!(out_dlg.structured_content["delegated_user_uid"], "usr-member-136");
+    assert_eq!(
+        out_dlg.structured_content["identity_mode"],
+        "user_delegated"
+    );
+    assert_eq!(
+        out_dlg.structured_content["delegated_user_uid"],
+        "usr-member-136"
+    );
 
     let out_svc = mcp
         .call_tool(
@@ -528,7 +564,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
         )
         .await
         .expect("service tasks_probe");
-    assert_eq!(out_svc.structured_content["identity_mode"], "independent_service");
+    assert_eq!(
+        out_svc.structured_content["identity_mode"],
+        "independent_service"
+    );
     assert!(out_svc.structured_content["delegated_user_uid"].is_null());
 
     // 6. LIVE delegator ceiling: remove member136 from proj_a -> IMMEDIATE denial without token expiry!
@@ -547,7 +586,11 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
         .list_tools_at(&delegated_caller, None, None, Some(now + 8000))
         .await
         .expect("list tools after delegator removed");
-    let names_after_drop: Vec<&str> = tools_after_drop.tools.iter().map(|t| t.name.as_str()).collect();
+    let names_after_drop: Vec<&str> = tools_after_drop
+        .tools
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
     assert!(!names_after_drop.contains(&"nookrel.diag.tasks_probe"));
     assert!(!names_after_drop.contains(&"nookrel.diag.projects_scope"));
 
@@ -562,7 +605,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
             Some(now + 8500),
         )
         .await;
-    assert!(matches!(call_after_drop, Err(ExternalOpsError::Forbidden(_))));
+    assert!(matches!(
+        call_after_drop,
+        Err(ExternalOpsError::Forbidden(_))
+    ));
 
     // Meanwhile independent_service token is unaffected!
     let svc_still_ok = mcp
@@ -606,7 +652,10 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
             Some(now + 9000),
         )
         .await;
-    assert!(matches!(suspended_err, Err(ExternalOpsError::TokenRevoked(_))));
+    assert!(matches!(
+        suspended_err,
+        Err(ExternalOpsError::TokenRevoked(_))
+    ));
 
     // Reactivate member136 so refresh rotation can proceed
     pool.write(|conn| {
@@ -743,11 +792,19 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
             Some(now + 16_500),
         )
         .await;
-    assert!(matches!(rest_oauth_err, Err(ExternalOpsError::ChannelMismatch { .. })));
+    assert!(matches!(
+        rest_oauth_err,
+        Err(ExternalOpsError::ChannelMismatch { .. })
+    ));
 
     assert!(
         oauth
-            .revoke_token("req-rfc7009", &tok3.access_token, Some("usr-member-136"), Some(now + 17_000))
+            .revoke_token(
+                "req-rfc7009",
+                &tok3.access_token,
+                Some("usr-member-136"),
+                Some(now + 17_000)
+            )
             .await
             .expect("revoke access token")
     );
@@ -811,9 +868,18 @@ async fn t136_oauth21_pkce_audience_rotation_reuse_detection_and_live_ceiling() 
         })
         .await
         .expect("audit counts");
-    assert!(reuse_audits >= 1, "expected oauth.refresh_reuse_detected audit");
-    assert!(dlg_audits >= 1, "expected user_delegated mcp.tool_called audit");
-    assert!(svc_audits >= 1, "expected independent_service mcp.tool_called audit");
+    assert!(
+        reuse_audits >= 1,
+        "expected oauth.refresh_reuse_detected audit"
+    );
+    assert!(
+        dlg_audits >= 1,
+        "expected user_delegated mcp.tool_called audit"
+    );
+    assert!(
+        svc_audits >= 1,
+        "expected independent_service mcp.tool_called audit"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

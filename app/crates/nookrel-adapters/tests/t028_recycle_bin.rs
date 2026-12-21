@@ -65,15 +65,33 @@ async fn c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_p
     let ed = EditLockService::new(pool.clone());
     let bin = RecycleBinService::new(pool.clone());
 
-    ed.seed_synthetic_resource("doc:1", "Roadmap", "body-1", &init.admin_user.user_uid, 1_000)
-        .await
-        .unwrap();
-    ed.seed_synthetic_resource("doc:2", "Budget", "body-2", &init.admin_user.user_uid, 1_000)
-        .await
-        .unwrap();
-    ed.seed_synthetic_resource("doc:3", "OldNotes", "body-3", &init.admin_user.user_uid, 1_000)
-        .await
-        .unwrap();
+    ed.seed_synthetic_resource(
+        "doc:1",
+        "Roadmap",
+        "body-1",
+        &init.admin_user.user_uid,
+        1_000,
+    )
+    .await
+    .unwrap();
+    ed.seed_synthetic_resource(
+        "doc:2",
+        "Budget",
+        "body-2",
+        &init.admin_user.user_uid,
+        1_000,
+    )
+    .await
+    .unwrap();
+    ed.seed_synthetic_resource(
+        "doc:3",
+        "OldNotes",
+        "body-3",
+        &init.admin_user.user_uid,
+        1_000,
+    )
+    .await
+    .unwrap();
 
     // 1. Register reference impact and verify preview before delete
     bin.register_reference("task:42", "doc:1", "linked_doc")
@@ -85,7 +103,12 @@ async fn c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_p
 
     // 2. Soft-delete doc:1 -> default 30-day window verified!
     let t1 = bin
-        .soft_delete("doc:1", "/projects/p1/docs", &init.admin_user.user_uid, 10_000)
+        .soft_delete(
+            "doc:1",
+            "/projects/p1/docs",
+            &init.admin_user.user_uid,
+            10_000,
+        )
         .await
         .unwrap();
     assert_eq!(t1.expires_at_ms, 10_000 + DEFAULT_RETENTION_MS);
@@ -120,10 +143,18 @@ async fn c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_p
 
     // 3. Permanent purge requires BOTH recent re-auth AND exact confirmation text
     let t2 = bin
-        .soft_delete("doc:2", "/projects/p1/docs", &init.admin_user.user_uid, 20_000)
+        .soft_delete(
+            "doc:2",
+            "/projects/p1/docs",
+            &init.admin_user.user_uid,
+            20_000,
+        )
         .await
         .unwrap();
-    let stale_ses = sessions.validate_session(&ses_issued.raw_token, 500_000).await.unwrap();
+    let stale_ses = sessions
+        .validate_session(&ses_issued.raw_token, 500_000)
+        .await
+        .unwrap();
     // Stale re-auth rejected
     assert_eq!(
         bin.permanent_purge(&t2.trash_uid, &stale_ses, &t2.trash_uid, 500_000, 300_000)
@@ -142,7 +173,10 @@ async fn c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_p
         )
         .await
         .unwrap();
-    let fresh_ses = sessions.validate_session(&ses_issued.raw_token, 500_100).await.unwrap();
+    let fresh_ses = sessions
+        .validate_session(&ses_issued.raw_token, 500_100)
+        .await
+        .unwrap();
     assert_eq!(
         bin.permanent_purge(&t2.trash_uid, &fresh_ses, "wrong-confirm", 500_100, 300_000)
             .await,
@@ -155,7 +189,12 @@ async fn c01_and_c02_recycle_bin_30d_window_conflict_secondary_purge_and_audit_p
 
     // 4. Controllable-clock 30-day expiry cleanup
     let t3 = bin
-        .soft_delete("doc:3", "/projects/p1/docs", &init.admin_user.user_uid, 1_000_000)
+        .soft_delete(
+            "doc:3",
+            "/projects/p1/docs",
+            &init.admin_user.user_uid,
+            1_000_000,
+        )
         .await
         .unwrap();
     // At day 29: not expired yet!

@@ -397,7 +397,10 @@ async fn t127_workbook_ai_ops_conflict_repreview_commit_recalc_and_xlsx_export()
         )
         .await
         .expect("commit refreshed plan");
-    assert!(committed.untouched_verified, "untouched cells (incl. E5) MUST stay byte-identical!");
+    assert!(
+        committed.untouched_verified,
+        "untouched cells (incl. E5) MUST stay byte-identical!"
+    );
     assert!(committed.readback_verified);
     let b7 = committed
         .readback_cells

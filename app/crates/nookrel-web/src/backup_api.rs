@@ -209,13 +209,21 @@ async fn list_backups(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.backups.list_backups(&active.user_uid, &rid).await {
         Ok(res) => with_private_headers((StatusCode::OK, Json(res)).into_response()),
         Err(e) => map_backup_err(e, rid),
@@ -233,13 +241,21 @@ async fn get_backup_config(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.backups.get_config(&active.user_uid, &rid).await {
         Ok(cfg) => with_private_headers((StatusCode::OK, Json(cfg)).into_response()),
         Err(e) => map_backup_err(e, rid),
@@ -302,12 +318,7 @@ async fn run_backup(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let kind_opt = match req
-        .kind
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+    let kind_opt = match req.kind.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
         Some(raw) => match BackupKind::parse(raw) {
             Some(k) => Some(k),
@@ -659,24 +670,28 @@ async fn get_restore_status(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (active, _, _) =
-        match require_active_session(&state, &svc, &jar, &headers, &extensions, false, false, &rid)
-            .await
-        {
-            Ok(a) => a,
-            Err(r) => return r,
-        };
+    let (active, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
     match svc.restore.get_restore_status(&active.user_uid, &rid).await {
         Ok(st) => with_private_headers((StatusCode::OK, Json(st)).into_response()),
         Err(e) => map_restore_err(e, rid),
     }
 }
 
-async fn owner_recover(
-    State(state): State<WebState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
+async fn owner_recover(State(state): State<WebState>, headers: HeaderMap, body: Bytes) -> Response {
     let rid = request_id(&headers);
     let svc = match require_services(&state, &rid) {
         Ok(s) => s,

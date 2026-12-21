@@ -52,10 +52,7 @@ pub enum BackupError {
     #[error("heavy job concurrency limit reached: {0}")]
     Busy(String),
     #[error("backup paused under resource protection ({code}): {message}")]
-    Paused {
-        code: &'static str,
-        message: String,
-    },
+    Paused { code: &'static str, message: String },
     #[error("backup key error: {0}")]
     KeyError(String),
     #[error("crypto error: {0}")]
@@ -167,7 +164,11 @@ fn rand_hex(len: usize) -> Result<String, BackupError> {
     Ok(hex_lower(&buf))
 }
 
-fn aead_seal_bytes(key_bytes: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, BackupError> {
+fn aead_seal_bytes(
+    key_bytes: &[u8; 32],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> Result<Vec<u8>, BackupError> {
     let unbound = UnboundKey::new(&AES_256_GCM, key_bytes)
         .map_err(|_| BackupError::Crypto("invalid AES-256-GCM key".to_owned()))?;
     let key = LessSafeKey::new(unbound);
@@ -187,7 +188,11 @@ fn aead_seal_bytes(key_bytes: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Result
     Ok(combined)
 }
 
-fn aead_open_bytes(key_bytes: &[u8; 32], aad: &[u8], combined: &[u8]) -> Result<Vec<u8>, BackupError> {
+fn aead_open_bytes(
+    key_bytes: &[u8; 32],
+    aad: &[u8],
+    combined: &[u8],
+) -> Result<Vec<u8>, BackupError> {
     if combined.len() < 12 + 16 {
         return Err(BackupError::Crypto("ciphertext truncated".to_owned()));
     }
@@ -199,7 +204,11 @@ fn aead_open_bytes(key_bytes: &[u8; 32], aad: &[u8], combined: &[u8]) -> Result<
         .map_err(|_| BackupError::Crypto("invalid AES-256-GCM key".to_owned()))?;
     let key = LessSafeKey::new(unbound);
     let plain = key
-        .open_in_place(Nonce::assume_unique_for_key(nonce_bytes), Aad::from(aad), &mut ct)
+        .open_in_place(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(aad),
+            &mut ct,
+        )
         .map_err(|_| BackupError::Crypto("AES-256-GCM decrypt/authentication failed".to_owned()))?;
     Ok(plain.to_vec())
 }
@@ -758,7 +767,10 @@ fn verify_or_decrypt_blob_file(
     }
 }
 
-fn copy_file_atomic_verified_streaming(src_path: &Path, dst_path: &Path) -> Result<(), BackupError> {
+fn copy_file_atomic_verified_streaming(
+    src_path: &Path,
+    dst_path: &Path,
+) -> Result<(), BackupError> {
     let (src_sha, _) = sha256_file_streaming(src_path)
         .map_err(|e| BackupError::ReplicationFailed(format!("hash source failed: {e}")))?;
     if dst_path.is_file()
@@ -788,15 +800,14 @@ fn copy_file_atomic_verified_streaming(src_path: &Path, dst_path: &Path) -> Resu
             .map_err(|e| BackupError::ReplicationFailed(format!("create target failed: {e}")))?;
         let mut buf = [0u8; STREAM_IO_BUF_BYTES];
         loop {
-            let n = src.read(&mut buf).map_err(|e| {
-                BackupError::ReplicationFailed(format!("read source failed: {e}"))
-            })?;
+            let n = src
+                .read(&mut buf)
+                .map_err(|e| BackupError::ReplicationFailed(format!("read source failed: {e}")))?;
             if n == 0 {
                 break;
             }
-            dst.write_all(&buf[..n]).map_err(|e| {
-                BackupError::ReplicationFailed(format!("write target failed: {e}"))
-            })?;
+            dst.write_all(&buf[..n])
+                .map_err(|e| BackupError::ReplicationFailed(format!("write target failed: {e}")))?;
         }
         dst.sync_all()
             .map_err(|e| BackupError::ReplicationFailed(format!("sync target failed: {e}")))?;
@@ -826,9 +837,7 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), BackupError> {
     }
     let tmp_name = format!(
         ".{}.tmp-{}",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file"),
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
         rand_hex(6)?
     );
     let tmp_path = path.with_file_name(tmp_name);
@@ -952,7 +961,11 @@ impl BackupService {
     }
 
     /// Rotate the active separate backup master key version in memory (old versions kept for decrypting existing chain points).
-    pub fn rotate_backup_key(&self, new_version: u32, key_bytes: [u8; 32]) -> Result<(), BackupError> {
+    pub fn rotate_backup_key(
+        &self,
+        new_version: u32,
+        key_bytes: [u8; 32],
+    ) -> Result<(), BackupError> {
         let mut guard = self
             .keyring
             .write()
@@ -1005,7 +1018,11 @@ impl BackupService {
             .await?
     }
 
-    pub async fn get_config(&self, actor_uid: &str, rid: &str) -> Result<BackupConfigDto, BackupError> {
+    pub async fn get_config(
+        &self,
+        actor_uid: &str,
+        rid: &str,
+    ) -> Result<BackupConfigDto, BackupError> {
         self.ensure_root_admin(actor_uid, "backup.config_read", rid)
             .await?;
         self.load_effective_config().await
@@ -1215,7 +1232,8 @@ impl BackupService {
         actor_uid: &str,
         rid: &str,
     ) -> Result<BackupListResponse, BackupError> {
-        self.ensure_root_admin(actor_uid, "backup.list", rid).await?;
+        self.ensure_root_admin(actor_uid, "backup.list", rid)
+            .await?;
         let config = self.load_effective_config().await?;
         let points: Vec<BackupRecoveryPointDto> = self
             .pool
@@ -1520,8 +1538,7 @@ impl BackupService {
             }
             Err((err, missing)) => {
                 let err_msg = err.to_string();
-                let miss_json =
-                    serde_json::to_string(&missing).unwrap_or_else(|_| "[]".to_owned());
+                let miss_json = serde_json::to_string(&missing).unwrap_or_else(|_| "[]".to_owned());
                 // Remove partial unpublished local point directory so backup chain stays spotless!
                 let _ = fs::remove_dir_all(&point_dir);
                 let _ = self
@@ -1598,17 +1615,18 @@ impl BackupService {
 
         // 2. Inspect logical commit boundary & referenced blobs EXCLUSIVELY from consistent replica DB
         //    inside `spawn_blocking` so the 1 Tokio worker thread is never stalled.
-        let sidecar_auth_gen = self
-            .governance
-            .current_auth_generation()
-            .await
-            .unwrap_or(1);
+        let sidecar_auth_gen = self.governance.current_auth_generation().await.unwrap_or(1);
         let replica_path_inspect = replica_path.clone();
         let replica_meta = tokio::task::spawn_blocking(move || {
             inspect_consistent_replica(&replica_path_inspect, sidecar_auth_gen)
         })
         .await
-        .map_err(|e| (BackupError::Io(format!("backup inspect join failed: {e}")), Vec::new()))?
+        .map_err(|e| {
+            (
+                BackupError::Io(format!("backup inspect join failed: {e}")),
+                Vec::new(),
+            )
+        })?
         .map_err(|e| (e, Vec::new()))?;
 
         // 3. Register active object pins in SQLite so concurrent GC cannot remove in-use blobs!
@@ -1682,7 +1700,12 @@ impl BackupService {
             )
         })
         .await
-        .map_err(|e| (BackupError::Io(format!("backup blocking task join failed: {e}")), Vec::new()))?
+        .map_err(|e| {
+            (
+                BackupError::Io(format!("backup blocking task join failed: {e}")),
+                Vec::new(),
+            )
+        })?
     }
 
     /// Verify a recovery point and its ENTIRE ancestry chain back to baseline_id.
@@ -1719,7 +1742,8 @@ impl BackupService {
         rid: &str,
         now_ms: i64,
     ) -> Result<PruneBackupsResponse, BackupError> {
-        self.ensure_root_admin(actor_uid, "backup.prune", rid).await?;
+        self.ensure_root_admin(actor_uid, "backup.prune", rid)
+            .await?;
         let config = self.load_effective_config().await?;
         let backup_root = PathBuf::from(&config.backup_dir);
         let actor = actor_uid.trim().to_owned();
@@ -1847,121 +1871,123 @@ impl BackupService {
             .unwrap_or_else(|| PathBuf::from(&config.offline_export_dir));
         let bid_owned = backup_id.to_owned();
         let actor_owned = actor_uid.trim().to_owned();
-        let summary = tokio::task::spawn_blocking(move || -> Result<OfflineExportSummaryDto, BackupError> {
-            fs::create_dir_all(&offline_root)?;
+        let summary =
+            tokio::task::spawn_blocking(move || -> Result<OfflineExportSummaryDto, BackupError> {
+                fs::create_dir_all(&offline_root)?;
 
-            // Reconstruct and verify full point from backup chain first!
-            let ReconstructedPoint {
-                manifest,
-                chain_ids,
-                db_bytes,
-                blobs,
-            } = reconstruct_point_from_disk(&backup_root, &bid_owned, &keyring)?;
+                // Reconstruct and verify full point from backup chain first!
+                let ReconstructedPoint {
+                    manifest,
+                    chain_ids,
+                    db_bytes,
+                    blobs,
+                } = reconstruct_point_from_disk(&backup_root, &bid_owned, &keyring)?;
 
-            let export_id = format!("offbak_{}", rand_hex(8)?);
-            let key_version = keyring.active_version();
-            let master_key = *keyring
-                .get(key_version)
-                .map_err(|e| BackupError::KeyError(e.to_string()))?;
+                let export_id = format!("offbak_{}", rand_hex(8)?);
+                let key_version = keyring.active_version();
+                let master_key = *keyring
+                    .get(key_version)
+                    .map_err(|e| BackupError::KeyError(e.to_string()))?;
 
-            let payload = OfflineBundlePayload {
-                export_id: export_id.clone(),
-                backup_id: manifest.backup_id.clone(),
-                baseline_id: manifest.baseline_id.clone(),
-                chain_ids: chain_ids.clone(),
-                format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                db_replica_sha256: manifest.db_replica_sha256.clone(),
-                db_replica_b64: encode_base64(&db_bytes),
-                blobs: blobs
-                    .iter()
-                    .map(|(b, bytes)| OfflineBundleBlob {
-                        blake3_hex: b.blake3_hex.clone(),
-                        sha256_hex: b.sha256_hex.clone(),
-                        size_bytes: b.size_bytes,
-                        rel_path: b.rel_path.clone(),
-                        content_b64: encode_base64(bytes),
-                    })
-                    .collect(),
-                auth_preservation: manifest.auth_preservation.clone(),
-                sqlite_runtime: manifest.sqlite_runtime.clone(),
-                compensation_state: manifest.compensation_state.clone(),
-                created_at_ms: now_ms,
-            };
+                let payload = OfflineBundlePayload {
+                    export_id: export_id.clone(),
+                    backup_id: manifest.backup_id.clone(),
+                    baseline_id: manifest.baseline_id.clone(),
+                    chain_ids: chain_ids.clone(),
+                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+                    db_replica_sha256: manifest.db_replica_sha256.clone(),
+                    db_replica_b64: encode_base64(&db_bytes),
+                    blobs: blobs
+                        .iter()
+                        .map(|(b, bytes)| OfflineBundleBlob {
+                            blake3_hex: b.blake3_hex.clone(),
+                            sha256_hex: b.sha256_hex.clone(),
+                            size_bytes: b.size_bytes,
+                            rel_path: b.rel_path.clone(),
+                            content_b64: encode_base64(bytes),
+                        })
+                        .collect(),
+                    auth_preservation: manifest.auth_preservation.clone(),
+                    sqlite_runtime: manifest.sqlite_runtime.clone(),
+                    compensation_state: manifest.compensation_state.clone(),
+                    created_at_ms: now_ms,
+                };
 
-            let plain_json = serde_json::to_vec(&payload)
-                .map_err(|e| BackupError::Io(format!("serialize offline payload: {e}")))?;
-            let compressed = zstd_compress(&plain_json)?;
+                let plain_json = serde_json::to_vec(&payload)
+                    .map_err(|e| BackupError::Io(format!("serialize offline payload: {e}")))?;
+                let compressed = zstd_compress(&plain_json)?;
 
-            let mut dek = [0u8; 32];
-            getrandom::fill(&mut dek)
-                .map_err(|e| BackupError::Crypto(format!("offline DEK CSPRNG failed: {e}")))?;
-            let dek_aad = format!("nookrel:offline:dek:{export_id}:v{key_version}");
-            let encrypted_dek_hex = hex_lower(&aead_seal_bytes(&master_key, dek_aad.as_bytes(), &dek)?);
-            let payload_aad = format!("nookrel:offline:payload:{export_id}:{bid_owned}");
-            let ciphertext = aead_seal_bytes(&dek, payload_aad.as_bytes(), &compressed)?;
+                let mut dek = [0u8; 32];
+                getrandom::fill(&mut dek)
+                    .map_err(|e| BackupError::Crypto(format!("offline DEK CSPRNG failed: {e}")))?;
+                let dek_aad = format!("nookrel:offline:dek:{export_id}:v{key_version}");
+                let encrypted_dek_hex =
+                    hex_lower(&aead_seal_bytes(&master_key, dek_aad.as_bytes(), &dek)?);
+                let payload_aad = format!("nookrel:offline:payload:{export_id}:{bid_owned}");
+                let ciphertext = aead_seal_bytes(&dek, payload_aad.as_bytes(), &compressed)?;
 
-            let envelope = OfflineArchiveEnvelope {
-                format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                export_id: export_id.clone(),
-                backup_id: bid_owned.clone(),
-                key_version,
-                cipher: "AES-256-GCM".to_owned(),
-                compression: "zstd".to_owned(),
-                encrypted_dek_hex,
-                ciphertext_b64: encode_base64(&ciphertext),
-            };
-            let archive_bytes = serde_json::to_vec(&envelope)
-                .map_err(|e| BackupError::Io(format!("serialize offline archive: {e}")))?;
-            let archive_sha256 = sha256_hex(&archive_bytes);
-            let archive_filename = format!("{export_id}.nkbak.zst.enc");
-            let archive_path = offline_root.join(&archive_filename);
-            write_atomic_file(&archive_path, &archive_bytes)?;
+                let envelope = OfflineArchiveEnvelope {
+                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+                    export_id: export_id.clone(),
+                    backup_id: bid_owned.clone(),
+                    key_version,
+                    cipher: "AES-256-GCM".to_owned(),
+                    compression: "zstd".to_owned(),
+                    encrypted_dek_hex,
+                    ciphertext_b64: encode_base64(&ciphertext),
+                };
+                let archive_bytes = serde_json::to_vec(&envelope)
+                    .map_err(|e| BackupError::Io(format!("serialize offline archive: {e}")))?;
+                let archive_sha256 = sha256_hex(&archive_bytes);
+                let archive_filename = format!("{export_id}.nkbak.zst.enc");
+                let archive_path = offline_root.join(&archive_filename);
+                write_atomic_file(&archive_path, &archive_bytes)?;
 
-            let detached_manifest = OfflineExportManifestDto {
-                export_id: export_id.clone(),
-                backup_id: manifest.backup_id.clone(),
-                baseline_id: manifest.baseline_id.clone(),
-                chain_ids,
-                format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                compression: "zstd".to_owned(),
-                cipher: "AES-256-GCM".to_owned(),
-                key_version,
-                archive_filename,
-                archive_sha256: archive_sha256.clone(),
-                archive_size_bytes: archive_bytes.len() as i64,
-                db_replica_sha256: manifest.db_replica_sha256.clone(),
-                object_count: manifest.object_count,
-                blob_count: blobs.len(),
-                auth_preservation: manifest.auth_preservation,
-                recovery_instructions: default_recovery_instructions(),
-                key_material_embedded: false,
-                created_at_ms: now_ms,
-            };
-            let manifest_bytes = serde_json::to_vec_pretty(&detached_manifest)
-                .map_err(|e| BackupError::Io(format!("serialize offline manifest: {e}")))?;
-            let manifest_sha256 = sha256_hex(&manifest_bytes);
-            let manifest_path = offline_root.join(format!("{export_id}.manifest.json"));
-            write_atomic_file(&manifest_path, &manifest_bytes)?;
+                let detached_manifest = OfflineExportManifestDto {
+                    export_id: export_id.clone(),
+                    backup_id: manifest.backup_id.clone(),
+                    baseline_id: manifest.baseline_id.clone(),
+                    chain_ids,
+                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+                    compression: "zstd".to_owned(),
+                    cipher: "AES-256-GCM".to_owned(),
+                    key_version,
+                    archive_filename,
+                    archive_sha256: archive_sha256.clone(),
+                    archive_size_bytes: archive_bytes.len() as i64,
+                    db_replica_sha256: manifest.db_replica_sha256.clone(),
+                    object_count: manifest.object_count,
+                    blob_count: blobs.len(),
+                    auth_preservation: manifest.auth_preservation,
+                    recovery_instructions: default_recovery_instructions(),
+                    key_material_embedded: false,
+                    created_at_ms: now_ms,
+                };
+                let manifest_bytes = serde_json::to_vec_pretty(&detached_manifest)
+                    .map_err(|e| BackupError::Io(format!("serialize offline manifest: {e}")))?;
+                let manifest_sha256 = sha256_hex(&manifest_bytes);
+                let manifest_path = offline_root.join(format!("{export_id}.manifest.json"));
+                write_atomic_file(&manifest_path, &manifest_bytes)?;
 
-            Ok(OfflineExportSummaryDto {
-                export_id,
-                backup_id: bid_owned,
-                baseline_id: manifest.baseline_id,
-                format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                key_version,
-                archive_path: archive_path.to_string_lossy().to_string(),
-                manifest_path: manifest_path.to_string_lossy().to_string(),
-                archive_sha256,
-                manifest_sha256,
-                archive_size_bytes: archive_bytes.len() as i64,
-                object_count: manifest.object_count,
-                manifest: detached_manifest,
-                created_by_uid: actor_owned,
-                created_at_ms: now_ms,
+                Ok(OfflineExportSummaryDto {
+                    export_id,
+                    backup_id: bid_owned,
+                    baseline_id: manifest.baseline_id,
+                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
+                    key_version,
+                    archive_path: archive_path.to_string_lossy().to_string(),
+                    manifest_path: manifest_path.to_string_lossy().to_string(),
+                    archive_sha256,
+                    manifest_sha256,
+                    archive_size_bytes: archive_bytes.len() as i64,
+                    object_count: manifest.object_count,
+                    manifest: detached_manifest,
+                    created_by_uid: actor_owned,
+                    created_at_ms: now_ms,
+                })
             })
-        })
-        .await
-        .map_err(|e| BackupError::Io(format!("offline export join failed: {e}")))??;
+            .await
+            .map_err(|e| BackupError::Io(format!("offline export join failed: {e}")))??;
 
         let actor = actor_uid.trim().to_owned();
         let rid_s = rid.to_owned();
@@ -2289,7 +2315,10 @@ fn execute_streaming_backup_blocking(
     let mut missing_objects: Vec<String> = Vec::new();
     for (idx, b) in replica_meta.referenced_blobs.iter().enumerate() {
         if fault == BackupFaultInjection::DropFirstBlob && idx == 0 {
-            missing_objects.push(format!("file_blob:{} (fault_injected_missing)", b.blake3_hex));
+            missing_objects.push(format!(
+                "file_blob:{} (fault_injected_missing)",
+                b.blake3_hex
+            ));
             continue;
         }
         match validate_safe_rel_path(&b.rel_path) {
@@ -2328,8 +2357,12 @@ fn execute_streaming_backup_blocking(
 
     // 4. Generate per-point random 256-bit DEK and envelope-wrap using separate backup master key!
     let mut dek = [0u8; 32];
-    getrandom::fill(&mut dek)
-        .map_err(|e| (BackupError::Crypto(format!("DEK CSPRNG failed: {e}")), Vec::new()))?;
+    getrandom::fill(&mut dek).map_err(|e| {
+        (
+            BackupError::Crypto(format!("DEK CSPRNG failed: {e}")),
+            Vec::new(),
+        )
+    })?;
     let dek_aad = format!("nookrel:backup:dek:{backup_id}:v{key_version}");
     let encrypted_dek_hex = hex_lower(
         &aead_seal_bytes(master_key, dek_aad.as_bytes(), &dek).map_err(|e| (e, Vec::new()))?,
@@ -2351,7 +2384,8 @@ fn execute_streaming_backup_blocking(
     fs::create_dir_all(point_dir.join("blobs")).map_err(|e| (BackupError::from(e), Vec::new()))?;
 
     // 5. Stream DB replica in fixed 64 KiB blocks (ZERO full-replica RAM read!).
-    let mut replica_file = File::open(replica_path).map_err(|e| (BackupError::from(e), Vec::new()))?;
+    let mut replica_file =
+        File::open(replica_path).map_err(|e| (BackupError::from(e), Vec::new()))?;
     let mut db_total_bytes = 0u64;
     let mut db_replica_hasher = Sha256::new();
     let mut block_buf = vec![0u8; DEFAULT_BACKUP_BLOCK_SIZE_BYTES];
@@ -2383,8 +2417,8 @@ fn execute_streaming_backup_blocking(
 
         let zstd_bytes = zstd_compress(chunk).map_err(|e| (e, Vec::new()))?;
         let obj_aad = format!("nookrel:backup:obj:{backup_id}:blk:{block_index}");
-        let mut enc = aead_seal_bytes(&dek, obj_aad.as_bytes(), &zstd_bytes)
-            .map_err(|e| (e, Vec::new()))?;
+        let mut enc =
+            aead_seal_bytes(&dek, obj_aad.as_bytes(), &zstd_bytes).map_err(|e| (e, Vec::new()))?;
         let enc_rel = format!("points/{backup_id}/blocks/{block_index:06}.blk.zst.enc");
         let enc_sha = sha256_hex(&enc);
         let enc_len = enc.len();
@@ -2518,18 +2552,24 @@ fn execute_streaming_backup_blocking(
         created_at_ms: now_ms,
     };
 
-    let manifest_bytes = serde_json::to_vec_pretty(&manifest)
-        .map_err(|e| (BackupError::Io(format!("serialize manifest: {e}")), Vec::new()))?;
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| {
+        (
+            BackupError::Io(format!("serialize manifest: {e}")),
+            Vec::new(),
+        )
+    })?;
     let manifest_sha256 = sha256_hex(&manifest_bytes);
     write_atomic_file(&point_dir.join("manifest.json"), &manifest_bytes)
         .map_err(|e| (e, Vec::new()))?;
-    write_atomic_file(&point_dir.join("manifest.sha256"), manifest_sha256.as_bytes())
-        .map_err(|e| (e, Vec::new()))?;
+    write_atomic_file(
+        &point_dir.join("manifest.sha256"),
+        manifest_sha256.as_bytes(),
+    )
+    .map_err(|e| (e, Vec::new()))?;
 
     // 7. PRE-PUBLISH GATE 1: Full-chain streaming decrypt + decompress + checksum verification!
-    let verify_report =
-        verify_backup_chain_on_disk(backup_root, backup_id, keyring, None)
-            .map_err(|e| (e, Vec::new()))?;
+    let verify_report = verify_backup_chain_on_disk(backup_root, backup_id, keyring, None)
+        .map_err(|e| (e, Vec::new()))?;
     if !verify_report.ok {
         return Err((
             BackupError::VerificationFailed(verify_report.errors.join("; ")),
@@ -2649,12 +2689,16 @@ fn inspect_consistent_replica(
     };
 
     let biz_seq: i64 = conn
-        .query_row("SELECT COALESCE(MAX(id), 0) FROM business_events", [], |r| {
-            r.get(0)
-        })
+        .query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM business_events",
+            [],
+            |r| r.get(0),
+        )
         .unwrap_or(0);
     let audit_max: i64 = conn
-        .query_row("SELECT COALESCE(MAX(id), 0) FROM audit_logs", [], |r| r.get(0))
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM audit_logs", [], |r| {
+            r.get(0)
+        })
         .unwrap_or(0);
     let audit_cnt: i64 = conn
         .query_row("SELECT COUNT(*) FROM audit_logs", [], |r| r.get(0))
@@ -2663,11 +2707,9 @@ fn inspect_consistent_replica(
         .query_row("SELECT COUNT(*) FROM revocation_log", [], |r| r.get(0))
         .unwrap_or(0);
     let rev_max: i64 = conn
-        .query_row(
-            "SELECT COALESCE(MAX(id), 0) FROM revocation_log",
-            [],
-            |r| r.get(0),
-        )
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM revocation_log", [], |r| {
+            r.get(0)
+        })
         .unwrap_or(0);
     let db_auth_gen: i64 = conn
         .query_row(
@@ -2779,8 +2821,14 @@ fn inspect_consistent_replica(
     })
 }
 
-fn load_point_manifest(backup_root: &Path, backup_id: &str) -> Result<BackupPointManifest, BackupError> {
-    let p = backup_root.join("points").join(backup_id).join("manifest.json");
+fn load_point_manifest(
+    backup_root: &Path,
+    backup_id: &str,
+) -> Result<BackupPointManifest, BackupError> {
+    let p = backup_root
+        .join("points")
+        .join(backup_id)
+        .join("manifest.json");
     let bytes = fs::read(&p).map_err(|e| {
         BackupError::VerificationFailed(format!("missing manifest for '{backup_id}': {e}"))
     })?;
@@ -2826,7 +2874,10 @@ fn verify_backup_chain_on_disk(
             break;
         }
         let m_path = backup_root.join("points").join(&bid).join("manifest.json");
-        let sha_path = backup_root.join("points").join(&bid).join("manifest.sha256");
+        let sha_path = backup_root
+            .join("points")
+            .join(&bid)
+            .join("manifest.sha256");
         let m_bytes = match fs::read(&m_path) {
             Ok(b) => b,
             Err(e) => {
@@ -2941,14 +2992,22 @@ fn verify_backup_chain_on_disk(
                             verified_blocks += 1;
                         }
                     }
-                    Err(e) => errors.push(format!("block {} decrypt/zstd failed: {e}", blk.block_index)),
+                    Err(e) => errors.push(format!(
+                        "block {} decrypt/zstd failed: {e}",
+                        blk.block_index
+                    )),
                 }
             }
-            Err(e) => errors.push(format!("missing block {} ({}): {e}", blk.block_index, blk.enc_rel_path)),
+            Err(e) => errors.push(format!(
+                "missing block {} ({}): {e}",
+                blk.block_index, blk.enc_rel_path
+            )),
         }
     }
     let reconstructed_db_sha256 = hex_lower(&db_hasher.finalize());
-    if verified_blocks == target.db_blocks.len() && reconstructed_db_sha256 != target.db_replica_sha256 {
+    if verified_blocks == target.db_blocks.len()
+        && reconstructed_db_sha256 != target.db_replica_sha256
+    {
         errors.push(format!(
             "reconstructed DB sha256 mismatch (declared {}, computed {reconstructed_db_sha256})",
             target.db_replica_sha256
@@ -2961,7 +3020,10 @@ fn verify_backup_chain_on_disk(
     for blob in &target.file_blobs {
         let p = backup_root.join(&blob.enc_rel_path);
         if !p.is_file() {
-            errors.push(format!("missing blob {} ({})", blob.blake3_hex, blob.enc_rel_path));
+            errors.push(format!(
+                "missing blob {} ({})",
+                blob.blake3_hex, blob.enc_rel_path
+            ));
             continue;
         }
         let Some(dek) = deks.get(&blob.stored_in_backup_id) else {
@@ -2997,11 +3059,16 @@ fn verify_backup_chain_on_disk(
         for cid in &chain_ids {
             let local_m = backup_root.join("points").join(cid).join("manifest.json");
             let rep_m = rep_root.join("points").join(cid).join("manifest.json");
-            match (sha256_file_streaming(&local_m), sha256_file_streaming(&rep_m)) {
+            match (
+                sha256_file_streaming(&local_m),
+                sha256_file_streaming(&rep_m),
+            ) {
                 (Ok((a, _)), Ok((b, _))) if a == b => {}
                 _ => {
                     rep_ok = false;
-                    errors.push(format!("replicated manifest missing or mismatched for '{cid}'"));
+                    errors.push(format!(
+                        "replicated manifest missing or mismatched for '{cid}'"
+                    ));
                 }
             }
         }
@@ -3145,9 +3212,9 @@ fn copy_dir_atomic_verified(src: &Path, dst: &Path) -> Result<(), BackupError> {
     fs::create_dir_all(dst).map_err(|e| {
         BackupError::ReplicationFailed(format!("replication mkdir failed ({}): {e}", dst.display()))
     })?;
-    for entry in fs::read_dir(src).map_err(|e| {
-        BackupError::ReplicationFailed(format!("replication read_dir failed: {e}"))
-    })? {
+    for entry in fs::read_dir(src)
+        .map_err(|e| BackupError::ReplicationFailed(format!("replication read_dir failed: {e}")))?
+    {
         let entry = entry.map_err(|e| BackupError::ReplicationFailed(e.to_string()))?;
         let src_path = entry.path();
         let dst_path = dst.join(entry.file_name());

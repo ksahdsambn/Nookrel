@@ -7,11 +7,11 @@
 //! - Bilingual reports (zh-CN / en) with per-category counts & SHA-256 attachment checksums
 //! - Batch rollback reverting untouched items while preserving post-import manual edits
 
+use axum::Json;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode, header};
 use axum::routing::{any, get};
-use axum::Json;
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::tower_migration::sha256_hex;
 use nookrel_web::auth_api::AppServices;
@@ -258,7 +258,10 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     )
     .await;
     assert_eq!(st, StatusCode::OK, "inventory: {inv_val}");
-    let batch_uid = inv_val["inventory"]["batch_uid"].as_str().unwrap().to_owned();
+    let batch_uid = inv_val["inventory"]["batch_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, dr_val, _) = json_req(
         &app,
@@ -274,7 +277,10 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     )
     .await;
     assert_eq!(st, StatusCode::OK, "dry-run: {dr_val}");
-    let dry_run_hash = dr_val["dry_run"]["dry_run_hash"].as_str().unwrap().to_owned();
+    let dry_run_hash = dr_val["dry_run"]["dry_run_hash"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // 3. Reject commit with wrong dry_run_hash (manual confirmation required)
     let (st_bad, _, _) = json_req(
@@ -321,7 +327,10 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     assert_eq!(rep["status"], "completed");
     assert_eq!(rep["locale"], "en");
     assert_eq!(rep["passwords_imported"], 0);
-    assert_eq!(rep["complete_migration_possible"], false, "tables + restricted att still missing");
+    assert_eq!(
+        rep["complete_migration_possible"], false,
+        "tables + restricted att still missing"
+    );
     assert_eq!(rep["file_checksums"].as_array().unwrap().len(), 1);
     assert_eq!(rep["file_checksums"][0]["sha256_hex"], att1_sha);
 
@@ -338,18 +347,45 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     assert_eq!(st_dup, StatusCode::OK, "repeat commit: {dup_val}");
     let dup_cats = dup_val["report"]["categories"].as_array().unwrap();
     for c in dup_cats {
-        assert_eq!(c["imported_count"], 0, "repeat import must create 0 new items: {c}");
+        assert_eq!(
+            c["imported_count"], 0,
+            "repeat import must create 0 new items: {c}"
+        );
     }
 
     // 7. Verify DB counts, author & timestamp preservation, and zero password import
     let (p_cnt, l_cnt, t_cnt, d_cnt, c_cnt, f_cnt, u_cnt, t1_author, t1_ts, t2_author, batch_raw) =
         pool.read(|conn| {
-            let p: i64 = conn.query_row("SELECT COUNT(1) FROM projects WHERE status = 'active'", [], |r| r.get(0))?;
-            let l: i64 = conn.query_row("SELECT COUNT(1) FROM task_lists WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let t: i64 = conn.query_row("SELECT COUNT(1) FROM tasks WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let d: i64 = conn.query_row("SELECT COUNT(1) FROM doc_documents WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let c: i64 = conn.query_row("SELECT COUNT(1) FROM comments WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let f: i64 = conn.query_row("SELECT COUNT(1) FROM files WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
+            let p: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM projects WHERE status = 'active'",
+                [],
+                |r| r.get(0),
+            )?;
+            let l: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM task_lists WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let t: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM tasks WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let d: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM doc_documents WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let c: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM comments WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let f: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM files WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
             let u: i64 = conn.query_row("SELECT COUNT(1) FROM users", [], |r| r.get(0))?;
             let (t1a, t1ts): (String, i64) = conn.query_row(
                 "SELECT created_by_uid, created_at_ms FROM tasks WHERE title = 'Editable Task'",
@@ -371,10 +407,16 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
         .await
         .unwrap();
 
-    assert_eq!((p_cnt, l_cnt, t_cnt, d_cnt, c_cnt, f_cnt, u_cnt), (1, 1, 2, 1, 1, 1, 1));
+    assert_eq!(
+        (p_cnt, l_cnt, t_cnt, d_cnt, c_cnt, f_cnt, u_cnt),
+        (1, 1, 2, 1, 1, 1, 1)
+    );
     assert_eq!(t1_author, admin_uid, "mapped author preserved");
     assert_eq!(t1_ts, 1700000002000, "original Tower timestamp preserved");
-    assert_eq!(t2_author, "tower:tw-u-2", "unmapped original author preserved");
+    assert_eq!(
+        t2_author, "tower:tw-u-2",
+        "unmapped original author preserved"
+    );
     assert!(
         !batch_raw.contains("TOP_SECRET_HASH_DO_NOT_IMPORT")
             && !batch_raw.contains("ANOTHER_SECRET_HASH"),
@@ -427,7 +469,13 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     .await;
     assert_eq!(st_sup, StatusCode::OK, "supplement: {sup_val}");
     assert_eq!(sup_val["report"]["complete_migration_possible"], true);
-    assert_eq!(sup_val["report"]["file_checksums"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        sup_val["report"]["file_checksums"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 
     // 9. Simulate post-import manual edit on "Editable Task"
     pool.write(|conn| {
@@ -454,7 +502,10 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     assert_eq!(st_rb, StatusCode::OK, "rollback: {rb_val}");
     let rb = &rb_val["rollback"];
     assert_eq!(rb["status"], "rolled_back");
-    assert!(rb["rolled_back_count"].as_u64().unwrap() >= 5, "untouched items rolled back: {rb}");
+    assert!(
+        rb["rolled_back_count"].as_u64().unwrap() >= 5,
+        "untouched items rolled back: {rb}"
+    );
     let preserved = rb["preserved_manual_edits"].as_array().unwrap();
     assert!(
         preserved.iter().any(|p| p["source_id"] == "tw-tsk-1"),
@@ -468,12 +519,36 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     // Verify DB state after rollback
     let (active_tasks, preserved_title, active_docs, active_tables, active_files, active_projs) =
         pool.read(|conn| {
-            let at: i64 = conn.query_row("SELECT COUNT(1) FROM tasks WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let pt: String = conn.query_row("SELECT title FROM tasks WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let ad: i64 = conn.query_row("SELECT COUNT(1) FROM doc_documents WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let atb: i64 = conn.query_row("SELECT COUNT(1) FROM tbl_tables WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let af: i64 = conn.query_row("SELECT COUNT(1) FROM files WHERE deleted_at_ms IS NULL", [], |r| r.get(0))?;
-            let ap: i64 = conn.query_row("SELECT COUNT(1) FROM projects WHERE status = 'active'", [], |r| r.get(0))?;
+            let at: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM tasks WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let pt: String = conn.query_row(
+                "SELECT title FROM tasks WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let ad: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM doc_documents WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let atb: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM tbl_tables WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let af: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM files WHERE deleted_at_ms IS NULL",
+                [],
+                |r| r.get(0),
+            )?;
+            let ap: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM projects WHERE status = 'active'",
+                [],
+                |r| r.get(0),
+            )?;
             Ok((at, pt, ad, atb, af, ap))
         })
         .await
@@ -484,6 +559,13 @@ async fn t109_commit_dedup_resume_author_time_no_password_supplement_and_rollbac
     assert_eq!(active_docs, 0, "untouched doc rolled back");
     assert_eq!(active_tables, 0, "untouched supplemented table rolled back");
     assert_eq!(active_files, 0, "untouched attachments rolled back");
-    assert_eq!(active_projs, 1, "parent project preserved for manually edited task");
-    assert_eq!(write_attempts.load(Ordering::SeqCst), 0, "zero writes to source Mock Tower");
+    assert_eq!(
+        active_projs, 1,
+        "parent project preserved for manually edited task"
+    );
+    assert_eq!(
+        write_attempts.load(Ordering::SeqCst),
+        0,
+        "zero writes to source Mock Tower"
+    );
 }

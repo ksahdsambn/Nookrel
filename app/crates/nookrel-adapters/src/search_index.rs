@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -159,8 +159,7 @@ impl SearchIndexService {
                 let indexed_count: i64 = if actor_is_root_admin {
                     conn.query_row("SELECT COUNT(*) FROM search_index_items", [], |r| r.get(0))?
                 } else {
-                    let authorized_projects =
-                        load_authorized_projects(conn, &actor_uid_s, false)?;
+                    let authorized_projects = load_authorized_projects(conn, &actor_uid_s, false)?;
                     if authorized_projects.is_empty() {
                         0
                     } else {
@@ -498,7 +497,8 @@ impl SearchIndexService {
                             .collect();
                         if !parsed.required_tokens.iter().all(|(tok, allow_prefix)| {
                             live_tokens.iter().any(|&lt| {
-                                lt == tok.as_str() || (*allow_prefix && lt.starts_with(tok.as_str()))
+                                lt == tok.as_str()
+                                    || (*allow_prefix && lt.starts_with(tok.as_str()))
                             })
                         }) {
                             continue;
@@ -526,11 +526,7 @@ impl SearchIndexService {
                 let total = verified_hits.len();
                 let limit = query.limit.clamp(1, 100);
                 let offset = query.offset.min(total);
-                let hits = verified_hits
-                    .into_iter()
-                    .skip(offset)
-                    .take(limit)
-                    .collect();
+                let hits = verified_hits.into_iter().skip(offset).take(limit).collect();
 
                 Ok(SearchResponse {
                     query: trimmed,
@@ -586,7 +582,10 @@ pub fn tokenize_for_index(text: &str) -> String {
             }
         } else if ch.is_alphanumeric() {
             let start = i;
-            while i < chars.len() && !is_cjk(chars[i]) && (chars[i].is_alphanumeric() || chars[i] == '_') {
+            while i < chars.len()
+                && !is_cjk(chars[i])
+                && (chars[i].is_alphanumeric() || chars[i] == '_')
+            {
                 i += 1;
             }
             let word: String = chars[start..i].iter().collect::<String>().to_lowercase();
@@ -2213,7 +2212,8 @@ fn sync_delta_since(
             let Some(puid) = project_uids.get(pid) else {
                 continue;
             };
-            let (title, body) = extract_authorized_record_text(conn, rec.table_id, &rec.values_json)?;
+            let (title, body) =
+                extract_authorized_record_text(conn, rec.table_id, &rec.values_json)?;
             delta_items.push(IndexItemInput {
                 item_key: format!("record:{tuid}:{}", rec.record_uid),
                 resource_type: "record".to_string(),

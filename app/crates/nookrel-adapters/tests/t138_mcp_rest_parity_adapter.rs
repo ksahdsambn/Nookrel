@@ -250,8 +250,15 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
     .await
     .expect("seed memberships");
 
-    seed_preauth(&pool, proj_a.id, &proj_a.project_uid, "pre-t138-all", &bot_full.agent_uid, now)
-        .await;
+    seed_preauth(
+        &pool,
+        proj_a.id,
+        &proj_a.project_uid,
+        "pre-t138-all",
+        &bot_full.agent_uid,
+        now,
+    )
+    .await;
 
     let rest_tok = creds
         .issue_agent_token(bot_full.id, TokenChannel::Rest, None, 3_600_000, now)
@@ -489,7 +496,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         .await
         .expect("mcp tables.list");
     assert_eq!(
-        mcp_tlist.structured_content["data"]["items"].as_array().unwrap().len(),
+        mcp_tlist.structured_content["data"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
         rest_tlist.items.len()
     );
 
@@ -513,7 +523,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         serde_json::to_value(&rest_schema).unwrap(),
         mcp_schema.structured_content["data"]
     );
-    assert_eq!(rest_schema.redacted_sensitive_field_uids, vec![f_secret.clone()]);
+    assert_eq!(
+        rest_schema.redacted_sensitive_field_uids,
+        vec![f_secret.clone()]
+    );
 
     // fields.create (formula + ai_fill) & fields.update
     let f_total_out = mcp
@@ -557,7 +570,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("update field");
-    assert_eq!(f_upd.structured_content["data"]["field"]["description"], "Computed subtotal");
+    assert_eq!(
+        f_upd.structured_content["data"]["field"]["description"],
+        "Computed subtotal"
+    );
 
     // relations.create, views.create, views.list
     let _rel = mcp
@@ -610,7 +626,12 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("list views");
-    assert!(!views_out.structured_content["data"]["views"].as_array().unwrap().is_empty());
+    assert!(
+        !views_out.structured_content["data"]["views"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // formulas.validate (valid + self-cycle rejection) & formulas.set
     let f_expr = format!("{{{f_qty}}} * {{{f_price}}}");
@@ -714,7 +735,8 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
             params![&rec1_clone],
             |r| r.get(0),
         )?;
-        let mut obj: serde_json::Map<String, Value> = serde_json::from_str(&cur).unwrap_or_default();
+        let mut obj: serde_json::Map<String, Value> =
+            serde_json::from_str(&cur).unwrap_or_default();
         obj.insert(secret_key, json!(9999.88));
         conn.execute(
             "UPDATE tbl_records SET values_json = ?1 WHERE record_uid = ?2",
@@ -747,7 +769,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp query records");
-    assert_eq!(serde_json::to_value(&rest_q).unwrap(), mcp_q.structured_content["data"]);
+    assert_eq!(
+        serde_json::to_value(&rest_q).unwrap(),
+        mcp_q.structured_content["data"]
+    );
     assert!(!mcp_q.structured_content.to_string().contains("9999.88"));
 
     let rest_agg = ext
@@ -780,7 +805,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp aggregate");
-    assert_eq!(serde_json::to_value(&rest_agg).unwrap(), mcp_agg.structured_content["data"]);
+    assert_eq!(
+        serde_json::to_value(&rest_agg).unwrap(),
+        mcp_agg.structured_content["data"]
+    );
     assert_eq!(rest_agg.value, Some(6.0));
 
     // tables.autofill.run (requires verified human approval)
@@ -823,8 +851,15 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("configure autofill");
-    seed_human_approval(&pool, proj_a.id, &proj_a.project_uid, "pln-af-138", "apr-af-138", now)
-        .await;
+    seed_human_approval(
+        &pool,
+        proj_a.id,
+        &proj_a.project_uid,
+        "pln-af-138",
+        "apr-af-138",
+        now,
+    )
+    .await;
     // Audit P0: MCP schema must NOT expose `mock_outputs`, and passing it must fail validation.
     let af_desc = tools_en
         .tools
@@ -832,7 +867,9 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         .find(|t| t.name == "nookrel.tables.autofill.run")
         .expect("autofill tool descriptor");
     assert!(
-        af_desc.input_schema["properties"].get("mock_outputs").is_none(),
+        af_desc.input_schema["properties"]
+            .get("mock_outputs")
+            .is_none(),
         "nookrel.tables.autofill.run schema must not expose mock_outputs"
     );
     let af_mock_err = mcp
@@ -894,11 +931,21 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
             Some(now + 211),
         )
         .await;
-    assert!(matches!(af_replay, Err(ExternalOpsError::ApprovalRequired(_))));
+    assert!(matches!(
+        af_replay,
+        Err(ExternalOpsError::ApprovalRequired(_))
+    ));
 
     // tables.export CSV parity (strips sensitive col & neutralizes CSV formula injection!)
     let rest_exp = ext
-        .export_table(&rest_caller, "req-rexp", &proj_a.project_uid, &orders_uid, "csv", Some(now + 220))
+        .export_table(
+            &rest_caller,
+            "req-rexp",
+            &proj_a.project_uid,
+            &orders_uid,
+            "csv",
+            Some(now + 220),
+        )
         .await
         .expect("rest export csv");
     let mcp_exp = mcp
@@ -913,7 +960,12 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp export csv");
-    assert_eq!(rest_exp.content, mcp_exp.structured_content["data"]["content"].as_str().unwrap());
+    assert_eq!(
+        rest_exp.content,
+        mcp_exp.structured_content["data"]["content"]
+            .as_str()
+            .unwrap()
+    );
     assert!(!rest_exp.content.contains("9999.88"));
     assert!(rest_exp.content.contains("'=CMD|' /C calc'!A0"));
 
@@ -953,7 +1005,13 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp list workbooks");
-    assert_eq!(wb_list_mcp.structured_content["data"]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        wb_list_mcp.structured_content["data"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 
     let sh_c = mcp
         .call_tool(
@@ -989,7 +1047,13 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("list sheets");
-    assert!(sh_l.structured_content["data"]["sheets"].as_array().unwrap().len() >= 2);
+    assert!(
+        sh_l.structured_content["data"]["sheets"]
+            .as_array()
+            .unwrap()
+            .len()
+            >= 2
+    );
 
     let _w1 = mcp
         .call_tool(
@@ -1118,7 +1182,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp read range");
-    assert_eq!(serde_json::to_value(&rest_rng).unwrap(), mcp_rng.structured_content["data"]);
+    assert_eq!(
+        serde_json::to_value(&rest_rng).unwrap(),
+        mcp_rng.structured_content["data"]
+    );
 
     let ver_out = mcp
         .call_tool(
@@ -1168,7 +1235,12 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("list workbook versions");
-    assert!(!wb_vl.structured_content["data"]["versions"].as_array().unwrap().is_empty());
+    assert!(
+        !wb_vl.structured_content["data"]["versions"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 
     // Editable XLSX export parity (`calamine_verified == true`, exact SHA-256 parity with REST!)
     let rest_xlsx = ext
@@ -1203,8 +1275,14 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp export xlsx");
-    assert_eq!(mcp_xlsx.structured_content["data"]["calamine_verified"], true);
-    assert_eq!(mcp_xlsx.structured_content["data"]["sha256"], rest_xlsx.sha256);
+    assert_eq!(
+        mcp_xlsx.structured_content["data"]["calamine_verified"],
+        true
+    );
+    assert_eq!(
+        mcp_xlsx.structured_content["data"]["sha256"],
+        rest_xlsx.sha256
+    );
 
     // -------------------------------------------------------------------------
     // 4. Group 3 — Files (7 tools): v1+v2 chunked upload, byte-exact download & live revocation
@@ -1356,7 +1434,13 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("files.list");
-    assert_eq!(fl.structured_content["data"]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        fl.structured_content["data"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 
     let fv = mcp
         .call_tool(
@@ -1370,7 +1454,13 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("files.versions");
-    assert_eq!(fv.structured_content["data"]["versions"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        fv.structured_content["data"]["versions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 
     let fp = mcp
         .call_tool(
@@ -1399,11 +1489,24 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         .await
         .expect("download v2");
     let dl_v2_rest = ext
-        .download_file(&rest_caller, "req-rdl2", &proj_a.project_uid, &file_uid, None, Some(now + 423))
+        .download_file(
+            &rest_caller,
+            "req-rdl2",
+            &proj_a.project_uid,
+            &file_uid,
+            None,
+            Some(now + 423),
+        )
         .await
         .expect("rest download v2");
-    assert_eq!(dl_v2_mcp.structured_content["data"]["content_base64"], b64_encode(&dl_v2_rest.bytes));
-    assert_eq!(dl_v2_mcp.structured_content["data"]["blake3_hex"], dl_v2_rest.blake3_hex);
+    assert_eq!(
+        dl_v2_mcp.structured_content["data"]["content_base64"],
+        b64_encode(&dl_v2_rest.bytes)
+    );
+    assert_eq!(
+        dl_v2_mcp.structured_content["data"]["blake3_hex"],
+        dl_v2_rest.blake3_hex
+    );
 
     let dl_v1_mcp = mcp
         .call_tool(
@@ -1417,7 +1520,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("download immutable v1");
-    assert_eq!(dl_v1_mcp.structured_content["data"]["content_base64"], b64_encode(v1_bytes));
+    assert_eq!(
+        dl_v1_mcp.structured_content["data"]["content_base64"],
+        b64_encode(v1_bytes)
+    );
 
     // Live token revocation -> IMMEDIATELY blocks files.download!
     let rev_tuid = mcp_tok_revoke.token_uid.clone();
@@ -1489,7 +1595,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(sub_out.structured_content["data"]["approval"]["status"], "pending");
+    assert_eq!(
+        sub_out.structured_content["data"]["approval"]["status"],
+        "pending"
+    );
 
     let rest_apr = ext
         .get_approval_status(&rest_caller, &proj_a.project_uid, &apr_uid, Some(now + 510))
@@ -1507,7 +1616,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp approval");
-    assert_eq!(serde_json::to_value(&rest_apr).unwrap(), mcp_apr.structured_content["data"]);
+    assert_eq!(
+        serde_json::to_value(&rest_apr).unwrap(),
+        mcp_apr.structured_content["data"]
+    );
 
     // Seed a real task + 2 runs (running 3 steps + partial_failed 2 steps) for runs.get/cancel/retry/request_restore
     let real_task = ext
@@ -1601,7 +1713,13 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("runs.get");
-    assert_eq!(run_p1.structured_content["data"]["steps"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        run_p1.structured_content["data"]["steps"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     assert_eq!(run_p1.structured_content["data"]["has_more_steps"], true);
     let ref_uid = run_p1.structured_content["data"]["result_ref_uid"]
         .as_str()
@@ -1681,7 +1799,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("retry 1");
-    assert_eq!(rt1.structured_content["data"]["retried_step_uids"], json!(["stp-p-2"]));
+    assert_eq!(
+        rt1.structured_content["data"]["retried_step_uids"],
+        json!(["stp-p-2"])
+    );
     assert_eq!(
         rt1.structured_content["data"]["untouched_succeeded_step_uids"],
         json!(["stp-p-1"])
@@ -1721,8 +1842,14 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("runs.request_restore");
-    assert_eq!(rst_out.structured_content["data"]["direct_mutation_performed"], false);
-    assert_eq!(rst_out.structured_content["data"]["approval_status"], "pending");
+    assert_eq!(
+        rst_out.structured_content["data"]["direct_mutation_performed"],
+        false
+    );
+    assert_eq!(
+        rst_out.structured_content["data"]["approval_status"],
+        "pending"
+    );
 
     // resources.versions parity across workbook & file
     let rest_rv = ext
@@ -1741,7 +1868,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("mcp resource versions");
-    assert_eq!(serde_json::to_value(&rest_rv).unwrap(), mcp_rv.structured_content["data"]);
+    assert_eq!(
+        serde_json::to_value(&rest_rv).unwrap(),
+        mcp_rv.structured_content["data"]
+    );
 
     // Also confirm runs.get parity directly against REST
     let rest_run_part = ext
@@ -1855,7 +1985,10 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         )
         .await
         .expect("dlg files.download");
-    assert_eq!(dlg_dl.structured_content["data"]["content_base64"], b64_encode(v2_bytes));
+    assert_eq!(
+        dlg_dl.structured_content["data"]["content_base64"],
+        b64_encode(v2_bytes)
+    );
 
     // Denied: write tools & unscoped tables.list!
     assert!(matches!(
@@ -1936,14 +2069,23 @@ async fn t138_mcp_rest_parity_all_45_data_workbook_file_exec_tools() {
         McpHttpDispatch::Json { payload, .. } => {
             assert_eq!(payload["result"]["protocolVersion"], "2025-11-25");
             assert_eq!(payload["result"]["serverInfo"]["name"], "nookrel-mcp");
-            assert_eq!(payload["result"]["capabilities"]["tools"]["listChanged"], true);
+            assert_eq!(
+                payload["result"]["capabilities"]["tools"]["listChanged"],
+                true
+            );
         }
         other => panic!("expected Json init dispatch, got {other:?}"),
     }
 
     // Revoke OAuth delegation -> IMMEDIATELY blocks files.download!
     oauth
-        .revoke_delegation("usr-member-138", "req-rev-o138", &otok.delegation_uid, "done", Some(now + 625))
+        .revoke_delegation(
+            "usr-member-138",
+            "req-rev-o138",
+            &otok.delegation_uid,
+            "done",
+            Some(now + 625),
+        )
         .await
         .expect("revoke delegation");
     assert!(matches!(

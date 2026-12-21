@@ -113,10 +113,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn add_field(
@@ -180,7 +177,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         Some(json!({ "username": "viewer_t076", "password": "Password123!@#" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create viewer failed: {viewer_user}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create viewer failed: {viewer_user}"
+    );
     let viewer_uid = viewer_user["user_uid"].as_str().unwrap().to_owned();
     let (viewer_ck, viewer_csrf) = login_user(&app, "viewer_t076").await;
 
@@ -195,7 +196,10 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let prj_uid = prj_body["project"]["project_uid"].as_str().unwrap().to_owned();
+    let prj_uid = prj_body["project"]["project_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, add_mem) = send_json(
         &app,
@@ -225,7 +229,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Suppliers failed: {sup_tbl}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Suppliers failed: {sup_tbl}"
+    );
     let tbl_sup = sup_tbl["table"]["table_uid"].as_str().unwrap().to_owned();
     let fld_sup_name = sup_tbl["table"]["primary_field_uid"]
         .as_str()
@@ -327,7 +335,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create relation failed: {rel_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create relation failed: {rel_body}"
+    );
     let fld_sup_assets = rel_body["source_field_uid"].as_str().unwrap().to_owned();
     let fld_ast_supplier = rel_body["reverse_field_uid"].as_str().unwrap().to_owned();
 
@@ -509,8 +521,15 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         Some(json!({ "values": { fld_sup_name.clone(): "Supplier A" } })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Supplier A failed: {sup_a_body}");
-    let sup_a = sup_a_body["record"]["record_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Supplier A failed: {sup_a_body}"
+    );
+    let sup_a = sup_a_body["record"]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, sup_b_body) = send_json(
         &app,
@@ -521,8 +540,15 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         Some(json!({ "values": { fld_sup_name.clone(): "Supplier B" } })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Supplier B failed: {sup_b_body}");
-    let sup_b = sup_b_body["record"]["record_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Supplier B failed: {sup_b_body}"
+    );
+    let sup_b = sup_b_body["record"]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, ro_err) = send_json(
         &app,
@@ -563,8 +589,15 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Asset 1 failed: {ast_1_body}");
-    let ast_1 = ast_1_body["record"]["record_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Asset 1 failed: {ast_1_body}"
+    );
+    let ast_1 = ast_1_body["record"]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Verify manual write to lookup field is also rejected (400 table.field.system_readonly)
     let (st, _, ro_lkp_err) = send_json(
@@ -677,8 +710,15 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Asset 2 failed: {ast_2_body}");
-    let ast_2 = ast_2_body["record"]["record_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Asset 2 failed: {ast_2_body}"
+    );
+    let ast_2 = ast_2_body["record"]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, _) = send_json(
         &app,
@@ -776,7 +816,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create Asset CNY failed: {ast_cny_body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create Asset CNY failed: {ast_cny_body}"
+    );
     let ast_cny = ast_cny_body["record"]["record_uid"]
         .as_str()
         .unwrap()
@@ -807,7 +851,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
     assert_eq!(st, StatusCode::OK);
     for fld_uid in [&fld_sup_total, &fld_sup_avg, &fld_sup_min, &fld_sup_max] {
         let cell = &sup_b_mixed["record"]["values"][fld_uid];
-        assert_eq!(cell["__error"], json!(true), "expected error cell for {fld_uid}: {cell}");
+        assert_eq!(
+            cell["__error"],
+            json!(true),
+            "expected error cell for {fld_uid}: {cell}"
+        );
         assert_eq!(
             cell["code"],
             json!("currency.mixed_without_fx"),
@@ -916,7 +964,11 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "query_records failed: {raw_viewer_query}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "query_records failed: {raw_viewer_query}"
+    );
     assert!(
         !raw_viewer_query.contains("12345.67"),
         "secret_cost leaked in POST /records/query: {raw_viewer_query}"
@@ -983,7 +1035,9 @@ async fn t076_lookup_rollup_prd_7_4_mixed_currency_sensitive_anti_leak_and_deps(
     let (st, _, del_prev) = send_json(
         &app,
         "GET",
-        &format!("/api/v1/projects/{prj_uid}/tables/{tbl_ast}/fields/{fld_ast_value}/delete-preview"),
+        &format!(
+            "/api/v1/projects/{prj_uid}/tables/{tbl_ast}/fields/{fld_ast_value}/delete-preview"
+        ),
         Some(&owner_ck),
         None,
         None,

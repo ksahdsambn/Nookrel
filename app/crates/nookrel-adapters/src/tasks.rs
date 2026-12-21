@@ -308,7 +308,12 @@ fn now_ms() -> i64 {
 
 fn now_utc_date_iso() -> String {
     let dt = OffsetDateTime::now_utc();
-    format!("{:04}-{:02}-{:02}", dt.year(), u8::from(dt.month()), dt.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        dt.year(),
+        u8::from(dt.month()),
+        dt.day()
+    )
 }
 
 pub fn parse_iso_date(raw: &str) -> Result<Date, TaskError> {
@@ -355,7 +360,9 @@ pub fn advance_recurrence_date(
     anchor_day: Option<u8>,
 ) -> Result<Date, TaskError> {
     if !(1..=3650).contains(&interval) {
-        return Err(TaskError::InvalidInput("interval must be 1..=3650".to_owned()));
+        return Err(TaskError::InvalidInput(
+            "interval must be 1..=3650".to_owned(),
+        ));
     }
     match frequency {
         "daily" | "custom_days" => base
@@ -365,7 +372,8 @@ pub fn advance_recurrence_date(
             .checked_add(Duration::days(interval * 7))
             .ok_or_else(|| TaskError::InvalidInput("date overflow".to_owned())),
         "monthly" => {
-            let total_months = (base.year() as i64) * 12 + (u8::from(base.month()) as i64 - 1) + interval;
+            let total_months =
+                (base.year() as i64) * 12 + (u8::from(base.month()) as i64 - 1) + interval;
             let next_year = (total_months.div_euclid(12)) as i32;
             let next_month_u8 = (total_months.rem_euclid(12) + 1) as u8;
             let target_day = anchor_day.unwrap_or(base.day());
@@ -375,7 +383,9 @@ pub fn advance_recurrence_date(
             Date::from_calendar_date(next_year, month, clamped)
                 .map_err(|_| TaskError::InvalidInput("calendar date overflow".to_owned()))
         }
-        _ => Err(TaskError::InvalidInput(format!("invalid frequency: {frequency}"))),
+        _ => Err(TaskError::InvalidInput(format!(
+            "invalid frequency: {frequency}"
+        ))),
     }
 }
 
@@ -456,8 +466,7 @@ fn resolve_project_access(
         return Err(TaskError::NotFound);
     }
 
-    let (effective_uid, _) =
-        crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
+    let (effective_uid, _) = crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
     let role: Option<String> = conn
         .query_row(
             "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
@@ -669,7 +678,10 @@ fn sync_task_tags(
     tag_names: &[String],
     ts: i64,
 ) -> Result<(), TaskError> {
-    conn.execute("DELETE FROM task_tag_links WHERE task_id = ?1", params![task_id])?;
+    conn.execute(
+        "DELETE FROM task_tag_links WHERE task_id = ?1",
+        params![task_id],
+    )?;
     let mut seen = HashSet::new();
     for raw in tag_names {
         let name = raw.trim();
@@ -713,7 +725,10 @@ fn sync_task_watchers(
     task_id: i64,
     watchers: &[(String, String)],
 ) -> Result<(), TaskError> {
-    conn.execute("DELETE FROM task_watchers WHERE task_id = ?1", params![task_id])?;
+    conn.execute(
+        "DELETE FROM task_watchers WHERE task_id = ?1",
+        params![task_id],
+    )?;
     for (uid, kind) in watchers {
         conn.execute(
             "INSERT OR IGNORE INTO task_watchers (task_id, watcher_uid, watcher_kind) VALUES (?1, ?2, ?3)",
@@ -750,7 +765,10 @@ fn emit_business_event(
     Ok(())
 }
 
-fn load_assignables(conn: &Connection, project_id: i64) -> Result<Vec<AssignableSubject>, TaskError> {
+fn load_assignables(
+    conn: &Connection,
+    project_id: i64,
+) -> Result<Vec<AssignableSubject>, TaskError> {
     let mut stmt = conn.prepare(
         "SELECT pm.subject_uid, pm.subject_kind, pm.role,
                 CASE
@@ -827,11 +845,15 @@ fn load_tasks_for_project(
 
     let mut stmt = conn.prepare(sql)?;
     let raw_rows: Vec<(i64, TaskRecord)> = if let Some(tuid) = only_task_uid {
-        stmt.query_map(params![project_id, tuid], |r| map_task_row(r, project_uid, &name_map))?
-            .collect::<Result<Vec<_>, _>>()?
+        stmt.query_map(params![project_id, tuid], |r| {
+            map_task_row(r, project_uid, &name_map)
+        })?
+        .collect::<Result<Vec<_>, _>>()?
     } else {
-        stmt.query_map(params![project_id], |r| map_task_row(r, project_uid, &name_map))?
-            .collect::<Result<Vec<_>, _>>()?
+        stmt.query_map(params![project_id], |r| {
+            map_task_row(r, project_uid, &name_map)
+        })?
+        .collect::<Result<Vec<_>, _>>()?
     };
 
     if raw_rows.is_empty() {
@@ -1454,8 +1476,12 @@ impl TaskService {
             .read(move |conn| {
                 Ok((|| -> Result<TaskRecord, TaskError> {
                     let access = resolve_project_access(conn, &project_uid, &actor_uid, false)?;
-                    let mut rows =
-                        load_tasks_for_project(conn, access.project_id, &access.project_uid, Some(&task_uid))?;
+                    let mut rows = load_tasks_for_project(
+                        conn,
+                        access.project_id,
+                        &access.project_uid,
+                        Some(&task_uid),
+                    )?;
                     rows.pop().ok_or(TaskError::NotFound)
                 })())
             })
@@ -2018,7 +2044,8 @@ impl TaskService {
             .read(move |conn| {
                 Ok((|| -> Result<Vec<TaskRecord>, TaskError> {
                     let access = resolve_project_access(conn, &project_uid, &actor_uid, false)?;
-                    let all = load_tasks_for_project(conn, access.project_id, &access.project_uid, None)?;
+                    let all =
+                        load_tasks_for_project(conn, access.project_id, &access.project_uid, None)?;
                     Ok(all
                         .into_iter()
                         .filter(|t| {
@@ -2642,10 +2669,17 @@ impl TaskService {
                 Ok((|| -> Result<RecurrenceSeriesRecord, TaskError> {
                     let tx = conn.transaction()?;
                     let access = resolve_project_access(&tx, &project_uid, &actor_uid, true)?;
-                    let mut srows = load_recurrence_series(&tx, access.project_id, &access.project_uid, Some(&series_uid))?;
+                    let mut srows = load_recurrence_series(
+                        &tx,
+                        access.project_id,
+                        &access.project_uid,
+                        Some(&series_uid),
+                    )?;
                     let mut cur = srows.pop().ok_or(TaskError::NotFound)?;
                     if cur.status == "ended" {
-                        return Err(TaskError::InvalidStateTransition("ended series cannot be updated".to_owned()));
+                        return Err(TaskError::InvalidStateTransition(
+                            "ended series cannot be updated".to_owned(),
+                        ));
                     }
 
                     if let Some(t) = input.title {
@@ -2664,7 +2698,9 @@ impl TaskService {
                     if let Some(f) = input.frequency {
                         let fnm = f.trim().to_ascii_lowercase();
                         if !matches!(fnm.as_str(), "daily" | "weekly" | "monthly" | "custom_days") {
-                            return Err(TaskError::InvalidInput(format!("invalid frequency: {fnm}")));
+                            return Err(TaskError::InvalidInput(format!(
+                                "invalid frequency: {fnm}"
+                            )));
                         }
                         cur.frequency = fnm;
                     }
@@ -2708,10 +2744,22 @@ impl TaskService {
                             series_uid
                         ],
                     )?;
-                    emit_business_event(&tx, &actor_uid, "task_recurrence.updated", "task_recurrence", &series_uid, 2)?;
+                    emit_business_event(
+                        &tx,
+                        &actor_uid,
+                        "task_recurrence.updated",
+                        "task_recurrence",
+                        &series_uid,
+                        2,
+                    )?;
                     tx.commit()?;
 
-                    let mut out = load_recurrence_series(conn, access.project_id, &access.project_uid, Some(&series_uid))?;
+                    let mut out = load_recurrence_series(
+                        conn,
+                        access.project_id,
+                        &access.project_uid,
+                        Some(&series_uid),
+                    )?;
                     out.pop().ok_or(TaskError::NotFound)
                 })())
             })

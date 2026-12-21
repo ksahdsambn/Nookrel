@@ -41,9 +41,13 @@ struct CatalogQuery {
 
 fn map_tool_err(err: AiToolError, rid: String) -> Response {
     match err {
-        AiToolError::NotFound(m) => {
-            api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-        }
+        AiToolError::NotFound(m) => api_err(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "ui.state.not_found",
+            m,
+            rid,
+        ),
         AiToolError::InvalidArgs(detail) => with_private_headers(
             (
                 StatusCode::BAD_REQUEST,
@@ -89,9 +93,13 @@ fn map_tool_err(err: AiToolError, rid: String) -> Response {
                 .into_response(),
         ),
         AiToolError::Context(e) => match e {
-            AiContextError::NotFound(m) => {
-                api_err(StatusCode::NOT_FOUND, "NOT_FOUND", "ui.state.not_found", m, rid)
-            }
+            AiContextError::NotFound(m) => api_err(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "ui.state.not_found",
+                m,
+                rid,
+            ),
             AiContextError::Forbidden(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "FORBIDDEN",

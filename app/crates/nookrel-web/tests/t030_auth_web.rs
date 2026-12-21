@@ -105,8 +105,18 @@ async fn t030_full_auth_onboarding_sessions_and_local_recovery() {
     let origin = Some("http://127.0.0.1:8080");
 
     // 1. Fresh instance status: default zh-CN, uninitialized, public registration off
-    let (st, _, status_body) =
-        send_json(&app, "GET", "/api/v1/auth/status", loopback, None, None, None, None, None).await;
+    let (st, _, status_body) = send_json(
+        &app,
+        "GET",
+        "/api/v1/auth/status",
+        loopback,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(status_body["initialized"], false);
     assert_eq!(status_body["default_locale"], "zh-CN");
@@ -547,7 +557,13 @@ async fn t030_full_auth_onboarding_sessions_and_local_recovery() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(r_ok["next_recovery_credential_once"].as_str().unwrap().len() > 16);
+    assert!(
+        r_ok["next_recovery_credential_once"]
+            .as_str()
+            .unwrap()
+            .len()
+            > 16
+    );
 
     // Old admin session is now invalidated by auth_generation bump
     let (st, _, _) = send_json(

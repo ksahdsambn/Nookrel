@@ -113,10 +113,7 @@ async fn login_user(app: &axum::Router, username: &str) -> (String, String) {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "login {username} failed: {body}");
-    (
-        ck.unwrap(),
-        body["csrf_token"].as_str().unwrap().to_owned(),
-    )
+    (ck.unwrap(), body["csrf_token"].as_str().unwrap().to_owned())
 }
 
 async fn create_user(
@@ -134,7 +131,11 @@ async fn create_user(
         Some(json!({ "username": username, "password": "Password123!@#" })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create user {username} failed: {body}");
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create user {username} failed: {body}"
+    );
     body["user_uid"].as_str().unwrap().to_owned()
 }
 
@@ -411,7 +412,11 @@ async fn t067_record_field_reorder_grid_layout_and_sensitive_boundary() {
         Some(json!({ "ttl_ms": 60_000 })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "acquire schema lease failed: {lease_resp}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "acquire schema lease failed: {lease_resp}"
+    );
     let schema_lease_token = lease_resp["lease"]["lease_token"]
         .as_str()
         .unwrap()
@@ -599,7 +604,11 @@ async fn t067_record_field_reorder_grid_layout_and_sensitive_boundary() {
         Some(json!({ "layout": &owner_layout })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "owner PUT grid-layout failed: {own_put}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "owner PUT grid-layout failed: {own_put}"
+    );
     assert_eq!(own_put["layout"], owner_layout);
 
     // Viewer saves a DIFFERENT layout (direct JSON object, with hiddenFieldUids: [])
@@ -623,7 +632,11 @@ async fn t067_record_field_reorder_grid_layout_and_sensitive_boundary() {
         Some(viewer_layout.clone()),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "viewer PUT grid-layout failed: {vw_put}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "viewer PUT grid-layout failed: {vw_put}"
+    );
     assert_eq!(vw_put["layout"], viewer_layout);
 
     // Per-user isolation: owner's layout is untouched, viewer's layout is untouched, editor's is still null

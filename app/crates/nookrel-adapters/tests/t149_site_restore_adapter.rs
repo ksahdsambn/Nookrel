@@ -108,7 +108,8 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
     )
     .await
     .expect("auth svc");
-    let governance = GovernanceService::new(pool.clone(), hasher.clone(), sessions.clone(), &data_dir);
+    let governance =
+        GovernanceService::new(pool.clone(), hasher.clone(), sessions.clone(), &data_dir);
     let file_store = FileStore::new(pool.clone(), &data_dir);
     let projects = ProjectService::new(pool.clone());
     let search_index = SearchIndexService::new(pool.clone(), &data_dir);
@@ -424,7 +425,10 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
     .await
     .expect("seed rich workspace");
 
-    search_index.rebuild_all().await.expect("initial fts rebuild");
+    search_index
+        .rebuild_all()
+        .await
+        .expect("initial fts rebuild");
 
     // 1. Take published FULL backup
     let bak = backups
@@ -476,7 +480,12 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
 
     // 3. Isolated Restore Drill MUST verify all 6 dimensions WITHOUT modifying live DB!
     let drill = restore
-        .run_restore_drill("usr-owner-149", &bak.backup_id, "req-drill-149", now_ms + 3_000)
+        .run_restore_drill(
+            "usr-owner-149",
+            &bak.backup_id,
+            "req-drill-149",
+            now_ms + 3_000,
+        )
         .await
         .expect("run isolated drill");
     assert!(drill.ok, "drill errors: {:?}", drill.errors);
@@ -506,7 +515,12 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
 
     // 4. Execute Full-Site Restore!
     let exec = restore
-        .execute_restore("usr-owner-149", &bak.backup_id, "req-exec-149", now_ms + 4_000)
+        .execute_restore(
+            "usr-owner-149",
+            &bak.backup_id,
+            "req-exec-149",
+            now_ms + 4_000,
+        )
         .await
         .expect("execute full-site restore");
     assert!(exec.ok);
@@ -526,11 +540,17 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
     assert_eq!(exec.paused_outbound.webhooks, 1);
     assert_eq!(exec.paused_outbound.automations, 1);
     assert!(exec.audit_preserved_count >= 1);
-    assert!(!restore.is_write_frozen(), "write freeze must release after restore");
+    assert!(
+        !restore.is_write_frozen(),
+        "write freeze must release after restore"
+    );
 
     // Verify independent auth-generation sidecar & preservation_state.json match new_auth_generation!
     assert_eq!(
-        governance.current_auth_generation().await.expect("auth gen"),
+        governance
+            .current_auth_generation()
+            .await
+            .expect("auth gen"),
         exec.new_auth_generation
     );
     assert!(restore.preservation_state_path().exists());
@@ -721,7 +741,11 @@ async fn t149_isolated_drill_full_site_restore_quarantine_and_owner_recovery() {
         .verify_backup("usr-owner-149", &exec.pre_restore_backup_id, "req-ver-pre")
         .await
         .expect("verify pre-restore backup");
-    assert!(pre_ver.ok, "pre-restore backup verify errors: {:?}", pre_ver.errors);
+    assert!(
+        pre_ver.ok,
+        "pre-restore backup verify errors: {:?}",
+        pre_ver.errors
+    );
 
     // 6. Verify append-only audit_logs & revocation_log continuity (ZERO audit gap!)
     let (has_post_audit, has_exec_audit, has_post_rev): (i64, i64, i64) = pool

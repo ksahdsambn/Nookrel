@@ -89,7 +89,11 @@ async fn t049_immutable_versions_dedup_traversal_symlink_and_fault_injection() {
         .await
         .unwrap();
     assert_eq!(v1.version_no, 1);
-    assert!(store.verify_blob_integrity(&v1.blake3_hex, &v1.sha256_hex).unwrap());
+    assert!(
+        store
+            .verify_blob_integrity(&v1.blake3_hex, &v1.sha256_hex)
+            .unwrap()
+    );
 
     // 2. Upload same name, DIFFERENT content -> v2 created, v1 STILL readable!
     let v2_bytes = b"Version 2 updated immutable payload".to_vec();
@@ -183,12 +187,21 @@ async fn t049_immutable_versions_dedup_traversal_symlink_and_fault_injection() {
                 FailPoint::None,
             )
             .await;
-        assert!(matches!(res, Err(FileStoreError::InvalidPath(_))), "expected InvalidPath for {bad}");
+        assert!(
+            matches!(res, Err(FileStoreError::InvalidPath(_))),
+            "expected InvalidPath for {bad}"
+        );
     }
 
     // 5. Register derived dependency
     let dep = store
-        .register_derived_dep(&v2.version_uid, "text_preview", "previews/v2.txt", &v2.blake3_hex, now + 3500)
+        .register_derived_dep(
+            &v2.version_uid,
+            "text_preview",
+            "previews/v2.txt",
+            &v2.blake3_hex,
+            now + 3500,
+        )
         .await
         .unwrap();
     let deps = store.list_derived_deps(&v2.version_uid).await.unwrap();
@@ -198,8 +211,14 @@ async fn t049_immutable_versions_dedup_traversal_symlink_and_fault_injection() {
     // 6. Crash-consistency fault injection at all 3 boundaries: BeforeSync, BeforePublish, BeforeCommit
     for (fp, payload) in [
         (FailPoint::BeforeSync, b"fail-before-sync-unique".as_slice()),
-        (FailPoint::BeforePublish, b"fail-before-publish-unique".as_slice()),
-        (FailPoint::BeforeCommit, b"fail-before-commit-unique".as_slice()),
+        (
+            FailPoint::BeforePublish,
+            b"fail-before-publish-unique".as_slice(),
+        ),
+        (
+            FailPoint::BeforeCommit,
+            b"fail-before-commit-unique".as_slice(),
+        ),
     ] {
         let res = store
             .store_stream_with_failpoint(
@@ -222,7 +241,11 @@ async fn t049_immutable_versions_dedup_traversal_symlink_and_fault_injection() {
 
         // Ensure zero partial files left in staging and current version is STILL v2!
         let stg_entries: Vec<_> = fs::read_dir(store.staging_dir()).unwrap().collect();
-        assert_eq!(stg_entries.len(), 0, "staging must have zero partial files after {fp:?}");
+        assert_eq!(
+            stg_entries.len(),
+            0,
+            "staging must have zero partial files after {fp:?}"
+        );
         let (cur_meta, cur_data) = store
             .read_authorized_bytes("usr_alice", "prj_a", &v1.file_uid, None)
             .await

@@ -243,7 +243,11 @@ impl<R: Read> Read for CountingLimitedReader<R> {
     }
 }
 
-fn check_xml_safety_and_depth(xml: &[u8], part_name: &str, max_depth: usize) -> Result<(), WorkbookError> {
+fn check_xml_safety_and_depth(
+    xml: &[u8],
+    part_name: &str,
+    max_depth: usize,
+) -> Result<(), WorkbookError> {
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut depth: usize = 0;
@@ -278,14 +282,20 @@ fn check_xml_safety_and_depth(xml: &[u8], part_name: &str, max_depth: usize) -> 
     Ok(())
 }
 
-fn parse_rels_xml(xml: &[u8], source_part: &str, max_depth: usize) -> Result<Vec<OoxmlRel>, WorkbookError> {
+fn parse_rels_xml(
+    xml: &[u8],
+    source_part: &str,
+    max_depth: usize,
+) -> Result<Vec<OoxmlRel>, WorkbookError> {
     check_xml_safety_and_depth(xml, source_part, max_depth)?;
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut rels = Vec::new();
     loop {
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Empty(e)) | Ok(Event::Start(e)) if e.local_name().as_ref() == "Relationship" => {
+            Ok(Event::Empty(e)) | Ok(Event::Start(e))
+                if e.local_name().as_ref() == "Relationship" =>
+            {
                 let mut rel_id = String::new();
                 let mut rel_type = String::new();
                 let mut target = String::new();
@@ -373,7 +383,11 @@ fn parse_shared_strings_stream<R: BufRead>(
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(WorkbookError::Validation(format!("Invalid sharedStrings.xml: {e}"))),
+            Err(e) => {
+                return Err(WorkbookError::Validation(format!(
+                    "Invalid sharedStrings.xml: {e}"
+                )));
+            }
             _ => {}
         }
         buf.clear();
@@ -397,7 +411,9 @@ fn decode_general_ref(name: &str) -> String {
         "quot" => "\"".to_owned(),
         "apos" => "'".to_owned(),
         other => {
-            if let Some(hex) = other.strip_prefix("#x").or_else(|| other.strip_prefix("#X"))
+            if let Some(hex) = other
+                .strip_prefix("#x")
+                .or_else(|| other.strip_prefix("#X"))
                 && let Ok(cp) = u32::from_str_radix(hex, 16)
                 && let Some(ch) = char::from_u32(cp)
             {
@@ -509,7 +525,11 @@ fn parse_workbook_xml(xml: &[u8], max_depth: usize) -> Result<WorkbookMeta, Work
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(WorkbookError::Validation(format!("Invalid workbook.xml: {e}"))),
+            Err(e) => {
+                return Err(WorkbookError::Validation(format!(
+                    "Invalid workbook.xml: {e}"
+                )));
+            }
             _ => {}
         }
         buf.clear();
@@ -612,68 +632,72 @@ fn parse_worksheet_preview_stream<R: BufRead>(
                     )));
                 }
                 match e.local_name().as_ref() {
-                "row" => {
-                    let mut r_idx = 0u32;
-                    let mut hid = false;
-                    for attr in e.attributes().flatten() {
-                        let k = attr.key.as_ref();
-                        let v = attr.value.as_ref();
-                        if k == "r" {
-                            r_idx = v.parse().unwrap_or(0);
-                        } else if k == "hidden" && (v == "1" || v.eq_ignore_ascii_case("true")) {
-                            hid = true;
+                    "row" => {
+                        let mut r_idx = 0u32;
+                        let mut hid = false;
+                        for attr in e.attributes().flatten() {
+                            let k = attr.key.as_ref();
+                            let v = attr.value.as_ref();
+                            if k == "r" {
+                                r_idx = v.parse().unwrap_or(0);
+                            } else if k == "hidden" && (v == "1" || v.eq_ignore_ascii_case("true"))
+                            {
+                                hid = true;
+                            }
+                        }
+                        if hid && r_idx > 0 {
+                            hidden_rows.push(r_idx - 1);
                         }
                     }
-                    if hid && r_idx > 0 {
-                        hidden_rows.push(r_idx - 1);
-                    }
-                }
-                "c" => {
-                    cur_cell_ref.clear();
-                    cur_cell_type.clear();
-                    cur_formula = None;
-                    cur_formula_ref = None;
-                    cur_val = None;
-                    for attr in e.attributes().flatten() {
-                        let k = attr.key.as_ref();
-                        let v = attr.value.into_owned();
-                        if k == "r" {
-                            cur_cell_ref = v;
-                        } else if k == "t" {
-                            cur_cell_type = v;
+                    "c" => {
+                        cur_cell_ref.clear();
+                        cur_cell_type.clear();
+                        cur_formula = None;
+                        cur_formula_ref = None;
+                        cur_val = None;
+                        for attr in e.attributes().flatten() {
+                            let k = attr.key.as_ref();
+                            let v = attr.value.into_owned();
+                            if k == "r" {
+                                cur_cell_ref = v;
+                            } else if k == "t" {
+                                cur_cell_type = v;
+                            }
                         }
                     }
-                }
-                "f" => {
-                    in_f = true;
-                    cur_formula = Some(String::new());
-                    for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == "ref" {
-                            cur_formula_ref = Some(attr.value.into_owned());
+                    "f" => {
+                        in_f = true;
+                        cur_formula = Some(String::new());
+                        for attr in e.attributes().flatten() {
+                            if attr.key.as_ref() == "ref" {
+                                cur_formula_ref = Some(attr.value.into_owned());
+                            }
                         }
                     }
-                }
-                "v" => {
-                    in_v = true;
-                    cur_val = Some(String::new());
-                }
-                "t" if cur_cell_type == "inlineStr" => {
-                    in_is_t = true;
-                    if cur_val.is_none() {
+                    "v" => {
+                        in_v = true;
                         cur_val = Some(String::new());
                     }
-                }
-                "oleObjects" | "controls" | "sparklineGroups" | "webPublishItems" | "scenarios" => {
-                    let tag = e.local_name().as_ref().to_owned();
-                    unsupported_out.push(CompatFinding {
-                        kind: "unsupported_element".to_owned(),
-                        severity: "warning".to_owned(),
-                        location: format!("{sheet_name} ({sheet_path})"),
-                        impact: "preserved_in_original_only".to_owned(),
-                        detail: format!("Unsupported OOXML container <{tag}> found in worksheet"),
-                    });
-                }
-                _ => {}
+                    "t" if cur_cell_type == "inlineStr" => {
+                        in_is_t = true;
+                        if cur_val.is_none() {
+                            cur_val = Some(String::new());
+                        }
+                    }
+                    "oleObjects" | "controls" | "sparklineGroups" | "webPublishItems"
+                    | "scenarios" => {
+                        let tag = e.local_name().as_ref().to_owned();
+                        unsupported_out.push(CompatFinding {
+                            kind: "unsupported_element".to_owned(),
+                            severity: "warning".to_owned(),
+                            location: format!("{sheet_name} ({sheet_path})"),
+                            impact: "preserved_in_original_only".to_owned(),
+                            detail: format!(
+                                "Unsupported OOXML container <{tag}> found in worksheet"
+                            ),
+                        });
+                    }
+                    _ => {}
                 }
             }
             Ok(Event::Text(t)) => {
@@ -703,60 +727,72 @@ fn parse_worksheet_preview_stream<R: BufRead>(
             Ok(Event::End(e)) => {
                 depth = depth.saturating_sub(1);
                 match e.local_name().as_ref() {
-                "f" => in_f = false,
-                "v" => in_v = false,
-                "t" => in_is_t = false,
-                "c" => {
-                    if let Some((r, c)) = parse_a1_coords(&cur_cell_ref) {
-                        max_row = max_row.max((r + 1) as usize);
-                        max_col = max_col.max((c + 1) as usize);
-                        let display = match cur_cell_type.as_str() {
-                            "s" => cur_val
-                                .as_deref()
-                                .and_then(|idx| idx.parse::<usize>().ok())
-                                .and_then(|idx| shared_strings.get(idx))
-                                .cloned()
-                                .unwrap_or_default(),
-                            "b" => match cur_val.as_deref() {
-                                Some("1") => "TRUE".to_owned(),
-                                _ => "FALSE".to_owned(),
-                            },
-                            _ => cur_val.clone().unwrap_or_default(),
-                        };
-                        let has_formula = cur_formula.is_some();
-                        if has_formula || !display.is_empty() {
-                            non_empty_cells += 1;
-                            *running_non_empty_cells += 1;
-                            if max_non_empty_cells > 0
-                                && *running_non_empty_cells > max_non_empty_cells
-                            {
-                                return Err(WorkbookError::Validation(format!(
-                                    "XLSX_CELL_BUDGET_EXCEEDED: non-empty cell count ({}) exceeds limit ({max_non_empty_cells}); original file preserved",
-                                    *running_non_empty_cells
-                                )));
+                    "f" => in_f = false,
+                    "v" => in_v = false,
+                    "t" => in_is_t = false,
+                    "c" => {
+                        if let Some((r, c)) = parse_a1_coords(&cur_cell_ref) {
+                            max_row = max_row.max((r + 1) as usize);
+                            max_col = max_col.max((c + 1) as usize);
+                            let display = match cur_cell_type.as_str() {
+                                "s" => cur_val
+                                    .as_deref()
+                                    .and_then(|idx| idx.parse::<usize>().ok())
+                                    .and_then(|idx| shared_strings.get(idx))
+                                    .cloned()
+                                    .unwrap_or_default(),
+                                "b" => match cur_val.as_deref() {
+                                    Some("1") => "TRUE".to_owned(),
+                                    _ => "FALSE".to_owned(),
+                                },
+                                _ => cur_val.clone().unwrap_or_default(),
+                            };
+                            let has_formula = cur_formula.is_some();
+                            if has_formula || !display.is_empty() {
+                                non_empty_cells += 1;
+                                *running_non_empty_cells += 1;
+                                if max_non_empty_cells > 0
+                                    && *running_non_empty_cells > max_non_empty_cells
+                                {
+                                    return Err(WorkbookError::Validation(format!(
+                                        "XLSX_CELL_BUDGET_EXCEEDED: non-empty cell count ({}) exceeds limit ({max_non_empty_cells}); original file preserved",
+                                        *running_non_empty_cells
+                                    )));
+                                }
                             }
-                        }
-                        if r < 20 && c < 12 {
-                            grid.insert((r, c), display.clone());
-                        }
-                        if let Some(f) = cur_formula.take() {
-                            formula_count += 1;
-                            if sample_formulas.len() < 40 {
-                                sample_formulas.push(FormulaSample {
-                                    cell: cur_cell_ref.clone(),
-                                    formula: if f.starts_with('=') { f } else { format!("={f}") },
-                                    cached_value: if display.is_empty() { None } else { Some(display) },
-                                    array_ref: cur_formula_ref.take(),
-                                });
+                            if r < 20 && c < 12 {
+                                grid.insert((r, c), display.clone());
+                            }
+                            if let Some(f) = cur_formula.take() {
+                                formula_count += 1;
+                                if sample_formulas.len() < 40 {
+                                    sample_formulas.push(FormulaSample {
+                                        cell: cur_cell_ref.clone(),
+                                        formula: if f.starts_with('=') {
+                                            f
+                                        } else {
+                                            format!("={f}")
+                                        },
+                                        cached_value: if display.is_empty() {
+                                            None
+                                        } else {
+                                            Some(display)
+                                        },
+                                        array_ref: cur_formula_ref.take(),
+                                    });
+                                }
                             }
                         }
                     }
-                }
-                _ => {}
+                    _ => {}
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(WorkbookError::Validation(format!("Invalid worksheet XML ({sheet_path}): {e}"))),
+            Err(e) => {
+                return Err(WorkbookError::Validation(format!(
+                    "Invalid worksheet XML ({sheet_path}): {e}"
+                )));
+            }
             _ => {}
         }
         buf.clear();
@@ -814,12 +850,7 @@ pub fn inspect_xlsx_file(
 
     let f_zip = File::open(path)
         .map_err(|e| WorkbookError::Validation(format!("Failed to open XLSX ZIP: {e}")))?;
-    let mut report = inspect_xlsx_archive(
-        f_zip,
-        file_len as usize,
-        original_sha256,
-        limits,
-    )?;
+    let mut report = inspect_xlsx_archive(f_zip, file_len as usize, original_sha256, limits)?;
 
     // Phase 2: Cross-verify basic readability with `calamine` directly from disk
     let (calamine_verified, calamine_sheet_count) = match File::open(path)
@@ -852,12 +883,8 @@ pub fn inspect_xlsx_bytes(
         )));
     }
     let original_sha256 = sha256_upper_hex(bytes);
-    let mut report = inspect_xlsx_archive(
-        Cursor::new(bytes),
-        bytes.len(),
-        original_sha256,
-        limits,
-    )?;
+    let mut report =
+        inspect_xlsx_archive(Cursor::new(bytes), bytes.len(), original_sha256, limits)?;
 
     // Phase 2: Cross-verify basic readability with `calamine` (only AFTER bounded zip/XML checks pass!)
     let (calamine_verified, calamine_sheet_count) =
@@ -938,7 +965,8 @@ fn inspect_xlsx_archive<R: Read + Seek>(
 
     for name in &entry_names {
         let lower = name.to_ascii_lowercase();
-        if lower.contains("vbaproject.bin") || (lower.ends_with(".bin") && lower.contains("macro")) {
+        if lower.contains("vbaproject.bin") || (lower.ends_with(".bin") && lower.contains("macro"))
+        {
             let f = CompatFinding {
                 kind: "macro_vba".to_owned(),
                 severity: "warning".to_owned(),
@@ -958,7 +986,10 @@ fn inspect_xlsx_archive<R: Read + Seek>(
             };
             external_connections.push(f.clone());
             findings.push(f);
-        } else if lower.starts_with("xl/activex/") || lower.starts_with("xl/embeddings/") || lower.starts_with("xl/slicers/") {
+        } else if lower.starts_with("xl/activex/")
+            || lower.starts_with("xl/embeddings/")
+            || lower.starts_with("xl/slicers/")
+        {
             let f = CompatFinding {
                 kind: "unsupported_object".to_owned(),
                 severity: "warning".to_owned(),
@@ -991,7 +1022,8 @@ fn inspect_xlsx_archive<R: Read + Seek>(
 
     for name in &entry_names {
         if name.ends_with(".rels")
-            && let Some(xml) = read_bounded_entry(&mut archive, name, limits.max_entry_uncompressed_bytes)?
+            && let Some(xml) =
+                read_bounded_entry(&mut archive, name, limits.max_entry_uncompressed_bytes)?
         {
             let rels = parse_rels_xml(&xml, name, limits.max_xml_depth)?;
             for rel in rels {
@@ -1003,7 +1035,10 @@ fn inspect_xlsx_archive<R: Read + Seek>(
                         severity: "warning".to_owned(),
                         location: format!("{name}#{}", rel.rel_id),
                         impact: "external_target_not_fetched".to_owned(),
-                        detail: format!("External relationship target '{}' will not be fetched", rel.target),
+                        detail: format!(
+                            "External relationship target '{}' will not be fetched",
+                            rel.target
+                        ),
                     };
                     external_connections.push(f.clone());
                     findings.push(f);
@@ -1013,8 +1048,12 @@ fn inspect_xlsx_archive<R: Read + Seek>(
         }
     }
 
-    let wb_xml = read_bounded_entry(&mut archive, "xl/workbook.xml", limits.max_entry_uncompressed_bytes)?
-        .ok_or_else(|| WorkbookError::Validation("Missing required xl/workbook.xml".to_owned()))?;
+    let wb_xml = read_bounded_entry(
+        &mut archive,
+        "xl/workbook.xml",
+        limits.max_entry_uncompressed_bytes,
+    )?
+    .ok_or_else(|| WorkbookError::Validation("Missing required xl/workbook.xml".to_owned()))?;
     let wb_meta = parse_workbook_xml(&wb_xml, limits.max_xml_depth)?;
 
     let shared_strings = match archive.by_name("xl/sharedStrings.xml") {
@@ -1024,7 +1063,10 @@ fn inspect_xlsx_archive<R: Read + Seek>(
                 limits.max_entry_uncompressed_bytes,
                 "xl/sharedStrings.xml",
             );
-            parse_shared_strings_stream(BufReader::with_capacity(64 * 1024, limited), limits.max_xml_depth)?
+            parse_shared_strings_stream(
+                BufReader::with_capacity(64 * 1024, limited),
+                limits.max_xml_depth,
+            )?
         }
         Err(_) => Vec::new(),
     };
@@ -1032,7 +1074,12 @@ fn inspect_xlsx_archive<R: Read + Seek>(
     let wb_rels_map: HashMap<String, String> = relationships
         .iter()
         .filter(|r| r.source_part == "xl/_rels/workbook.xml.rels")
-        .map(|r| (r.rel_id.clone(), normalize_ooxml_path("xl/workbook.xml", &r.target)))
+        .map(|r| {
+            (
+                r.rel_id.clone(),
+                normalize_ooxml_path("xl/workbook.xml", &r.target),
+            )
+        })
         .collect();
 
     let mut sheets = Vec::new();
@@ -1051,11 +1098,8 @@ fn inspect_xlsx_archive<R: Read + Seek>(
             continue;
         };
         if let Ok(entry) = archive.by_name(sheet_path) {
-            let limited = CountingLimitedReader::new(
-                entry,
-                limits.max_entry_uncompressed_bytes,
-                sheet_path,
-            );
+            let limited =
+                CountingLimitedReader::new(entry, limits.max_entry_uncompressed_bytes, sheet_path);
             let mut sheet_unsupported = Vec::new();
             let preview = parse_worksheet_preview_stream(
                 BufReader::with_capacity(64 * 1024, limited),
@@ -1087,7 +1131,11 @@ fn inspect_xlsx_archive<R: Read + Seek>(
                     severity: "info".to_owned(),
                     location: sheet_name.clone(),
                     impact: "merges_preserved".to_owned(),
-                    detail: format!("{} merged range(s): {}", preview.merged_ranges.len(), preview.merged_ranges.join(", ")),
+                    detail: format!(
+                        "{} merged range(s): {}",
+                        preview.merged_ranges.len(),
+                        preview.merged_ranges.join(", ")
+                    ),
                 });
             }
             for f in sheet_unsupported {
@@ -1102,7 +1150,11 @@ fn inspect_xlsx_archive<R: Read + Seek>(
         findings.push(CompatFinding {
             kind: "embedded_images".to_owned(),
             severity: "info".to_owned(),
-            location: images.iter().map(|i| i.location.as_str()).collect::<Vec<_>>().join(", "),
+            location: images
+                .iter()
+                .map(|i| i.location.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
             impact: "images_preserved_in_package".to_owned(),
             detail: format!("{} embedded media object(s) detected", images.len()),
         });
@@ -1171,7 +1223,8 @@ mod tests {
         let mut cursor = Cursor::new(Vec::new());
         {
             let mut zw = zip::ZipWriter::new(&mut cursor);
-            let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
             let base: &[(&str, &[u8])] = &[
                 (
                     "[Content_Types].xml",
@@ -1208,7 +1261,8 @@ mod tests {
     }
 
     #[test]
-    fn t095_inspect_detects_hidden_merges_images_external_unsupported_and_blocks_zip_bomb_and_deep_xml() {
+    fn t095_inspect_detects_hidden_merges_images_external_unsupported_and_blocks_zip_bomb_and_deep_xml()
+     {
         let bytes = build_synthetic_xlsx(&[("xl/media/image1.png", b"\x89PNG\r\n\x1a\n")]);
         let before_sha = sha256_upper_hex(&bytes);
         let report = inspect_xlsx_bytes(&bytes, XlsxInspectLimits::default()).expect("inspect");
@@ -1248,7 +1302,8 @@ mod tests {
             zw.write_all(deep_xml.as_bytes()).unwrap();
             zw.finish().unwrap();
         }
-        let deep_err = inspect_xlsx_bytes(&deep_cursor.into_inner(), XlsxInspectLimits::default()).unwrap_err();
+        let deep_err = inspect_xlsx_bytes(&deep_cursor.into_inner(), XlsxInspectLimits::default())
+            .unwrap_err();
         assert!(deep_err.to_string().contains("XML depth"));
     }
 }

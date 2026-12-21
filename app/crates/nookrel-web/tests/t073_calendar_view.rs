@@ -436,7 +436,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({})),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "default calendar query failed: {cal_default}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "default calendar query failed: {cal_default}"
+    );
     assert_eq!(cal_default["table_uid"], tuid);
     assert_eq!(cal_default["start_field_uid"], f_start);
     assert_eq!(cal_default["mode"], "month");
@@ -469,7 +473,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "single-date month query failed: {single_month}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "single-date month query failed: {single_month}"
+    );
     assert_eq!(single_month["start_field_uid"], f_due);
     assert!(single_month["end_field_uid"].is_null());
     assert_eq!(single_month["mode"], "month");
@@ -500,7 +508,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "single-date week query failed: {single_week}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "single-date week query failed: {single_week}"
+    );
     assert_eq!(single_week["mode"], "week");
     assert_eq!(single_week["range_start"], "2026-06-08");
     assert_eq!(single_week["range_end"], "2026-06-14");
@@ -521,7 +533,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "datetime month query failed: {dt_month}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "datetime month query failed: {dt_month}"
+    );
     assert_eq!(event_uids(&dt_month), vec![r1.as_str(), r2.as_str()]);
     assert_eq!(
         find_event(&dt_month, r1)["start_date"],
@@ -544,7 +560,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "range month query failed: {range_month}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "range month query failed: {range_month}"
+    );
     assert_eq!(range_month["start_field_uid"], f_start);
     assert_eq!(range_month["end_field_uid"], f_end);
     assert_eq!(range_month["range_start"], "2026-06-01");
@@ -598,7 +618,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "start_field_uid": f_title })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 non-date field: {bad_field}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "expected 400 non-date field: {bad_field}"
+    );
     assert_eq!(bad_field["message_id"], "table.calendar.invalid_date_field");
 
     let (st, _, bad_mode) = send_json(
@@ -610,7 +634,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "mode": "quarter" })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 invalid mode: {bad_mode}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "expected 400 invalid mode: {bad_mode}"
+    );
     assert_eq!(bad_mode["message_id"], "table.calendar.invalid_mode");
 
     let (st, _, bad_q_range) = send_json(
@@ -622,7 +650,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "range_start": "2026-06-20", "range_end": "2026-06-10" })),
     )
     .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 inverted range: {bad_q_range}");
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "expected 400 inverted range: {bad_q_range}"
+    );
     assert_eq!(bad_q_range["message_id"], "table.calendar.end_before_start");
 
     // 6. Schedule unscheduled record r3 onto a day (`2026-06-11`), then reschedule its range (`2026-06-12..2026-06-16`)
@@ -641,7 +673,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "expected CSRF 403 on reschedule: {no_csrf}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "expected CSRF 403 on reschedule: {no_csrf}"
+    );
 
     //    - Schedule r3 onto 2026-06-11 (v1 -> v2) as editor
     let (st, _, sched_resp) = send_json(
@@ -658,7 +694,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "schedule unscheduled record failed: {sched_resp}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "schedule unscheduled record failed: {sched_resp}"
+    );
     assert_eq!(sched_resp["record"]["record_uid"], *r3);
     assert_eq!(sched_resp["record"]["version"], 2);
     assert_eq!(sched_resp["record"]["values"][&f_start], "2026-06-11");
@@ -711,7 +751,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "range reschedule failed: {range_resched}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "range reschedule failed: {range_resched}"
+    );
     assert_eq!(range_resched["record"]["version"], 3);
     assert_eq!(range_resched["record"]["values"][&f_start], "2026-06-12");
     assert_eq!(range_resched["record"]["values"][&f_end], "2026-06-16");
@@ -909,7 +953,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CONFLICT, "expected 409 stale version: {stale_res}");
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "expected 409 stale version: {stale_res}"
+    );
     assert_eq!(stale_res["code"], "RECORD_VERSION_CONFLICT");
     assert_eq!(stale_res["current_version"], 3);
 
@@ -924,7 +972,10 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "acquire lease failed: {lease_res}");
-    let lease_token = lease_res["lease"]["lease_token"].as_str().unwrap().to_owned();
+    let lease_token = lease_res["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (st, _, locked_res) = send_json(
         &app,
@@ -942,7 +993,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::LOCKED, "expected 423 locked reschedule: {locked_res}");
+    assert_eq!(
+        st,
+        StatusCode::LOCKED,
+        "expected 423 locked reschedule: {locked_res}"
+    );
     assert_eq!(locked_res["code"], "ALREADY_LOCKED");
 
     // Lease holder WITH valid lease_token succeeds (v3 -> v4)
@@ -1029,7 +1084,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::FORBIDDEN, "viewer reschedule must be 403: {vw_resched}");
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "viewer reschedule must be 403: {vw_resched}"
+    );
 
     //    - Querying hidden sensitive start_field_uid OR end_field_uid -> 403
     for (label, cookie, csrf) in [("viewer", &vw_c, &vw_csrf), ("editor", &ed_c, &ed_csrf)] {
@@ -1085,7 +1144,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor view-only sensitive start query failed: {ed_locked_start_q}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor view-only sensitive start query failed: {ed_locked_start_q}"
+    );
     assert_eq!(ed_locked_start_q["can_reschedule"], false);
 
     let (st, _, ed_locked_end_q) = send_json(
@@ -1103,7 +1166,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "editor view-only sensitive end query failed: {ed_locked_end_q}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "editor view-only sensitive end query failed: {ed_locked_end_q}"
+    );
     assert_eq!(ed_locked_end_q["can_reschedule"], false);
 
     let (st, _, ed_locked_resched) = send_json(
@@ -1127,7 +1194,10 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         StatusCode::FORBIDDEN,
         "editor rescheduling edit-restricted sensitive end field must be 403: {ed_locked_resched}"
     );
-    assert_eq!(ed_locked_resched["message_id"], "tables.sensitive.forbidden");
+    assert_eq!(
+        ed_locked_resched["message_id"],
+        "tables.sensitive.forbidden"
+    );
 
     // 10. Sensitive primary field redaction on event.title, unscheduled.title & values
     let (st, _, secret_tbl) = send_json(
@@ -1145,8 +1215,15 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         })),
     )
     .await;
-    assert_eq!(st, StatusCode::CREATED, "create secret_tbl failed: {secret_tbl}");
-    let s_tuid = secret_tbl["table"]["table_uid"].as_str().unwrap().to_owned();
+    assert_eq!(
+        st,
+        StatusCode::CREATED,
+        "create secret_tbl failed: {secret_tbl}"
+    );
+    let s_tuid = secret_tbl["table"]["table_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let s_fields = secret_tbl["table"]["fields"].as_array().unwrap();
     let sf_primary = s_fields[0]["field_uid"].as_str().unwrap().to_owned();
     let sf_date = s_fields[1]["field_uid"].as_str().unwrap().to_owned();
@@ -1369,7 +1446,11 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
         Some(json!({ "name": "Team Milestone Calendar" })),
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "rename shared calendar failed: {renamed}");
+    assert_eq!(
+        st,
+        StatusCode::OK,
+        "rename shared calendar failed: {renamed}"
+    );
     assert_eq!(renamed["view"]["name"], "Team Milestone Calendar");
     assert_eq!(renamed["view"]["view_type"], "calendar");
 

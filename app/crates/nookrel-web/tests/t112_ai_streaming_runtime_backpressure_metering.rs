@@ -246,7 +246,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -435,7 +438,10 @@ async fn t112_test1_streaming_json_sse_and_locale_injection() {
         ct_sse.contains("text/event-stream"),
         "expected text/event-stream, got: {ct_sse}"
     );
-    assert!(raw_sse.contains("event: run_started"), "missing run_started");
+    assert!(
+        raw_sse.contains("event: run_started"),
+        "missing run_started"
+    );
     assert!(raw_sse.contains("event: delta"), "missing delta");
     assert!(raw_sse.contains("event: done"), "missing done");
     assert!(raw_sse.contains("Hello Nookrel"), "missing final output");
@@ -920,5 +926,9 @@ async fn t112_test7_require_tools_rejected_on_text_assist_only_model() {
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400: {val}");
     assert_eq!(val["code"], "CAPABILITY_UNSUPPORTED");
-    assert_eq!(mock.hits(), 0, "upstream must not be called when capability is unsupported");
+    assert_eq!(
+        mock.hits(),
+        0,
+        "upstream must not be called when capability is unsupported"
+    );
 }

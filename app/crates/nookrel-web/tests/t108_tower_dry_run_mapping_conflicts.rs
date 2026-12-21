@@ -177,7 +177,11 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
         Some(json!({ "name": "Core Ops", "visibility": "team" })),
     )
     .await;
-    assert_eq!(st_p, StatusCode::CREATED, "create existing project: {val_p}");
+    assert_eq!(
+        st_p,
+        StatusCode::CREATED,
+        "create existing project: {val_p}"
+    );
 
     let counts_before = business_table_counts(&pool).await;
     assert_eq!(counts_before.0, 1);
@@ -259,7 +263,10 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
     )
     .await;
     assert_eq!(st_inv, StatusCode::OK, "inventory: {val_inv}");
-    let batch_uid = val_inv["inventory"]["batch_uid"].as_str().unwrap().to_owned();
+    let batch_uid = val_inv["inventory"]["batch_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Step 2: Dry-run WITHOUT disambiguating duplicate display-name members -> must block commit!
     let (st_dr1, val_dr1, _) = json_req(
@@ -277,7 +284,10 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
     .await;
     assert_eq!(st_dr1, StatusCode::OK, "dry-run 1: {val_dr1}");
     let dr1 = &val_dr1["dry_run"];
-    assert_eq!(dr1["can_commit"], false, "duplicate names must block commit");
+    assert_eq!(
+        dr1["can_commit"], false,
+        "duplicate names must block commit"
+    );
     assert_eq!(dr1["zero_business_writes"], true);
     assert_eq!(dr1["complete_migration_possible"], false);
     assert_eq!(dr1["ambiguous_member_names"], json!(["林晓"]));
@@ -291,15 +301,27 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
     assert_eq!(tables_cat["missing_or_restricted_count"], 2);
     assert_eq!(tables_cat["requires_local_supplement"], true);
 
-    let att_cat = cats.iter().find(|c| c["category"] == "attachments").unwrap();
+    let att_cat = cats
+        .iter()
+        .find(|c| c["category"] == "attachments")
+        .unwrap();
     assert_eq!(att_cat["source_count"], 3);
-    assert_eq!(att_cat["will_write_count"], 1, "only 1 valid accessible attachment");
-    assert_eq!(att_cat["missing_or_restricted_count"], 2, "1 inaccessible + 1 checksum mismatch");
+    assert_eq!(
+        att_cat["will_write_count"], 1,
+        "only 1 valid accessible attachment"
+    );
+    assert_eq!(
+        att_cat["missing_or_restricted_count"], 2,
+        "1 inaccessible + 1 checksum mismatch"
+    );
 
     let proj_cat = cats.iter().find(|c| c["category"] == "projects").unwrap();
     assert_eq!(proj_cat["conflict_count"], 1);
     assert_eq!(proj_cat["skipped_count"], 1);
-    assert_eq!(proj_cat["will_write_count"], 0, "skip strategy skips colliding Core Ops");
+    assert_eq!(
+        proj_cat["will_write_count"], 0,
+        "skip strategy skips colliding Core Ops"
+    );
 
     // Verify missing_manifest contains tables + both bad attachments
     let manifest = dr1["missing_manifest"].as_array().unwrap();
@@ -326,7 +348,10 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
     .await;
     assert_eq!(st_dr2, StatusCode::OK, "dry-run 2: {val_dr2}");
     let dr2 = &val_dr2["dry_run"];
-    assert_eq!(dr2["can_commit"], true, "disambiguated mappings allow commit: {dr2}");
+    assert_eq!(
+        dr2["can_commit"], true,
+        "disambiguated mappings allow commit: {dr2}"
+    );
     let hash2 = dr2["dry_run_hash"].as_str().unwrap().to_owned();
     assert!(!hash2.is_empty());
 
@@ -338,7 +363,10 @@ async fn t108_dry_run_duplicate_members_missing_manifest_conflicts_and_zero_writ
         .unwrap();
     assert_eq!(proj_cat2["conflict_count"], 1);
     assert_eq!(proj_cat2["skipped_count"], 0);
-    assert_eq!(proj_cat2["will_write_count"], 1, "rename strategy plans to write renamed project");
+    assert_eq!(
+        proj_cat2["will_write_count"], 1,
+        "rename strategy plans to write renamed project"
+    );
     assert_eq!(dr2["conflicts"][0]["planned_action"], "rename");
 
     // Deterministic hash check: identical dry-run produces identical dry_run_hash

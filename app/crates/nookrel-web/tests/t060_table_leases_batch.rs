@@ -126,7 +126,9 @@ async fn t060_schema_lease_record_lease_concurrent_row_and_batch_schema_conflict
         "/api/v1/auth/admin/users",
         Some(&own_c),
         Some(&own_csrf),
-        Some(json!({ "username": "mema", "password": "Password123!@#", "display_name": "Member A" })),
+        Some(
+            json!({ "username": "mema", "password": "Password123!@#", "display_name": "Member A" }),
+        ),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
@@ -138,7 +140,9 @@ async fn t060_schema_lease_record_lease_concurrent_row_and_batch_schema_conflict
         "/api/v1/auth/admin/users",
         Some(&own_c),
         Some(&own_csrf),
-        Some(json!({ "username": "memb", "password": "Password123!@#", "display_name": "Member B" })),
+        Some(
+            json!({ "username": "memb", "password": "Password123!@#", "display_name": "Member B" }),
+        ),
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);

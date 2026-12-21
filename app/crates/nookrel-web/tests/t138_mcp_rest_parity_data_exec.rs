@@ -490,7 +490,9 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
         .find(|t| t["name"] == "nookrel.tables.autofill.run")
         .expect("autofill tool");
     assert!(
-        af_tool["inputSchema"]["properties"].get("mock_outputs").is_none(),
+        af_tool["inputSchema"]["properties"]
+            .get("mock_outputs")
+            .is_none(),
         "MCP autofill schema must never expose mock_outputs"
     );
 
@@ -565,10 +567,22 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     .await;
     assert!(!e_c2, "c2={c2}");
     let orders_uid = c2["data"]["table_uid"].as_str().unwrap().to_owned();
-    let f_code = c2["data"]["fields"][0]["field_uid"].as_str().unwrap().to_owned();
-    let f_qty = c2["data"]["fields"][1]["field_uid"].as_str().unwrap().to_owned();
-    let f_price = c2["data"]["fields"][2]["field_uid"].as_str().unwrap().to_owned();
-    let f_secret = c2["data"]["fields"][3]["field_uid"].as_str().unwrap().to_owned();
+    let f_code = c2["data"]["fields"][0]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let f_qty = c2["data"]["fields"][1]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let f_price = c2["data"]["fields"][2]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let f_secret = c2["data"]["fields"][3]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // tables.list & schema.get REST vs MCP parity
     let (r_tl_st, r_tl) = rest_json(
@@ -590,7 +604,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_tl);
-    assert_eq!(r_tl["items"].as_array().unwrap().len(), m_tl["data"]["items"].as_array().unwrap().len());
+    assert_eq!(
+        r_tl["items"].as_array().unwrap().len(),
+        m_tl["data"]["items"].as_array().unwrap().len()
+    );
 
     let (r_sc_st, r_sc) = rest_json(
         &client,
@@ -612,7 +629,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     .await;
     assert!(!e_sc);
     assert_eq!(r_sc["table"], m_sc["data"]);
-    assert_eq!(m_sc["data"]["redacted_sensitive_field_uids"], json!([f_secret]));
+    assert_eq!(
+        m_sc["data"]["redacted_sensitive_field_uids"],
+        json!([f_secret])
+    );
 
     // fields.create, fields.update, relations.create, views.create/list, formulas.validate (incl. cycle)/set
     let (e_fc, fc) = mcp_call(
@@ -631,7 +651,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_fc, "fc={fc}");
-    let f_total = fc["data"]["field"]["field_uid"].as_str().unwrap().to_owned();
+    let f_total = fc["data"]["field"]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (e_fu, fu) = mcp_call(
         &client,
@@ -760,7 +783,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_bat, "bat={bat}");
-    let rec1_uid = bat["data"]["created"][0]["record_uid"].as_str().unwrap().to_owned();
+    let rec1_uid = bat["data"]["created"][0]["record_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let sec_k = f_secret.clone();
     let rec1_c = rec1_uid.clone();
@@ -772,7 +798,8 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
                 (&rec1_c,),
                 |r| r.get(0),
             )?;
-            let mut obj: serde_json::Map<String, Value> = serde_json::from_str(&cur).unwrap_or_default();
+            let mut obj: serde_json::Map<String, Value> =
+                serde_json::from_str(&cur).unwrap_or_default();
             obj.insert(sec_k, json!(9999.88));
             conn.execute(
                 "UPDATE tbl_records SET values_json = ?1 WHERE record_uid = ?2",
@@ -845,7 +872,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_fai);
-    let f_ai = fai["data"]["field"]["field_uid"].as_str().unwrap().to_owned();
+    let f_ai = fai["data"]["field"]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     services
         .ai_autofill
         .configure_autofill_field(
@@ -954,7 +984,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_shc, "shc={shc}");
-    let sh_uid = shc["data"]["sheet"]["sheet_uid"].as_str().unwrap().to_owned();
+    let sh_uid = shc["data"]["sheet"]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let (e_shl, shl) = mcp_call(
         &client,
@@ -1297,7 +1330,9 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
 
     // Byte-exact REST raw download vs MCP base64 download parity
     let rest_dl_resp = client
-        .get(format!("{origin}/api/v1/ext/projects/{puid}/files/{file_uid}/download"))
+        .get(format!(
+            "{origin}/api/v1/ext/projects/{puid}/files/{file_uid}/download"
+        ))
         .header("authorization", format!("Bearer {tok_rest}"))
         .send()
         .await
@@ -1331,7 +1366,8 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     assert!(!e_dl2);
     assert_eq!(dl2["data"]["blake3_hex"], rest_blake3);
     assert_eq!(
-        B64.decode(dl2["data"]["content_base64"].as_str().unwrap()).unwrap(),
+        B64.decode(dl2["data"]["content_base64"].as_str().unwrap())
+            .unwrap(),
         v2_bytes
     );
 
@@ -1346,7 +1382,8 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     .await;
     assert!(!e_dl1);
     assert_eq!(
-        B64.decode(dl1["data"]["content_base64"].as_str().unwrap()).unwrap(),
+        B64.decode(dl1["data"]["content_base64"].as_str().unwrap())
+            .unwrap(),
         v1_bytes
     );
 
@@ -1427,7 +1464,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_sub, "sub={sub}");
-    let apr_uid = sub["data"]["approval"]["approval_uid"].as_str().unwrap().to_owned();
+    let apr_uid = sub["data"]["approval"]["approval_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(sub["data"]["approval"]["status"], "pending");
 
     // Read-only approvals.get REST vs MCP parity
@@ -1602,7 +1642,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     .await;
     assert!(!e_rt1);
     assert_eq!(rt1["data"]["retried_step_uids"], json!(["stp-hp-2"]));
-    assert_eq!(rt1["data"]["untouched_succeeded_step_uids"], json!(["stp-hp-1"]));
+    assert_eq!(
+        rt1["data"]["untouched_succeeded_step_uids"],
+        json!(["stp-hp-1"])
+    );
 
     // resources.versions parity
     let (r_rv_st, r_rv) = rest_json(
@@ -1624,7 +1667,10 @@ async fn t138_dual_channel_rest_vs_mcp_tables_workbooks_files_and_exec_parity() 
     )
     .await;
     assert!(!e_mrv);
-    assert_eq!(r_rv["versions"].as_array().unwrap().len(), m_rv["data"]["versions"].as_array().unwrap().len());
+    assert_eq!(
+        r_rv["versions"].as_array().unwrap().len(),
+        m_rv["data"]["versions"].as_array().unwrap().len()
+    );
 
     // Approval-gated runs.request_restore on BOTH REST and MCP (NEVER bypasses approval!)
     let (r_rst_st, r_rst) = rest_json(

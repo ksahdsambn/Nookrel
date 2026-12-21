@@ -79,7 +79,11 @@ async fn req_json(
     } else {
         Body::empty()
     };
-    let resp = app.clone().oneshot(b.body(body_bytes).unwrap()).await.unwrap();
+    let resp = app
+        .clone()
+        .oneshot(b.body(body_bytes).unwrap())
+        .await
+        .unwrap();
     let status = resp.status();
     let set_cookies: Vec<String> = resp
         .headers()
@@ -155,8 +159,14 @@ async fn t083_sheet_lifecycle_copy_reorder_hide_color_and_delete_impact() {
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    let wb_uid = wval["workbook"]["workbook_uid"].as_str().unwrap().to_owned();
-    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"].as_str().unwrap().to_owned();
+    let wb_uid = wval["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let s1_uid = wval["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Acquire lease
     let (st, _, lres) = req_json(
@@ -251,7 +261,10 @@ async fn t083_sheet_lifecycle_copy_reorder_hide_color_and_delete_impact() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(p2["result"]["updated_cells"][0]["cell"]["value"]["value"], 84.0);
+    assert_eq!(
+        p2["result"]["updated_cells"][0]["cell"]["value"]["value"],
+        84.0
+    );
 
     // 3. Duplicate Sheet1 -> edit copy A1 to 999 -> original Sheet1!A1 MUST remain 42!
     let (st, _, dup_res) = req_json(
@@ -292,7 +305,10 @@ async fn t083_sheet_lifecycle_copy_reorder_hide_color_and_delete_impact() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(s1_chunks["chunks"][0]["cells"]["0,0"]["value"]["value"], 42.0);
+    assert_eq!(
+        s1_chunks["chunks"][0]["cells"]["0,0"]["value"]["value"],
+        42.0
+    );
 
     // 4. Rename Sheet1 -> DataMain -> verify Summary!A1 formula rewritten to =DataMain!A1*2
     let (st, _, _) = req_json(
@@ -316,7 +332,10 @@ async fn t083_sheet_lifecycle_copy_reorder_hide_color_and_delete_impact() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(s2_chunks["chunks"][0]["cells"]["0,0"]["formula"], "=DataMain!A1*2");
+    assert_eq!(
+        s2_chunks["chunks"][0]["cells"]["0,0"]["formula"],
+        "=DataMain!A1*2"
+    );
 
     // 5. Reorder sheets -> verify stable sheet_uid positions updated
     let (st, _, reord) = req_json(
@@ -383,5 +402,8 @@ async fn t083_sheet_lifecycle_copy_reorder_hide_color_and_delete_impact() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(s2_after["chunks"][0]["cells"]["0,0"]["value"]["value"], "#REF!");
+    assert_eq!(
+        s2_after["chunks"][0]["cells"]["0,0"]["value"]["value"],
+        "#REF!"
+    );
 }

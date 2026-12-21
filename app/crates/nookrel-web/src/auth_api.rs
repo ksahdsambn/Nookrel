@@ -36,14 +36,10 @@ use nookrel_adapters::backup_service::{
     BackupService, ephemeral_backup_keyring, load_backup_keyring_from_file,
 };
 use nookrel_adapters::bootstrap::{BootstrapError, BootstrapService, InitRequest};
+use nookrel_adapters::comments::CommentService;
 use nookrel_adapters::config::ResourceBudget;
 use nookrel_adapters::credentials::{CredentialService, MasterKeyRing};
 use nookrel_adapters::db::DbPool;
-use nookrel_adapters::governance::{GovernanceError, GovernanceService};
-use nookrel_adapters::identity::{BoundedArgon2Hasher, IdentityError};
-use nookrel_adapters::limits::{GovernorConfig, LiveStorageConfig, ResourceGovernor};
-use nookrel_adapters::onboarding::{OnboardingError, OnboardingService};
-use nookrel_adapters::comments::CommentService;
 use nookrel_adapters::doc_org::DocOrgService;
 use nookrel_adapters::doc_pdf::TypesetCoordinator;
 use nookrel_adapters::doc_table_refs::DocTableRefService;
@@ -54,17 +50,25 @@ use nookrel_adapters::file_center::FileCenterService;
 use nookrel_adapters::file_security::FileBudget;
 use nookrel_adapters::file_store::FileStore;
 use nookrel_adapters::file_uploads::FileUploadService;
+use nookrel_adapters::governance::{GovernanceError, GovernanceService};
+use nookrel_adapters::identity::{BoundedArgon2Hasher, IdentityError};
+use nookrel_adapters::limits::{GovernorConfig, LiveStorageConfig, ResourceGovernor};
 use nookrel_adapters::mcp_server::McpServerService;
 use nookrel_adapters::mine::MineService;
+use nookrel_adapters::notifications::NotificationService;
 use nookrel_adapters::oauth_service::OAuthService;
 use nookrel_adapters::object_gc::ObjectGcService;
 use nookrel_adapters::observability::OpsStatusService;
 use nookrel_adapters::offboarding::OffboardingService;
-use nookrel_adapters::notifications::NotificationService;
+use nookrel_adapters::onboarding::{OnboardingError, OnboardingService};
 use nookrel_adapters::progress::ProgressService;
 use nookrel_adapters::project_export::ProjectExportService;
 use nookrel_adapters::projects::ProjectService;
 use nookrel_adapters::restore_service::RestoreService;
+use nookrel_adapters::session::{
+    ActiveSession, COOKIE_NAME_DEV, COOKIE_NAME_SECURE, SessionError, SessionService,
+    UserProfileSummary, build_clear_session_cookie, verify_write_origin_and_csrf,
+};
 use nookrel_adapters::table_formula::FormulaService;
 use nookrel_adapters::table_relations::RelationService;
 use nookrel_adapters::table_views::TableViewsService;
@@ -72,10 +76,6 @@ use nookrel_adapters::tables::TableService;
 use nookrel_adapters::tasks::TaskService;
 use nookrel_adapters::volume_migration::VolumeMigrationService;
 use nookrel_adapters::webhooks::WebhookService;
-use nookrel_adapters::session::{
-    ActiveSession, COOKIE_NAME_DEV, COOKIE_NAME_SECURE, SessionError, SessionService,
-    UserProfileSummary, build_clear_session_cookie, verify_write_origin_and_csrf,
-};
 use nookrel_contracts::Locale;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
@@ -299,11 +299,7 @@ impl AppServices {
             ai_keyring.clone(),
             governor.clone(),
         );
-        let ai_runtime = AiRuntimeService::new(
-            pool.clone(),
-            ai_models.clone(),
-            governor.clone(),
-        );
+        let ai_runtime = AiRuntimeService::new(pool.clone(), ai_models.clone(), governor.clone());
         let ai_context = AiContextService::new(pool.clone());
         let ai_embeddings = AiEmbeddingService::new(
             pool.clone(),
@@ -336,11 +332,8 @@ impl AppServices {
             notifications.clone(),
             activity.clone(),
         );
-        let ai_project_planning = AiProjectPlanningService::new(
-            pool.clone(),
-            ai_change_plans.clone(),
-            activity.clone(),
-        );
+        let ai_project_planning =
+            AiProjectPlanningService::new(pool.clone(), ai_change_plans.clone(), activity.clone());
         let ai_documents = AiDocumentService::new(pool.clone(), ai_change_plans.clone());
         let ai_table_blueprints =
             AiTableBlueprintService::new(pool.clone(), ai_change_plans.clone());
@@ -1145,18 +1138,19 @@ async fn auth_logout(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (_sess, raw_token, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, true, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (_sess, raw_token, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, true, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     if let Err(e) = svc.sessions.logout_single(&raw_token, now_ms()).await {
         return map_session_err(&e, rid);
     }
-    let mut resp = with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response());
+    let mut resp = with_private_headers(
+        (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+    );
     if let Ok(hv) = HeaderValue::from_str(&build_clear_session_cookie(svc.secure_cookies)) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
     }
@@ -1174,20 +1168,27 @@ async fn auth_logout_all(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, true, &rid,
-    )
-    .await
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, true, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    let revoked = match svc
+        .sessions
+        .logout_all_devices(sess.user_id, now_ms())
+        .await
     {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
-    let revoked = match svc.sessions.logout_all_devices(sess.user_id, now_ms()).await {
         Ok(n) => n,
         Err(e) => return map_session_err(&e, rid),
     };
     let mut resp = with_private_headers(
-        (StatusCode::OK, Json(serde_json::json!({ "ok": true, "revoked": revoked }))).into_response(),
+        (
+            StatusCode::OK,
+            Json(serde_json::json!({ "ok": true, "revoked": revoked })),
+        )
+            .into_response(),
     );
     if let Ok(hv) = HeaderValue::from_str(&build_clear_session_cookie(svc.secure_cookies)) {
         resp.headers_mut().append(header::SET_COOKIE, hv);
@@ -1217,7 +1218,14 @@ async fn auth_list_sessions(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -1243,7 +1251,13 @@ async fn auth_list_sessions(
             expires_at_ms: d.expires_at_ms,
         })
         .collect();
-    with_private_headers((StatusCode::OK, Json(serde_json::json!({ "sessions": items }))).into_response())
+    with_private_headers(
+        (
+            StatusCode::OK,
+            Json(serde_json::json!({ "sessions": items })),
+        )
+            .into_response(),
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -1263,21 +1277,24 @@ async fn auth_revoke_session(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .sessions
         .revoke_device_session(sess.user_id, &body.session_uid, now_ms())
         .await
     {
         Ok(revoked) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "revoked": revoked }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "revoked": revoked })),
+            )
+                .into_response(),
         ),
         Err(e) => map_session_err(&e, rid),
     }
@@ -1300,17 +1317,24 @@ async fn auth_update_locale(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, true, &rid,
-    )
-    .await
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, true, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    match svc
+        .sessions
+        .update_user_locale(sess.user_id, &body.locale)
+        .await
     {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
-    match svc.sessions.update_user_locale(sess.user_id, &body.locale).await {
         Ok(locale) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "ok": true, "locale": locale }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "locale": locale })),
+            )
+                .into_response(),
         ),
         Err(e) => map_session_err(&e, rid),
     }
@@ -1333,14 +1357,13 @@ async fn auth_reauth(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let ip = peer_ip(&extensions)
         .map(|i| i.to_string())
         .unwrap_or_else(|| "127.0.0.1".to_owned());
@@ -1349,7 +1372,9 @@ async fn auth_reauth(
         .reauthenticate(&svc.auth, &sess, &rid, &body.password, &ip, now_ms())
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => map_session_err(&e, rid),
     }
 }
@@ -1361,7 +1386,9 @@ async fn auth_public_register(State(state): State<WebState>, headers: HeaderMap)
         Err(r) => return r,
     };
     match svc.onboarding.public_register(&rid).await {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(OnboardingError::PublicRegistrationDisabled) => api_err(
             StatusCode::FORBIDDEN,
             "PUBLIC_REGISTRATION_DISABLED",
@@ -1400,14 +1427,13 @@ async fn admin_create_user(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let role = body.team_role.as_deref().unwrap_or("member");
     match svc
         .onboarding
@@ -1463,7 +1489,14 @@ async fn admin_list_users(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -1492,10 +1525,15 @@ async fn admin_list_users(
         );
     }
     let users = match svc.sessions.list_team_members().await {
-        Ok(list) => list.into_iter().map(SessionUserDto::from).collect::<Vec<_>>(),
+        Ok(list) => list
+            .into_iter()
+            .map(SessionUserDto::from)
+            .collect::<Vec<_>>(),
         Err(e) => return map_session_err(&e, rid),
     };
-    with_private_headers((StatusCode::OK, Json(serde_json::json!({ "users": users }))).into_response())
+    with_private_headers(
+        (StatusCode::OK, Json(serde_json::json!({ "users": users }))).into_response(),
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -1526,14 +1564,13 @@ async fn admin_create_invite(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let ttl = body.ttl_ms.unwrap_or(DEFAULT_INVITE_TTL_MS);
     let issued = match svc
         .onboarding
@@ -1667,20 +1704,21 @@ async fn admin_revoke_invite(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .onboarding
         .revoke_invite(sess.user_id, &rid, &body.invite_uid, now_ms())
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(OnboardingError::Forbidden) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -1759,7 +1797,12 @@ async fn accept_invite(
             "identity does not match invitation",
             rid,
         ),
-        Err(OnboardingError::InviteExpired | OnboardingError::InviteRevoked | OnboardingError::InviteAlreadyUsed | OnboardingError::InvalidInvite) => api_err(
+        Err(
+            OnboardingError::InviteExpired
+            | OnboardingError::InviteRevoked
+            | OnboardingError::InviteAlreadyUsed
+            | OnboardingError::InvalidInvite,
+        ) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_INVITE",
             "auth.error.invalid_invite",
@@ -1793,14 +1836,13 @@ async fn admin_issue_temp_password(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let target_id: Option<i64> = svc
         .sessions
         .find_user_id_by_uid(&body.target_user_uid)
@@ -1822,7 +1864,11 @@ async fn admin_issue_temp_password(
         .await
     {
         Ok(temp_pwd) => with_private_headers(
-            (StatusCode::OK, Json(serde_json::json!({ "temp_password_once": temp_pwd }))).into_response(),
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "temp_password_once": temp_pwd })),
+            )
+                .into_response(),
         ),
         Err(RecoveryError::Forbidden) => api_err(
             StatusCode::FORBIDDEN,
@@ -1859,14 +1905,13 @@ async fn auth_change_password(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, true, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, true, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let ip = peer_ip(&extensions)
         .map(|i| i.to_string())
         .unwrap_or_else(|| "127.0.0.1".to_owned());
@@ -1886,7 +1931,11 @@ async fn auth_change_password(
     {
         Ok(()) => {
             let mut resp = with_private_headers(
-                (StatusCode::OK, Json(serde_json::json!({ "ok": true, "relogin_required": true }))).into_response(),
+                (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "ok": true, "relogin_required": true })),
+                )
+                    .into_response(),
             );
             if let Ok(hv) = HeaderValue::from_str(&build_clear_session_cookie(svc.secure_cookies)) {
                 resp.headers_mut().append(header::SET_COOKIE, hv);
@@ -1929,27 +1978,30 @@ async fn auth_change_identifier(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .recovery
         .change_identifier_with_reauth(
             &sess,
             &rid,
-            body.new_username.as_deref().filter(|s| !s.trim().is_empty()),
+            body.new_username
+                .as_deref()
+                .filter(|s| !s.trim().is_empty()),
             body.new_email.as_deref(),
             now_ms(),
             svc.reauth_max_age_ms,
         )
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(RecoveryError::Session(se)) => map_session_err(&se, rid),
         Err(RecoveryError::Identity(ie)) => map_identity_err(&ie, rid),
         Err(e) => api_err(
@@ -1973,14 +2025,13 @@ async fn auth_email_verify_request(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     match svc
         .recovery
         .request_email_verification(sess.user_id, 30 * 60 * 1_000, now_ms())
@@ -2027,7 +2078,9 @@ async fn auth_email_verify_confirm(
         .confirm_email_verification(&body.token, now_ms())
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(e) => api_err(
             StatusCode::BAD_REQUEST,
             "INVALID_TOKEN",
@@ -2091,7 +2144,9 @@ async fn auth_password_reset_confirm(
         .consume_password_reset(&body.token, &body.new_password, now_ms())
         .await
     {
-        Ok(()) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(RecoveryError::Identity(ie)) => map_identity_err(&ie, rid),
         Err(e) => api_err(
             StatusCode::BAD_REQUEST,
@@ -2225,7 +2280,14 @@ async fn get_preferences(
         Err(r) => return r,
     };
     let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, false, false, &rid,
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
     )
     .await
     {
@@ -2261,14 +2323,13 @@ async fn update_preferences(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     if let Some(ref h) = body.default_home
         && h != "projects"
         && h != "mine"
@@ -2328,14 +2389,13 @@ async fn admin_update_member_role(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
         Ok(Some(p)) if p.team_role == "root_admin" => p,
         _ => {
@@ -2413,7 +2473,14 @@ async fn admin_update_member_role(
         } else if next_role == "root_admin" {
             if let Err(e) = svc
                 .sessions
-                .admin_update_member_permissions(&me.user_uid, target_id, true, None, &rid, now_ms())
+                .admin_update_member_permissions(
+                    &me.user_uid,
+                    target_id,
+                    true,
+                    None,
+                    &rid,
+                    now_ms(),
+                )
                 .await
             {
                 return api_err(
@@ -2465,7 +2532,11 @@ async fn admin_update_member_role(
         .flatten()
         .map(SessionUserDto::from);
     with_private_headers(
-        (StatusCode::OK, Json(serde_json::json!({ "ok": true, "user": updated }))).into_response(),
+        (
+            StatusCode::OK,
+            Json(serde_json::json!({ "ok": true, "user": updated })),
+        )
+            .into_response(),
     )
 }
 
@@ -2486,14 +2557,13 @@ async fn admin_disable_member(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let (sess, _, _) = match require_active_session(
-        &state, &svc, &jar, &headers, &extensions, true, false, &rid,
-    )
-    .await
-    {
-        Ok(v) => v,
-        Err(r) => return r,
-    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
     let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
         Ok(Some(p)) if p.team_role == "root_admin" => p,
         _ => {
@@ -2526,7 +2596,9 @@ async fn admin_disable_member(
         .disable_user(&me.user_uid, target_id, &rid, "admin_disabled", now_ms())
         .await
     {
-        Ok(_) => with_private_headers((StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()),
+        Ok(_) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
         Err(GovernanceError::LastAdminProtected) => api_err(
             StatusCode::CONFLICT,
             "LAST_ADMIN_PROTECTED",
@@ -2553,7 +2625,10 @@ async fn admin_disable_member(
 
 pub fn auth_routes() -> Router<WebState> {
     Router::new()
-        .route("/api/v1/preferences", get(get_preferences).post(update_preferences))
+        .route(
+            "/api/v1/preferences",
+            get(get_preferences).post(update_preferences),
+        )
         .route("/api/v1/admin/members/role", post(admin_update_member_role))
         .route("/api/v1/admin/members/disable", post(admin_disable_member))
         .route("/api/v1/auth/status", get(auth_status))
@@ -2566,16 +2641,40 @@ pub fn auth_routes() -> Router<WebState> {
         .route("/api/v1/auth/locale", post(auth_update_locale))
         .route("/api/v1/auth/reauth", post(auth_reauth))
         .route("/api/v1/auth/public-register", post(auth_public_register))
-        .route("/api/v1/auth/admin/users", get(admin_list_users).post(admin_create_user))
+        .route(
+            "/api/v1/auth/admin/users",
+            get(admin_list_users).post(admin_create_user),
+        )
         .route("/api/v1/auth/admin/invites", post(admin_create_invite))
-        .route("/api/v1/auth/admin/invites/revoke", post(admin_revoke_invite))
+        .route(
+            "/api/v1/auth/admin/invites/revoke",
+            post(admin_revoke_invite),
+        )
         .route("/api/v1/auth/invites/accept", post(accept_invite))
-        .route("/api/v1/auth/admin/temp-password", post(admin_issue_temp_password))
+        .route(
+            "/api/v1/auth/admin/temp-password",
+            post(admin_issue_temp_password),
+        )
         .route("/api/v1/auth/password/change", post(auth_change_password))
-        .route("/api/v1/auth/identifier/change", post(auth_change_identifier))
-        .route("/api/v1/auth/email/verify-request", post(auth_email_verify_request))
-        .route("/api/v1/auth/email/verify-confirm", post(auth_email_verify_confirm))
-        .route("/api/v1/auth/password/reset-request", post(auth_password_reset_request))
-        .route("/api/v1/auth/password/reset-confirm", post(auth_password_reset_confirm))
+        .route(
+            "/api/v1/auth/identifier/change",
+            post(auth_change_identifier),
+        )
+        .route(
+            "/api/v1/auth/email/verify-request",
+            post(auth_email_verify_request),
+        )
+        .route(
+            "/api/v1/auth/email/verify-confirm",
+            post(auth_email_verify_confirm),
+        )
+        .route(
+            "/api/v1/auth/password/reset-request",
+            post(auth_password_reset_request),
+        )
+        .route(
+            "/api/v1/auth/password/reset-confirm",
+            post(auth_password_reset_confirm),
+        )
         .route("/api/v1/local/owner-recover", post(local_owner_recover))
 }

@@ -149,7 +149,11 @@ impl TestHarness {
             .oneshot(req)
             .await
             .expect("login response");
-        assert_eq!(resp.status(), StatusCode::OK, "login failed for {identifier}");
+        assert_eq!(
+            resp.status(),
+            StatusCode::OK,
+            "login failed for {identifier}"
+        );
         let set_cookie = resp
             .headers()
             .get(header::SET_COOKIE)
@@ -163,7 +167,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -392,7 +399,10 @@ async fn t124_ai_table_blueprints_and_sample_isolation_e2e() {
         .await;
     assert_eq!(st, StatusCode::CREATED, "body={prev_res}");
     let bp = &prev_res["blueprint"];
-    let bp_uid = bp["blueprint_uid"].as_str().expect("blueprint_uid").to_owned();
+    let bp_uid = bp["blueprint_uid"]
+        .as_str()
+        .expect("blueprint_uid")
+        .to_owned();
     assert_eq!(bp["status"], "preview");
     assert_eq!(bp["tables"].as_array().unwrap().len(), 2);
     // Strict ZERO business table creation during preview!
@@ -432,7 +442,10 @@ async fn t124_ai_table_blueprints_and_sample_isolation_e2e() {
     assert!(commit_res["created_sample_count"].as_u64().unwrap() > 0);
     let created_tables = commit_res["created_tables"].as_array().unwrap();
     assert_eq!(created_tables.len(), 2);
-    assert_eq!(commit_res["created_table_uids"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        commit_res["created_table_uids"].as_array().unwrap().len(),
+        2
+    );
 
     // Real tbl_records MUST be 0 while tbl_sample_records holds isolated samples!
     assert_eq!(h.count_table("tbl_tables").await, 2);
@@ -455,7 +468,10 @@ async fn t124_ai_table_blueprints_and_sample_isolation_e2e() {
         .await;
     assert_eq!(st, StatusCode::OK, "body={replay_res}");
     assert_eq!(replay_res["idempotent_replay"], true);
-    assert_eq!(replay_res["created_table_uids"], commit_res["created_table_uids"]);
+    assert_eq!(
+        replay_res["created_table_uids"],
+        commit_res["created_table_uids"]
+    );
     assert_eq!(h.count_table("tbl_tables").await, 2);
     assert_eq!(h.count_table("tbl_fields").await, fields_after_commit);
     assert_eq!(h.count_table("tbl_views").await, views_after_commit);

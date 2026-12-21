@@ -64,7 +64,11 @@ async fn send_json(
         .headers()
         .get_all(header::SET_COOKIE)
         .iter()
-        .filter_map(|v| v.to_str().ok().map(|s| s.split(';').next().unwrap_or("").to_owned()))
+        .filter_map(|v| {
+            v.to_str()
+                .ok()
+                .map(|s| s.split(';').next().unwrap_or("").to_owned())
+        })
         .collect();
     let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
     let val: Value = serde_json::from_slice(&bytes).unwrap_or(json!({}));
@@ -209,8 +213,14 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     .await;
     assert_eq!(st, StatusCode::CREATED);
     let doc1_uid = d1["document"]["doc_uid"].as_str().unwrap().to_owned();
-    let b1_uid = d1["document"]["blocks"][0]["block_uid"].as_str().unwrap().to_owned();
-    let b2_uid = d1["document"]["blocks"][1]["block_uid"].as_str().unwrap().to_owned();
+    let b1_uid = d1["document"]["blocks"][0]["block_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let b2_uid = d1["document"]["blocks"][1]["block_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // Move into folder, pin, mark as template, rename
     let (st, _, _) = send_json(
@@ -237,7 +247,12 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     assert_eq!(st, StatusCode::CREATED);
     let doc2_uid = copied["document"]["doc_uid"].as_str().unwrap().to_owned();
     assert_ne!(doc1_uid, doc2_uid);
-    assert_ne!(copied["document"]["blocks"][0]["block_uid"].as_str().unwrap(), b1_uid);
+    assert_ne!(
+        copied["document"]["blocks"][0]["block_uid"]
+            .as_str()
+            .unwrap(),
+        b1_uid
+    );
 
     // Favorite doc1 for bob
     let (st, _, _) = send_json(
@@ -250,8 +265,22 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    let (_, _, favs) = send_json(&app, "GET", "/api/v1/docs/favorites", Some(&bob_c), None, None).await;
-    assert!(favs["doc_uids"].as_array().unwrap().iter().any(|x| x == &doc1_uid));
+    let (_, _, favs) = send_json(
+        &app,
+        "GET",
+        "/api/v1/docs/favorites",
+        Some(&bob_c),
+        None,
+        None,
+    )
+    .await;
+    assert!(
+        favs["doc_uids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x == &doc1_uid)
+    );
 
     // 2. Create task in Project A + secret doc in Project B
     let (st, _, tk) = send_json(
@@ -282,9 +311,22 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    let (st, _, got_rich) = send_json(&app, "GET", &format!("/api/v1/tasks/{task_uid}/rich-description"), Some(&bob_c), None, None).await;
+    let (st, _, got_rich) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/tasks/{task_uid}/rich-description"),
+        Some(&bob_c),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(got_rich["rich_json"].as_str().unwrap().contains("富文本任务说明"));
+    assert!(
+        got_rich["rich_json"]
+            .as_str()
+            .unwrap()
+            .contains("富文本任务说明")
+    );
 
     let (_, _, secret_d) = send_json(
         &app,
@@ -340,17 +382,48 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert!(bl["backlinks"].as_array().unwrap().iter().any(|x| x["source_doc_uid"] == doc1_uid));
+    assert!(
+        bl["backlinks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["source_doc_uid"] == doc1_uid)
+    );
 
     // Delete doc2 -> link to doc2 becomes stale_deleted; secret_doc_uid must be redacted for bob!
-    send_json(&app, "POST", &format!("/api/v1/docs/{doc2_uid}/delete"), Some(&bob_c), Some(&bob_csrf), None).await;
-    let (_, _, links_bob) = send_json(&app, "GET", &format!("/api/v1/docs/{doc1_uid}/links"), Some(&bob_c), None, None).await;
+    send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/docs/{doc2_uid}/delete"),
+        Some(&bob_c),
+        Some(&bob_csrf),
+        None,
+    )
+    .await;
+    let (_, _, links_bob) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/docs/{doc1_uid}/links"),
+        Some(&bob_c),
+        None,
+        None,
+    )
+    .await;
     let links_arr = links_bob["links"].as_array().unwrap();
-    let l_doc2 = links_arr.iter().find(|l| l["target_uid"] == doc2_uid).unwrap();
+    let l_doc2 = links_arr
+        .iter()
+        .find(|l| l["target_uid"] == doc2_uid)
+        .unwrap();
     assert_eq!(l_doc2["live_status"], "stale_deleted");
-    let l_secret = links_arr.iter().find(|l| l["target_uid"] == secret_doc_uid).unwrap();
+    let l_secret = links_arr
+        .iter()
+        .find(|l| l["target_uid"] == secret_doc_uid)
+        .unwrap();
     assert_eq!(l_secret["live_status"], "unauthorized");
-    assert_eq!(l_secret["snapshot_title"], "", "unauthorized target title must NOT leak");
+    assert_eq!(
+        l_secret["snapshot_title"], "",
+        "unauthorized target title must NOT leak"
+    );
     assert!(l_secret["live_title"].is_null());
 
     // 4. Paragraph comment -> resolve -> reopen -> delete paragraph b1 -> comment preserves quote_excerpt & anchor_stale=true!
@@ -392,7 +465,15 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     assert_eq!(reopen_c["comment"]["status"], "open");
 
     // Delete block b1 via normal save -> comment keeps quote_excerpt and flips anchor_stale=true!
-    let (_, _, ls) = send_json(&app, "POST", &format!("/api/v1/docs/{doc1_uid}/lease/acquire"), Some(&bob_c), Some(&bob_csrf), Some(json!({}))).await;
+    let (_, _, ls) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/docs/{doc1_uid}/lease/acquire"),
+        Some(&bob_c),
+        Some(&bob_csrf),
+        Some(json!({})),
+    )
+    .await;
     let tok = ls["lease"]["lease_token"].as_str().unwrap().to_owned();
     send_json(
         &app,
@@ -409,8 +490,21 @@ async fn t056_folders_copy_links_backlinks_comments_and_task_richtext() {
     )
     .await;
 
-    let (_, _, cmts_after) = send_json(&app, "GET", &format!("/api/v1/docs/{doc1_uid}/comments"), Some(&bob_c), None, None).await;
+    let (_, _, cmts_after) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/docs/{doc1_uid}/comments"),
+        Some(&bob_c),
+        None,
+        None,
+    )
+    .await;
     let c0 = &cmts_after["comments"][0];
     assert_eq!(c0["anchor_stale"], true);
-    assert!(c0["quote_excerpt"].as_str().unwrap().contains("被评论的目标"));
+    assert!(
+        c0["quote_excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("被评论的目标")
+    );
 }

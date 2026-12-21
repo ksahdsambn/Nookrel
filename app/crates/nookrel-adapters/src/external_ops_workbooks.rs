@@ -27,12 +27,10 @@ use crate::workbook_jobs::{WorkbookJobPayload, WorkbookJobService};
 use crate::workbook_print::export_workbook_pdf;
 use crate::workbook_xlsx_inspect::{XlsxInspectLimits, inspect_xlsx_bytes};
 use crate::workbook_xlsx_io::export_workbook_xlsx;
+use crate::workbooks::{CellPatchInput, WorkbookError, WorkbookService, workbook_resource_key};
 pub use crate::workbooks::{
     EvaluatedCellDto, SheetSummary, StoredCell, WorkbookDetail, WorkbookSummary,
     WorkbookVersionSummary,
-};
-use crate::workbooks::{
-    CellPatchInput, WorkbookError, WorkbookService, workbook_resource_key,
 };
 use nookrel_domain::workbook_calc::{
     CellValue, DateSystem, format_cell_address, parse_cell_address,
@@ -440,11 +438,9 @@ fn map_lease_error(err: EditLockError) -> ExternalOpsError {
 fn cell_value_to_json(val: &CellValue) -> Value {
     match val {
         CellValue::Empty => Value::Null,
-        CellValue::Number(n) => {
-            serde_json::Number::from_f64(*n)
-                .map(Value::Number)
-                .unwrap_or(Value::Null)
-        }
+        CellValue::Number(n) => serde_json::Number::from_f64(*n)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
         CellValue::Bool(b) => Value::Bool(*b),
         CellValue::String(s) => Value::String(s.clone()),
         CellValue::Error(e) => Value::String(e.as_str().to_owned()),
@@ -475,10 +471,7 @@ fn parse_a1_range(raw: &str) -> Result<(Option<String>, u32, u32, u32, u32), Ext
         ));
     }
     let (sheet_hint, addr_part) = if let Some((s_part, r_part)) = trimmed.split_once('!') {
-        let s_clean = s_part
-            .trim()
-            .trim_matches('\'')
-            .replace("''", "'");
+        let s_clean = s_part.trim().trim_matches('\'').replace("''", "'");
         (
             if s_clean.is_empty() {
                 None
@@ -575,8 +568,7 @@ fn sha256_lower_hex(bytes: &[u8]) -> String {
 }
 
 fn base64_encode_std(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     let mut i = 0;
     while i < input.len() {
@@ -632,9 +624,10 @@ impl ExternalOpsService {
     ) -> Result<ExtCursorPage<WorkbookSummary>, ExternalOpsError> {
         let puid = project_uid.trim().to_owned();
         let offset = parse_cursor(cursor)?.max(0) as usize;
-        let page_limit = validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
-            ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
-        })?;
+        let page_limit =
+            validate_page_limit(limit.unwrap_or(DEFAULT_PAGE_LIMIT)).map_err(|_| {
+                ExternalOpsError::Validation("limit must be between 1 and 100".to_owned())
+            })?;
         let agent_uid = caller.agent_uid.clone();
         let scoped_puid = caller.scoped_project_uid.clone();
 
@@ -660,11 +653,8 @@ impl ExternalOpsService {
 
         let wb_svc = WorkbookService::new(self.pool.clone());
         let all = wb_svc.list_workbooks(puid).await.map_err(map_wb_error)?;
-        let mut items: Vec<WorkbookSummary> = all
-            .into_iter()
-            .skip(offset)
-            .take(page_limit + 1)
-            .collect();
+        let mut items: Vec<WorkbookSummary> =
+            all.into_iter().skip(offset).take(page_limit + 1).collect();
         let has_more = items.len() > page_limit;
         if has_more {
             items.truncate(page_limit);
@@ -761,7 +751,13 @@ impl ExternalOpsService {
 
         let wb_svc = WorkbookService::new(self.pool.clone());
         let detail = wb_svc
-            .create_workbook(puid.clone(), name.clone(), date_system, agent_uid.clone(), now)
+            .create_workbook(
+                puid.clone(),
+                name.clone(),
+                date_system,
+                agent_uid.clone(),
+                now,
+            )
             .await
             .map_err(map_wb_error)?;
 
@@ -1098,7 +1094,10 @@ impl ExternalOpsService {
                 let wb_uid = wb_uid.clone();
                 let channel = channel.clone();
                 let rid = rid.clone();
-                move |conn| -> Result<Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>, DbError> {
+                move |conn| -> Result<
+                    Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>,
+                    DbError,
+                > {
                     let access = match verify_project_categories_any(
                         conn,
                         &agent_uid,
@@ -1334,7 +1333,10 @@ impl ExternalOpsService {
                 let channel = channel.clone();
                 let rid = rid.clone();
                 let exp_ver_check = input.expected_version;
-                move |conn| -> Result<Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>, DbError> {
+                move |conn| -> Result<
+                    Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>,
+                    DbError,
+                > {
                     let access = match verify_project_categories_any(
                         conn,
                         &agent_uid,
@@ -1552,7 +1554,10 @@ impl ExternalOpsService {
                 let channel = channel.clone();
                 let rid = rid.clone();
                 let exp_ver_check = input.expected_version;
-                move |conn| -> Result<Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>, DbError> {
+                move |conn| -> Result<
+                    Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>,
+                    DbError,
+                > {
                     let access = match verify_project_categories_any(
                         conn,
                         &agent_uid,
@@ -1782,7 +1787,10 @@ impl ExternalOpsService {
                 let channel = channel.clone();
                 let rid = rid.clone();
                 let exp_ver_check = input.expected_version;
-                move |conn| -> Result<Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>, DbError> {
+                move |conn| -> Result<
+                    Result<(i64, i64, ExtWriteAuthToken), ExternalOpsError>,
+                    DbError,
+                > {
                     let access = match verify_project_categories_any(
                         conn,
                         &agent_uid,
@@ -2041,9 +2049,7 @@ impl ExternalOpsService {
                 match cell.map(|x| &x.value) {
                     Some(CellValue::Number(actual_n)) if (actual_n - exp_num).abs() <= 1e-6 => {}
                     other => {
-                        reasons.push(format!(
-                            "expected number {exp_num}, got {other:?}"
-                        ));
+                        reasons.push(format!("expected number {exp_num}, got {other:?}"));
                     }
                 }
             }
@@ -2088,8 +2094,8 @@ impl ExternalOpsService {
             });
         }
 
-        let ok = failed_count == 0
-            && (!input.fail_on_formula_errors || formula_error_cells.is_empty());
+        let ok =
+            failed_count == 0 && (!input.fail_on_formula_errors || formula_error_cells.is_empty());
 
         Ok(ExtWorkbookVerifyResult {
             ok,
@@ -2428,15 +2434,16 @@ impl ExternalOpsService {
                             &rid,
                             &agent_uid,
                             "ext.workbook_export_denied",
-                            &format!("project_uid={puid} workbook_uid={wb_uid} reason=export_not_granted"),
+                            &format!(
+                                "project_uid={puid} workbook_uid={wb_uid} reason=export_not_granted"
+                            ),
                         );
                         tx.commit()?;
                         return Ok(Err(ExternalOpsError::Forbidden(
                             "agent does not have export permission on this project".to_owned(),
                         )));
                     }
-                    let Some((_, name, ver)) =
-                        load_workbook_meta(&tx, access.project_id, &wb_uid)?
+                    let Some((_, name, ver)) = load_workbook_meta(&tx, access.project_id, &wb_uid)?
                     else {
                         return Ok(Err(ExternalOpsError::NotFound(format!(
                             "workbook not found: {wb_uid}"
@@ -2448,47 +2455,52 @@ impl ExternalOpsService {
             })
             .await??;
 
-        let (content_type, filename, bytes, calamine_verified, formula_count, sheet_count, page_count) =
-            if fmt == "xlsx" {
-                let (fname, bytes) =
-                    export_workbook_xlsx(&self.pool, puid.clone(), wb_uid.clone())
-                        .await
-                        .map_err(map_wb_error)?;
-                let report = inspect_xlsx_bytes(&bytes, XlsxInspectLimits::default())
-                    .map_err(map_wb_error)?;
-                let total_formulas: usize =
-                    report.sheets.iter().map(|s| s.formula_count).sum();
-                (
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_owned(),
-                    fname,
-                    bytes,
-                    Some(report.calamine_verified),
-                    Some(total_formulas),
-                    Some(report.calamine_sheet_count),
-                    None,
-                )
-            } else {
-                let (preview, bytes) = export_workbook_pdf(
-                    &self.pool,
-                    puid.clone(),
-                    wb_uid.clone(),
-                    input.sheet_uid,
-                    input.print_area,
-                    None,
-                    input.locale,
-                )
+        let (
+            content_type,
+            filename,
+            bytes,
+            calamine_verified,
+            formula_count,
+            sheet_count,
+            page_count,
+        ) = if fmt == "xlsx" {
+            let (fname, bytes) = export_workbook_xlsx(&self.pool, puid.clone(), wb_uid.clone())
                 .await
                 .map_err(map_wb_error)?;
-                (
-                    "application/pdf".to_owned(),
-                    format!("{wb_uid}.pdf"),
-                    bytes,
-                    None,
-                    None,
-                    None,
-                    Some(preview.page_count),
-                )
-            };
+            let report =
+                inspect_xlsx_bytes(&bytes, XlsxInspectLimits::default()).map_err(map_wb_error)?;
+            let total_formulas: usize = report.sheets.iter().map(|s| s.formula_count).sum();
+            (
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_owned(),
+                fname,
+                bytes,
+                Some(report.calamine_verified),
+                Some(total_formulas),
+                Some(report.calamine_sheet_count),
+                None,
+            )
+        } else {
+            let (preview, bytes) = export_workbook_pdf(
+                &self.pool,
+                puid.clone(),
+                wb_uid.clone(),
+                input.sheet_uid,
+                input.print_area,
+                None,
+                input.locale,
+            )
+            .await
+            .map_err(map_wb_error)?;
+            (
+                "application/pdf".to_owned(),
+                format!("{wb_uid}.pdf"),
+                bytes,
+                None,
+                None,
+                None,
+                Some(preview.page_count),
+            )
+        };
 
         let size_bytes = bytes.len();
         let sha256 = sha256_lower_hex(&bytes);

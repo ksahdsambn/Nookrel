@@ -149,7 +149,10 @@ impl TestHarness {
             .await
             .expect("read login body");
         let parsed: Value = serde_json::from_slice(&bytes).expect("parse login json");
-        let csrf = parsed["csrf_token"].as_str().expect("csrf token").to_owned();
+        let csrf = parsed["csrf_token"]
+            .as_str()
+            .expect("csrf token")
+            .to_owned();
         (set_cookie, csrf)
     }
 
@@ -255,7 +258,10 @@ struct MockState {
     recorded_bodies: Arc<Mutex<Vec<String>>>,
 }
 
-async fn spawn_openai_mock(expected_key: &str, support_tools: bool) -> (u16, Arc<Mutex<Vec<String>>>) {
+async fn spawn_openai_mock(
+    expected_key: &str,
+    support_tools: bool,
+) -> (u16, Arc<Mutex<Vec<String>>>) {
     let recorded = Arc::new(Mutex::new(Vec::new()));
     let state = MockState {
         expected_key: expected_key.to_owned(),
@@ -289,7 +295,11 @@ async fn openai_chat_handler(
     {
         return (StatusCode::UNAUTHORIZED, "bad auth").into_response();
     }
-    state.recorded_bodies.lock().expect("lock").push(body.clone());
+    state
+        .recorded_bodies
+        .lock()
+        .expect("lock")
+        .push(body.clone());
     let parsed: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
 
     if parsed.get("stream").and_then(Value::as_bool) == Some(true) {
@@ -434,7 +444,11 @@ async fn anthropic_messages_handler(
     {
         return (StatusCode::UNAUTHORIZED, "bad anthropic headers").into_response();
     }
-    state.recorded_bodies.lock().expect("lock").push(body.clone());
+    state
+        .recorded_bodies
+        .lock()
+        .expect("lock")
+        .push(body.clone());
     let parsed: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
 
     if parsed.get("stream").and_then(Value::as_bool) == Some(true) {
@@ -519,14 +533,16 @@ async fn gemini_handler(
     headers: HeaderMap,
     body: String,
 ) -> Response {
-    if headers
-        .get("x-goog-api-key")
-        .and_then(|v| v.to_str().ok())
+    if headers.get("x-goog-api-key").and_then(|v| v.to_str().ok())
         != Some(state.expected_key.as_str())
     {
         return (StatusCode::UNAUTHORIZED, "bad gemini key").into_response();
     }
-    state.recorded_bodies.lock().expect("lock").push(body.clone());
+    state
+        .recorded_bodies
+        .lock()
+        .expect("lock")
+        .push(body.clone());
     let parsed: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
 
     if model_action.ends_with(":embedContent") {
@@ -656,12 +672,19 @@ async fn t111_model_adapters_connection_test_and_5_capability_probing() {
     let gemini_key = "AIza-gemini-native-test-111";
 
     let (openai_full_port, openai_full_log) = spawn_openai_mock(openai_full_key, true).await;
-    let (openai_notools_port, openai_notools_log) = spawn_openai_mock(openai_notools_key, false).await;
+    let (openai_notools_port, openai_notools_log) =
+        spawn_openai_mock(openai_notools_key, false).await;
     let (anthropic_port, anthropic_log) = spawn_anthropic_mock(anthropic_key).await;
     let (gemini_port, gemini_log) = spawn_gemini_mock(gemini_key).await;
 
-    for port in [openai_full_port, openai_notools_port, anthropic_port, gemini_port] {
-        h.approve_loopback_port(&root_cookie, &root_csrf, port).await;
+    for port in [
+        openai_full_port,
+        openai_notools_port,
+        anthropic_port,
+        gemini_port,
+    ] {
+        h.approve_loopback_port(&root_cookie, &root_csrf, port)
+            .await;
     }
 
     let openai_full_uid = h

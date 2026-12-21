@@ -379,9 +379,9 @@ impl WorkbookJobService {
                 status.status
             )));
         }
-        let ext = status
-            .artifact_ext
-            .ok_or_else(|| WorkbookError::NotFound("job has no downloadable artifact".to_owned()))?;
+        let ext = status.artifact_ext.ok_or_else(|| {
+            WorkbookError::NotFound("job has no downloadable artifact".to_owned())
+        })?;
         let path = self.artifact_path(job_id, &ext);
         let bytes = tokio::task::spawn_blocking(move || std::fs::read(&path))
             .await
@@ -461,7 +461,13 @@ impl WorkbookJobService {
             Err(err_msg) => {
                 let _ = self
                     .queue
-                    .fail_job(&claimed.job_id, &claimed.lease_token, &err_msg, now_ms(), 1000)
+                    .fail_job(
+                        &claimed.job_id,
+                        &claimed.lease_token,
+                        &err_msg,
+                        now_ms(),
+                        1000,
+                    )
                     .await;
             }
         }
@@ -700,8 +706,7 @@ impl WorkbookJobService {
                 let mut chunk_maps: BTreeMap<(String, u32, u32), BTreeMap<String, StoredCell>> =
                     BTreeMap::new();
                 for (suid, cr, cc, j) in snap.raw_chunks {
-                    chunk_maps
-                        .insert((suid, cr, cc), serde_json::from_str(&j).unwrap_or_default());
+                    chunk_maps.insert((suid, cr, cc), serde_json::from_str(&j).unwrap_or_default());
                 }
 
                 let mut calc_sheets: BTreeMap<String, Vec<CalcCellInput>> = BTreeMap::new();
@@ -734,8 +739,8 @@ impl WorkbookJobService {
                     .sheets
                     .iter()
                     .map(|(_, name, meta_s)| {
-                        let meta_val: serde_json::Value = serde_json::from_str(meta_s)
-                            .unwrap_or_else(|_| serde_json::json!({}));
+                        let meta_val: serde_json::Value =
+                            serde_json::from_str(meta_s).unwrap_or_else(|_| serde_json::json!({}));
                         (name.clone(), extract_u32_vec(&meta_val, "hidden_rows"))
                     })
                     .collect();
@@ -750,13 +755,12 @@ impl WorkbookJobService {
                     })
                     .collect();
 
-                let calc_tables: Vec<CalcTableDef> = serde_json::from_str::<serde_json::Value>(
-                    &snap.meta_raw,
-                )
-                .ok()
-                .and_then(|v| v.get("tables").cloned())
-                .and_then(|t| serde_json::from_value::<Vec<CalcTableDef>>(t).ok())
-                .unwrap_or_default();
+                let calc_tables: Vec<CalcTableDef> =
+                    serde_json::from_str::<serde_json::Value>(&snap.meta_raw)
+                        .ok()
+                        .and_then(|v| v.get("tables").cloned())
+                        .and_then(|t| serde_json::from_value::<Vec<CalcTableDef>>(t).ok())
+                        .unwrap_or_default();
 
                 let calc_resp = evaluate_workbook(&WorkbookCalcRequest {
                     date_system: snap.date_system,
@@ -820,8 +824,7 @@ impl WorkbookJobService {
                 let mut serialized = Vec::with_capacity(dirty.len());
                 for ckey in dirty {
                     let map = chunk_maps.get(&ckey).cloned().unwrap_or_default();
-                    let json_str =
-                        serde_json::to_string(&map).unwrap_or_else(|_| "{}".to_owned());
+                    let json_str = serde_json::to_string(&map).unwrap_or_else(|_| "{}".to_owned());
                     let hash = blake3_hex(json_str.as_bytes());
                     serialized.push((ckey.0, ckey.1, ckey.2, json_str, map.len() as i64, hash));
                 }

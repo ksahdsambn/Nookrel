@@ -198,7 +198,13 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
     )
     .await;
     let t1_uid = t1["task_uid"].as_str().unwrap().to_owned();
-    assert_eq!(svc.notifications.count_queued_emails(&bob_uid).await.unwrap(), 1);
+    assert_eq!(
+        svc.notifications
+            .count_queued_emails(&bob_uid)
+            .await
+            .unwrap(),
+        1
+    );
 
     // Mute Bob (muted=true, email_enabled=true) -> subsequent notifications MUST NOT send email!
     let (sp2, _, _) = json_resp(
@@ -236,7 +242,10 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
     )
     .await;
     assert_eq!(
-        svc.notifications.count_queued_emails(&bob_uid).await.unwrap(),
+        svc.notifications
+            .count_queued_emails(&bob_uid)
+            .await
+            .unwrap(),
         1,
         "muted user must NOT receive any new emails"
     );
@@ -309,7 +318,10 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
         ),
     )
     .await;
-    assert_eq!(rem_res["sent_count"], 0, "cancelled task must NOT generate due reminders");
+    assert_eq!(
+        rem_res["sent_count"], 0,
+        "cancelled task must NOT generate due reminders"
+    );
 
     // 3. Check Bob's inbox: assign, mention (aggregate_count=2), reply, takeover, cancel = 5 unread!
     let (_, inbox, _) = json_resp(&app, get_req("/api/v1/notifications", &bob_cookie)).await;
@@ -350,22 +362,33 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
     // 4. SSE one-shot replay from cursor_before: proxy headers present, Bob gets events, Dave (outsider) gets ZERO!
     let bob_sse_req = Request::builder()
         .method("GET")
-        .uri(format!("/api/v1/events/stream?cursor={cursor_before}&once=true"))
+        .uri(format!(
+            "/api/v1/events/stream?cursor={cursor_before}&once=true"
+        ))
         .header(header::COOKIE, &bob_cookie)
         .body(Body::empty())
         .unwrap();
     let bob_sse_resp = app.clone().oneshot(bob_sse_req).await.unwrap();
     assert_eq!(bob_sse_resp.status(), StatusCode::OK);
     assert_eq!(
-        bob_sse_resp.headers().get("x-accel-buffering").and_then(|v| v.to_str().ok()),
+        bob_sse_resp
+            .headers()
+            .get("x-accel-buffering")
+            .and_then(|v| v.to_str().ok()),
         Some("no")
     );
     assert_eq!(
-        bob_sse_resp.headers().get(header::CACHE_CONTROL).and_then(|v| v.to_str().ok()),
+        bob_sse_resp
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
         Some("no-cache, no-transform")
     );
     let bob_sse_text = String::from_utf8(
-        to_bytes(bob_sse_resp.into_body(), 1024 * 1024).await.unwrap().to_vec(),
+        to_bytes(bob_sse_resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
     )
     .unwrap();
     assert!(bob_sse_text.contains("event: notification.created"));
@@ -373,13 +396,18 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
 
     let dave_sse_req = Request::builder()
         .method("GET")
-        .uri(format!("/api/v1/events/stream?cursor={cursor_before}&once=true"))
+        .uri(format!(
+            "/api/v1/events/stream?cursor={cursor_before}&once=true"
+        ))
         .header(header::COOKIE, &dave_cookie)
         .body(Body::empty())
         .unwrap();
     let dave_sse_resp = app.clone().oneshot(dave_sse_req).await.unwrap();
     let dave_sse_text = String::from_utf8(
-        to_bytes(dave_sse_resp.into_body(), 1024 * 1024).await.unwrap().to_vec(),
+        to_bytes(dave_sse_resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
     )
     .unwrap();
     assert!(
@@ -419,8 +447,15 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
             .await
             .unwrap();
     }
-    let replay_expired = svc.notifications.replay_from_cursor(&bob_uid, 1).await.unwrap();
-    assert!(matches!(replay_expired, ReplayOutcome::ResyncRequired { .. }));
+    let replay_expired = svc
+        .notifications
+        .replay_from_cursor(&bob_uid, 1)
+        .await
+        .unwrap();
+    assert!(matches!(
+        replay_expired,
+        ReplayOutcome::ResyncRequired { .. }
+    ));
 
     // 7. Revocation: remove Bob from project -> Bob's replay & inbox immediately exclude project events!
     let (srm, _, _) = json_resp(
@@ -437,7 +472,10 @@ async fn t044_sse_cursor_resync_lag_revocation_and_notifications_lifecycle() {
     let (_, bob_inbox_after_revoke, _) =
         json_resp(&app, get_req("/api/v1/notifications", &bob_cookie)).await;
     assert_eq!(
-        bob_inbox_after_revoke["notifications"].as_array().unwrap().len(),
+        bob_inbox_after_revoke["notifications"]
+            .as_array()
+            .unwrap()
+            .len(),
         0,
         "revoked member must no longer see revoked project's notifications"
     );

@@ -113,7 +113,9 @@ pub fn validate_safe_name(name: &str) -> Result<String, FileStoreError> {
         return Err(FileStoreError::InvalidPath("empty or too long".to_owned()));
     }
     if trimmed == "." || trimmed == ".." {
-        return Err(FileStoreError::InvalidPath("dot segment forbidden".to_owned()));
+        return Err(FileStoreError::InvalidPath(
+            "dot segment forbidden".to_owned(),
+        ));
     }
     if trimmed.contains('/')
         || trimmed.contains('\\')
@@ -130,7 +132,9 @@ pub fn validate_safe_name(name: &str) -> Result<String, FileStoreError> {
 
 pub fn validate_safe_rel_path(rel: &str) -> Result<PathBuf, FileStoreError> {
     if rel.is_empty() || rel.starts_with('/') || rel.starts_with('\\') || rel.contains('\0') {
-        return Err(FileStoreError::InvalidPath("absolute or empty rel path".to_owned()));
+        return Err(FileStoreError::InvalidPath(
+            "absolute or empty rel path".to_owned(),
+        ));
     }
     let mut out = PathBuf::new();
     for seg in rel.split(['/', '\\']) {
@@ -484,7 +488,9 @@ impl FileStore {
     ) -> Result<StoredFileVersion, FileStoreError> {
         if blake3_hex.len() < 4 {
             let _ = fs::remove_file(&stage_path);
-            return Err(FileStoreError::InvalidPath("short blake3 digest".to_owned()));
+            return Err(FileStoreError::InvalidPath(
+                "short blake3 digest".to_owned(),
+            ));
         }
         let p1 = blake3_hex[0..2].to_owned();
         let p2 = blake3_hex[2..4].to_owned();
@@ -874,7 +880,11 @@ impl FileStore {
     }
 
     /// Re-verify immutable original on disk against both BLAKE3 and SHA-256 checksums.
-    pub fn verify_blob_integrity(&self, expected_blake3: &str, expected_sha256: &str) -> Result<bool, FileStoreError> {
+    pub fn verify_blob_integrity(
+        &self,
+        expected_blake3: &str,
+        expected_sha256: &str,
+    ) -> Result<bool, FileStoreError> {
         if expected_blake3.len() < 8 {
             return Err(FileStoreError::InvalidPath("short digest".to_owned()));
         }

@@ -16,8 +16,7 @@ use nookrel_adapters::object_gc::ObjectGcService;
 use nookrel_adapters::projects::{CreateProjectInput, ProjectService};
 use nookrel_adapters::session::SessionService;
 use nookrel_adapters::volume_migration::{
-    MigrationFaultInjection, VolumeMigrationError, VolumeMigrationRequest,
-    execute_volume_migration,
+    MigrationFaultInjection, VolumeMigrationError, VolumeMigrationRequest, execute_volume_migration,
 };
 use nookrel_contracts::backup::{BackupKind, ObjectGcRequest, UpdateBackupConfigRequest};
 use rusqlite::params;
@@ -343,10 +342,7 @@ async fn t150_object_gc_protects_all_live_references_and_reclaims_only_orphans_a
                 "UPDATE files SET deleted_at_ms = ?1 WHERE file_uid = ?2",
                 params![now_ms + 2_000, rec_uid],
             )?;
-            conn.execute(
-                "DELETE FROM files WHERE file_uid = ?1",
-                params![bak_uid],
-            )?;
+            conn.execute("DELETE FROM files WHERE file_uid = ?1", params![bak_uid])?;
             Ok(())
         }
     })
@@ -428,7 +424,10 @@ async fn t150_object_gc_protects_all_live_references_and_reclaims_only_orphans_a
     assert_eq!(dry.deleted_blobs, vec![orphan_b3.clone()]);
     assert_eq!(dry.deleted_expired_staging, 1);
     assert!(orphan_blob_path.exists(), "dry_run must NOT delete orphan");
-    assert!(expired_upload_dir.exists(), "dry_run must NOT delete expired staging");
+    assert!(
+        expired_upload_dir.exists(),
+        "dry_run must NOT delete expired staging"
+    );
 
     // 2. Real GC MUST delete ONLY orphan blob + expired staging, preserving ALL 6 protected items!
     let live = gc
@@ -476,14 +475,35 @@ async fn t150_object_gc_protects_all_live_references_and_reclaims_only_orphans_a
         .join(&f_bak_only.blake3_hex[2..4])
         .join(&f_bak_only.blake3_hex);
 
-    assert_eq!(sha256_hex(&fs::read(&cur_path).expect("cur")), sha256_hex(&current_bytes));
-    assert_eq!(sha256_hex(&fs::read(&hist_v1_path).expect("v1")), sha256_hex(&hist_v1_bytes));
-    assert_eq!(sha256_hex(&fs::read(&v2_path).expect("v2")), sha256_hex(&hist_v2_bytes));
-    assert_eq!(sha256_hex(&fs::read(&rec_path).expect("rec")), sha256_hex(&recycled_bytes));
-    assert_eq!(sha256_hex(&fs::read(&staging_blob_path).expect("stg")), sha256_hex(&staging_bytes));
+    assert_eq!(
+        sha256_hex(&fs::read(&cur_path).expect("cur")),
+        sha256_hex(&current_bytes)
+    );
+    assert_eq!(
+        sha256_hex(&fs::read(&hist_v1_path).expect("v1")),
+        sha256_hex(&hist_v1_bytes)
+    );
+    assert_eq!(
+        sha256_hex(&fs::read(&v2_path).expect("v2")),
+        sha256_hex(&hist_v2_bytes)
+    );
+    assert_eq!(
+        sha256_hex(&fs::read(&rec_path).expect("rec")),
+        sha256_hex(&recycled_bytes)
+    );
+    assert_eq!(
+        sha256_hex(&fs::read(&staging_blob_path).expect("stg")),
+        sha256_hex(&staging_bytes)
+    );
     assert!(active_upload_dir.join("chunk_0").exists());
-    assert_eq!(sha256_hex(&fs::read(&job_blob_path).expect("job")), sha256_hex(&job_bytes));
-    assert_eq!(sha256_hex(&fs::read(&bak_only_path).expect("bak")), sha256_hex(&backup_only_bytes));
+    assert_eq!(
+        sha256_hex(&fs::read(&job_blob_path).expect("job")),
+        sha256_hex(&job_bytes)
+    );
+    assert_eq!(
+        sha256_hex(&fs::read(&bak_only_path).expect("bak")),
+        sha256_hex(&backup_only_bytes)
+    );
 
     let _ = fs::remove_dir_all(&root);
 }
@@ -510,7 +530,8 @@ async fn t150_whole_volume_migration_happy_path_and_all_five_fault_injections() 
     // Initialize source volume identity via real T007 verify_and_lock_volume!
     let src_cfg = runtime_cfg_for_volume(&src_data, &backup_dir, &master_key, "inst-t150", true);
     let now_ms = 1_770_100_000_000i64;
-    let attachment_bytes = b"T150 Whole-Volume Migration Attachment Integrity Payload 0123456789".repeat(64);
+    let attachment_bytes =
+        b"T150 Whole-Volume Migration Attachment Integrity Payload 0123456789".repeat(64);
     let attachment_sha = sha256_hex(&attachment_bytes);
     let att_rel_path: String;
 
@@ -606,8 +627,13 @@ async fn t150_whole_volume_migration_happy_path_and_all_five_fault_injections() 
 
     // Pre-initialize a foreign target volume with DIFFERENT instance_id for Fault #3!
     {
-        let foreign_cfg =
-            runtime_cfg_for_volume(&foreign_data, &backup_dir, &master_key, "inst-foreign-999", true);
+        let foreign_cfg = runtime_cfg_for_volume(
+            &foreign_data,
+            &backup_dir,
+            &master_key,
+            "inst-foreign-999",
+            true,
+        );
         let (_fg, _) = verify_and_lock_volume(&foreign_cfg).expect("init foreign vol");
     }
 
@@ -700,17 +726,15 @@ async fn t150_whole_volume_migration_happy_path_and_all_five_fault_injections() 
         now_ms: now_ms + 5_000,
     })
     .await;
-    assert!(matches!(
-        f_cut,
-        Err(VolumeMigrationError::CutoverFailed(_))
-    ));
+    assert!(matches!(f_cut, Err(VolumeMigrationError::CutoverFailed(_))));
     assert!(!src_data.join(VOLUME_RETIRED_FILE).exists());
 
     // After ALL 5 faults, original source MUST still boot cleanly!
     {
         let src_reboot_cfg =
             runtime_cfg_for_volume(&src_data, &backup_dir, &master_key, "inst-t150", false);
-        let (_g, vid) = verify_and_lock_volume(&src_reboot_cfg).expect("source still boots after faults");
+        let (_g, vid) =
+            verify_and_lock_volume(&src_reboot_cfg).expect("source still boots after faults");
         assert_eq!(vid.instance_id, "inst-t150");
     }
 

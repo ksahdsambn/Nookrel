@@ -16,8 +16,8 @@ use nookrel_adapters::credentials::{CredentialService, MasterKeyRing, TokenChann
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::documents::{DocBlockInput, DocumentService};
 use nookrel_adapters::external_ops::{
-    ExtCreateDocInput, ExtDocBlockEditOp, ExtDocBlockInput, ExtDocLocalEditInput,
-    ExternalOpsError, ExternalOpsService,
+    ExtCreateDocInput, ExtDocBlockEditOp, ExtDocBlockInput, ExtDocLocalEditInput, ExternalOpsError,
+    ExternalOpsService,
 };
 use nookrel_adapters::file_store::FileStore;
 use nookrel_adapters::identity::BoundedArgon2Hasher;
@@ -508,7 +508,13 @@ async fn t160_project_export_import_doc_history_and_typed_indexes() {
         vals.insert(code_fuid.clone(), Value::String(code.to_owned()));
         vals.insert(serial_fuid.clone(), json!(serial));
         tables
-            .create_record(&proj.project_uid, &tbl.table_uid, vals, None, "usr-root-exp")
+            .create_record(
+                &proj.project_uid,
+                &tbl.table_uid,
+                vals,
+                None,
+                "usr-root-exp",
+            )
             .await
             .expect("create record");
     }
@@ -573,7 +579,14 @@ async fn t160_project_export_import_doc_history_and_typed_indexes() {
     assert_eq!(diff.items[0].change, "modified");
 
     let imp_lease = docs
-        .acquire_doc_lease(&imp_duid, root_id, "usr-root-exp", "human", 60_000, now + 60)
+        .acquire_doc_lease(
+            &imp_duid,
+            root_id,
+            "usr-root-exp",
+            "human",
+            60_000,
+            now + 60,
+        )
         .await
         .expect("lease imported doc");
     let restored = docs
@@ -783,7 +796,14 @@ async fn t160_tower_migration_doc_history_overwrite_and_table_indexes() {
     assert!(diff.items.iter().any(|i| i.change == "modified"));
 
     let lease = docs
-        .acquire_doc_lease(&doc_uid, root_id, "usr-root-tw", "human", 60_000, now + 2_000)
+        .acquire_doc_lease(
+            &doc_uid,
+            root_id,
+            "usr-root-tw",
+            "human",
+            60_000,
+            now + 2_000,
+        )
         .await
         .expect("lease migrated doc");
     let restored = docs
@@ -972,7 +992,10 @@ async fn t160_automations_generate_report_history_and_run_autofill_typed_index()
     let category_fuid = tbl.fields[1].field_uid.clone();
 
     let mut rec_vals = Map::new();
-    rec_vals.insert(summary_fuid.clone(), Value::String("Login timeout".to_owned()));
+    rec_vals.insert(
+        summary_fuid.clone(),
+        Value::String("Login timeout".to_owned()),
+    );
     let rec = tables
         .create_record(
             &proj.project_uid,
