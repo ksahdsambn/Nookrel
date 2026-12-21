@@ -10,7 +10,7 @@ RUN cd app/web && npm ci
 COPY app/web ./app/web
 COPY scripts/precompress-web.mjs ./scripts/precompress-web.mjs
 RUN cd app/web && npm run build
-RUN node scripts/precompress-web.mjs \
+RUN mkdir -p app/crates/nookrel-web/src && node scripts/precompress-web.mjs \
     --dist app/web/dist \
     --embed-dir app/crates/nookrel-web/embedded \
     --out-rs app/crates/nookrel-web/src/generated_assets.rs
