@@ -26,7 +26,7 @@
 
 - 打包与部署模板：[app/packaging/Dockerfile](../../packaging/Dockerfile)、[app/packaging/docker-compose.yml](../../packaging/docker-compose.yml)、[app/packaging/systemd/install.sh](../../packaging/systemd/install.sh)、[app/packaging/systemd/nookrel.service](../../packaging/systemd/nookrel.service)
 - 许可与对应源码：[app/LICENSE](../../LICENSE)、[app/SOURCE-DISTRIBUTION.md](../../SOURCE-DISTRIBUTION.md)、[app/THIRD-PARTY-LICENSES.json](../../THIRD-PARTY-LICENSES.json)、[app/THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)
-- 架构、术语与预算基线：[app/docs/architecture/glossary.json](../architecture/glossary.json)、[app/docs/architecture/licensing.json](../architecture/licensing.json)、[app/docs/conditions/budget.json](../conditions/budget.json)、[app/docs/conditions/T004-外部条件与预算登记.md](../conditions/T004-外部条件与预算登记.md)
+- 架构、术语与预算基线：[app/docs/architecture/glossary.json](../architecture/glossary.json)、[app/docs/architecture/licensing.json](../architecture/licensing.json)、T004 外部条件与预算证据 (`.nk-work/T004/`)
 
 ## 4. 界面入口与资源归属核对摘要
 

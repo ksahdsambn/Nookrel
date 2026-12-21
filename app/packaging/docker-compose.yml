@@ -1,6 +1,6 @@
 services:
   nookrel:
-    image: ${NOOKREL_IMAGE:-nookrel:0.1.0}
+    image: ${NOOKREL_IMAGE:-ghcr.io/ksahdsambn/nookrel:0.1.0}
     user: "1000:1000"
     read_only: true
     cap_drop:
@@ -27,6 +27,12 @@ services:
       - ./backup.key:/etc/nookrel/backup.key:ro
     tmpfs:
       - /tmp:size=64m,noexec,nosuid
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nookrel", "--healthcheck", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 
 volumes:

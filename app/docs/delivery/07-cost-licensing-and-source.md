@@ -13,7 +13,7 @@ Nookrel 自身为开源免费软件（**零软件许可费、零外部数据库/
 | `R-03` | 外部邮件发送（可选 SMTP） | 按发信量计量 | 默认不配置邮件（**费用为零**），支持完整免邮件初始化、邀请与恢复流程 |
 | `R-04` | 外部 Agent 与 MCP 客户端 | 无平台额外费用 | REST v1 与远程 MCP Streamable HTTP 由单进程应用原生提供；外部执行器自身算力由调用方自行承担 |
 
-> 完整验证期与运行期预算台账见 [app/docs/conditions/budget.json](../conditions/budget.json) 与 [app/docs/conditions/T004-外部条件与预算登记.md](../conditions/T004-外部条件与预算登记.md)。
+> 完整验证期与运行期预算与外部条件记录归档于本地 T004 证据目录 (`.nk-work/T004/`)（原 `app/docs/conditions/` 未包含在精简发布仓库中）。
 
 ## 2. 容量告警与配额配置
 

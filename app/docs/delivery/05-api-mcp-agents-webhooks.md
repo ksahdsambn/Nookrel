@@ -112,8 +112,8 @@ pending -> claimed (租约开始) -> running / in_progress
 
 | 任务 | 验收主题 | 归档证据路径 |
 | --- | --- | --- |
-| T129–T134 | REST API v1 网关、OpenAPI 3.1、任务/文档/数据表/工作簿/文件/执行审批全套接口 | [T129](../../../evidence/baseline-2026-12-13/T129/attempt-1/) – [T134](../../../evidence/baseline-2026-12-13/T134/attempt-1/) |
-| T135–T138 | MCP Streamable HTTP 远端接入、OAuth 2.1 + PKCE、7 组 REST/MCP 对等与安全加固 | [T135](../../../evidence/baseline-2026-12-13/T135/attempt-1/)、[T136](../../../evidence/baseline-2026-12-13/T136/attempt-1/)、[T138](../../../evidence/baseline-2026-12-13/T138/attempt-1/) |
-| T139–T142 | Agent 向导、凭据隔离、任务派发/认领/续租、生命周期控制与交付审阅闭环 | [T139](../../../evidence/baseline-2026-12-13/T139/attempt-1/) – [T142](../../../evidence/baseline-2026-12-13/T142/attempt-1/) |
-| T143–T146 | Webhook 签名/重试/入站、项目自动化、项目模板与交接副本 | [T143](../../../evidence/baseline-2026-12-13/T143/attempt-1/) – [T146](../../../evidence/baseline-2026-12-13/T146/attempt-1/) |
-| T152 | 跨渠道权限隔离、敏感列防泄露、凭据吊销即时生效专项安全审计 | [T152 证据](../../../evidence/baseline-2026-12-13/T152/attempt-1/) |
+| T129–T134 | REST API v1 网关、OpenAPI 3.1、任务/文档/数据表/工作簿/文件/执行审批全套接口 | T129 (`.nk-work/T129/`) – T134 (`.nk-work/T134/`) |
+| T135–T138 | MCP Streamable HTTP 远端接入、OAuth 2.1 + PKCE、7 组 REST/MCP 对等与安全加固 | T135 (`.nk-work/T135/`)、T136 (`.nk-work/T136/`)、T138 (`.nk-work/T138/`) |
+| T139–T142 | Agent 向导、凭据隔离、任务派发/认领/续租、生命周期控制与交付审阅闭环 | T139 (`.nk-work/T139/`) – T142 (`.nk-work/T142/`) |
+| T143–T146 | Webhook 签名/重试/入站、项目自动化、项目模板与交接副本 | T143 (`.nk-work/T143/`) – T146 (`.nk-work/T146/`) |
+| T152 | 跨渠道权限隔离、敏感列防泄露、凭据吊销即时生效专项安全审计 | T152 证据 (`.nk-work/T152/`) |

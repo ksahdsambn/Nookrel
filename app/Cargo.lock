@@ -1510,6 +1510,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "aws-lc-rs",
+ "blake3",
  "calamine",
  "csv",
  "getrandom 0.4.4",
@@ -1525,6 +1526,7 @@ dependencies = [
  "rustls-pemfile",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "time",
  "tokio",
@@ -1555,6 +1557,8 @@ dependencies = [
  "blake3",
  "nookrel-contracts",
  "rust_decimal",
+ "serde",
+ "serde_json",
  "sha2",
  "subtle",
 ]
@@ -1579,17 +1583,24 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "axum-extra",
+ "base64",
  "nookrel-adapters",
  "nookrel-contracts",
  "nookrel-domain",
+ "reqwest",
+ "rmcp",
  "rustls",
  "rustls-pemfile",
  "serde",
+ "serde_json",
+ "time",
  "tokio",
  "tokio-stream",
  "tower",
  "tower-http 0.7.1",
  "tracing",
+ "utoipa",
+ "zip",
 ]
 
 [[package]]

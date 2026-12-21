@@ -62,7 +62,7 @@ Nookrel 架构规范定义于 [app/docs/architecture/i18n.json](../architecture/
 
 ## 4. 自动化缺译与占位符一致性检查
 
-仓库提供独立静态与产物级双向校验工具 [tools/nk-i18n-check.mjs](../../../tools/nk-i18n-check.mjs)，并已接入 `nk-ci`（`i18n-check` 门禁）：
+验证期使用外部校验脚本 `tools/nk-i18n-check.mjs`（构建/CI 门禁脚本，未打包进开源发布树），并已接入 `nk-ci`（`i18n-check` 门禁）：
 
 ```bash
 # 运行完整中英文双语缺译、占位符一致、硬编码中文/英文与嵌入产物检查
@@ -82,6 +82,6 @@ node tools/nk-i18n-check.mjs --src app/web/src --dist app/crates/nookrel-web/emb
 
 | 验收项 | 覆盖范围 | 实测结果摘要 | 归档证据路径 |
 | --- | --- | --- | --- |
-| **T153** 跨引擎多视口双语浏览器与无障碍验收 | `ego (lite)` 桌面 + 移动视口（`zh-CN` & `en` 四组截图）、Chromium/Firefox/WebKit 三引擎、键盘可达、对比度与移动端布局 | 全部通过，`zh-CN`/`en` 零文本溢出与截断，零控制台/页面错误 | [T153 验收证据](../../../evidence/baseline-2026-12-13/T153/attempt-1/local-win32-ego-lite-remote-debian13-3engines/) |
-| **T155** 双语独立首屏性能预算验收 | 原生与单容器部署下，`zh-CN` 与 `en` 各自独立冷启动登录首屏加载与 JS Brotli 体积 | `zh-CN` 与 `en` 双语均独立达标；登录首屏入口 `index.js` Brotli 体积 `25,295 B <= 30,720 B (30 KiB)` | [T155 验收证据](../../../evidence/baseline-2026-12-13/T155/attempt-1/ec22-1vcpu-1gib-noswap-ec23-16c16g-ego-lite/) |
-| **T157** 压测后前端回归与双语校验 | `svelte-check`、`vitest`、`nk-i18n-check` | `svelte-check` 0 错 0 警，`vitest` 17/17 文件 62/62 通过，`nk-i18n-check` 0 问题 | [T157 验收证据](../../../evidence/baseline-2026-12-13/T157/attempt-1/) |
+| **T153** 跨引擎多视口双语浏览器与无障碍验收 | `ego (lite)` 桌面 + 移动视口（`zh-CN` & `en` 四组截图）、Chromium/Firefox/WebKit 三引擎、键盘可达、对比度与移动端布局 | 全部通过，`zh-CN`/`en` 零文本溢出与截断，零控制台/页面错误 | T153 验收证据 (`.nk-work/T153/`) |
+| **T155** 双语独立首屏性能预算验收 | 原生与单容器部署下，`zh-CN` 与 `en` 各自独立冷启动登录首屏加载与 JS Brotli 体积 | `zh-CN` 与 `en` 双语均独立达标；登录首屏入口 `index.js` Brotli 体积 `25,295 B <= 30,720 B (30 KiB)` | T155 验收证据 (`.nk-work/T155/`) |
+| **T157** 压测后前端回归与双语校验 | `svelte-check`、`vitest`、`nk-i18n-check` | `svelte-check` 0 错 0 警，`vitest` 17/17 文件 62/62 通过，`nk-i18n-check` 0 问题 | T157 验收证据 (`.nk-work/T157/`) |

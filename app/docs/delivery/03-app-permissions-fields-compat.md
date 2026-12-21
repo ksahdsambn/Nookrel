@@ -41,7 +41,7 @@
 | Agent 交付任务完成 (`tasks/{uid}/complete`) | 允许 | 允许 | 允许（人类指派任务） | 拒绝 (`403`) | **硬拦截 (`409 AGENT_TASK_REQUIRES_DELIVERY_FLOW`)**：必须经交付提交 -> 人类审核通过（或显式 `allow_auto_complete` 预授权且回读校验通过） |
 | 在线备份 / 隔离演练 / 全站恢复 / 对象 GC / 审计 | 允许（需近期重认证） | 拒绝 (`403`) | 拒绝 (`403`) | 拒绝 (`403`) | 拒绝 (`403`) |
 
-> 权限隔离实现参考：[app/crates/nookrel-adapters/src/projects.rs](../../crates/nookrel-adapters/src/projects.rs)、[app/crates/nookrel-adapters/src/table_fields.rs](../../crates/nookrel-adapters/src/table_fields.rs)、[app/crates/nookrel-adapters/src/external_ops.rs](../../crates/nookrel-adapters/src/external_ops.rs)；跨渠道安全验收见 [T152 证据](../../../evidence/baseline-2026-12-13/T152/attempt-1/)。
+> 权限隔离实现参考：[app/crates/nookrel-adapters/src/projects.rs](../../crates/nookrel-adapters/src/projects.rs)、[app/crates/nookrel-adapters/src/table_fields.rs](../../crates/nookrel-adapters/src/table_fields.rs)、[app/crates/nookrel-adapters/src/external_ops.rs](../../crates/nookrel-adapters/src/external_ops.rs)；跨渠道安全验收见 T152 证据 (`.nk-work/T152/`)。
 
 ---
 
@@ -92,7 +92,7 @@ Nookrel 结构化数据表（`tbl_fields` / `tbl_records` / `tbl_typed_indexes`�
 - **文本**：`TEXT`, `TEXTJOIN`, `CONCATENATE`, `LEN`, `RIGHT`, `MID`, `TRIM`, `LOWER`
 - **日期与工作日**：`DATE`, `YEAR`, `MONTH`, `DAY`, `TODAY`, `DAYS`, `DATEDIF` (`YM`/`MD`/`YD`), `EOMONTH`, `WORKDAY`, `NETWORKDAYS`
 
-> 工作簿 10 万单元格 / 1 万公式跨 5 Sheet 实测：服务端复算 `1.10s–1.14s`，前端 WASM 首开可交互 `1.29s–1.38s`（<= 15s 预算，见 [T157 汇总报告](../../../evidence/baseline-2026-12-13/T157/attempt-1/ec22-1vcpu-1gib-noswap-ec23-16c16g-ec24/t157-consolidated-report.md)）。
+> 工作簿 10 万单元格 / 1 万公式跨 5 Sheet 实测：服务端复算 `1.10s–1.14s`，前端 WASM 首开可交互 `1.29s–1.38s`（<= 15s 预算，见 T157 汇总报告 (`.nk-work/T157/evidence/t157-consolidated-report.md`)）。
 
 ---
 
@@ -139,7 +139,7 @@ Nookrel 结构化数据表（`tbl_fields` / `tbl_records` / `tbl_typed_indexes`�
 
 | 样本套件 | 覆盖场景 | 代码与验收位置 |
 | --- | --- | --- |
-| T094 CSV 往返样本 | UTF-8 BOM、GB18030、多行引号、前导零长编号、公式注入中和 | [workbook_csv.rs](../../crates/nookrel-adapters/src/workbook_csv.rs) / [T094 证据](../../../evidence/baseline-2026-12-13/T094/attempt-1/) |
-| T095–T096 Excel 16.0 兼容样本 | 合并单元格、隐藏表/行列、图片/图表/透视表、宏拦截、ZIP 炸弹、1900/1904 日期、公式往返 | [workbook_xlsx_inspect.rs](../../crates/nookrel-adapters/src/workbook_xlsx_inspect.rs) / [T096 证据](../../../evidence/baseline-2026-12-13/T096/attempt-1/) |
-| T098–T102 数据导入导出样本 | 多 Sheet 类型推断、变更计划（清空/保留空白）、零写入预览、部分失败重试、回滚、授权导出与敏感列暂停 | [data_exchange.rs](../../crates/nookrel-adapters/src/data_exchange.rs) / [T102 证据](../../../evidence/baseline-2026-12-13/T102/attempt-1/) |
-| T157 大规模性能合成样本 | 1 GiB 分片上传、50 MB (`68,445` 行) CSV 导入、20 MB XLSX 检查、10 万行粘贴、10 万格/1 万公式 5-Sheet 工作簿 | [t157_streaming_files_workbook.rs](../../crates/nookrel-adapters/tests/t157_streaming_files_workbook.rs) / [T157 证据](../../../evidence/baseline-2026-12-13/T157/attempt-1/) |
+| T094 CSV 往返样本 | UTF-8 BOM、GB18030、多行引号、前导零长编号、公式注入中和 | [workbook_csv.rs](../../crates/nookrel-adapters/src/workbook_csv.rs) / T094 证据 (`.nk-work/T094/`) |
+| T095–T096 Excel 16.0 兼容样本 | 合并单元格、隐藏表/行列、图片/图表/透视表、宏拦截、ZIP 炸弹、1900/1904 日期、公式往返 | [workbook_xlsx_inspect.rs](../../crates/nookrel-adapters/src/workbook_xlsx_inspect.rs) / T096 证据 (`.nk-work/T096/`) |
+| T098–T102 数据导入导出样本 | 多 Sheet 类型推断、变更计划（清空/保留空白）、零写入预览、部分失败重试、回滚、授权导出与敏感列暂停 | [data_exchange.rs](../../crates/nookrel-adapters/src/data_exchange.rs) / T102 证据 (`.nk-work/T102/`) |
+| T157 大规模性能合成样本 | 1 GiB 分片上传、50 MB (`68,445` 行) CSV 导入、20 MB XLSX 检查、10 万行粘贴、10 万格/1 万公式 5-Sheet 工作簿 | [t157_streaming_files_workbook.rs](../../crates/nookrel-adapters/tests/t157_streaming_files_workbook.rs) / T157 证据 (`.nk-work/T157/`) |
