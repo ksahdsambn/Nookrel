@@ -1,0 +1,56 @@
+# Self-contained multi-stage source build for Nookrel (AMD64 & ARM64).
+# Zero secrets, zero build tools in the final runtime image.
+# Usage from repository root:
+#   docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.0 .
+
+FROM node:24-slim AS web-builder
+WORKDIR /src
+COPY app/web/package.json app/web/package-lock.json ./app/web/
+RUN cd app/web && npm ci
+COPY app/web ./app/web
+COPY scripts/precompress-web.mjs ./scripts/precompress-web.mjs
+RUN cd app/web && npm run build
+RUN node scripts/precompress-web.mjs \
+    --dist app/web/dist \
+    --embed-dir app/crates/nookrel-web/embedded \
+    --out-rs app/crates/nookrel-web/src/generated_assets.rs
+
+FROM rust:1-slim-trixie AS rust-builder
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake make \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src/app
+COPY app/Cargo.toml app/Cargo.lock ./
+COPY app/crates ./crates
+COPY app/assets ./assets
+COPY app/contracts ./contracts
+COPY app/LICENSE app/SOURCE-DISTRIBUTION.md app/THIRD-PARTY-LICENSES.json app/THIRD-PARTY-NOTICES.md ./
+COPY --from=web-builder /src/app/crates/nookrel-web/embedded ./crates/nookrel-web/embedded
+COPY --from=web-builder /src/app/crates/nookrel-web/src/generated_assets.rs ./crates/nookrel-web/src/generated_assets.rs
+RUN cargo build --release --locked --bin nookrel
+
+FROM debian:trixie-slim AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --gid 1000 nookrel \
+ && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin nookrel \
+ && mkdir -p /var/lib/nookrel/data /var/lib/nookrel/backups /etc/nookrel \
+ && chown -R 1000:1000 /var/lib/nookrel /etc/nookrel
+
+COPY --from=rust-builder --chmod=0755 /src/app/target/release/nookrel /usr/local/bin/nookrel
+
+USER 1000:1000
+EXPOSE 8080
+
+ENV NOOKREL_LISTEN_ADDR=0.0.0.0:8080 \
+    NOOKREL_DATA_DIR=/var/lib/nookrel/data \
+    NOOKREL_BACKUP_DIR=/var/lib/nookrel/backups \
+    NOOKREL_MASTER_KEY_FILE=/etc/nookrel/master.key \
+    NOOKREL_BACKUP_KEY_FILE=/etc/nookrel/backup.key \
+    NOOKREL_ENV=production
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["/usr/local/bin/nookrel", "--healthcheck", "http://127.0.0.1:8080/health/ready"]
+
+ENTRYPOINT ["/usr/local/bin/nookrel"]

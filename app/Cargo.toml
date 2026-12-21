@@ -1,0 +1,95 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nookrel-contracts",
+    "crates/nookrel-domain",
+    "crates/nookrel-adapters",
+    "crates/nookrel-web",
+    "crates/nookrel-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+# Workspace members
+nookrel-contracts = { path = "crates/nookrel-contracts" }
+nookrel-domain = { path = "crates/nookrel-domain" }
+nookrel-adapters = { path = "crates/nookrel-adapters" }
+nookrel-web = { path = "crates/nookrel-web" }
+
+# 后端
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "multipart"] }
+tokio = { version = "=1.54.2", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util", "fs"] }
+tower = { version = "=0.5.3", default-features = false, features = ["limit", "timeout", "buffer", "load-shed", "util"] }
+tower-http = { version = "=0.7.1", default-features = false, features = ["timeout", "limit", "trace"] }
+tokio-stream = { version = "=0.1.19", default-features = false, features = ["sync"] }
+
+# 契约
+serde = { version = "=1.0.230", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
+thiserror = { version = "=2.0.21", default-features = false, features = [] }
+time = { version = "=0.3.55", default-features = false, features = ["formatting", "parsing", "macros"] }
+uuid = { version = "=1.29.3", default-features = false, features = ["v4", "serde"] }
+utoipa = { version = "=6.0.0", default-features = false, features = ["macros", "uuid", "time"] }
+
+# 本地化
+icu = { version = "=2.4.0", default-features = false, features = ["compiled_data"] }
+
+# 文件交换
+csv = { version = "=1.4.0", default-features = false, features = [] }
+calamine = { version = "=0.40.0", default-features = false, features = [] }
+rust_xlsxwriter = { version = "=0.106.0", default-features = false, features = [] }
+quick-xml = { version = "=0.42.0", default-features = false, features = ["encoding"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+
+# 工作簿
+rust_decimal = { version = "=1.43.0", default-features = false, features = ["serde"] }
+
+# 数据
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "backup"] }
+
+# 认证与集成
+argon2 = { version = "=0.6.0", default-features = false, features = ["alloc", "password-hash"] }
+getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
+subtle = { version = "=2.6.1", default-features = false, features = [] }
+axum-extra = { version = "=0.12.6", default-features = false, features = ["cookie"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "stream"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["std", "tls12", "ring"] }
+rustls-pemfile = { version = "=2.2.0", default-features = false, features = ["std"] }
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "ring-io", "ring-sig-verify"] }
+ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
+rmcp = { version = "=3.13.0", default-features = false, features = ["transport-streamable-http-server", "transport-streamable-http-client"] }
+base64 = { version = "=0.23.1", default-features = false, features = ["std"] }
+
+# 完整性与观测
+blake3 = { version = "=1.8.9", default-features = false, features = ["std"] }
+sha2 = { version = "=0.11.3", default-features = false, features = [] }
+zstd = { version = "=0.14.5", default-features = false, features = [] }
+tracing = { version = "=0.1.44", default-features = false, features = ["std", "attributes"] }
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "env-filter"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.package.argon2]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3
+
+[profile.release.package.blake3]
+opt-level = 3
+
+[profile.release.package.zstd-safe]
+opt-level = 3
+
+[profile.release.package.zstd-sys]
+opt-level = 3

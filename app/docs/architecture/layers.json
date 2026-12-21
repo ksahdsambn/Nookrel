@@ -1,0 +1,666 @@
+{
+  "schema": "nookrel-architecture-layers/1",
+  "accessed": "2026-12-13",
+  "principle": "第 13 节核心架构固定；候选组件按同负载实测择优，未实测前不标为已确定。",
+  "open_choices": [
+    "OpenAPI",
+    "Rust 端按需格式化",
+    "uPlot",
+    "PDF 预览",
+    "受限 ZIP 处理",
+    "精确十进制金额",
+    "浏览器 WebAssembly",
+    "Univer 开源交互组件",
+    "rustls"
+  ],
+  "layers": [
+    {
+      "name": "后端",
+      "prd_clause": "§13/13.1#3",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://docs.rs/axum/",
+          "title": "Axum 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://tokio.rs/",
+          "title": "Tokio 官网",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/tower/",
+          "title": "Tower 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/tower-http/",
+          "title": "tower-http 文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "内部模块直接调用，共享鉴权与事务，不经网络互调",
+        "限流、超时、请求体上限、取消与背压均为显式上限",
+        "一个 Tokio 工作线程"
+      ],
+      "alternatives": [
+        {
+          "name": "actix-web、Rocket",
+          "status": "已排除",
+          "reason": "PRD 固定 Axum"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T005",
+        "T008",
+        "T010",
+        "T013",
+        "T155"
+      ],
+      "selection": "Rust 稳定工具链、Cargo、Axum、Tokio、Tower、tower-http",
+      "boundary": "统一路由、限流、超时、请求体上限、取消和背压。内部模块直接调用，共享鉴权与事务"
+    },
+    {
+      "name": "契约",
+      "prd_clause": "§13/13.1#4",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://serde.rs/",
+          "title": "Serde 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/thiserror/",
+          "title": "thiserror 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://time-rs.github.io/",
+          "title": "time 库文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/uuid/",
+          "title": "uuid 库文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://spec.openapis.org/oas/v3.1.0",
+          "title": "OpenAPI 规范 3.1.0",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "所有外部输入经统一校验后才进入领域类型",
+        "错误按统一分类返回；时间统一存 UTC 与显式偏移",
+        "前端类型与服务契约自动比对，漂移即拦截"
+      ],
+      "alternatives": [
+        {
+          "name": "chrono 作为契约时间类型",
+          "status": "已排除",
+          "reason": "PRD 选型为 time"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T005",
+        "T010",
+        "T129",
+        "T135"
+      ],
+      "selection": "Serde、serde_json、thiserror、time、uuid、OpenAPI",
+      "boundary": "统一校验、错误、时间、稳定标识。前端类型与服务契约自动比对"
+    },
+    {
+      "name": "网页",
+      "prd_clause": "§13/13.1#5",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://svelte.dev/docs/svelte/overview",
+          "title": "Svelte 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://vite.dev/guide/",
+          "title": "Vite 指南",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.typescriptlang.org/tsconfig/",
+          "title": "TypeScript 编译选项",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/huntabyte/bits-ui/main/README.md",
+          "title": "Bits UI 仓库说明",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://lucide.dev/",
+          "title": "Lucide 图标库",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "生产环境没有常驻 Node.js，只有编译后的静态资源",
+        "使用系统字体与自建组件，不捆绑界面字体",
+        "原生路由历史、Fetch、EventSource 与 IndexedDB，不引入前端路由或状态框架"
+      ],
+      "alternatives": [
+        {
+          "name": "SvelteKit",
+          "status": "已排除",
+          "reason": "PRD 规定原生路由历史，页面由 Rust 程序内嵌提供"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T005",
+        "T006",
+        "T031",
+        "T153"
+      ],
+      "selection": "Svelte 5、Runes、严格 TypeScript、Vite、原生 CSS 与变量",
+      "boundary": "原生路由历史、Fetch、EventSource、IndexedDB。系统字体、自建组件、按需 Bits UI 与 Lucide SVG"
+    },
+    {
+      "name": "本地化",
+      "prd_clause": "§13/13.1#6",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl",
+          "title": "Intl 对象文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://unicode-org.github.io/icu4x/",
+          "title": "ICU4X 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://cldr.unicode.org/index/cldr-spec/plural-rules",
+          "title": "CLDR 复数规则",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "不出现外部翻译请求",
+        "首屏只加载当前语言与页面所需条目",
+        "缺失条目运行时回退简体中文并记录；交付前缺译、占位符不匹配与意外回退清零"
+      ],
+      "alternatives": [
+        {
+          "name": "第三方 i18n 运行库",
+          "status": "已排除",
+          "reason": "自建格式化器即可满足，避免新增依赖"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T005",
+        "T006",
+        "T008",
+        "T010",
+        "T153",
+        "T182"
+      ],
+      "selection": "统一消息标识、随构建发布的双语资源、浏览器原生国际化能力与 Rust 端按需格式化",
+      "boundary": "按语言和功能加载，首屏仅加载当前所需内容。缺失条目运行时回退简体中文并记录，交付前缺译、占位符不匹配和意外回退必须清零"
+    },
+    {
+      "name": "交互",
+      "prd_clause": "§13/13.1#7",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API",
+          "title": "Web Worker 接口文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/SVG",
+          "title": "SVG 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/leeoniya/uPlot",
+          "title": "uPlot 仓库接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "按可视区域读写，缓冲区与分页缓存有上限",
+        "看板、日历与基础图表独立加载",
+        "大量时序点确有必要才加载 uPlot"
+      ],
+      "alternatives": [
+        {
+          "name": "第三方数据网格与时序图库",
+          "status": "候选",
+          "reason": "uPlot 为候选，按同负载实测决定是否加载"
+        }
+      ],
+      "measure": [
+        "T155",
+        "T156"
+      ],
+      "verify": [
+        "T041",
+        "T065",
+        "T155",
+        "T156"
+      ],
+      "selection": "自建双向虚拟网格、浏览器后台线程、原生 SVG",
+      "boundary": "按可视区域读写。看板、日历与基础图表独立加载，大量时序点确有必要才加载 uPlot"
+    },
+    {
+      "name": "文档",
+      "prd_clause": "§13/13.1#8",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://prosemirror.net/docs/",
+          "title": "ProseMirror 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://commonmark.org/",
+          "title": "CommonMark 规范",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.ecma-international.org/publications-and-standards/standards/ecma-376/",
+          "title": "ECMA-376 Office Open XML 标准",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/mozilla/pdf.js",
+          "title": "PDF.js 仓库接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "分块结构化正文、纯文本索引、局部差异与周期压缩快照",
+        "DOCX 转换和 PDF 预览按需加载",
+        "基础库只承接已验证的格式子集"
+      ],
+      "alternatives": [
+        {
+          "name": "PDF 预览实现",
+          "status": "候选",
+          "reason": "PDF.js 与 Rust 排版分页预览按 T053、T058 实测择优"
+        }
+      ],
+      "measure": [
+        "T053",
+        "T058"
+      ],
+      "verify": [
+        "T054",
+        "T057",
+        "T058",
+        "T165"
+      ],
+      "selection": "ProseMirror、自定义 Svelte 工具栏、Markdown 双向转换",
+      "boundary": "分块结构化正文、纯文本索引、局部差异、周期压缩快照。DOCX 转换和 PDF 预览按需加载"
+    },
+    {
+      "name": "文件交换",
+      "prd_clause": "§13/13.1#9",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://docs.rs/csv/",
+          "title": "csv 库文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/calamine/",
+          "title": "calamine 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/rust_xlsxwriter/",
+          "title": "rust_xlsxwriter 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/quick-xml/",
+          "title": "quick-xml 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://support.pkware.com/pkzip/appnote",
+          "title": "PKWARE APPNOTE：ZIP 文件格式规范",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "基础读写限量使用；复杂对象由自主 OOXML 层处理",
+        "大文件分块解码、落盘校验",
+        "ZIP 在解压前限制体积、条目数与压缩比；XML 限制深度"
+      ],
+      "alternatives": [
+        {
+          "name": "自研最小 ZIP 读取器",
+          "status": "候选",
+          "reason": "与 zip 库受限特性按 T005、T095 实测择优"
+        }
+      ],
+      "measure": [
+        "T005",
+        "T095"
+      ],
+      "verify": [
+        "T094",
+        "T095",
+        "T096",
+        "T171"
+      ],
+      "selection": "Rust csv、calamine、rust_xlsxwriter、quick-xml、受限 ZIP 处理",
+      "boundary": "基础读写限量使用，复杂对象由自主 OOXML 层处理。大文件分块解码、落盘校验"
+    },
+    {
+      "name": "工作簿",
+      "prd_clause": "§13/13.1#10",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html",
+          "title": "wasm32-unknown-unknown 目标支持",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/wasm-bindgen/",
+          "title": "wasm-bindgen 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/dream-num/univer",
+          "title": "Univer 仓库接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "普通数据表不初始化工作簿",
+        "前后台锁定同一计算核心、扩展、日期系统和舍入语义",
+        "浏览器仅在打开工作簿时加载计算模块；后台在受限线程原生重算",
+        "Univer 只可用开源包，商业部分不计为开源能力"
+      ],
+      "alternatives": [
+        {
+          "name": "Univer 开源交互组件",
+          "status": "候选",
+          "reason": "PRD 允许评估，由 T082 评估后决定选用或排除"
+        }
+      ],
+      "measure": [
+        "T082"
+      ],
+      "verify": [
+        "T082",
+        "T086",
+        "T093",
+        "T171"
+      ],
+      "selection": "独立编辑模块、共享 Rust 计算核心、浏览器 WebAssembly",
+      "boundary": "可评估 Univer 开源交互组件。普通数据表不初始化工作簿。服务端原生执行同源计算核心"
+    },
+    {
+      "name": "数据",
+      "prd_clause": "§13/13.1#11",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://www.sqlite.org/wal.html",
+          "title": "SQLite WAL 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/backup.html",
+          "title": "SQLite 在线备份接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/fts5.html",
+          "title": "SQLite FTS5 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/rusqlite/",
+          "title": "rusqlite 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://www.sqlite.org/chronology.html",
+          "title": "SQLite 发布年表",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "参数化查询，无 ORM",
+        "权限、版本、队列和索引共用主库；附件及大快照留在本地文件系统",
+        "主库、WAL 与共享内存文件置于同一主机的本地持久卷，不用网络文件系统"
+      ],
+      "alternatives": [
+        {
+          "name": "SQLx、Diesel",
+          "status": "已排除",
+          "reason": "PRD 规定无 ORM"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T009",
+        "T012",
+        "T103",
+        "T148",
+        "T187"
+      ],
+      "selection": "SQLite WAL、rusqlite、FTS5、版本化迁移",
+      "boundary": "参数化查询，无 ORM。权限、版本、队列和索引共用主库。附件及大快照留在本地文件系统"
+    },
+    {
+      "name": "认证与集成",
+      "prd_clause": "§13/13.1#12",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://www.rfc-editor.org/rfc/rfc9106",
+          "title": "RFC 9106 Argon2",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/argon2/",
+          "title": "Rust argon2 库文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/reqwest/",
+          "title": "Reqwest 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/rustls/",
+          "title": "rustls 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/modelcontextprotocol/rust-sdk",
+          "title": "MCP Rust SDK 仓库接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "同源 HTTPS；rustls 直接终止 TLS 或经可信反代",
+        "模型流上限三路；密码计算限并发",
+        "远程 MCP 经同一应用端口的 Streamable HTTP 提供，不开第二监听端口"
+      ],
+      "alternatives": [
+        {
+          "name": "native-tls、openssl",
+          "status": "已排除",
+          "reason": "PRD 固定 rustls"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T014",
+        "T017",
+        "T110",
+        "T135",
+        "T136",
+        "T175"
+      ],
+      "selection": "Rust Argon2id、Cookie、SQLite 会话、Reqwest、rustls、RMCP",
+      "boundary": "同源 HTTPS、受控模型流式调用、REST、远程 MCP、独立令牌与 OAuth 委托"
+    },
+    {
+      "name": "调度与通知",
+      "prd_clause": "§13/13.1#13",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://docs.rs/tokio/latest/tokio/time/",
+          "title": "Tokio 定时器文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+          "title": "HTML 标准：服务器推送事件",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "等待不占执行槽，空闲休眠",
+        "每个活跃页面一条业务 SSE 流",
+        "不逐秒查库；新任务通知或最近期限唤醒"
+      ],
+      "alternatives": [
+        {
+          "name": "独立消息代理",
+          "status": "已排除",
+          "reason": "PRD 禁止常驻消息代理"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T012",
+        "T044",
+        "T046"
+      ],
+      "selection": "Tokio 定时器、SQLite 持久作业、HTTP 写入、SSE 推送",
+      "boundary": "等待不占执行槽，空闲休眠。用户关闭网页后继续运行已获授权作业"
+    },
+    {
+      "name": "完整性与观测",
+      "prd_clause": "§13/13.1#14",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://api.github.com/repos/BLAKE3-team/BLAKE3",
+          "title": "BLAKE3 仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf",
+          "title": "FIPS 180-4 安全哈希标准",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://facebook.github.io/zstd/",
+          "title": "Zstandard 官网",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://docs.rs/tracing/",
+          "title": "tracing 文档",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "限量脱敏日志与持久审计分离，日志不含样本秘密",
+        "日志轮转有上限",
+        "备份压缩加密后校验整个恢复链"
+      ],
+      "alternatives": [
+        {
+          "name": "log 加手动布局",
+          "status": "已排除",
+          "reason": "PRD 固定 tracing"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T011",
+        "T148",
+        "T181"
+      ],
+      "selection": "BLAKE3、SHA-256、Zstandard、tracing",
+      "boundary": "内容去重、可移植校验清单、压缩历史和备份，限量脱敏日志与持久审计分离"
+    },
+    {
+      "name": "验证",
+      "prd_clause": "§13/13.1#15",
+      "fixed": true,
+      "basis": [
+        {
+          "url": "https://api.github.com/repos/rust-lang/rust-clippy",
+          "title": "Clippy 仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/sveltejs/language-tools",
+          "title": "svelte-check 与语言工具仓库接口",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://vitest.dev/",
+          "title": "Vitest 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://playwright.dev/",
+          "title": "Playwright 文档",
+          "accessed": "2026-12-13"
+        },
+        {
+          "url": "https://api.github.com/repos/dequelabs/axe-core",
+          "title": "axe-core 仓库接口",
+          "accessed": "2026-12-13"
+        }
+      ],
+      "limits": [
+        "测试设施留在构建机，生产环境不引入 Chromium、Node.js",
+        "静态检查不替代运行测试",
+        "跳过、超时、偶发失败均算未通过"
+      ],
+      "alternatives": [
+        {
+          "name": "Cypress、Jest",
+          "status": "已排除",
+          "reason": "PRD 固定 Playwright 与 Vitest"
+        }
+      ],
+      "measure": [],
+      "verify": [
+        "T006",
+        "T153",
+        "T154",
+        "T194"
+      ],
+      "selection": "Rust 单元与集成测试、Clippy、Svelte 类型检查、Vitest、Playwright、axe-core",
+      "boundary": "在构建机验证契约、浏览器行为、无障碍、性能、恢复与双架构交付"
+    }
+  ],
+  "prd_clauses": [
+    "§00#9"
+  ]
+}

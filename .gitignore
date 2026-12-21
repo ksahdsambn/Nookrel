@@ -1,0 +1,30 @@
+# Nookrel workspace ignores
+.nk-work/
+Nookrel-Execution.lock
+.Nookrel-*
+**/target/
+**/node_modules/
+**/__pycache__/
+*.pyc
+app/web/dist/
+app/web/playwright-report/
+app/web/test-results/
+.DS_Store
+Thumbs.db
+
+# Instance runtime configuration & secrets (NEVER commit!)
+.env
+.env.*
+!.env.example
+app/packaging/.env
+app/packaging/.env.*
+!app/packaging/.env.example
+*.key
+master.key
+backup.key
+*.pem
+*.crt
+*.p12
+*.pfx
+data/
+backups/

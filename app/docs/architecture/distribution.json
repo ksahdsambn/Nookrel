@@ -1,0 +1,152 @@
+{
+  "schema": "nookrel-architecture-distribution/1",
+  "accessed": "2026-12-13",
+  "prd_clauses": [
+    "§13/13.3#2",
+    "§13/13.3#3",
+    "§13/13.3#4",
+    "§00#1",
+    "§16#5"
+  ],
+  "targets": [
+    {
+      "arch": "AMD64",
+      "candidates": [
+        "x86_64-unknown-linux-musl",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "decision": "candidate",
+      "reason": "全静态单文件与动态链接两种目标按构建可行性、启动时间与内存占用实测择优",
+      "measure": [
+        "T005",
+        "T154",
+        "T155"
+      ],
+      "verify": [
+        "T008",
+        "T158",
+        "T195"
+      ]
+    },
+    {
+      "arch": "ARM64",
+      "candidates": [
+        "aarch64-unknown-linux-musl",
+        "aarch64-unknown-linux-gnu"
+      ],
+      "decision": "candidate",
+      "reason": "与 AMD64 相同的两种目标，分别实测",
+      "measure": [
+        "T005",
+        "T154",
+        "T155"
+      ],
+      "verify": [
+        "T008",
+        "T158",
+        "T195"
+      ]
+    }
+  ],
+  "native": {
+    "contents": [
+      "Nookrel 单文件可执行程序（内嵌预压缩的静态页面）",
+      "校验清单",
+      "配置说明",
+      "systemd 服务定义"
+    ],
+    "forbidden": [
+      "编译工具链",
+      "开发依赖",
+      "测试设施",
+      "第二个常驻程序"
+    ],
+    "service": "专用非特权账号、受限可写目录、失败重启和资源上限",
+    "install": "空机离线安装，无编译依赖",
+    "verify": [
+      "T008",
+      "T158",
+      "T195"
+    ]
+  },
+  "image": {
+    "build": "多阶段构建，构建阶段不进入最终镜像",
+    "contents": [
+      "同架构发布文件",
+      "必需运行库",
+      "证书",
+      "时区",
+      "授权字体资源"
+    ],
+    "forbidden": [
+      "构建工具（编译器、Cargo、Node.js、npm）",
+      "开发依赖",
+      "测试设施与浏览器",
+      "第二服务或入口",
+      "包管理器与缓存"
+    ],
+    "user": "非特权用户",
+    "root_filesystem": "只读根文件系统；数据目录与受限密钥显式挂载",
+    "compose": "单服务 Compose，并附直接运行说明",
+    "health": "内置健康检查，一容器一应用端口",
+    "verify": [
+      "T008",
+      "T158",
+      "T195"
+    ]
+  },
+  "static_assets": {
+    "precompress": [
+      "brotli",
+      "gzip"
+    ],
+    "built_on": "构建机",
+    "embedded": true,
+    "cache": "指纹资源长期缓存，入口可刷新，私有响应禁止共享缓存"
+  },
+  "tls": {
+    "direct": "rustls 直接终止 TLS",
+    "proxy": "已有可信反向代理",
+    "checks": [
+      "校验转发来源",
+      "上传限制",
+      "推送缓冲"
+    ],
+    "verify": [
+      "T008",
+      "T158"
+    ]
+  },
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/build/building/multi-platform.md",
+      "title": "Docker 多平台构建文档源文件",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/docker/docs/main/content/manuals/engine/storage/volumes.md",
+      "title": "Docker 数据卷文档源文件",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://systemd.io/",
+      "title": "systemd 官网",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://doc.rust-lang.org/rustc/platform-support.html",
+      "title": "Rust 平台支持表",
+      "accessed": "2026-12-13"
+    },
+    {
+      "url": "https://docs.rs/rustls/",
+      "title": "rustls 文档",
+      "accessed": "2026-12-13"
+    }
+  ],
+  "limits": [
+    "镜像只含同架构发布文件及必需运行库、证书、时区和授权字体资源",
+    "删除并重建容器后数据、附件和权限完整；挂载缺失、错误归属或只读时阻止误初始化",
+    "两种部署共用同一二进制、迁移、权限与文件格式"
+  ]
+}

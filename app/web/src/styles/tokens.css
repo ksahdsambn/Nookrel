@@ -1,0 +1,301 @@
+:root {
+  --nk-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --nk-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --nk-bg: #f8fafc;
+  --nk-surface: #ffffff;
+  --nk-surface-subtle: #f1f5f9;
+  --nk-border: #cbd5e1;
+  --nk-text: #0f172a;
+  --nk-text-muted: #475569;
+  --nk-accent: #1d4ed8;
+  --nk-accent-hover: #1e40af;
+  --nk-accent-text: #ffffff;
+  --nk-danger: #b91c1c;
+  --nk-danger-bg: #fef2f2;
+  --nk-success: #166534;
+  --nk-success-bg: #f0fdf4;
+  --nk-radius: 8px;
+  --nk-space-xs: 0.25rem;
+  --nk-space-sm: 0.5rem;
+  --nk-space-md: 1rem;
+  --nk-space-lg: 1.5rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--nk-font-sans);
+  background: var(--nk-bg);
+  color: var(--nk-text);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--nk-accent);
+  outline-offset: 2px;
+}
+
+.nk-shell {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--nk-space-md);
+}
+
+.nk-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nk-space-md);
+  padding: var(--nk-space-md);
+  background: var(--nk-surface);
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  margin-bottom: var(--nk-space-lg);
+}
+
+.nk-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nk-space-md);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nk-card {
+  background: var(--nk-surface);
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  padding: var(--nk-space-lg);
+  margin-bottom: var(--nk-space-md);
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.nk-auth-card {
+  max-width: 30rem;
+  margin: 1.5rem auto;
+}
+
+.nk-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-xs);
+  margin-bottom: var(--nk-space-md);
+}
+
+.nk-field label {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.nk-input {
+  font: inherit;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  background: var(--nk-surface);
+  color: var(--nk-text);
+  width: 100%;
+  max-width: 100%;
+}
+
+.nk-button {
+  font: inherit;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  background: var(--nk-surface);
+  color: var(--nk-text);
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.nk-button-primary,
+.nk-button[aria-pressed="true"] {
+  background: var(--nk-accent);
+  color: var(--nk-accent-text);
+  border-color: var(--nk-accent);
+}
+
+.nk-button-danger {
+  background: var(--nk-danger);
+  color: var(--nk-accent-text);
+  border-color: var(--nk-danger);
+}
+
+.nk-button-link {
+  background: transparent;
+  border: none;
+  color: var(--nk-accent);
+  text-decoration: underline;
+  padding: var(--nk-space-xs) 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.nk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nk-space-sm);
+}
+
+.nk-alert-error {
+  padding: 0.75rem;
+  border-radius: var(--nk-radius);
+  background: var(--nk-danger-bg);
+  color: var(--nk-danger);
+  border: 1px solid #fecaca;
+  margin-bottom: var(--nk-space-md);
+}
+
+.nk-alert-success {
+  padding: 0.75rem;
+  border-radius: var(--nk-radius);
+  background: var(--nk-success-bg);
+  color: var(--nk-success);
+  border: 1px solid #bbf7d0;
+  margin-bottom: var(--nk-space-md);
+}
+
+.nk-muted {
+  color: var(--nk-text-muted);
+  font-size: 0.9rem;
+}
+
+.nk-mono {
+  font-family: var(--nk-font-mono);
+  background: var(--nk-surface-subtle);
+  padding: 0.5rem;
+  border-radius: var(--nk-radius);
+  word-break: break-all;
+}
+
+.nk-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nk-space-sm);
+}
+
+.nk-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--nk-space-sm);
+  padding: 0.65rem;
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+}
+
+.nk-nav-link {
+  display: inline-block;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--nk-radius);
+  text-decoration: none;
+  color: var(--nk-text);
+  font-weight: 500;
+}
+
+.nk-nav-link[aria-current="page"] {
+  background: var(--nk-accent);
+  color: var(--nk-accent-text);
+}
+
+.nk-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: var(--nk-space-md);
+  font-size: 0.9rem;
+  color: var(--nk-text-muted);
+}
+
+.nk-workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nk-space-md);
+}
+
+.nk-workspace-layout.has-ai {
+  grid-template-columns: minmax(0, 1fr) 20rem;
+}
+
+.nk-ai-panel {
+  background: var(--nk-surface);
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  padding: var(--nk-space-md);
+}
+
+.nk-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: none;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nk-popover {
+  background: var(--nk-surface);
+  border: 1px solid var(--nk-border);
+  border-radius: var(--nk-radius);
+  padding: var(--nk-space-md);
+  margin-bottom: var(--nk-space-md);
+}
+
+.nk-home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nk-space-md);
+}
+
+.nk-home-grid .span-full {
+  grid-column: 1 / -1;
+}
+
+.nk-workspace-layout > * {
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .nk-home-grid {
+    grid-template-columns: 1fr;
+  }
+  .nk-shell {
+    padding: var(--nk-space-sm);
+  }
+  .nk-header {
+    padding: 0.75rem;
+  }
+  .nk-card {
+    padding: var(--nk-space-md);
+  }
+  .nk-workspace-layout.has-ai {
+    grid-template-columns: 1fr;
+  }
+  .nk-ai-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+}

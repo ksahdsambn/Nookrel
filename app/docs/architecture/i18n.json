@@ -1,0 +1,149 @@
+{
+  "schema": "nookrel-architecture-i18n/1",
+  "accessed": "2026-12-13",
+  "prd_clauses": [
+    "§02/2.3#1",
+    "§02/2.3#2",
+    "§02/2.3#3",
+    "§02/2.3#4",
+    "§02/2.3#5",
+    "§13/13.1#6"
+  ],
+  "default": "zh-CN",
+  "supported": [
+    "zh-CN",
+    "en"
+  ],
+  "message_id": {
+    "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,4}$",
+    "example": "auth.login.submit",
+    "rules": [
+      "点号分隔的三至五段，各段为小写字母开头的蛇形词",
+      "标识只表达含义位置，不含英文句子，不随语言变化",
+      "按领域、区域、条目三级或四级命名，同一条目在前后端共用同一标识",
+      "邮件、REST 与 MCP 的人类可读信息用同一套标识，以领域区分"
+    ]
+  },
+  "parameters": {
+    "syntax": "{name}",
+    "name_pattern": "^[a-z][A-Za-z0-9]*$",
+    "rules": [
+      "参数名用小驼峰",
+      "两种语言的同一消息必须使用相同的参数集合，参数数量或名称不一致使构建失败",
+      "格式化参数写成 {value, number} 或 {value, date, short}"
+    ]
+  },
+  "format_functions": [
+    "number",
+    "integer",
+    "percent",
+    "date",
+    "time",
+    "datetime"
+  ],
+  "plural": {
+    "categories": {
+      "zh-CN": [
+        "other"
+      ],
+      "en": [
+        "one",
+        "other"
+      ]
+    },
+    "syntax": "{count, plural, one {…} other {…}}",
+    "rules": [
+      "简体中文只有 other 一类",
+      "英语须同时给出 one 与 other",
+      "复数类别按 CLDR；两种语言的消息必须使用同一个计数参数"
+    ]
+  },
+  "missing_key": {
+    "runtime": "回退简体中文并记录",
+    "build": "缺译、占位符不匹配与意外回退使构建失败"
+  },
+  "fallback_order": [
+    "请求语言",
+    "主体偏好",
+    "简体中文"
+  ],
+  "surface_rules": [
+    {
+      "surface": "站内信息",
+      "rule": "按查看者显示"
+    },
+    {
+      "surface": "邮件",
+      "rule": "按收件人偏好"
+    },
+    {
+      "surface": "未知收件人",
+      "rule": "按发起时语言"
+    },
+    {
+      "surface": "下载报告",
+      "rule": "按请求时语言"
+    },
+    {
+      "surface": "无交互作业",
+      "rule": "采用执行主体偏好，缺省简体中文"
+    },
+    {
+      "surface": "访客",
+      "rule": "首次访问默认简体中文，访客选择保存在本机"
+    },
+    {
+      "surface": "账户",
+      "rule": "已有账户偏好登录后优先，首次登录沿用访客选择，退出恢复访客选择"
+    }
+  ],
+  "stable_across_languages": [
+    "资源标识",
+    "接口字段",
+    "状态值",
+    "错误码",
+    "工具名",
+    "公式语义",
+    "审计事实"
+  ],
+  "display_by_language": [
+    "日期",
+    "数字",
+    "金额",
+    "百分比",
+    "复数"
+  ],
+  "invariants": [
+    "项目时区",
+    "截止时点",
+    "日历日",
+    "币种",
+    "精度",
+    "原始值",
+    "导入导出数据语义"
+  ],
+  "kept_verbatim": [
+    "用户内容",
+    "原件",
+    "已生成文档",
+    "自定义名称"
+  ],
+  "nav": {
+    "zh-CN": [
+      "项目",
+      "进展",
+      "动态",
+      "我自己"
+    ],
+    "rule": "英语使用对应本地化名称，顺序、含义和数量不变"
+  },
+  "no_model_on_switch": true,
+  "verify": [
+    "T005",
+    "T006",
+    "T010",
+    "T153",
+    "T182",
+    "T194"
+  ]
+}

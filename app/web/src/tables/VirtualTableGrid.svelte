@@ -1,0 +1,4369 @@
+<script module lang="ts">
+  import type { ComputedCellMeta } from "./types";
+
+  export interface GridFieldDef {
+    field_uid: string;
+    name: string;
+    field_type: string;
+    description: string;
+    position: number;
+    is_primary: boolean;
+    is_required: boolean;
+    is_unique: boolean;
+    is_indexed: boolean;
+    is_readonly?: boolean;
+    default_value?: unknown;
+    config?: Record<string, unknown>;
+  }
+
+  export interface GridRecordItem {
+    record_uid: string;
+    table_uid: string;
+    version: number;
+    position: number;
+    values: Record<string, unknown>;
+    computed_meta?: Record<string, ComputedCellMeta>;
+  }
+
+  export interface GridLeaseSnapshot {
+    resource_key: string;
+    holder_uid: string;
+    holder_kind: string;
+    expires_at_ms: number;
+  }
+
+  export type GridBatchOp =
+    | { op: "create"; values: Record<string, unknown> }
+    | {
+        op: "update";
+        record_uid: string;
+        values: Record<string, unknown>;
+        expected_version?: number;
+        lease_token?: string;
+      }
+    | {
+        op: "delete";
+        record_uid: string;
+        expected_version?: number;
+        lease_token?: string;
+      };
+
+  export type ConditionalOperator =
+    | "equals"
+    | "not_equals"
+    | "contains"
+    | "gt"
+    | "lt"
+    | "is_empty"
+    | "not_empty";
+
+  export type ConditionalTone = "success" | "warning" | "danger" | "info";
+
+  export interface ConditionalFormatRule {
+    id: string;
+    fieldUid: string;
+    operator: ConditionalOperator;
+    value: string;
+    tone: ConditionalTone;
+  }
+
+  export type SummaryMode = "none" | "count" | "non_empty" | "sum" | "avg" | "min" | "max";
+
+  export interface GridLayoutConfig {
+    colWidths: Record<string, number>;
+    rowHeight: number;
+    frozenCount: number;
+    hiddenFieldUids: string[];
+    hiddenRowUids: string[];
+    wrapText: boolean;
+    conditionalRules: ConditionalFormatRule[];
+    summaryModes: Record<string, SummaryMode>;
+  }
+
+  export interface CellCoord {
+    recordUid: string;
+    fieldUid: string;
+  }
+
+  export interface CellRange {
+    startRecordUid: string;
+    endRecordUid: string;
+    startFieldUid: string;
+    endFieldUid: string;
+  }
+
+  export { BoundedPageCache } from "./pageCache";
+</script>
+
+<script lang="ts">
+  import { onDestroy, onMount, tick } from "svelte";
+  import type { Locale, MessageParams } from "../i18n/index";
+  import {
+    formatComputedTimestamp,
+    formatDerivedCellValue,
+    formatDerivedErrorLabel,
+    formatDerivedValue,
+    getComputedError,
+    getComputedStatus,
+    getDerivedError,
+    hasLastValidValue,
+    isRedactedCell,
+  } from "./derivedFormat";
+  import { BoundedPageCache } from "./pageCache";
+
+  type Translator = (id: string, params?: MessageParams) => string;
+
+  interface PasteIssue {
+    id: string;
+    matrixRow: number;
+    matrixCol: number;
+    recordUid: string | null;
+    fieldUid: string | null;
+    locationLabel: string;
+    rawValue: string;
+    reasonKey: string;
+    category: "duplicate" | "invalid" | "readonly" | "out_of_range";
+    editable: boolean;
+  }
+
+  interface PasteTargetCell {
+    matrixRow: number;
+    matrixCol: number;
+    recordUid: string;
+    fieldUid: string;
+    parsedValue: unknown;
+  }
+
+  interface PastePrecheckResult {
+    rowCount: number;
+    colCount: number;
+    validCells: PasteTargetCell[];
+    issues: PasteIssue[];
+    hiddenRowsInSpan: number;
+  }
+
+  interface UndoCellChange {
+    recordUid: string;
+    fieldUid: string;
+    before: unknown;
+    after: unknown;
+  }
+
+  interface UndoEntry {
+    changes: UndoCellChange[];
+  }
+
+  const READONLY_FIELD_TYPES = new Set([
+    "auto_number",
+    "created_at",
+    "created_by",
+    "updated_at",
+    "updated_by",
+    "formula",
+    "lookup",
+    "rollup",
+    "relation",
+  ]);
+
+  const ROW_HEADER_WIDTH = 76;
+  const DEFAULT_COL_WIDTH = 160;
+  const MIN_COL_WIDTH = 80;
+  const MAX_COL_WIDTH = 520;
+  const ROW_OVERSCAN = 4;
+  const COL_OVERSCAN = 2;
+  const MAX_RENDERED_ROWS = 48;
+  const MAX_RENDERED_SCROLL_COLS = 18;
+  const MAX_UNDO_STEPS = 50;
+  const PAGE_SIZE = 50;
+  const MAX_CACHED_PAGES = 10;
+
+  let {
+    ft,
+    locale = "zh-CN",
+    userUid = "",
+    tableUid,
+    fields,
+    records,
+    totalRecordCount,
+    canWrite = true,
+    busy = false,
+    hasMore = false,
+    recordLeasesByUid = {},
+    initialLayout,
+    onBatchRecords,
+    onCreateRecord,
+    onAddField,
+    onRenameField,
+    onDeleteField,
+    onReorderFields,
+    onReorderRecords,
+    onLoadMore,
+    onLayoutChange,
+    onOpenRecordDetail,
+    onSelectionChange,
+  }: {
+    ft: Translator;
+    locale?: Locale;
+    userUid?: string;
+    tableUid: string;
+    fields: GridFieldDef[];
+    records: GridRecordItem[];
+    totalRecordCount?: number;
+    canWrite?: boolean;
+    busy?: boolean;
+    hasMore?: boolean;
+    recordLeasesByUid?: Record<string, GridLeaseSnapshot>;
+    initialLayout?: Partial<GridLayoutConfig> | null | undefined;
+    onBatchRecords: (ops: GridBatchOp[]) => Promise<boolean>;
+    onCreateRecord?: (values?: Record<string, unknown>) => Promise<void>;
+    onAddField?: (name: string, fieldType: string, config?: Record<string, unknown>) => Promise<void>;
+    onRenameField?: (fieldUid: string, nextName: string) => Promise<void>;
+    onDeleteField?: (fieldUid: string) => Promise<void>;
+    onReorderFields?: (fieldUids: string[]) => Promise<void>;
+    onReorderRecords?: (recordUids: string[]) => Promise<void>;
+    onLoadMore?: () => Promise<void>;
+    onLayoutChange?: (layout: GridLayoutConfig) => void;
+    onOpenRecordDetail?: (recordUid: string) => void;
+    onSelectionChange?: (selectedRecordUids: string[]) => void;
+  } = $props();
+
+  // ---- Layout & View State (T067) ----
+  let colWidths = $state<Record<string, number>>({});
+  let rowHeight = $state<number>(40);
+  let frozenCount = $state<number>(1);
+  let hiddenFieldUids = $state<string[]>([]);
+  let hiddenRowUids = $state<string[]>([]);
+  let wrapText = $state<boolean>(false);
+  let conditionalRules = $state<ConditionalFormatRule[]>([]);
+  let summaryModes = $state<Record<string, SummaryMode>>({});
+
+  let lastAppliedLayoutTableUid = $state<string>("");
+  let hasAppliedLoadedLayoutForTable = $state<boolean>(false);
+  let userModifiedLayoutForTable = $state<boolean>(false);
+
+  function applyLayoutConfig(layout?: Partial<GridLayoutConfig> | null): void {
+    colWidths = { ...(layout?.colWidths ?? {}) };
+    rowHeight = layout?.rowHeight ?? 40;
+    frozenCount = layout?.frozenCount ?? 1;
+    hiddenFieldUids = [...(layout?.hiddenFieldUids ?? [])];
+    hiddenRowUids = [...(layout?.hiddenRowUids ?? [])];
+    wrapText = layout?.wrapText ?? false;
+    conditionalRules = [...(layout?.conditionalRules ?? [])];
+    summaryModes = { ...(layout?.summaryModes ?? {}) };
+  }
+
+  $effect(() => {
+    const incoming = initialLayout;
+    if (tableUid !== lastAppliedLayoutTableUid) {
+      lastAppliedLayoutTableUid = tableUid;
+      userModifiedLayoutForTable = false;
+      applyLayoutConfig(incoming);
+      hasAppliedLoadedLayoutForTable = Boolean(incoming);
+      // Reset transient overlays & selection on table switch
+      editingCell = null;
+      pasteModalOpen = false;
+      findPanelOpen = false;
+      anchorCell = null;
+      focusCell = null;
+      selectionRanges = [];
+      selectedRowUids = new Set();
+      selectedFieldUids = new Set();
+      undoStack = [];
+      redoStack = [];
+      pageCache.clear();
+      cachedPageCount = 0;
+    } else if (!hasAppliedLoadedLayoutForTable && !userModifiedLayoutForTable && incoming) {
+      applyLayoutConfig(incoming);
+      hasAppliedLoadedLayoutForTable = true;
+    }
+  });
+
+  function emitLayout(): void {
+    userModifiedLayoutForTable = true;
+    onLayoutChange?.({
+      colWidths: { ...colWidths },
+      rowHeight,
+      frozenCount,
+      hiddenFieldUids: [...hiddenFieldUids],
+      hiddenRowUids: [...hiddenRowUids],
+      wrapText,
+      conditionalRules: [...conditionalRules],
+      summaryModes: { ...summaryModes },
+    });
+  }
+
+  // ---- Bounded Page Cache Telemetry (T065) ----
+  const pageCache = new BoundedPageCache<GridRecordItem>(MAX_CACHED_PAGES);
+  let cachedPageCount = $state<number>(0);
+
+  $effect(() => {
+    // Sync active window of pages into bounded LRU cache so memory stays bounded.
+    const pageCount = Math.ceil(records.length / PAGE_SIZE);
+    const startPage = Math.max(0, Math.floor(visibleRowStart / PAGE_SIZE) - 1);
+    const endPage = Math.min(pageCount, startPage + MAX_CACHED_PAGES);
+    for (let p = startPage; p < endPage; p += 1) {
+      const slice = records.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+      pageCache.set(p, slice);
+    }
+    cachedPageCount = pageCache.size;
+  });
+
+  // ---- Viewport & Scroll Virtualization State (T065) ----
+  let viewportEl = $state<HTMLDivElement | null>(null);
+  let scrollTop = $state<number>(0);
+  let scrollLeft = $state<number>(0);
+  let viewportHeight = $state<number>(460);
+  let viewportWidth = $state<number>(920);
+  let fullscreen = $state<boolean>(false);
+  let savedWindowScrollY = 0;
+  let savedGridScrollTop = 0;
+  let savedGridScrollLeft = 0;
+
+  // ---- Status Feedback ----
+  let noticeMsg = $state<string | null>(null);
+  let localBusy = $state<boolean>(false);
+
+  // ---- Derived Visible Columns & Rows ----
+  const hiddenFieldSet = $derived(new Set(hiddenFieldUids));
+  const hiddenRowSet = $derived(new Set(hiddenRowUids));
+
+  const visibleFields = $derived(fields.filter((f) => !hiddenFieldSet.has(f.field_uid)));
+  const visibleRecords = $derived(records.filter((r) => !hiddenRowSet.has(r.record_uid)));
+
+  const effectiveRowHeight = $derived(
+    wrapText ? Math.max(rowHeight, 56) : Math.max(28, Math.min(140, rowHeight)),
+  );
+
+  const clampedFrozenCount = $derived(
+    Math.max(0, Math.min(frozenCount, Math.min(5, visibleFields.length))),
+  );
+  const frozenCols = $derived(visibleFields.slice(0, clampedFrozenCount));
+  const scrollableCols = $derived(visibleFields.slice(clampedFrozenCount));
+
+  function getColWidth(fieldUid: string): number {
+    const w = colWidths[fieldUid];
+    if (typeof w === "number" && Number.isFinite(w)) {
+      return Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, w));
+    }
+    return DEFAULT_COL_WIDTH;
+  }
+
+  const frozenColOffsets = $derived.by(() => {
+    const offsets: number[] = [];
+    let acc = ROW_HEADER_WIDTH;
+    for (const col of frozenCols) {
+      offsets.push(acc);
+      acc += getColWidth(col.field_uid);
+    }
+    return { offsets, totalWidth: acc };
+  });
+
+  const scrollColMetrics = $derived.by(() => {
+    const offsets: number[] = [0];
+    let acc = 0;
+    for (const col of scrollableCols) {
+      acc += getColWidth(col.field_uid);
+      offsets.push(acc);
+    }
+    return { offsets, totalWidth: acc };
+  });
+
+  function findFirstVisibleColIndex(offsets: number[], targetLeft: number): number {
+    let lo = 0;
+    let hi = Math.max(0, offsets.length - 2);
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const rightEdge = offsets[mid + 1] ?? 0;
+      if (rightEdge <= targetLeft) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  const visibleRowStart = $derived(
+    Math.max(0, Math.floor(scrollTop / effectiveRowHeight) - ROW_OVERSCAN),
+  );
+  const visibleRowEnd = $derived(
+    Math.min(
+      visibleRecords.length,
+      Math.min(
+        visibleRowStart + MAX_RENDERED_ROWS,
+        Math.ceil((scrollTop + viewportHeight) / effectiveRowHeight) + ROW_OVERSCAN,
+      ),
+    ),
+  );
+  const renderedRows = $derived.by(() => {
+    const out: Array<{ rec: GridRecordItem; rowIdx: number }> = [];
+    for (let i = visibleRowStart; i < visibleRowEnd; i += 1) {
+      const rec = visibleRecords[i];
+      if (rec) out.push({ rec, rowIdx: i });
+    }
+    return out;
+  });
+
+  const visibleColRange = $derived.by(() => {
+    if (scrollableCols.length === 0) return { start: 0, end: 0 };
+    const scrollableViewportWidth = Math.max(160, viewportWidth - frozenColOffsets.totalWidth);
+    const first = findFirstVisibleColIndex(scrollColMetrics.offsets, scrollLeft);
+    const start = Math.max(0, first - COL_OVERSCAN);
+    let end = start;
+    const rightBound = scrollLeft + scrollableViewportWidth;
+    while (
+      end < scrollableCols.length &&
+      end - start < MAX_RENDERED_SCROLL_COLS &&
+      (scrollColMetrics.offsets[end] ?? 0) < rightBound
+    ) {
+      end += 1;
+    }
+    end = Math.min(scrollableCols.length, end + COL_OVERSCAN);
+    if (end - start > MAX_RENDERED_SCROLL_COLS) {
+      end = start + MAX_RENDERED_SCROLL_COLS;
+    }
+    return { start, end };
+  });
+
+  const renderedScrollCols = $derived.by(() => {
+    const out: Array<{ field: GridFieldDef; colIdx: number; left: number; width: number }> = [];
+    for (let i = visibleColRange.start; i < visibleColRange.end; i += 1) {
+      const field = scrollableCols[i];
+      if (!field) continue;
+      out.push({
+        field,
+        colIdx: clampedFrozenCount + i,
+        left: scrollColMetrics.offsets[i] ?? 0,
+        width: getColWidth(field.field_uid),
+      });
+    }
+    return out;
+  });
+
+  const renderedCellCount = $derived(
+    renderedRows.length * (frozenCols.length + renderedScrollCols.length),
+  );
+
+  // Fast lookup maps by stable UID
+  const visibleRecordIndexByUid = $derived.by(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < visibleRecords.length; i += 1) {
+      const r = visibleRecords[i];
+      if (r) map.set(r.record_uid, i);
+    }
+    return map;
+  });
+
+  const visibleFieldIndexByUid = $derived.by(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < visibleFields.length; i += 1) {
+      const f = visibleFields[i];
+      if (f) map.set(f.field_uid, i);
+    }
+    return map;
+  });
+
+  const recordByUid = $derived.by(() => {
+    const map = new Map<string, GridRecordItem>();
+    for (const r of records) map.set(r.record_uid, r);
+    return map;
+  });
+
+  const fieldByUid = $derived.by(() => {
+    const map = new Map<string, GridFieldDef>();
+    for (const f of fields) map.set(f.field_uid, f);
+    return map;
+  });
+
+  // ---- Selection State (Stable record_uid + field_uid, T065) ----
+  let anchorCell = $state<CellCoord | null>(null);
+  let focusCell = $state<CellCoord | null>(null);
+  let selectionRanges = $state<CellRange[]>([]);
+  let selectedRowUids = $state<Set<string>>(new Set());
+  let selectedFieldUids = $state<Set<string>>(new Set());
+  let draggingSelect = $state<boolean>(false);
+
+  // Drag fill state (T066)
+  let draggingFill = $state<boolean>(false);
+  let fillTargetCell = $state<CellCoord | null>(null);
+
+  // Inline Editing & IME Guard State (T065)
+  let editingCell = $state<CellCoord | null>(null);
+  let editDraft = $state<string>("");
+  let editOriginalValue = $state<unknown>(null);
+  let isComposing = $state<boolean>(false);
+  let editorInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+  // Clipboard & Paste Precheck State (T066)
+  let internalClipboardTsv = $state<string>("");
+  let pasteModalOpen = $state<boolean>(false);
+  let pasteRawTsv = $state<string>("");
+  let pasteMatrix = $state<string[][]>([]);
+  let pasteIncludeHidden = $state<boolean>(false);
+  let pasteSkipInvalid = $state<boolean>(false);
+  let pasteTouchedIssueCells = $state<Set<string>>(new Set());
+
+  // Find & Replace State (T066)
+  let findPanelOpen = $state<boolean>(false);
+  let findQuery = $state<string>("");
+  let replaceText = $state<string>("");
+  let findCaseSensitive = $state<boolean>(false);
+  let findInSelectionOnly = $state<boolean>(false);
+  let activeMatchIdx = $state<number>(0);
+
+  // Undo / Redo Stacks (T066)
+  let undoStack = $state<UndoEntry[]>([]);
+  let redoStack = $state<UndoEntry[]>([]);
+
+  // Panels & Popovers (T067)
+  let columnsMenuOpen = $state<boolean>(false);
+  let condPanelOpen = $state<boolean>(false);
+  let newColName = $state<string>("");
+  let newColType = $state<string>("text");
+  let renamingColUid = $state<string | null>(null);
+  let renameColDraft = $state<string>("");
+
+  // Conditional Rule Builder Draft
+  let ruleFieldUid = $state<string>("");
+  let ruleOperator = $state<ConditionalOperator>("equals");
+  let ruleValue = $state<string>("");
+  let ruleTone = $state<ConditionalTone>("warning");
+
+  $effect(() => {
+    if ((!ruleFieldUid || !fields.some((f) => f.field_uid === ruleFieldUid)) && fields[0]) {
+      ruleFieldUid = fields[0].field_uid;
+    }
+  });
+
+  // Column Resize & Drag Reorder State (T067)
+  let resizingFieldUid = $state<string | null>(null);
+  let hoveringResizerFieldUid = $state<string | null>(null);
+  let resizeStartX = 0;
+  let resizeStartWidth = DEFAULT_COL_WIDTH;
+  let draggingFieldUid = $state<string | null>(null);
+  let draggingRecordUid = $state<string | null>(null);
+
+  // ---- Readonly & Formatting Helpers ----
+  function isRedactedValue(val: unknown): boolean {
+    return isRedactedCell(val);
+  }
+
+  function isCellReadonly(recordUid: string, field: GridFieldDef): boolean {
+    if (!canWrite) return true;
+    if (field.is_readonly) return true;
+    if (READONLY_FIELD_TYPES.has(field.field_type)) return true;
+    if (field.config && field.config["readonly"] === true) return true;
+    if (recordUid) {
+      const rec = recordByUid.get(recordUid);
+      if (rec) {
+        const cellVal = rec.values[field.field_uid];
+        const cellMeta = rec.computed_meta?.[field.field_uid];
+        if (
+          cellMeta?.status === "redacted" ||
+          isRedactedValue(cellVal) ||
+          getDerivedError(cellVal) !== null
+        ) {
+          return true;
+        }
+      }
+      const lease = recordLeasesByUid[recordUid];
+      if (lease && lease.holder_uid !== userUid) return true;
+    }
+    return false;
+  }
+
+  function formatCellDisplay(val: unknown, field: GridFieldDef): string {
+    if (val === null || val === undefined) return "";
+    if (isRedactedValue(val)) return ft("tables.sensitive.redacted");
+    const derivedErr = getDerivedError(val);
+    if (derivedErr) return formatDerivedErrorLabel(ft, derivedErr);
+    if (
+      field.field_type === "lookup" ||
+      field.field_type === "rollup" ||
+      field.field_type === "formula"
+    ) {
+      return formatDerivedValue(val, ft);
+    }
+    if (field.field_type === "checkbox") {
+      return val === true || val === "true" || val === 1 ? "✓" : "";
+    }
+    if (field.field_type === "currency" && typeof val === "object" && val !== null) {
+      const obj = val as Record<string, unknown>;
+      const amt = obj["amount"];
+      const cur = obj["currency"];
+      if (amt !== undefined && cur !== undefined) {
+        return `${String(cur)} ${String(amt)}`;
+      }
+    }
+    if (
+      (field.field_type === "status" || field.field_type === "single_select") &&
+      Array.isArray(field.config?.["options"])
+    ) {
+      const id = String(val);
+      for (const opt of field.config["options"]) {
+        if (opt && typeof opt === "object" && !Array.isArray(opt)) {
+          const o = opt as Record<string, unknown>;
+          if (o["id"] === id && typeof o["label"] === "string") return o["label"];
+        }
+      }
+      return id;
+    }
+    if (field.field_type === "multi_select" && Array.isArray(val)) {
+      const opts = Array.isArray(field.config?.["options"]) ? field.config["options"] : [];
+      const map = new Map<string, string>();
+      for (const opt of opts) {
+        if (opt && typeof opt === "object" && !Array.isArray(opt)) {
+          const o = opt as Record<string, unknown>;
+          if (typeof o["id"] === "string" && typeof o["label"] === "string") {
+            map.set(o["id"], o["label"]);
+          }
+        }
+      }
+      return val.map((item) => map.get(String(item)) ?? String(item)).join(", ");
+    }
+    if (field.field_type === "relation") {
+      const formatRelItem = (item: unknown): string => {
+        if (item === null || item === undefined) return "";
+        if (typeof item === "string") return item;
+        if (typeof item === "object" && !Array.isArray(item)) {
+          const obj = item as Record<string, unknown>;
+          if (obj["stale"] === true) return ft("tables.relation.stale_badge");
+          if (typeof obj["display_label"] === "string" && obj["display_label"].trim() !== "") {
+            return obj["display_label"];
+          }
+          if (typeof obj["label"] === "string" && obj["label"].trim() !== "") {
+            return obj["label"];
+          }
+          if (
+            typeof obj["target_record_uid"] === "string" &&
+            obj["target_record_uid"].trim() !== ""
+          ) {
+            return obj["target_record_uid"];
+          }
+          if (typeof obj["record_uid"] === "string" && obj["record_uid"].trim() !== "") {
+            return obj["record_uid"];
+          }
+        }
+        return String(item);
+      };
+      if (Array.isArray(val)) {
+        return val
+          .map(formatRelItem)
+          .filter((s) => s.length > 0)
+          .join(", ");
+      }
+      return formatRelItem(val);
+    }
+    if (typeof val === "object" && !Array.isArray(val)) {
+      const obj = val as Record<string, unknown>;
+      if (typeof obj["ref_uid"] === "string" && typeof obj["stale"] === "boolean") {
+        if (obj["stale"]) return `${ft("tables.ref.stale")} (${obj["ref_uid"]})`;
+        if (typeof obj["label"] === "string" && obj["label"].trim() !== "") return obj["label"];
+        return obj["ref_uid"];
+      }
+      if (typeof obj["label"] === "string" && obj["label"].trim() !== "") return obj["label"];
+      if (typeof obj["uid"] === "string" && obj["uid"].trim() !== "") return obj["uid"];
+    }
+    if (typeof val === "object") return JSON.stringify(val);
+    return String(val);
+  }
+
+  function rawEditableString(val: unknown): string {
+    if (val === null || val === undefined) return "";
+    if (isRedactedValue(val) || getDerivedError(val) !== null) return "";
+    if (typeof val === "object") {
+      const obj = val as Record<string, unknown>;
+      if ("amount" in obj && "currency" in obj) {
+        return `${String(obj["currency"])} ${String(obj["amount"])}`;
+      }
+      return JSON.stringify(val);
+    }
+    return String(val);
+  }
+
+  // ---- Selection Evaluation ----
+  function resolveRangeBounds(range: CellRange): {
+    minRow: number;
+    maxRow: number;
+    minCol: number;
+    maxCol: number;
+  } | null {
+    const r1 = visibleRecordIndexByUid.get(range.startRecordUid);
+    const r2 = visibleRecordIndexByUid.get(range.endRecordUid);
+    const c1 = visibleFieldIndexByUid.get(range.startFieldUid);
+    const c2 = visibleFieldIndexByUid.get(range.endFieldUid);
+    if (r1 === undefined || r2 === undefined || c1 === undefined || c2 === undefined) {
+      return null;
+    }
+    return {
+      minRow: Math.min(r1, r2),
+      maxRow: Math.max(r1, r2),
+      minCol: Math.min(c1, c2),
+      maxCol: Math.max(c1, c2),
+    };
+  }
+
+  function isCellSelected(recordUid: string, fieldUid: string): boolean {
+    if (selectedRowUids.has(recordUid) || selectedFieldUids.has(fieldUid)) return true;
+    const rIdx = visibleRecordIndexByUid.get(recordUid);
+    const cIdx = visibleFieldIndexByUid.get(fieldUid);
+    for (const range of selectionRanges) {
+      if (
+        range.startRecordUid === range.endRecordUid &&
+        range.startFieldUid === range.endFieldUid
+      ) {
+        if (range.startRecordUid === recordUid && range.startFieldUid === fieldUid) return true;
+        continue;
+      }
+      if (rIdx === undefined || cIdx === undefined) continue;
+      const bounds = resolveRangeBounds(range);
+      if (
+        bounds &&
+        rIdx >= bounds.minRow &&
+        rIdx <= bounds.maxRow &&
+        cIdx >= bounds.minCol &&
+        cIdx <= bounds.maxCol
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const primaryBounds = $derived.by(() => {
+    const last = selectionRanges[selectionRanges.length - 1];
+    if (!last) return null;
+    return resolveRangeBounds(last);
+  });
+
+  const fillPreviewBounds = $derived.by(() => {
+    if (!draggingFill || !primaryBounds || !fillTargetCell) return null;
+    const tr = visibleRecordIndexByUid.get(fillTargetCell.recordUid);
+    const tc = visibleFieldIndexByUid.get(fillTargetCell.fieldUid);
+    if (tr === undefined || tc === undefined) return null;
+    return {
+      minRow: Math.min(primaryBounds.minRow, tr),
+      maxRow: Math.max(primaryBounds.maxRow, tr),
+      minCol: Math.min(primaryBounds.minCol, tc),
+      maxCol: Math.max(primaryBounds.maxCol, tc),
+    };
+  });
+
+  function isCellInFillPreview(rowIdx: number, colIdx: number): boolean {
+    if (!fillPreviewBounds) return false;
+    return (
+      rowIdx >= fillPreviewBounds.minRow &&
+      rowIdx <= fillPreviewBounds.maxRow &&
+      colIdx >= fillPreviewBounds.minCol &&
+      colIdx <= fillPreviewBounds.maxCol
+    );
+  }
+
+  function isFillHandleCell(rowIdx: number, colIdx: number): boolean {
+    if (!canWrite || !primaryBounds) return false;
+    return rowIdx === primaryBounds.maxRow && colIdx === primaryBounds.maxCol;
+  }
+
+  function getSelectedCellsOrdered(): Array<{
+    recordUid: string;
+    fieldUid: string;
+    rowIdx: number;
+    colIdx: number;
+  }> {
+    const seen = new Set<string>();
+    const out: Array<{ recordUid: string; fieldUid: string; rowIdx: number; colIdx: number }> = [];
+    for (let rIdx = 0; rIdx < visibleRecords.length; rIdx += 1) {
+      const rec = visibleRecords[rIdx];
+      if (!rec) continue;
+      for (let cIdx = 0; cIdx < visibleFields.length; cIdx += 1) {
+        const field = visibleFields[cIdx];
+        if (!field) continue;
+        if (isCellSelected(rec.record_uid, field.field_uid)) {
+          const k = `${rec.record_uid}::${field.field_uid}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            out.push({ recordUid: rec.record_uid, fieldUid: field.field_uid, rowIdx: rIdx, colIdx: cIdx });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  const selectedCellCount = $derived.by(() => {
+    let count = 0;
+    for (const rec of visibleRecords) {
+      for (const field of visibleFields) {
+        if (isCellSelected(rec.record_uid, field.field_uid)) count += 1;
+      }
+    }
+    return count;
+  });
+
+  const selectedDistinctRowUids = $derived.by(() => {
+    const set = new Set<string>(selectedRowUids);
+    for (const range of selectionRanges) {
+      const bounds = resolveRangeBounds(range);
+      if (bounds) {
+        for (let i = bounds.minRow; i <= bounds.maxRow; i += 1) {
+          const rec = visibleRecords[i];
+          if (rec) set.add(rec.record_uid);
+        }
+      } else {
+        set.add(range.startRecordUid);
+        set.add(range.endRecordUid);
+      }
+    }
+    return [...set];
+  });
+
+  let lastNotifiedSelectionKey = "";
+  $effect(() => {
+    const validSelected = selectedDistinctRowUids.filter((uid) => recordByUid.has(uid));
+    const key = validSelected.join(",");
+    if (key !== lastNotifiedSelectionKey) {
+      lastNotifiedSelectionKey = key;
+      onSelectionChange?.(validSelected);
+    }
+  });
+
+  const activeDetailRecordUid = $derived(
+    focusCell?.recordUid ?? selectedDistinctRowUids[0] ?? visibleRecords[0]?.record_uid ?? null,
+  );
+
+  function handleOpenActiveDetail(): void {
+    if (activeDetailRecordUid) {
+      onOpenRecordDetail?.(activeDetailRecordUid);
+    }
+  }
+
+  function handleOpenRowDetail(ev: MouseEvent, recordUid: string): void {
+    ev.stopPropagation();
+    onOpenRecordDetail?.(recordUid);
+  }
+
+  function preventRowDetailDrag(ev: DragEvent): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+
+  // ---- Selection Actions ----
+  function selectSingleCell(recordUid: string, fieldUid: string): void {
+    anchorCell = { recordUid, fieldUid };
+    focusCell = { recordUid, fieldUid };
+    selectionRanges = [
+      {
+        startRecordUid: recordUid,
+        endRecordUid: recordUid,
+        startFieldUid: fieldUid,
+        endFieldUid: fieldUid,
+      },
+    ];
+    selectedRowUids = new Set();
+    selectedFieldUids = new Set();
+  }
+
+  function handleCellPointerDown(ev: MouseEvent, recordUid: string, fieldUid: string): void {
+    if (ev.button !== 0) return;
+    if (
+      editingCell &&
+      (editingCell.recordUid !== recordUid || editingCell.fieldUid !== fieldUid)
+    ) {
+      void commitActiveEdit();
+    }
+    noticeMsg = null;
+
+    if (ev.shiftKey && anchorCell) {
+      focusCell = { recordUid, fieldUid };
+      const nextRange: CellRange = {
+        startRecordUid: anchorCell.recordUid,
+        endRecordUid: recordUid,
+        startFieldUid: anchorCell.fieldUid,
+        endFieldUid: fieldUid,
+      };
+      if (selectionRanges.length > 1) {
+        selectionRanges = [...selectionRanges.slice(0, -1), nextRange];
+      } else {
+        selectionRanges = [nextRange];
+      }
+      selectedRowUids = new Set();
+      selectedFieldUids = new Set();
+    } else if (ev.ctrlKey || ev.metaKey) {
+      // Multi-range selection toggle/append
+      anchorCell = { recordUid, fieldUid };
+      focusCell = { recordUid, fieldUid };
+      const exactIdx = selectionRanges.findIndex(
+        (r) =>
+          r.startRecordUid === recordUid &&
+          r.endRecordUid === recordUid &&
+          r.startFieldUid === fieldUid &&
+          r.endFieldUid === fieldUid,
+      );
+      if (exactIdx >= 0 && selectionRanges.length > 1) {
+        selectionRanges = selectionRanges.filter((_, idx) => idx !== exactIdx);
+      } else {
+        selectionRanges = [
+          ...selectionRanges,
+          {
+            startRecordUid: recordUid,
+            endRecordUid: recordUid,
+            startFieldUid: fieldUid,
+            endFieldUid: fieldUid,
+          },
+        ];
+      }
+    } else {
+      selectSingleCell(recordUid, fieldUid);
+      draggingSelect = true;
+    }
+  }
+
+  function handleCellPointerEnter(recordUid: string, fieldUid: string): void {
+    if (draggingFill) {
+      fillTargetCell = { recordUid, fieldUid };
+      return;
+    }
+    if (draggingSelect && anchorCell) {
+      focusCell = { recordUid, fieldUid };
+      selectionRanges = [
+        {
+          startRecordUid: anchorCell.recordUid,
+          endRecordUid: recordUid,
+          startFieldUid: anchorCell.fieldUid,
+          endFieldUid: fieldUid,
+        },
+      ];
+    }
+  }
+
+  function handleRowHeaderClick(ev: MouseEvent, recordUid: string): void {
+    if (editingCell) void commitActiveEdit();
+    const firstField = visibleFields[0];
+    if (firstField) {
+      focusCell = { recordUid, fieldUid: firstField.field_uid };
+    }
+    if (ev.shiftKey && anchorCell) {
+      const r1 = visibleRecordIndexByUid.get(anchorCell.recordUid);
+      const r2 = visibleRecordIndexByUid.get(recordUid);
+      if (r1 !== undefined && r2 !== undefined) {
+        const next = new Set<string>();
+        for (let i = Math.min(r1, r2); i <= Math.max(r1, r2); i += 1) {
+          const rec = visibleRecords[i];
+          if (rec) next.add(rec.record_uid);
+        }
+        selectedRowUids = next;
+        selectedFieldUids = new Set();
+        selectionRanges = [];
+        return;
+      }
+    }
+    if (ev.ctrlKey || ev.metaKey) {
+      const next = new Set(selectedRowUids);
+      if (next.has(recordUid)) next.delete(recordUid);
+      else next.add(recordUid);
+      selectedRowUids = next;
+    } else {
+      selectedRowUids = new Set([recordUid]);
+      selectedFieldUids = new Set();
+      selectionRanges = [];
+      if (firstField) anchorCell = { recordUid, fieldUid: firstField.field_uid };
+    }
+  }
+
+  function handleColHeaderClick(ev: MouseEvent, fieldUid: string): void {
+    if (editingCell) void commitActiveEdit();
+    const firstRec = visibleRecords[0];
+    if (firstRec) {
+      focusCell = { recordUid: firstRec.record_uid, fieldUid };
+    }
+    if (ev.shiftKey && anchorCell) {
+      const c1 = visibleFieldIndexByUid.get(anchorCell.fieldUid);
+      const c2 = visibleFieldIndexByUid.get(fieldUid);
+      if (c1 !== undefined && c2 !== undefined) {
+        const next = new Set<string>();
+        for (let i = Math.min(c1, c2); i <= Math.max(c1, c2); i += 1) {
+          const f = visibleFields[i];
+          if (f) next.add(f.field_uid);
+        }
+        selectedFieldUids = next;
+        selectedRowUids = new Set();
+        selectionRanges = [];
+        return;
+      }
+    }
+    if (ev.ctrlKey || ev.metaKey) {
+      const next = new Set(selectedFieldUids);
+      if (next.has(fieldUid)) next.delete(fieldUid);
+      else next.add(fieldUid);
+      selectedFieldUids = next;
+    } else {
+      selectedFieldUids = new Set([fieldUid]);
+      selectedRowUids = new Set();
+      selectionRanges = [];
+      if (firstRec) anchorCell = { recordUid: firstRec.record_uid, fieldUid };
+    }
+  }
+
+  function handleRowHeaderKeyDown(ev: KeyboardEvent, recordUid: string): void {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      handleRowHeaderClick(ev as unknown as MouseEvent, recordUid);
+    }
+  }
+
+  function handleColHeaderKeyDown(ev: KeyboardEvent, fieldUid: string): void {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      handleColHeaderClick(ev as unknown as MouseEvent, fieldUid);
+    }
+  }
+
+  function handleSelectAllVisible(): void {
+    selectedRowUids = new Set(visibleRecords.map((r) => r.record_uid));
+    selectedFieldUids = new Set();
+    selectionRanges = [];
+  }
+
+  // ---- Scroll Into View ----
+  function scrollToCell(rowIdx: number, colIdx: number): void {
+    if (!viewportEl) return;
+    const rowTop = rowIdx * effectiveRowHeight;
+    const rowBottom = rowTop + effectiveRowHeight;
+    if (rowTop < viewportEl.scrollTop) {
+      viewportEl.scrollTop = rowTop;
+    } else if (rowBottom > viewportEl.scrollTop + viewportEl.clientHeight) {
+      viewportEl.scrollTop = Math.max(0, rowBottom - viewportEl.clientHeight);
+    }
+
+    if (colIdx >= clampedFrozenCount) {
+      const sIdx = colIdx - clampedFrozenCount;
+      const colLeft = scrollColMetrics.offsets[sIdx] ?? 0;
+      const field = scrollableCols[sIdx];
+      const colW = field ? getColWidth(field.field_uid) : DEFAULT_COL_WIDTH;
+      const colRight = colLeft + colW;
+      const availW = Math.max(120, viewportEl.clientWidth - frozenColOffsets.totalWidth);
+      if (colLeft < viewportEl.scrollLeft) {
+        viewportEl.scrollLeft = colLeft;
+      } else if (colRight > viewportEl.scrollLeft + availW) {
+        viewportEl.scrollLeft = Math.max(0, colRight - availW);
+      }
+    }
+  }
+
+  // ---- Inline Editing + IME Composition Guard (T065) ----
+  async function startEditing(
+    recordUid: string,
+    fieldUid: string,
+    initialText?: string,
+  ): Promise<void> {
+    const field = fieldByUid.get(fieldUid);
+    const rec = recordByUid.get(recordUid);
+    if (!field || !rec) return;
+    if (field.field_type === "relation") {
+      if (onOpenRecordDetail) {
+        onOpenRecordDetail(recordUid);
+      } else {
+        noticeMsg = ft("tables.relation.detail_hint");
+      }
+      return;
+    }
+    if (isCellReadonly(recordUid, field)) {
+      noticeMsg = ft("tables.grid.readonly_notice");
+      return;
+    }
+    if (field.field_type === "checkbox") {
+      const curr = rec.values[fieldUid];
+      const nextVal = !(curr === true || curr === "true" || curr === 1);
+      await applySingleCellChange(recordUid, fieldUid, nextVal);
+      return;
+    }
+    editOriginalValue = rec.values[fieldUid] ?? null;
+    editDraft = initialText !== undefined ? initialText : rawEditableString(editOriginalValue);
+    editingCell = { recordUid, fieldUid };
+    isComposing = false;
+    await tick();
+    if (editorInputEl) {
+      editorInputEl.focus();
+      if (initialText !== undefined) {
+        const len = editorInputEl.value.length;
+        editorInputEl.setSelectionRange(len, len);
+      } else {
+        editorInputEl.select();
+      }
+    }
+  }
+
+  function restoreGridFocus(): void {
+    void tick().then(() => {
+      viewportEl?.focus({ preventScroll: true });
+    });
+  }
+
+  function cancelActiveEdit(): void {
+    editingCell = null;
+    editDraft = "";
+    isComposing = false;
+    restoreGridFocus();
+  }
+
+  function parseValueForField(
+    raw: string,
+    field: GridFieldDef,
+  ): { ok: true; value: unknown } | { ok: false; reasonKey: string } {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      if (field.is_required) {
+        return { ok: false, reasonKey: "tables.grid.paste_reason.required" };
+      }
+      return { ok: true, value: null };
+    }
+
+    switch (field.field_type) {
+      case "integer": {
+        if (!/^-?\d+$/.test(trimmed)) {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_integer" };
+        }
+        return { ok: true, value: Number.parseInt(trimmed, 10) };
+      }
+      case "decimal":
+      case "percent": {
+        const cleaned = field.field_type === "percent" ? trimmed.replace(/%$/, "").trim() : trimmed;
+        const n = Number(cleaned);
+        if (!Number.isFinite(n)) {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_number" };
+        }
+        return { ok: true, value: n };
+      }
+      case "currency": {
+        // Supports "USD 120.50", "CNY 300", or plain number "120.50"
+        const match = /^([A-Za-z]{3})\s+(-?\d+(?:\.\d+)?)$/.exec(trimmed);
+        if (match && match[1] && match[2]) {
+          return {
+            ok: true,
+            value: { amount: match[2], currency: match[1].toUpperCase() },
+          };
+        }
+        if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+          const rawDefault = field.config?.["default_currency"] ?? field.config?.["currency"];
+          const defaultCur =
+            typeof rawDefault === "string" && rawDefault.trim() !== ""
+              ? rawDefault.trim().toUpperCase()
+              : "CNY";
+          return { ok: true, value: { amount: trimmed, currency: defaultCur } };
+        }
+        return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_number" };
+      }
+      case "date": {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+        if (!m || !m[1] || !m[2] || !m[3]) {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_date" };
+        }
+        const y = Number(m[1]);
+        const mo = Number(m[2]);
+        const d = Number(m[3]);
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        if (
+          dt.getUTCFullYear() !== y ||
+          dt.getUTCMonth() !== mo - 1 ||
+          dt.getUTCDate() !== d
+        ) {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_date" };
+        }
+        return { ok: true, value: trimmed };
+      }
+      case "checkbox": {
+        const low = trimmed.toLowerCase();
+        if (["true", "1", "yes", "✓", "是"].includes(low)) return { ok: true, value: true };
+        if (["false", "0", "no", "否"].includes(low)) return { ok: true, value: false };
+        return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_checkbox" };
+      }
+      case "email": {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_email" };
+        }
+        return { ok: true, value: trimmed };
+      }
+      case "url": {
+        try {
+          const u = new URL(trimmed);
+          if (u.protocol !== "http:" && u.protocol !== "https:") {
+            return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_url" };
+          }
+          return { ok: true, value: trimmed };
+        } catch {
+          return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_url" };
+        }
+      }
+      case "single_select":
+      case "status": {
+        const opts = field.config?.["options"];
+        if (Array.isArray(opts) && opts.length > 0) {
+          const allowed = new Set<string>();
+          for (const opt of opts) {
+            if (typeof opt === "string") allowed.add(opt);
+            else if (opt && typeof opt === "object") {
+              const o = opt as Record<string, unknown>;
+              if (typeof o["id"] === "string") allowed.add(o["id"]);
+              if (typeof o["label"] === "string") allowed.add(o["label"]);
+            }
+          }
+          if (allowed.size > 0 && !allowed.has(trimmed)) {
+            return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_option" };
+          }
+        }
+        return { ok: true, value: trimmed };
+      }
+      default:
+        return { ok: true, value: raw };
+    }
+  }
+
+  async function commitCellChanges(changes: UndoCellChange[], recordHistory = true): Promise<boolean> {
+    if (changes.length === 0) return true;
+    const grouped = new Map<string, Record<string, unknown>>();
+    for (const ch of changes) {
+      let bucket = grouped.get(ch.recordUid);
+      if (!bucket) {
+        bucket = {};
+        grouped.set(ch.recordUid, bucket);
+      }
+      bucket[ch.fieldUid] = ch.after;
+    }
+
+    const ops: GridBatchOp[] = [];
+    for (const [rUid, vals] of grouped.entries()) {
+      const rec = recordByUid.get(rUid);
+      if (!rec) continue;
+      ops.push({
+        op: "update",
+        record_uid: rUid,
+        values: vals,
+        expected_version: rec.version,
+      });
+    }
+    if (ops.length === 0) return false;
+
+    localBusy = true;
+    try {
+      const ok = await onBatchRecords(ops);
+      if (ok && recordHistory) {
+        undoStack = [...undoStack.slice(-(MAX_UNDO_STEPS - 1)), { changes }];
+        redoStack = [];
+      }
+      return ok;
+    } finally {
+      localBusy = false;
+    }
+  }
+
+  async function applySingleCellChange(
+    recordUid: string,
+    fieldUid: string,
+    nextVal: unknown,
+  ): Promise<boolean> {
+    const rec = recordByUid.get(recordUid);
+    if (!rec) return false;
+    const prevVal = rec.values[fieldUid] ?? null;
+    if (JSON.stringify(prevVal) === JSON.stringify(nextVal)) return true;
+    return commitCellChanges([{ recordUid, fieldUid, before: prevVal, after: nextVal }], true);
+  }
+
+  async function commitActiveEdit(moveDelta?: { dr: number; dc: number }): Promise<void> {
+    if (!editingCell) return;
+    const { recordUid, fieldUid } = editingCell;
+    const field = fieldByUid.get(fieldUid);
+    const draft = editDraft;
+    editingCell = null;
+    isComposing = false;
+
+    if (field) {
+      const parsed = parseValueForField(draft, field);
+      if (!parsed.ok) {
+        noticeMsg = ft(parsed.reasonKey);
+      } else {
+        await applySingleCellChange(recordUid, fieldUid, parsed.value);
+      }
+    }
+
+    if (moveDelta) {
+      moveFocusBy(moveDelta.dr, moveDelta.dc, false);
+      restoreGridFocus();
+    }
+  }
+
+  function handleEditorKeyDown(ev: KeyboardEvent): void {
+    // CRITICAL: Chinese IME composition guard — never intercept keys during IME composition
+    if (ev.isComposing || isComposing || ev.key === "Process" || ev.keyCode === 229) {
+      return;
+    }
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void commitActiveEdit({ dr: 1, dc: 0 });
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelActiveEdit();
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void commitActiveEdit({ dr: 0, dc: ev.shiftKey ? -1 : 1 });
+    }
+  }
+
+  // ---- Keyboard Navigation (T065 + T066 shortcuts) ----
+  function moveFocusBy(dr: number, dc: number, extendSelection: boolean): void {
+    if (visibleRecords.length === 0 || visibleFields.length === 0) return;
+    const cur = focusCell ?? anchorCell ?? {
+      recordUid: visibleRecords[0]!.record_uid,
+      fieldUid: visibleFields[0]!.field_uid,
+    };
+    let rIdx = visibleRecordIndexByUid.get(cur.recordUid) ?? 0;
+    let cIdx = visibleFieldIndexByUid.get(cur.fieldUid) ?? 0;
+
+    let nextR = rIdx + dr;
+    let nextC = cIdx + dc;
+
+    // Tab wrap at row boundaries
+    if (dr === 0 && dc !== 0) {
+      if (nextC >= visibleFields.length) {
+        if (nextR + 1 < visibleRecords.length) {
+          nextR += 1;
+          nextC = 0;
+        } else {
+          nextC = visibleFields.length - 1;
+        }
+      } else if (nextC < 0) {
+        if (nextR - 1 >= 0) {
+          nextR -= 1;
+          nextC = visibleFields.length - 1;
+        } else {
+          nextC = 0;
+        }
+      }
+    }
+
+    nextR = Math.max(0, Math.min(visibleRecords.length - 1, nextR));
+    nextC = Math.max(0, Math.min(visibleFields.length - 1, nextC));
+
+    const targetRec = visibleRecords[nextR];
+    const targetField = visibleFields[nextC];
+    if (!targetRec || !targetField) return;
+
+    if (extendSelection && anchorCell) {
+      focusCell = { recordUid: targetRec.record_uid, fieldUid: targetField.field_uid };
+      selectionRanges = [
+        {
+          startRecordUid: anchorCell.recordUid,
+          endRecordUid: targetRec.record_uid,
+          startFieldUid: anchorCell.fieldUid,
+          endFieldUid: targetField.field_uid,
+        },
+      ];
+      selectedRowUids = new Set();
+      selectedFieldUids = new Set();
+    } else {
+      selectSingleCell(targetRec.record_uid, targetField.field_uid);
+    }
+    scrollToCell(nextR, nextC);
+  }
+
+  function handleGridKeyDown(ev: KeyboardEvent): void {
+    if (pasteModalOpen) return;
+    // Do not hijack input inside toolbar / find bar / panels
+    const target = ev.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT") &&
+      !target.dataset["gridCellEditor"]
+    ) {
+      return;
+    }
+
+    if (editingCell) return;
+
+    // IME composition guard at grid level
+    if (ev.isComposing || isComposing || ev.key === "Process" || ev.keyCode === 229) {
+      if (focusCell) {
+        void startEditing(focusCell.recordUid, focusCell.fieldUid, "");
+      }
+      return;
+    }
+
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && ev.key.toLowerCase() === "c") {
+      ev.preventDefault();
+      void handleCopy(false);
+      return;
+    }
+    if (mod && ev.key.toLowerCase() === "x") {
+      ev.preventDefault();
+      void handleCopy(true);
+      return;
+    }
+    if (mod && ev.key.toLowerCase() === "v") {
+      ev.preventDefault();
+      void openPasteFromClipboard();
+      return;
+    }
+    if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) {
+      ev.preventDefault();
+      void handleUndo();
+      return;
+    }
+    if (mod && (ev.key.toLowerCase() === "y" || (ev.key.toLowerCase() === "z" && ev.shiftKey))) {
+      ev.preventDefault();
+      void handleRedo();
+      return;
+    }
+    if (mod && (ev.key.toLowerCase() === "f" || ev.key.toLowerCase() === "h")) {
+      ev.preventDefault();
+      findPanelOpen = true;
+      return;
+    }
+
+    switch (ev.key) {
+      case "ArrowUp":
+        ev.preventDefault();
+        moveFocusBy(-1, 0, ev.shiftKey);
+        return;
+      case "ArrowDown":
+        ev.preventDefault();
+        moveFocusBy(1, 0, ev.shiftKey);
+        return;
+      case "ArrowLeft":
+        ev.preventDefault();
+        moveFocusBy(0, -1, ev.shiftKey);
+        return;
+      case "ArrowRight":
+        ev.preventDefault();
+        moveFocusBy(0, 1, ev.shiftKey);
+        return;
+      case "Tab":
+        ev.preventDefault();
+        moveFocusBy(0, ev.shiftKey ? -1 : 1, false);
+        return;
+      case "Enter":
+        ev.preventDefault();
+        if (focusCell) {
+          void startEditing(focusCell.recordUid, focusCell.fieldUid);
+        }
+        return;
+      case "Escape":
+        if (fullscreen) {
+          ev.preventDefault();
+          toggleFullscreen();
+        } else if (selectionRanges.length > 1 && focusCell) {
+          selectSingleCell(focusCell.recordUid, focusCell.fieldUid);
+        }
+        return;
+      case "Delete":
+      case "Backspace":
+        ev.preventDefault();
+        void handleBatchClear();
+        return;
+      case "PageDown":
+        ev.preventDefault();
+        moveFocusBy(10, 0, ev.shiftKey);
+        return;
+      case "PageUp":
+        ev.preventDefault();
+        moveFocusBy(-10, 0, ev.shiftKey);
+        return;
+      default:
+        break;
+    }
+
+    // Printable character initiates inline edit
+    if (ev.key.length === 1 && !mod && !ev.altKey && focusCell) {
+      ev.preventDefault();
+      void startEditing(focusCell.recordUid, focusCell.fieldUid, ev.key);
+    }
+  }
+
+  // ---- Clipboard TSV Serialize & Parse (T066) ----
+  function serializeTsv(rows: string[][]): string {
+    return rows
+      .map((row) =>
+        row
+          .map((cell) => {
+            if (/[\t\n\r"]/.test(cell)) {
+              return `"${cell.replace(/"/g, '""')}"`;
+            }
+            return cell;
+          })
+          .join("\t"),
+      )
+      .join("\n");
+  }
+
+  function parseTsv(raw: string): string[][] {
+    const normalized = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (normalized === "") return [];
+    const lines = normalized.endsWith("\n")
+      ? normalized.slice(0, -1).split("\n")
+      : normalized.split("\n");
+    return lines.map((line) => line.split("\t").map((cell) => {
+      if (cell.startsWith('"') && cell.endsWith('"') && cell.length >= 2) {
+        return cell.slice(1, -1).replace(/""/g, '"');
+      }
+      return cell;
+    }));
+  }
+
+  async function handleCopy(isCut: boolean): Promise<void> {
+    const cells = getSelectedCellsOrdered();
+    if (cells.length === 0) return;
+
+    const rowIndices = [...new Set(cells.map((c) => c.rowIdx))].sort((a, b) => a - b);
+    const colIndices = [...new Set(cells.map((c) => c.colIdx))].sort((a, b) => a - b);
+    const cellSet = new Set(cells.map((c) => `${c.rowIdx}:${c.colIdx}`));
+
+    const matrix: string[][] = [];
+    for (const rIdx of rowIndices) {
+      const rec = visibleRecords[rIdx];
+      if (!rec) continue;
+      const line: string[] = [];
+      for (const cIdx of colIndices) {
+        const field = visibleFields[cIdx];
+        if (!field || !cellSet.has(`${rIdx}:${cIdx}`)) {
+          line.push("");
+        } else {
+          line.push(rawEditableString(rec.values[field.field_uid]));
+        }
+      }
+      matrix.push(line);
+    }
+
+    const tsv = serializeTsv(matrix);
+    internalClipboardTsv = tsv;
+    try {
+      await navigator.clipboard?.writeText(tsv);
+    } catch {
+      // Clipboard API may be unavailable in non-secure contexts; internalClipboardTsv remains populated.
+    }
+
+    if (isCut) {
+      const ok = await clearSelectedCellsInternal(false);
+      if (ok) {
+        noticeMsg = ft("tables.grid.cut_notice", {
+          rows: rowIndices.length,
+          cols: colIndices.length,
+        });
+      }
+    } else {
+      noticeMsg = ft("tables.grid.copied_notice", {
+        rows: rowIndices.length,
+        cols: colIndices.length,
+      });
+    }
+  }
+
+  async function clearSelectedCellsInternal(showNotice: boolean): Promise<boolean> {
+    if (!canWrite) {
+      noticeMsg = ft("tables.grid.readonly_notice");
+      return false;
+    }
+    const cells = getSelectedCellsOrdered();
+    const changes: UndoCellChange[] = [];
+    let skippedReadonly = 0;
+    for (const c of cells) {
+      const field = fieldByUid.get(c.fieldUid);
+      const rec = recordByUid.get(c.recordUid);
+      if (!field || !rec) continue;
+      if (isCellReadonly(c.recordUid, field)) {
+        skippedReadonly += 1;
+        continue;
+      }
+      const prev = rec.values[c.fieldUid] ?? null;
+      if (prev !== null && prev !== "") {
+        changes.push({ recordUid: c.recordUid, fieldUid: c.fieldUid, before: prev, after: null });
+      }
+    }
+    if (changes.length > 0) {
+      const ok = await commitCellChanges(changes, true);
+      if (ok && showNotice) {
+        noticeMsg = ft("tables.grid.cleared_notice", { count: changes.length });
+      }
+      return ok;
+    } else if (skippedReadonly > 0 && showNotice) {
+      noticeMsg = ft("tables.grid.readonly_notice");
+      return false;
+    }
+    return true;
+  }
+
+  async function handleBatchClear(): Promise<void> {
+    await clearSelectedCellsInternal(true);
+  }
+
+  // ---- Rectangular Paste Precheck (T066 + T067 Hidden Row Span Guard) ----
+  async function openPasteFromClipboard(): Promise<void> {
+    let text = internalClipboardTsv;
+    try {
+      const clip = await navigator.clipboard?.readText();
+      if (clip && clip.length > 0) text = clip;
+    } catch {
+      // Use internalClipboardTsv fallback if Clipboard API is blocked
+    }
+    openPastePrecheck(text);
+  }
+
+  function openPastePrecheck(tsvText: string): void {
+    pasteRawTsv = tsvText;
+    pasteMatrix = parseTsv(tsvText);
+    pasteIncludeHidden = false;
+    pasteSkipInvalid = false;
+    pasteTouchedIssueCells = new Set();
+    pasteModalOpen = true;
+  }
+
+  function handlePasteTextInput(nextRaw: string): void {
+    pasteRawTsv = nextRaw;
+    pasteMatrix = parseTsv(nextRaw);
+    pasteTouchedIssueCells = new Set();
+  }
+
+  function updatePasteMatrixCell(r: number, c: number, nextVal: string): void {
+    const key = `${r}:${c}`;
+    if (!pasteTouchedIssueCells.has(key)) {
+      const nextTouched = new Set(pasteTouchedIssueCells);
+      nextTouched.add(key);
+      pasteTouchedIssueCells = nextTouched;
+    }
+    const next = pasteMatrix.map((row, ri) =>
+      ri === r ? row.map((cell, ci) => (ci === c ? nextVal : cell)) : row,
+    );
+    pasteMatrix = next;
+    pasteRawTsv = serializeTsv(next);
+  }
+
+  const pastePrecheck = $derived.by((): PastePrecheckResult => {
+    const rowCount = pasteMatrix.length;
+    const colCount = pasteMatrix.reduce((acc, row) => Math.max(acc, row.length), 0);
+    if (rowCount === 0 || colCount === 0) {
+      return { rowCount: 0, colCount: 0, validCells: [], issues: [], hiddenRowsInSpan: 0 };
+    }
+
+    const startVisRowIdx = anchorCell
+      ? (visibleRecordIndexByUid.get(anchorCell.recordUid) ?? 0)
+      : 0;
+    const startVisColIdx = anchorCell
+      ? (visibleFieldIndexByUid.get(anchorCell.fieldUid) ?? 0)
+      : 0;
+
+    // Count hidden rows in full record order between first target visible row and last target visible row
+    let hiddenRowsInSpan = 0;
+    const firstVisRec = visibleRecords[startVisRowIdx];
+    const lastVisIdx = Math.min(visibleRecords.length - 1, startVisRowIdx + rowCount - 1);
+    const lastVisRec = visibleRecords[lastVisIdx];
+    let fullStartIdx = 0;
+    if (firstVisRec) {
+      fullStartIdx = records.findIndex((r) => r.record_uid === firstVisRec.record_uid);
+      if (fullStartIdx < 0) fullStartIdx = 0;
+      const fullEndByVis = lastVisRec
+        ? records.findIndex((r) => r.record_uid === lastVisRec.record_uid)
+        : fullStartIdx;
+      const fullEndByCount = Math.min(records.length - 1, fullStartIdx + rowCount - 1);
+      const fullEndIdx = Math.max(fullEndByVis, fullEndByCount);
+      if (fullEndIdx > fullStartIdx) {
+        for (let i = fullStartIdx; i <= fullEndIdx; i += 1) {
+          const rec = records[i];
+          if (rec && hiddenRowSet.has(rec.record_uid)) {
+            hiddenRowsInSpan += 1;
+          }
+        }
+      }
+    }
+
+    // Build target row list: by default ONLY visible rows; if user explicitly opts in, include hidden rows in span
+    const targetRows: Array<GridRecordItem | null> = [];
+    if (pasteIncludeHidden && hiddenRowsInSpan > 0) {
+      for (let r = 0; r < rowCount; r += 1) {
+        targetRows.push(records[fullStartIdx + r] ?? null);
+      }
+    } else {
+      for (let r = 0; r < rowCount; r += 1) {
+        targetRows.push(visibleRecords[startVisRowIdx + r] ?? null);
+      }
+    }
+
+    const validCells: PasteTargetCell[] = [];
+    const issues: PasteIssue[] = [];
+
+    // Precompute uniqueness maps per unique field
+    const uniqueFieldBuckets = new Map<string, Map<string, Set<string>>>();
+    for (const f of visibleFields) {
+      if (!f.is_unique) continue;
+      const valToRecords = new Map<string, Set<string>>();
+      for (const rec of records) {
+        const v = rec.values[f.field_uid];
+        if (v !== null && v !== undefined && String(v).trim() !== "") {
+          const norm = String(v).trim();
+          let set = valToRecords.get(norm);
+          if (!set) {
+            set = new Set();
+            valToRecords.set(norm, set);
+          }
+          set.add(rec.record_uid);
+        }
+      }
+      uniqueFieldBuckets.set(f.field_uid, valToRecords);
+    }
+
+    const seenInPasteByField = new Map<string, Set<string>>();
+
+    for (let mr = 0; mr < rowCount; mr += 1) {
+      const rowData = pasteMatrix[mr] ?? [];
+      const targetRec = targetRows[mr] ?? null;
+      for (let mc = 0; mc < colCount; mc += 1) {
+        const rawVal = rowData[mc] ?? "";
+        const targetField = visibleFields[startVisColIdx + mc] ?? null;
+
+        if (!targetRec || !targetField) {
+          issues.push({
+            id: `${mr}:${mc}:oor`,
+            matrixRow: mr,
+            matrixCol: mc,
+            recordUid: targetRec?.record_uid ?? null,
+            fieldUid: targetField?.field_uid ?? null,
+            locationLabel: `R${mr + 1}:C${mc + 1}`,
+            rawValue: rawVal,
+            reasonKey: "tables.grid.paste_reason.out_of_range",
+            category: "out_of_range",
+            editable: false,
+          });
+          continue;
+        }
+
+        const locLabel = `${targetRec.record_uid.slice(0, 8)} / ${targetField.name}`;
+
+        if (isCellReadonly(targetRec.record_uid, targetField)) {
+          issues.push({
+            id: `${mr}:${mc}:ro`,
+            matrixRow: mr,
+            matrixCol: mc,
+            recordUid: targetRec.record_uid,
+            fieldUid: targetField.field_uid,
+            locationLabel: locLabel,
+            rawValue: rawVal,
+            reasonKey: "tables.grid.paste_reason.readonly",
+            category: "readonly",
+            editable: false,
+          });
+          continue;
+        }
+
+        const parsed = parseValueForField(rawVal, targetField);
+        if (!parsed.ok) {
+          issues.push({
+            id: `${mr}:${mc}:type`,
+            matrixRow: mr,
+            matrixCol: mc,
+            recordUid: targetRec.record_uid,
+            fieldUid: targetField.field_uid,
+            locationLabel: locLabel,
+            rawValue: rawVal,
+            reasonKey: parsed.reasonKey,
+            category: "invalid",
+            editable: true,
+          });
+          continue;
+        }
+
+        // Uniqueness check against existing records + intra-paste duplicates
+        if (targetField.is_unique && parsed.value !== null && String(parsed.value).trim() !== "") {
+          const norm = String(parsed.value).trim();
+          const existingHolders = uniqueFieldBuckets.get(targetField.field_uid)?.get(norm);
+          const conflictsExisting =
+            existingHolders !== undefined &&
+            ([...existingHolders].some((uid) => uid !== targetRec.record_uid));
+          let seenSet = seenInPasteByField.get(targetField.field_uid);
+          if (!seenSet) {
+            seenSet = new Set();
+            seenInPasteByField.set(targetField.field_uid, seenSet);
+          }
+          const conflictsIntraPaste = seenSet.has(norm);
+          seenSet.add(norm);
+
+          if (conflictsExisting || conflictsIntraPaste) {
+            issues.push({
+              id: `${mr}:${mc}:dup`,
+              matrixRow: mr,
+              matrixCol: mc,
+              recordUid: targetRec.record_uid,
+              fieldUid: targetField.field_uid,
+              locationLabel: locLabel,
+              rawValue: rawVal,
+              reasonKey: "tables.grid.paste_reason.duplicate",
+              category: "duplicate",
+              editable: true,
+            });
+            continue;
+          }
+        }
+
+        validCells.push({
+          matrixRow: mr,
+          matrixCol: mc,
+          recordUid: targetRec.record_uid,
+          fieldUid: targetField.field_uid,
+          parsedValue: parsed.value,
+        });
+      }
+    }
+
+    return { rowCount, colCount, validCells, issues, hiddenRowsInSpan };
+  });
+
+  const pasteDisplayRows = $derived.by(() => {
+    const byKey = new Map<
+      string,
+      {
+        cellKey: string;
+        matrixRow: number;
+        matrixCol: number;
+        locationLabel: string;
+        rawValue: string;
+        reasonKey: string | null;
+        category: PasteIssue["category"] | "resolved";
+        editable: boolean;
+      }
+    >();
+    for (const issue of pastePrecheck.issues) {
+      const cellKey = `${issue.matrixRow}:${issue.matrixCol}`;
+      byKey.set(cellKey, {
+        cellKey,
+        matrixRow: issue.matrixRow,
+        matrixCol: issue.matrixCol,
+        locationLabel: issue.locationLabel,
+        rawValue: issue.rawValue,
+        reasonKey: issue.reasonKey,
+        category: issue.category,
+        editable: issue.editable,
+      });
+    }
+    for (const vc of pastePrecheck.validCells) {
+      const cellKey = `${vc.matrixRow}:${vc.matrixCol}`;
+      if (!pasteTouchedIssueCells.has(cellKey) || byKey.has(cellKey)) continue;
+      const fName = fieldByUid.get(vc.fieldUid)?.name ?? vc.fieldUid;
+      byKey.set(cellKey, {
+        cellKey,
+        matrixRow: vc.matrixRow,
+        matrixCol: vc.matrixCol,
+        locationLabel: `${vc.recordUid.slice(0, 8)} / ${fName}`,
+        rawValue: pasteMatrix[vc.matrixRow]?.[vc.matrixCol] ?? "",
+        reasonKey: null,
+        category: "resolved",
+        editable: true,
+      });
+    }
+    return [...byKey.values()].sort(
+      (a, b) => a.matrixRow - b.matrixRow || a.matrixCol - b.matrixCol,
+    );
+  });
+
+  function cancelPasteModal(): void {
+    pasteModalOpen = false;
+    noticeMsg = ft("tables.grid.paste_cancelled");
+  }
+
+  async function commitPasteModal(): Promise<void> {
+    if (pastePrecheck.issues.length > 0 && !pasteSkipInvalid) return;
+    if (pastePrecheck.validCells.length === 0) {
+      pasteModalOpen = false;
+      return;
+    }
+    const changes: UndoCellChange[] = [];
+    for (const vc of pastePrecheck.validCells) {
+      const rec = recordByUid.get(vc.recordUid);
+      if (!rec) continue;
+      changes.push({
+        recordUid: vc.recordUid,
+        fieldUid: vc.fieldUid,
+        before: rec.values[vc.fieldUid] ?? null,
+        after: vc.parsedValue,
+      });
+    }
+    const ok = await commitCellChanges(changes, true);
+    if (ok) {
+      pasteModalOpen = false;
+      noticeMsg = ft("tables.grid.paste_committed", { count: changes.length });
+    }
+  }
+
+  // ---- Drag Fill Handle Commit (T066) ----
+  async function commitDragFill(bounds: {
+    minRow: number;
+    maxRow: number;
+    minCol: number;
+    maxCol: number;
+  }): Promise<void> {
+    if (!primaryBounds) return;
+    const srcMinR = primaryBounds.minRow;
+    const srcMaxR = primaryBounds.maxRow;
+    const srcMinC = primaryBounds.minCol;
+    const srcMaxC = primaryBounds.maxCol;
+    const srcRows = srcMaxR - srcMinR + 1;
+    const srcCols = srcMaxC - srcMinC + 1;
+
+    const changes: UndoCellChange[] = [];
+
+    for (let r = bounds.minRow; r <= bounds.maxRow; r += 1) {
+      for (let c = bounds.minCol; c <= bounds.maxCol; c += 1) {
+        // Skip source cells themselves
+        if (r >= srcMinR && r <= srcMaxR && c >= srcMinC && c <= srcMaxC) continue;
+        const targetRec = visibleRecords[r];
+        const targetField = visibleFields[c];
+        if (!targetRec || !targetField) continue;
+        if (isCellReadonly(targetRec.record_uid, targetField)) continue;
+
+        let nextVal: unknown = null;
+        // Linear numeric extension for vertical single-column fill with >= 2 numeric source values
+        if (
+          srcRows >= 2 &&
+          c >= srcMinC &&
+          c <= srcMaxC &&
+          (targetField.field_type === "integer" || targetField.field_type === "decimal")
+        ) {
+          const rA = visibleRecords[srcMinR];
+          const rB = visibleRecords[srcMinR + 1];
+          const rawA = rA?.values[targetField.field_uid];
+          const rawB = rB?.values[targetField.field_uid];
+          const vA =
+            rawA !== null && rawA !== undefined && String(rawA).trim() !== ""
+              ? Number(rawA)
+              : NaN;
+          const vB =
+            rawB !== null && rawB !== undefined && String(rawB).trim() !== ""
+              ? Number(rawB)
+              : NaN;
+          if (Number.isFinite(vA) && Number.isFinite(vB)) {
+            const step = vB - vA;
+            const computed = vA + step * (r - srcMinR);
+            nextVal = targetField.field_type === "integer" ? Math.round(computed) : computed;
+          }
+        }
+
+        if (nextVal === null) {
+          const srcR = srcMinR + (((r - srcMinR) % srcRows) + srcRows) % srcRows;
+          const srcC = srcMinC + (((c - srcMinC) % srcCols) + srcCols) % srcCols;
+          const srcRec = visibleRecords[srcR];
+          const srcField = visibleFields[srcC];
+          if (srcRec && srcField) {
+            nextVal = srcRec.values[srcField.field_uid] ?? null;
+          }
+        }
+
+        const prevVal = targetRec.values[targetField.field_uid] ?? null;
+        if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+          changes.push({
+            recordUid: targetRec.record_uid,
+            fieldUid: targetField.field_uid,
+            before: prevVal,
+            after: nextVal,
+          });
+        }
+      }
+    }
+
+    if (changes.length > 0) {
+      const ok = await commitCellChanges(changes, true);
+      if (ok) {
+        const startRec = visibleRecords[bounds.minRow];
+        const endRec = visibleRecords[bounds.maxRow];
+        const startField = visibleFields[bounds.minCol];
+        const endField = visibleFields[bounds.maxCol];
+        if (startRec && endRec && startField && endField) {
+          selectionRanges = [
+            {
+              startRecordUid: startRec.record_uid,
+              endRecordUid: endRec.record_uid,
+              startFieldUid: startField.field_uid,
+              endFieldUid: endField.field_uid,
+            },
+          ];
+        }
+        noticeMsg = ft("tables.grid.filled_notice", { count: changes.length });
+      }
+    }
+  }
+
+  // ---- Find & Replace (T066) ----
+  const findMatches = $derived.by(() => {
+    const q = findQuery;
+    if (!q) return [] as Array<{ recordUid: string; fieldUid: string; rowIdx: number; colIdx: number }>;
+    const needle = findCaseSensitive ? q : q.toLowerCase();
+    const out: Array<{ recordUid: string; fieldUid: string; rowIdx: number; colIdx: number }> = [];
+    for (let rIdx = 0; rIdx < visibleRecords.length; rIdx += 1) {
+      const rec = visibleRecords[rIdx];
+      if (!rec) continue;
+      for (let cIdx = 0; cIdx < visibleFields.length; cIdx += 1) {
+        const field = visibleFields[cIdx];
+        if (!field) continue;
+        if (findInSelectionOnly && !isCellSelected(rec.record_uid, field.field_uid)) continue;
+        const text = rawEditableString(rec.values[field.field_uid]);
+        const hay = findCaseSensitive ? text : text.toLowerCase();
+        if (hay.includes(needle)) {
+          out.push({ recordUid: rec.record_uid, fieldUid: field.field_uid, rowIdx: rIdx, colIdx: cIdx });
+        }
+      }
+    }
+    return out;
+  });
+
+  function jumpToMatch(idx: number): void {
+    if (findMatches.length === 0) return;
+    const wrapped = ((idx % findMatches.length) + findMatches.length) % findMatches.length;
+    activeMatchIdx = wrapped;
+    const hit = findMatches[wrapped];
+    if (hit) {
+      selectSingleCell(hit.recordUid, hit.fieldUid);
+      scrollToCell(hit.rowIdx, hit.colIdx);
+    }
+  }
+
+  function replaceAllOccurrences(source: string, needle: string, replacement: string): string {
+    if (!needle) return source;
+    if (findCaseSensitive) {
+      return source.split(needle).join(replacement);
+    }
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return source.replace(new RegExp(escaped, "gi"), () => replacement);
+  }
+
+  async function handleReplaceCurrent(): Promise<void> {
+    if (findMatches.length === 0) return;
+    const hit =
+      findMatches[((activeMatchIdx % findMatches.length) + findMatches.length) % findMatches.length];
+    if (!hit) return;
+    const field = fieldByUid.get(hit.fieldUid);
+    const rec = recordByUid.get(hit.recordUid);
+    if (!field || !rec) return;
+    if (isCellReadonly(hit.recordUid, field)) {
+      noticeMsg = ft("tables.grid.readonly_notice");
+      return;
+    }
+    const before = rec.values[hit.fieldUid] ?? null;
+    const nextStr = replaceAllOccurrences(rawEditableString(before), findQuery, replaceText);
+    const parsed = parseValueForField(nextStr, field);
+    if (!parsed.ok) {
+      noticeMsg = ft(parsed.reasonKey);
+      return;
+    }
+    const ok = await commitCellChanges(
+      [{ recordUid: hit.recordUid, fieldUid: hit.fieldUid, before, after: parsed.value }],
+      true,
+    );
+    if (ok) noticeMsg = ft("tables.grid.replaced_notice", { count: 1 });
+  }
+
+  async function handleReplaceAll(): Promise<void> {
+    if (findMatches.length === 0) return;
+    const changes: UndoCellChange[] = [];
+    let skippedReadonly = 0;
+    for (const hit of findMatches) {
+      const field = fieldByUid.get(hit.fieldUid);
+      const rec = recordByUid.get(hit.recordUid);
+      if (!field || !rec) continue;
+      if (isCellReadonly(hit.recordUid, field)) {
+        skippedReadonly += 1;
+        continue;
+      }
+      const before = rec.values[hit.fieldUid] ?? null;
+      const nextStr = replaceAllOccurrences(rawEditableString(before), findQuery, replaceText);
+      const parsed = parseValueForField(nextStr, field);
+      if (!parsed.ok) continue;
+      if (JSON.stringify(before) !== JSON.stringify(parsed.value)) {
+        changes.push({ recordUid: hit.recordUid, fieldUid: hit.fieldUid, before, after: parsed.value });
+      }
+    }
+    if (changes.length > 0) {
+      const ok = await commitCellChanges(changes, true);
+      if (ok) noticeMsg = ft("tables.grid.replaced_notice", { count: changes.length });
+    } else if (skippedReadonly > 0) {
+      noticeMsg = ft("tables.grid.readonly_notice");
+    }
+  }
+
+  // ---- Undo / Redo (T066) ----
+  async function handleUndo(): Promise<void> {
+    const top = undoStack[undoStack.length - 1];
+    if (!top) return;
+    const reversed: UndoCellChange[] = top.changes.map((c) => ({
+      recordUid: c.recordUid,
+      fieldUid: c.fieldUid,
+      before: c.after,
+      after: c.before,
+    }));
+    const ok = await commitCellChanges(reversed, false);
+    if (ok) {
+      undoStack = undoStack.slice(0, -1);
+      redoStack = [...redoStack.slice(-(MAX_UNDO_STEPS - 1)), top];
+      noticeMsg = ft("tables.grid.undo_done");
+    }
+  }
+
+  async function handleRedo(): Promise<void> {
+    const top = redoStack[redoStack.length - 1];
+    if (!top) return;
+    const ok = await commitCellChanges(top.changes, false);
+    if (ok) {
+      redoStack = redoStack.slice(0, -1);
+      undoStack = [...undoStack.slice(-(MAX_UNDO_STEPS - 1)), top];
+      noticeMsg = ft("tables.grid.redo_done");
+    }
+  }
+
+  // ---- Row & Column Operations (T067) ----
+  async function handleDuplicateSelectedRows(): Promise<void> {
+    if (!canWrite || selectedDistinctRowUids.length === 0) return;
+    const ops: GridBatchOp[] = [];
+    for (const rUid of selectedDistinctRowUids) {
+      const rec = recordByUid.get(rUid);
+      if (!rec) continue;
+      const cloned: Record<string, unknown> = {};
+      for (const field of fields) {
+        if (READONLY_FIELD_TYPES.has(field.field_type)) continue;
+        const val = rec.values[field.field_uid];
+        if (val !== undefined && !isRedactedValue(val)) {
+          cloned[field.field_uid] =
+            field.is_unique && typeof val === "string" ? `${val}-copy` : val;
+        }
+      }
+      ops.push({ op: "create", values: cloned });
+    }
+    if (ops.length > 0) {
+      await onBatchRecords(ops);
+    }
+  }
+
+  async function handleDeleteSelectedRows(): Promise<void> {
+    if (!canWrite || selectedDistinctRowUids.length === 0) return;
+    const ops: GridBatchOp[] = [];
+    for (const rUid of selectedDistinctRowUids) {
+      const rec = recordByUid.get(rUid);
+      if (!rec) continue;
+      ops.push({ op: "delete", record_uid: rUid, expected_version: rec.version });
+    }
+    if (ops.length > 0) {
+      const ok = await onBatchRecords(ops);
+      if (ok) {
+        selectedRowUids = new Set();
+        selectionRanges = [];
+      }
+    }
+  }
+
+  function handleHideSelectedRows(): void {
+    if (selectedDistinctRowUids.length === 0) return;
+    const next = new Set(hiddenRowUids);
+    for (const uid of selectedDistinctRowUids) next.add(uid);
+    hiddenRowUids = [...next];
+    selectedRowUids = new Set();
+    selectionRanges = [];
+    emitLayout();
+  }
+
+  function handleUnhideAllRows(): void {
+    hiddenRowUids = [];
+    emitLayout();
+  }
+
+  function toggleFieldVisibility(fieldUid: string): void {
+    const next = new Set(hiddenFieldUids);
+    if (next.has(fieldUid)) next.delete(fieldUid);
+    else next.add(fieldUid);
+    hiddenFieldUids = [...next];
+    emitLayout();
+  }
+
+  async function handleAddColumnSubmit(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    const trimmed = newColName.trim();
+    if (!trimmed || !onAddField) return;
+    await onAddField(trimmed, newColType);
+    newColName = "";
+  }
+
+  async function handleDuplicateColumn(field: GridFieldDef): Promise<void> {
+    if (!onAddField) return;
+    await onAddField(
+      `${field.name}${ft("tables.duplicate_suffix")}`,
+      field.field_type,
+      field.config,
+    );
+  }
+
+  async function handleSaveRenameCol(fieldUid: string): Promise<void> {
+    const trimmed = renameColDraft.trim();
+    if (!trimmed || !onRenameField) return;
+    await onRenameField(fieldUid, trimmed);
+    renamingColUid = null;
+  }
+
+  async function handleDeleteColumn(field: GridFieldDef): Promise<void> {
+    if (!onDeleteField) return;
+    if (fullscreen) {
+      toggleFullscreen();
+    }
+    await onDeleteField(field.field_uid);
+  }
+
+  // Column drag reorder
+  function handleColDragStart(ev: DragEvent, fieldUid: string): void {
+    if (resizingFieldUid || hoveringResizerFieldUid === fieldUid) {
+      ev.preventDefault();
+      return;
+    }
+    draggingFieldUid = fieldUid;
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", `col:${fieldUid}`);
+    }
+  }
+
+  function preventResizerDrag(ev: DragEvent): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+
+  function handleResizerLeave(fieldUid: string): void {
+    if (hoveringResizerFieldUid === fieldUid) {
+      hoveringResizerFieldUid = null;
+    }
+  }
+
+  async function handleColDrop(ev: DragEvent, targetFieldUid: string): Promise<void> {
+    ev.preventDefault();
+    const dt = ev.dataTransfer?.getData("text/plain") ?? "";
+    const fallbackUid = dt.startsWith("col:") ? dt.slice(4) : null;
+    const sourceUid = draggingFieldUid ?? fallbackUid;
+    draggingFieldUid = null;
+    if (!sourceUid || sourceUid === targetFieldUid || !onReorderFields) return;
+    const ordered = fields.map((f) => f.field_uid);
+    const sourceIdx = ordered.indexOf(sourceUid);
+    const targetIdx = ordered.indexOf(targetFieldUid);
+    if (sourceIdx < 0 || targetIdx < 0) return;
+    ordered.splice(sourceIdx, 1);
+    ordered.splice(targetIdx, 0, sourceUid);
+    await onReorderFields(ordered);
+  }
+
+  // Row drag reorder
+  function handleRowDragStart(ev: DragEvent, recordUid: string): void {
+    draggingRecordUid = recordUid;
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", `row:${recordUid}`);
+    }
+  }
+
+  async function handleRowDrop(ev: DragEvent, targetRecordUid: string): Promise<void> {
+    ev.preventDefault();
+    const dt = ev.dataTransfer?.getData("text/plain") ?? "";
+    const fallbackUid = dt.startsWith("row:") ? dt.slice(4) : null;
+    const sourceUid = draggingRecordUid ?? fallbackUid;
+    draggingRecordUid = null;
+    if (!sourceUid || sourceUid === targetRecordUid || !onReorderRecords) return;
+    const ordered = records.map((r) => r.record_uid);
+    const sourceIdx = ordered.indexOf(sourceUid);
+    const targetIdx = ordered.indexOf(targetRecordUid);
+    if (sourceIdx < 0 || targetIdx < 0) return;
+    ordered.splice(sourceIdx, 1);
+    ordered.splice(targetIdx, 0, sourceUid);
+    await onReorderRecords(ordered);
+  }
+
+  // Column resize pointer handlers
+  function startColResize(ev: MouseEvent, fieldUid: string): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+    resizingFieldUid = fieldUid;
+    resizeStartX = ev.clientX;
+    resizeStartWidth = getColWidth(fieldUid);
+  }
+
+  // Conditional Formatting Evaluation (keyed strictly by stable fieldUid, T067)
+  function getConditionalTone(record: GridRecordItem, fieldUid: string): ConditionalTone | null {
+    for (const rule of conditionalRules) {
+      if (rule.fieldUid !== fieldUid) continue;
+      const val = record.values[fieldUid];
+      const str = rawEditableString(val).trim();
+      const target = rule.value.trim();
+      let matched = false;
+      switch (rule.operator) {
+        case "is_empty":
+          matched = str === "";
+          break;
+        case "not_empty":
+          matched = str !== "";
+          break;
+        case "equals":
+          matched = str === target;
+          break;
+        case "not_equals":
+          matched = str !== target;
+          break;
+        case "contains":
+          matched = target !== "" && str.toLowerCase().includes(target.toLowerCase());
+          break;
+        case "gt": {
+          const a = extractNumericAmount(val);
+          const b = Number(target);
+          matched = a !== null && Number.isFinite(b) && a > b;
+          break;
+        }
+        case "lt": {
+          const a = extractNumericAmount(val);
+          const b = Number(target);
+          matched = a !== null && Number.isFinite(b) && a < b;
+          break;
+        }
+      }
+      if (matched) return rule.tone;
+    }
+    return null;
+  }
+
+  function addConditionalRule(): void {
+    if (!ruleFieldUid) return;
+    conditionalRules = [
+      ...conditionalRules,
+      {
+        id: `cf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        fieldUid: ruleFieldUid,
+        operator: ruleOperator,
+        value: ruleValue,
+        tone: ruleTone,
+      },
+    ];
+    ruleValue = "";
+    emitLayout();
+  }
+
+  function removeConditionalRule(id: string): void {
+    conditionalRules = conditionalRules.filter((r) => r.id !== id);
+    emitLayout();
+  }
+
+  // ---- Column Summary Footer with Currency Grouping (T067 & PRD §7.2) ----
+  function extractNumericAmount(val: unknown): number | null {
+    if (val === null || val === undefined || val === "") return null;
+    if (isRedactedValue(val) || getDerivedError(val) !== null) return null;
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    if (typeof val === "object" && val !== null) {
+      const obj = val as Record<string, unknown>;
+      if ("amount" in obj) {
+        const n = Number(obj["amount"]);
+        return Number.isFinite(n) ? n : null;
+      }
+      return null;
+    }
+    const str = String(val).trim();
+    const curMatch = /^[A-Za-z]{3}\s+(-?\d+(?:\.\d+)?)$/.exec(str);
+    if (curMatch && curMatch[1]) {
+      const n = Number(curMatch[1]);
+      return Number.isFinite(n) ? n : null;
+    }
+    const n = Number(str.replace(/%$/, "").trim());
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function extractCurrencyEntry(
+    val: unknown,
+    field: GridFieldDef,
+  ): { currency: string; amount: number } | null {
+    if (val === null || val === undefined || val === "") return null;
+    if (isRedactedValue(val) || getDerivedError(val) !== null) return null;
+    const rawDefault = field.config?.["default_currency"] ?? field.config?.["currency"];
+    const defaultCur =
+      typeof rawDefault === "string" && rawDefault.trim() !== ""
+        ? rawDefault.trim().toUpperCase()
+        : "DEFAULT";
+
+    if (typeof val === "object" && val !== null) {
+      const obj = val as Record<string, unknown>;
+      const n = Number(obj["amount"]);
+      const c =
+        typeof obj["currency"] === "string" && obj["currency"].trim() !== ""
+          ? obj["currency"].trim().toUpperCase()
+          : defaultCur;
+      return Number.isFinite(n) ? { currency: c, amount: n } : null;
+    }
+    if (typeof val === "number") {
+      return Number.isFinite(val) ? { currency: defaultCur, amount: val } : null;
+    }
+    const str = String(val).trim();
+    const m = /^([A-Za-z]{3})\s+(-?\d+(?:\.\d+)?)$/.exec(str);
+    if (m && m[1] && m[2]) {
+      const n = Number(m[2]);
+      return Number.isFinite(n) ? { currency: m[1].toUpperCase(), amount: n } : null;
+    }
+    const plain = Number(str);
+    return Number.isFinite(plain) ? { currency: defaultCur, amount: plain } : null;
+  }
+
+  function aggregateNumbers(nums: number[], mode: SummaryMode): number {
+    if (nums.length === 0) return 0;
+    if (mode === "sum") return nums.reduce((a, b) => a + b, 0);
+    if (mode === "avg") return nums.reduce((a, b) => a + b, 0) / nums.length;
+    if (mode === "min") return Math.min(...nums);
+    if (mode === "max") return Math.max(...nums);
+    return nums.length;
+  }
+
+  function computeSummaryText(field: GridFieldDef): string {
+    const mode = summaryModes[field.field_uid] ?? "none";
+    if (mode === "none") return "";
+    if (mode === "count") {
+      return new Intl.NumberFormat(locale).format(visibleRecords.length);
+    }
+    if (mode === "non_empty") {
+      let count = 0;
+      for (const rec of visibleRecords) {
+        if (rec.computed_meta?.[field.field_uid]?.status === "redacted") continue;
+        const v = rec.values[field.field_uid];
+        if (
+          v !== null &&
+          v !== undefined &&
+          !isRedactedValue(v) &&
+          getDerivedError(v) === null &&
+          String(v).trim() !== ""
+        ) {
+          count += 1;
+        }
+      }
+      return new Intl.NumberFormat(locale).format(count);
+    }
+
+    const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+
+    // Currency fields MUST group by currency code and never sum mixed currencies without FX rate
+    if (field.field_type === "currency") {
+      const groups = new Map<string, number[]>();
+      for (const rec of visibleRecords) {
+        if (rec.computed_meta?.[field.field_uid]?.status === "redacted") continue;
+        const entry = extractCurrencyEntry(rec.values[field.field_uid], field);
+        if (!entry) continue;
+        let arr = groups.get(entry.currency);
+        if (!arr) {
+          arr = [];
+          groups.set(entry.currency, arr);
+        }
+        arr.push(entry.amount);
+      }
+      if (groups.size === 0) return "—";
+      const parts: string[] = [];
+      for (const [cur, nums] of [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        const agg = aggregateNumbers(nums, mode);
+        parts.push(cur === "DEFAULT" ? fmt.format(agg) : `${cur} ${fmt.format(agg)}`);
+      }
+      return parts.join(" | ");
+    }
+
+    const nums: number[] = [];
+    for (const rec of visibleRecords) {
+      if (rec.computed_meta?.[field.field_uid]?.status === "redacted") continue;
+      const n = extractNumericAmount(rec.values[field.field_uid]);
+      if (n !== null) nums.push(n);
+    }
+    if (nums.length === 0) return "—";
+    return fmt.format(aggregateNumbers(nums, mode));
+  }
+
+  function setSummaryMode(fieldUid: string, mode: SummaryMode): void {
+    summaryModes = { ...summaryModes, [fieldUid]: mode };
+    emitLayout();
+  }
+
+  // ---- Fullscreen Toggle + In-Place Return (T065) ----
+  function toggleFullscreen(): void {
+    if (!fullscreen) {
+      savedWindowScrollY = window.scrollY;
+      savedGridScrollTop = viewportEl?.scrollTop ?? 0;
+      savedGridScrollLeft = viewportEl?.scrollLeft ?? 0;
+      fullscreen = true;
+      void tick().then(() => {
+        measureViewport();
+        if (viewportEl) {
+          viewportEl.scrollTop = savedGridScrollTop;
+          viewportEl.scrollLeft = savedGridScrollLeft;
+          scrollTop = viewportEl.scrollTop;
+          scrollLeft = viewportEl.scrollLeft;
+        }
+      });
+    } else {
+      const curTop = viewportEl?.scrollTop ?? savedGridScrollTop;
+      const curLeft = viewportEl?.scrollLeft ?? savedGridScrollLeft;
+      fullscreen = false;
+      void tick().then(() => {
+        window.scrollTo(0, savedWindowScrollY);
+        measureViewport();
+        if (viewportEl) {
+          viewportEl.scrollTop = curTop;
+          viewportEl.scrollLeft = curLeft;
+          scrollTop = viewportEl.scrollTop;
+          scrollLeft = viewportEl.scrollLeft;
+        }
+      });
+    }
+  }
+
+  // ---- Scroll & Resize Lifecycle ----
+  function handleViewportScroll(): void {
+    if (!viewportEl) return;
+    scrollTop = viewportEl.scrollTop;
+    scrollLeft = viewportEl.scrollLeft;
+
+    // Trigger lazy page fetch when approaching bottom of loaded records
+    if (
+      hasMore &&
+      onLoadMore &&
+      !busy &&
+      !localBusy &&
+      viewportEl.scrollTop + viewportEl.clientHeight >=
+        visibleRecords.length * effectiveRowHeight - effectiveRowHeight * 4
+    ) {
+      void onLoadMore();
+    }
+  }
+
+  function measureViewport(): void {
+    if (!viewportEl) return;
+    viewportHeight = Math.max(200, viewportEl.clientHeight || 460);
+    viewportWidth = Math.max(320, viewportEl.clientWidth || 920);
+  }
+
+  let resizeObserver: ResizeObserver | null = null;
+
+  function onGlobalPointerMove(ev: MouseEvent): void {
+    if (resizingFieldUid) {
+      const delta = ev.clientX - resizeStartX;
+      const nextW = Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, resizeStartWidth + delta));
+      colWidths = { ...colWidths, [resizingFieldUid]: nextW };
+    }
+  }
+
+  function onGlobalPointerUp(): void {
+    if (resizingFieldUid) {
+      resizingFieldUid = null;
+      emitLayout();
+    }
+    if (draggingSelect) {
+      draggingSelect = false;
+    }
+    if (draggingFill) {
+      const boundsSnapshot = fillPreviewBounds ? { ...fillPreviewBounds } : null;
+      draggingFill = false;
+      fillTargetCell = null;
+      if (boundsSnapshot) {
+        void commitDragFill(boundsSnapshot);
+      }
+    }
+  }
+
+  onMount(() => {
+    measureViewport();
+    if (typeof ResizeObserver !== "undefined" && viewportEl) {
+      resizeObserver = new ResizeObserver(() => measureViewport());
+      resizeObserver.observe(viewportEl);
+    }
+    window.addEventListener("mousemove", onGlobalPointerMove);
+    window.addEventListener("mouseup", onGlobalPointerUp);
+  });
+
+  onDestroy(() => {
+    resizeObserver?.disconnect();
+    window.removeEventListener("mousemove", onGlobalPointerMove);
+    window.removeEventListener("mouseup", onGlobalPointerUp);
+  });
+</script>
+
+<div
+  class={`nk-grid-shell ${fullscreen ? "is-fullscreen" : ""}`}
+  data-testid="virtual-table-grid"
+  data-rendered-rows={renderedRows.length}
+  data-rendered-cells={renderedCellCount}
+  data-total-rows={visibleRecords.length}
+  data-cached-pages={cachedPageCount}
+  data-max-cached-pages={MAX_CACHED_PAGES}
+  data-fullscreen={fullscreen ? "true" : "false"}
+>
+  <!-- Grid Toolbar -->
+  <div class="nk-grid-toolbar" role="toolbar" aria-label={ft("tables.grid.aria_label")}>
+    <div class="nk-row" style="gap: 0.35rem;">
+      {#if canWrite && onCreateRecord}
+        <button
+          type="button"
+          class="nk-button nk-button-primary nk-grid-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-add-row-btn"
+          onclick={() => void onCreateRecord?.()}
+        >
+          {ft("tables.grid.add_row")}
+        </button>
+      {/if}
+      {#if onOpenRecordDetail}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={!activeDetailRecordUid}
+          data-testid="grid-open-detail-btn"
+          onclick={handleOpenActiveDetail}
+        >
+          {ft("tables.detail.open_btn")}
+        </button>
+      {/if}
+      {#if canWrite}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy || undoStack.length === 0}
+          data-testid="grid-undo-btn"
+          onclick={() => void handleUndo()}
+        >
+          {ft("tables.grid.undo")}
+        </button>
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy || redoStack.length === 0}
+          data-testid="grid-redo-btn"
+          onclick={() => void handleRedo()}
+        >
+          {ft("tables.grid.redo")}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        disabled={selectedCellCount === 0}
+        data-testid="grid-copy-btn"
+        onclick={() => void handleCopy(false)}
+      >
+        {ft("tables.grid.copy")}
+      </button>
+      {#if canWrite}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy || selectedCellCount === 0}
+          data-testid="grid-cut-btn"
+          onclick={() => void handleCopy(true)}
+        >
+          {ft("tables.grid.cut")}
+        </button>
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-paste-btn"
+          onclick={() => void openPasteFromClipboard()}
+        >
+          {ft("tables.grid.paste")}
+        </button>
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy || selectedCellCount === 0}
+          data-testid="grid-clear-btn"
+          onclick={() => void handleBatchClear()}
+        >
+          {ft("tables.grid.clear")}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        aria-pressed={findPanelOpen}
+        data-testid="grid-find-btn"
+        onclick={() => (findPanelOpen = !findPanelOpen)}
+      >
+        {ft("tables.grid.find_replace")}
+      </button>
+    </div>
+
+    <div class="nk-row" style="gap: 0.35rem;">
+      {#if canWrite && selectedDistinctRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-duplicate-rows-btn"
+          onclick={() => void handleDuplicateSelectedRows()}
+        >
+          {ft("tables.grid.duplicate_rows")}
+        </button>
+        <button
+          type="button"
+          class="nk-button nk-button-danger nk-grid-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-delete-rows-btn"
+          onclick={() => void handleDeleteSelectedRows()}
+        >
+          {ft("tables.grid.delete_rows")}
+        </button>
+      {/if}
+      {#if selectedDistinctRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          data-testid="grid-hide-rows-btn"
+          onclick={handleHideSelectedRows}
+        >
+          {ft("tables.grid.hide_rows")}
+        </button>
+      {/if}
+      {#if hiddenRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          data-testid="grid-unhide-rows-btn"
+          onclick={handleUnhideAllRows}
+        >
+          {ft("tables.grid.unhide_rows", { count: hiddenRowUids.length })}
+        </button>
+      {/if}
+
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        aria-pressed={columnsMenuOpen}
+        data-testid="grid-columns-menu-btn"
+        onclick={() => {
+          columnsMenuOpen = !columnsMenuOpen;
+          if (columnsMenuOpen) condPanelOpen = false;
+        }}
+      >
+        {ft("tables.grid.columns_menu")}
+      </button>
+
+      <select
+        class="nk-input nk-grid-select"
+        aria-label={ft("tables.grid.col_freeze_label")}
+        data-testid="grid-freeze-select"
+        value={String(clampedFrozenCount)}
+        onchange={(ev) => {
+          frozenCount = Number((ev.currentTarget as HTMLSelectElement).value);
+          emitLayout();
+        }}
+      >
+        <option value="0">{ft("tables.grid.col_freeze_none")}</option>
+        {#each [1, 2, 3, 4, 5] as n (n)}
+          {#if n <= visibleFields.length}
+            <option value={String(n)}>{ft("tables.grid.col_freeze_count", { count: n })}</option>
+          {/if}
+        {/each}
+      </select>
+
+      <select
+        class="nk-input nk-grid-select"
+        aria-label={ft("tables.grid.row_height_label")}
+        data-testid="grid-row-height-select"
+        value={String(rowHeight)}
+        onchange={(ev) => {
+          rowHeight = Number((ev.currentTarget as HTMLSelectElement).value);
+          emitLayout();
+        }}
+      >
+        <option value="32">{ft("tables.grid.row_height_compact")}</option>
+        <option value="40">{ft("tables.grid.row_height_normal")}</option>
+        <option value="64">{ft("tables.grid.row_height_tall")}</option>
+      </select>
+
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        aria-pressed={wrapText}
+        data-testid="grid-wrap-toggle-btn"
+        onclick={() => {
+          wrapText = !wrapText;
+          emitLayout();
+        }}
+      >
+        {wrapText ? ft("tables.grid.wrap_on") : ft("tables.grid.wrap_off")}
+      </button>
+
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        aria-pressed={condPanelOpen}
+        data-testid="grid-cond-format-btn"
+        onclick={() => {
+          condPanelOpen = !condPanelOpen;
+          if (condPanelOpen) columnsMenuOpen = false;
+        }}
+      >
+        {ft("tables.grid.cond_format")}
+      </button>
+
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        aria-pressed={fullscreen}
+        data-testid="grid-fullscreen-btn"
+        onclick={toggleFullscreen}
+      >
+        {fullscreen ? ft("tables.grid.fullscreen_exit") : ft("tables.grid.fullscreen_enter")}
+      </button>
+    </div>
+  </div>
+
+  {#if noticeMsg}
+    <div class="nk-grid-notice" role="status" data-testid="grid-notice">
+      <span>{noticeMsg}</span>
+      <button
+        type="button"
+        class="nk-button nk-grid-btn"
+        onclick={() => (noticeMsg = null)}
+      >
+        {ft("tables.grid.close")}
+      </button>
+    </div>
+  {/if}
+
+  <!-- Find & Replace Bar (T066) -->
+  {#if findPanelOpen}
+    <div class="nk-grid-panel" data-testid="grid-find-panel">
+      <div class="nk-row" style="gap: 0.4rem;">
+        <input
+          class="nk-input nk-grid-compact-input"
+          type="text"
+          aria-label={ft("tables.grid.find_placeholder")}
+          placeholder={ft("tables.grid.find_placeholder")}
+          data-testid="grid-find-input"
+          bind:value={findQuery}
+        />
+        {#if canWrite}
+          <input
+            class="nk-input nk-grid-compact-input"
+            type="text"
+            aria-label={ft("tables.grid.replace_placeholder")}
+            placeholder={ft("tables.grid.replace_placeholder")}
+            data-testid="grid-replace-input"
+            bind:value={replaceText}
+          />
+        {/if}
+        <label class="nk-row" style="gap: 0.25rem; font-size: 0.85rem;">
+          <input type="checkbox" bind:checked={findCaseSensitive} data-testid="grid-find-case" />
+          <span>{ft("tables.grid.find_case_sensitive")}</span>
+        </label>
+        <label class="nk-row" style="gap: 0.25rem; font-size: 0.85rem;">
+          <input
+            type="checkbox"
+            bind:checked={findInSelectionOnly}
+            data-testid="grid-find-selection"
+          />
+          <span>{ft("tables.grid.find_in_selection")}</span>
+        </label>
+        <span class="nk-muted" data-testid="grid-find-status">
+          {#if findMatches.length > 0}
+            {ft("tables.grid.find_match_status", {
+              current: (activeMatchIdx % findMatches.length) + 1,
+              total: findMatches.length,
+            })}
+          {:else}
+            {ft("tables.grid.find_no_match")}
+          {/if}
+        </span>
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={findMatches.length === 0}
+          data-testid="grid-find-prev-btn"
+          onclick={() => jumpToMatch(activeMatchIdx - 1)}
+        >
+          {ft("tables.grid.find_prev")}
+        </button>
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={findMatches.length === 0}
+          data-testid="grid-find-next-btn"
+          onclick={() => jumpToMatch(activeMatchIdx + 1)}
+        >
+          {ft("tables.grid.find_next")}
+        </button>
+        {#if canWrite}
+          <button
+            type="button"
+            class="nk-button nk-grid-btn"
+            disabled={busy || localBusy || findMatches.length === 0}
+            data-testid="grid-replace-one-btn"
+            onclick={() => void handleReplaceCurrent()}
+          >
+            {ft("tables.grid.replace_one")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-primary nk-grid-btn"
+            disabled={busy || localBusy || findMatches.length === 0}
+            data-testid="grid-replace-all-btn"
+            onclick={() => void handleReplaceAll()}
+          >
+            {ft("tables.grid.replace_all")}
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          onclick={() => (findPanelOpen = false)}
+        >
+          {ft("tables.grid.close")}
+        </button>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Columns Manager Panel (T067: add/rename/duplicate/delete/show-hide + authz notice) -->
+  {#if columnsMenuOpen}
+    <div class="nk-grid-panel" data-testid="grid-columns-panel">
+      <p class="nk-muted" style="margin: 0 0 0.5rem 0;" data-testid="grid-hidden-col-auth-notice">
+        {ft("tables.grid.hidden_col_auth_notice")}
+      </p>
+      {#if canWrite && onAddField}
+        <form class="nk-row" style="margin-bottom: 0.5rem;" onsubmit={handleAddColumnSubmit}>
+          <input
+            class="nk-input nk-grid-compact-input"
+            type="text"
+            aria-label={ft("tables.grid.col_name_placeholder")}
+            placeholder={ft("tables.grid.col_name_placeholder")}
+            data-testid="grid-add-col-name"
+            bind:value={newColName}
+          />
+          <select
+            class="nk-input nk-grid-select"
+            aria-label={ft("tables.fields_heading")}
+            data-testid="grid-add-col-type"
+            bind:value={newColType}
+          >
+            <option value="text">{ft("tables.type.text")}</option>
+            <option value="integer">{ft("tables.type.integer")}</option>
+            <option value="decimal">{ft("tables.type.decimal")}</option>
+            <option value="currency">{ft("tables.type.currency")}</option>
+            <option value="date">{ft("tables.type.date")}</option>
+            <option value="checkbox">{ft("tables.type.checkbox")}</option>
+          </select>
+          <button
+            type="submit"
+            class="nk-button nk-button-primary nk-grid-btn"
+            disabled={busy || !newColName.trim()}
+            data-testid="grid-add-col-submit"
+          >
+            {ft("tables.grid.add_col")}
+          </button>
+        </form>
+      {/if}
+      <div class="nk-grid-col-list">
+        {#each fields as f (f.field_uid)}
+          {@const isHidden = hiddenFieldSet.has(f.field_uid)}
+          <div class="nk-grid-col-item" data-testid={`grid-col-manage-${f.field_uid}`}>
+            <div class="nk-row">
+              {#if renamingColUid === f.field_uid}
+                <input
+                  class="nk-input nk-grid-compact-input"
+                  type="text"
+                  aria-label={ft("tables.grid.col_rename")}
+                  data-testid={`grid-col-rename-input-${f.field_uid}`}
+                  bind:value={renameColDraft}
+                />
+                <button
+                  type="button"
+                  class="nk-button nk-button-primary nk-grid-btn"
+                  data-testid={`grid-col-rename-save-${f.field_uid}`}
+                  onclick={() => void handleSaveRenameCol(f.field_uid)}
+                >
+                  {ft("tables.field_save_btn")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-button nk-grid-btn"
+                  onclick={() => (renamingColUid = null)}
+                >
+                  {ft("tables.field_cancel_btn")}
+                </button>
+              {:else}
+                <strong>{f.name}</strong>
+              {/if}
+            </div>
+            <div class="nk-row">
+              <button
+                type="button"
+                class="nk-button nk-grid-btn"
+                data-testid={`grid-col-toggle-${f.field_uid}`}
+                onclick={() => toggleFieldVisibility(f.field_uid)}
+              >
+                {isHidden ? ft("tables.grid.col_show") : ft("tables.grid.col_hide")}
+              </button>
+              {#if canWrite && onRenameField}
+                <button
+                  type="button"
+                  class="nk-button nk-grid-btn"
+                  data-testid={`grid-col-rename-btn-${f.field_uid}`}
+                  onclick={() => {
+                    renamingColUid = f.field_uid;
+                    renameColDraft = f.name;
+                  }}
+                >
+                  {ft("tables.grid.col_rename")}
+                </button>
+              {/if}
+              {#if canWrite && onAddField}
+                <button
+                  type="button"
+                  class="nk-button nk-grid-btn"
+                  data-testid={`grid-col-dup-btn-${f.field_uid}`}
+                  onclick={() => void handleDuplicateColumn(f)}
+                >
+                  {ft("tables.grid.col_duplicate")}
+                </button>
+              {/if}
+              {#if canWrite && onDeleteField && !f.is_primary}
+                <button
+                  type="button"
+                  class="nk-button nk-button-danger nk-grid-btn"
+                  data-testid={`grid-col-del-btn-${f.field_uid}`}
+                  onclick={() => void handleDeleteColumn(f)}
+                >
+                  {ft("tables.grid.col_delete")}
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Conditional Formatting Panel (T067) -->
+  {#if condPanelOpen}
+    <div class="nk-grid-panel" data-testid="grid-cond-panel">
+      <div class="nk-row" style="margin-bottom: 0.5rem;">
+        <select
+          class="nk-input nk-grid-select"
+          aria-label={ft("tables.grid.cond_field")}
+          data-testid="grid-cond-field-select"
+          bind:value={ruleFieldUid}
+        >
+          {#each fields as f (f.field_uid)}
+            <option value={f.field_uid}>{f.name}</option>
+          {/each}
+        </select>
+        <select
+          class="nk-input nk-grid-select"
+          aria-label={ft("tables.grid.cond_operator")}
+          data-testid="grid-cond-op-select"
+          bind:value={ruleOperator}
+        >
+          <option value="equals">{ft("tables.grid.cond_op.equals")}</option>
+          <option value="not_equals">{ft("tables.grid.cond_op.not_equals")}</option>
+          <option value="contains">{ft("tables.grid.cond_op.contains")}</option>
+          <option value="gt">{ft("tables.grid.cond_op.gt")}</option>
+          <option value="lt">{ft("tables.grid.cond_op.lt")}</option>
+          <option value="is_empty">{ft("tables.grid.cond_op.is_empty")}</option>
+          <option value="not_empty">{ft("tables.grid.cond_op.not_empty")}</option>
+        </select>
+        {#if ruleOperator !== "is_empty" && ruleOperator !== "not_empty"}
+          <input
+            class="nk-input nk-grid-compact-input"
+            type="text"
+            aria-label={ft("tables.grid.cond_value")}
+            placeholder={ft("tables.grid.cond_value")}
+            data-testid="grid-cond-value-input"
+            bind:value={ruleValue}
+          />
+        {/if}
+        <select
+          class="nk-input nk-grid-select"
+          aria-label={ft("tables.grid.cond_tone")}
+          data-testid="grid-cond-tone-select"
+          bind:value={ruleTone}
+        >
+          <option value="success">{ft("tables.grid.cond_tone.success")}</option>
+          <option value="warning">{ft("tables.grid.cond_tone.warning")}</option>
+          <option value="danger">{ft("tables.grid.cond_tone.danger")}</option>
+          <option value="info">{ft("tables.grid.cond_tone.info")}</option>
+        </select>
+        <button
+          type="button"
+          class="nk-button nk-button-primary nk-grid-btn"
+          data-testid="grid-cond-add-btn"
+          onclick={addConditionalRule}
+        >
+          {ft("tables.grid.cond_add_rule")}
+        </button>
+      </div>
+
+      {#if conditionalRules.length === 0}
+        <p class="nk-muted" style="margin: 0;">{ft("tables.grid.cond_empty")}</p>
+      {:else}
+        <div class="nk-grid-col-list">
+          {#each conditionalRules as rule (rule.id)}
+            <div class="nk-grid-col-item" data-testid={`grid-cond-rule-${rule.id}`}>
+              <span>
+                <strong>{fieldByUid.get(rule.fieldUid)?.name ?? rule.fieldUid}</strong>
+                {" "}
+                {ft(`tables.grid.cond_op.${rule.operator}`)}
+                {#if rule.operator !== "is_empty" && rule.operator !== "not_empty"}
+                  {" "}`{rule.value}`
+                {/if}
+                {" → "}
+                <span class={`nk-cf-pill nk-cf-${rule.tone}`}>
+                  {ft(`tables.grid.cond_tone.${rule.tone}`)}
+                </span>
+              </span>
+              <button
+                type="button"
+                class="nk-button nk-grid-btn"
+                data-testid={`grid-cond-remove-${rule.id}`}
+                onclick={() => removeConditionalRule(rule.id)}
+              >
+                {ft("tables.grid.cond_remove")}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  <!-- Rectangular Paste Precheck Modal (T066) -->
+  {#if pasteModalOpen}
+    <div
+      class="nk-grid-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ft("tables.grid.paste_title")}
+      data-testid="grid-paste-modal"
+    >
+      <div class="nk-grid-modal">
+        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
+          <h4 style="margin: 0;">{ft("tables.grid.paste_title")}</h4>
+          <button
+            type="button"
+            class="nk-button nk-grid-btn"
+            data-testid="grid-paste-close-btn"
+            onclick={cancelPasteModal}
+          >
+            {ft("tables.grid.close")}
+          </button>
+        </div>
+
+        <label class="nk-field" style="margin-bottom: 0.5rem;">
+          <span>{ft("tables.grid.paste_input_label")}</span>
+          <textarea
+            class="nk-input"
+            rows="3"
+            placeholder={ft("tables.grid.paste_input_placeholder")}
+            data-testid="grid-paste-textarea"
+            value={pasteRawTsv}
+            oninput={(ev) => handlePasteTextInput((ev.currentTarget as HTMLTextAreaElement).value)}
+          ></textarea>
+        </label>
+
+        <p style="margin: 0 0 0.5rem 0; font-size: 0.9rem;" data-testid="grid-paste-summary">
+          {ft("tables.grid.paste_summary", {
+            rows: pastePrecheck.rowCount,
+            cols: pastePrecheck.colCount,
+            valid: pastePrecheck.validCells.length,
+            issues: pastePrecheck.issues.length,
+          })}
+        </p>
+
+        {#if pastePrecheck.hiddenRowsInSpan > 0}
+          <div class="nk-alert-error" style="margin-bottom: 0.5rem;" data-testid="grid-paste-hidden-warning">
+            <div>
+              {ft("tables.grid.paste_hidden_warning", { count: pastePrecheck.hiddenRowsInSpan })}
+            </div>
+            <label class="nk-row" style="margin-top: 0.35rem; gap: 0.35rem;">
+              <input
+                type="checkbox"
+                data-testid="grid-paste-include-hidden-checkbox"
+                bind:checked={pasteIncludeHidden}
+              />
+              <span>
+                {ft("tables.grid.paste_include_hidden", { count: pastePrecheck.hiddenRowsInSpan })}
+              </span>
+            </label>
+          </div>
+        {/if}
+
+        {#if pasteDisplayRows.length > 0}
+          <div class="nk-grid-paste-issues" data-testid="grid-paste-issues-list">
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+              <thead>
+                <tr>
+                  <th style="text-align: left; padding: 0.3rem;">{ft("tables.grid.paste_issue_location")}</th>
+                  <th style="text-align: left; padding: 0.3rem;">{ft("tables.grid.paste_issue_value")}</th>
+                  <th style="text-align: left; padding: 0.3rem;">{ft("tables.grid.paste_issue_reason")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each pasteDisplayRows as row (row.cellKey)}
+                  <tr
+                    data-testid={row.reasonKey
+                      ? `paste-issue-${row.matrixRow}-${row.matrixCol}`
+                      : `paste-resolved-${row.matrixRow}-${row.matrixCol}`}
+                    data-issue-category={row.category}
+                  >
+                    <td style="padding: 0.3rem;">{row.locationLabel}</td>
+                    <td style="padding: 0.3rem;">
+                      {#if row.editable}
+                        <input
+                          class="nk-input nk-grid-compact-input"
+                          type="text"
+                          aria-label={row.locationLabel}
+                          data-testid={`paste-fix-${row.matrixRow}-${row.matrixCol}`}
+                          value={row.rawValue}
+                          oninput={(ev) =>
+                            updatePasteMatrixCell(
+                              row.matrixRow,
+                              row.matrixCol,
+                              (ev.currentTarget as HTMLInputElement).value,
+                            )}
+                        />
+                      {:else}
+                        <code>{row.rawValue}</code>
+                      {/if}
+                    </td>
+                    {#if row.reasonKey}
+                      <td style="padding: 0.3rem; color: var(--nk-danger);">{ft(row.reasonKey)}</td>
+                    {:else}
+                      <td style="padding: 0.3rem; color: #14532d; font-weight: 600;">
+                        {ft("tables.grid.paste_issue_resolved")}
+                      </td>
+                    {/if}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+
+        {#if pastePrecheck.issues.length > 0}
+          <label class="nk-row" style="margin: 0.5rem 0; gap: 0.35rem; font-size: 0.88rem;">
+            <input
+              type="checkbox"
+              data-testid="grid-paste-skip-invalid-checkbox"
+              bind:checked={pasteSkipInvalid}
+            />
+            <span>{ft("tables.grid.paste_skip_invalid")}</span>
+          </label>
+        {/if}
+
+        <div class="nk-row" style="justify-content: flex-end; margin-top: 0.75rem;">
+          <button
+            type="button"
+            class="nk-button"
+            data-testid="grid-paste-cancel-btn"
+            onclick={cancelPasteModal}
+          >
+            {ft("tables.grid.paste_cancel_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-primary"
+            disabled={busy ||
+              localBusy ||
+              pastePrecheck.validCells.length === 0 ||
+              (pastePrecheck.issues.length > 0 && !pasteSkipInvalid)}
+            data-testid="grid-paste-commit-btn"
+            onclick={() => void commitPasteModal()}
+          >
+            {ft("tables.grid.paste_commit_btn", { count: pastePrecheck.validCells.length })}
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- 2D Virtualized Grid Canvas (T065 + T066 + T067) -->
+  {#if visibleFields.length === 0}
+    <p class="nk-muted" style="padding: 1rem;" data-testid="grid-empty-cols">
+      {ft("tables.grid.empty_visible_cols")}
+    </p>
+  {:else}
+    <div
+      class="nk-grid-viewport"
+      bind:this={viewportEl}
+      onscroll={handleViewportScroll}
+      onkeydown={handleGridKeyDown}
+      role="grid"
+      tabindex="0"
+      aria-label={ft("tables.grid.aria_label")}
+      aria-rowcount={visibleRecords.length + 2}
+      aria-colcount={visibleFields.length + 1}
+      data-testid="grid-viewport"
+    >
+      <div
+        class="nk-grid-canvas"
+        role="presentation"
+        style={`width: ${frozenColOffsets.totalWidth + scrollColMetrics.totalWidth}px;`}
+      >
+        <!-- Sticky Header Row -->
+        <div class="nk-grid-header-row" role="rowgroup">
+          <div class="nk-grid-row nk-grid-header" role="row" aria-rowindex={1}>
+            <div
+              class="nk-grid-sticky-left"
+              role="presentation"
+              style={`width: ${frozenColOffsets.totalWidth}px;`}
+            >
+              <div
+                role="columnheader"
+                aria-colindex={1}
+                class="nk-grid-corner-wrap"
+                style={`width: ${ROW_HEADER_WIDTH}px;`}
+              >
+                <button
+                  type="button"
+                  class="nk-grid-corner-cell"
+                  aria-label={ft("tables.grid.corner_select_all")}
+                  data-testid="grid-corner-select-all"
+                  onclick={handleSelectAllVisible}
+                >
+                  #
+                </button>
+              </div>
+              {#each frozenCols as field, fIdx (field.field_uid)}
+                {@const colW = getColWidth(field.field_uid)}
+                <div
+                  class={`nk-grid-col-header is-frozen ${selectedFieldUids.has(field.field_uid) ? "is-selected" : ""}`}
+                  style={`width: ${colW}px;`}
+                  role="columnheader"
+                  tabindex={-1}
+                  aria-colindex={fIdx + 2}
+                  aria-selected={selectedFieldUids.has(field.field_uid)}
+                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== field.field_uid}
+                  data-testid={`grid-col-header-${field.field_uid}`}
+                  onclick={(ev) => handleColHeaderClick(ev, field.field_uid)}
+                  onkeydown={(ev) => handleColHeaderKeyDown(ev, field.field_uid)}
+                  ondragstart={(ev) => handleColDragStart(ev, field.field_uid)}
+                  ondragend={() => (draggingFieldUid = null)}
+                  ondragover={(ev) => ev.preventDefault()}
+                  ondrop={(ev) => void handleColDrop(ev, field.field_uid)}
+                >
+                  <span class="nk-grid-col-title" title={field.description || field.name}>
+                    {field.name}
+                  </span>
+                  {#if isCellReadonly("", field) && canWrite}
+                    <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
+                  {/if}
+                  <button
+                    type="button"
+                    class="nk-grid-col-resizer"
+                    draggable={false}
+                    aria-label={ft("tables.grid.col_resize_label", { name: field.name })}
+                    data-testid={`grid-col-resizer-${field.field_uid}`}
+                    onclick={(ev) => ev.stopPropagation()}
+                    onmouseenter={() => (hoveringResizerFieldUid = field.field_uid)}
+                    onmouseleave={() => handleResizerLeave(field.field_uid)}
+                    ondragstart={preventResizerDrag}
+                    onmousedown={(ev) => startColResize(ev, field.field_uid)}
+                  ></button>
+                </div>
+              {/each}
+            </div>
+
+            <div
+              class="nk-grid-scroll-pane"
+              role="presentation"
+              style={`width: ${scrollColMetrics.totalWidth}px;`}
+            >
+              {#each renderedScrollCols as col (col.field.field_uid)}
+                <div
+                  class={`nk-grid-col-header is-virtual-col ${selectedFieldUids.has(col.field.field_uid) ? "is-selected" : ""}`}
+                  style={`left: ${col.left}px; width: ${col.width}px;`}
+                  role="columnheader"
+                  tabindex={-1}
+                  aria-colindex={col.colIdx + 2}
+                  aria-selected={selectedFieldUids.has(col.field.field_uid)}
+                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== col.field.field_uid}
+                  data-testid={`grid-col-header-${col.field.field_uid}`}
+                  onclick={(ev) => handleColHeaderClick(ev, col.field.field_uid)}
+                  onkeydown={(ev) => handleColHeaderKeyDown(ev, col.field.field_uid)}
+                  ondragstart={(ev) => handleColDragStart(ev, col.field.field_uid)}
+                  ondragend={() => (draggingFieldUid = null)}
+                  ondragover={(ev) => ev.preventDefault()}
+                  ondrop={(ev) => void handleColDrop(ev, col.field.field_uid)}
+                >
+                  <span class="nk-grid-col-title" title={col.field.description || col.field.name}>
+                    {col.field.name}
+                  </span>
+                  {#if isCellReadonly("", col.field) && canWrite}
+                    <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
+                  {/if}
+                  <button
+                    type="button"
+                    class="nk-grid-col-resizer"
+                    draggable={false}
+                    aria-label={ft("tables.grid.col_resize_label", { name: col.field.name })}
+                    data-testid={`grid-col-resizer-${col.field.field_uid}`}
+                    onclick={(ev) => ev.stopPropagation()}
+                    onmouseenter={() => (hoveringResizerFieldUid = col.field.field_uid)}
+                    onmouseleave={() => handleResizerLeave(col.field.field_uid)}
+                    ondragstart={preventResizerDrag}
+                    onmousedown={(ev) => startColResize(ev, col.field.field_uid)}
+                  ></button>
+                </div>
+              {/each}
+            </div>
+          </div>
+        </div>
+
+        <!-- Virtualized Body Spacer -->
+        {#if visibleRecords.length === 0}
+          <div class="nk-grid-empty-body" role="rowgroup" data-testid="grid-empty-rows">
+            <div role="row" aria-rowindex={2}>
+              <div role="gridcell" aria-colindex={1}>{ft("tables.grid.empty_visible_rows")}</div>
+            </div>
+          </div>
+        {:else}
+          <div
+            class="nk-grid-body"
+            role="rowgroup"
+            style={`height: ${visibleRecords.length * effectiveRowHeight}px;`}
+          >
+            {#each renderedRows as item (item.rec.record_uid)}
+              {@const rec = item.rec}
+              {@const rIdx = item.rowIdx}
+              {@const isRowSel = selectedRowUids.has(rec.record_uid)}
+              <div
+                class={`nk-grid-row nk-grid-body-row ${isRowSel ? "is-row-selected" : ""}`}
+                style={`transform: translateY(${rIdx * effectiveRowHeight}px); height: ${effectiveRowHeight}px;`}
+                role="row"
+                aria-rowindex={rIdx + 2}
+                data-testid={`grid-row-${rec.record_uid}`}
+              >
+                <!-- Sticky Left Pane: Row Header + Frozen Columns -->
+                <div
+                  class="nk-grid-sticky-left"
+                  role="presentation"
+                  style={`width: ${frozenColOffsets.totalWidth}px;`}
+                >
+                  <div
+                    class={`nk-grid-row-header ${isRowSel ? "is-selected" : ""}`}
+                    style={`width: ${ROW_HEADER_WIDTH}px;`}
+                    role="rowheader"
+                    tabindex={-1}
+                    aria-colindex={1}
+                    aria-label={ft("tables.grid.row_header_label", { row: rIdx + 1 })}
+                    aria-selected={isRowSel}
+                    draggable={canWrite && Boolean(onReorderRecords)}
+                    data-testid={`grid-row-header-${rec.record_uid}`}
+                    onclick={(ev) => handleRowHeaderClick(ev, rec.record_uid)}
+                    onkeydown={(ev) => handleRowHeaderKeyDown(ev, rec.record_uid)}
+                    ondragstart={(ev) => handleRowDragStart(ev, rec.record_uid)}
+                    ondragend={() => (draggingRecordUid = null)}
+                    ondragover={(ev) => ev.preventDefault()}
+                    ondrop={(ev) => void handleRowDrop(ev, rec.record_uid)}
+                  >
+                    <span class="nk-grid-row-num">{rIdx + 1}</span>
+                    {#if onOpenRecordDetail}
+                      <button
+                        type="button"
+                        class="nk-grid-row-detail-btn"
+                        draggable={false}
+                        aria-label={ft("tables.detail.open_row_label", { row: rIdx + 1 })}
+                        data-testid={`grid-row-detail-${rec.record_uid}`}
+                        ondragstart={preventRowDetailDrag}
+                        onclick={(ev) => handleOpenRowDetail(ev, rec.record_uid)}
+                      >
+                        ↗
+                      </button>
+                    {/if}
+                  </div>
+
+                  {#each frozenCols as field, fIdx (field.field_uid)}
+                    {@const colW = getColWidth(field.field_uid)}
+                    {@const isEditing =
+                      editingCell?.recordUid === rec.record_uid &&
+                      editingCell?.fieldUid === field.field_uid}
+                    {@const isFocused =
+                      focusCell?.recordUid === rec.record_uid &&
+                      focusCell?.fieldUid === field.field_uid}
+                    {@const isSelected = isCellSelected(rec.record_uid, field.field_uid)}
+                    {@const isReadonly = isCellReadonly(rec.record_uid, field)}
+                    {@const cfTone = getConditionalTone(rec, field.field_uid)}
+                    {@const cellVal = rec.values[field.field_uid]}
+                    {@const cellMeta = rec.computed_meta?.[field.field_uid]}
+                    {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
+                    {@const cellRedacted = computedStatus === "redacted" || isRedactedValue(cellVal)}
+                    {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
+                    {@const showLastValid =
+                      !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
+                    <div
+                      class={`nk-grid-cell is-frozen ${isSelected ? "is-selected" : ""} ${isFocused ? "is-focused" : ""} ${isReadonly ? "is-readonly" : ""} ${wrapText ? "is-wrap" : ""} ${cfTone ? `nk-cf-${cfTone}` : ""} ${isCellInFillPreview(rIdx, fIdx) ? "is-fill-preview" : ""}`}
+                      style={`width: ${colW}px;`}
+                      role="gridcell"
+                      tabindex={isFocused ? 0 : -1}
+                      aria-colindex={fIdx + 2}
+                      aria-selected={isSelected}
+                      aria-readonly={isReadonly}
+                      data-testid={`grid-cell-${rec.record_uid}-${field.field_uid}`}
+                      data-cf-tone={cfTone ?? ""}
+                      data-computed-status={computedStatus ?? undefined}
+                      onmousedown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
+                      onmouseenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
+                    >
+                      {#if isEditing}
+                        <input
+                          class="nk-grid-cell-editor"
+                          type="text"
+                          data-grid-cell-editor="true"
+                          data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+                          aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+                          bind:this={editorInputEl}
+                          bind:value={editDraft}
+                          oncompositionstart={() => (isComposing = true)}
+                          oncompositionend={() => (isComposing = false)}
+                          onkeydown={handleEditorKeyDown}
+                          onblur={() => {
+                            if (!isComposing) void commitActiveEdit();
+                          }}
+                        />
+                      {:else if cellRedacted}
+                        <span class="nk-grid-cell-badge nk-grid-cell-redacted" data-redacted="true">
+                          {ft("tables.sensitive.redacted")}
+                        </span>
+                      {:else if cellErr}
+                        <span class="nk-grid-cell-computed">
+                          <span
+                            class="nk-grid-cell-badge nk-grid-cell-error"
+                            data-derived-error={cellErr.code}
+                            title={cellErr.message ?? cellErr.code}
+                          >
+                            {formatDerivedErrorLabel(ft, cellErr)}
+                          </span>
+                          {#if showLastValid && cellMeta}
+                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
+                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
+                            <span
+                              class="nk-grid-cell-badge nk-grid-cell-last-valid"
+                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
+                              title={lvTime
+                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
+                                : ft("tables.computed.last_valid_title", { value: lvText })}
+                            >
+                              {ft("tables.computed.last_valid_chip", { value: lvText })}
+                            </span>
+                          {/if}
+                        </span>
+                      {:else if computedStatus === "stale"}
+                        <span class="nk-grid-cell-computed">
+                          <span class="nk-grid-cell-text">
+                            {formatCellDisplay(cellVal, field)}
+                          </span>
+                          <span
+                            class="nk-grid-cell-badge nk-grid-cell-stale"
+                            data-computed-status="stale"
+                            data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
+                            title={cellMeta
+                              ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
+                              : ft("tables.computed.stale")}
+                          >
+                            {ft("tables.computed.stale")}
+                          </span>
+                        </span>
+                      {:else}
+                        <span class="nk-grid-cell-text">
+                          {formatCellDisplay(cellVal, field)}
+                        </span>
+                      {/if}
+                      {#if isFillHandleCell(rIdx, fIdx) && !isEditing}
+                        <button
+                          type="button"
+                          class="nk-grid-fill-handle"
+                          aria-label={ft("tables.grid.fill_handle_label")}
+                          data-testid="grid-fill-handle"
+                          onmousedown={(ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            draggingFill = true;
+                            fillTargetCell = { recordUid: rec.record_uid, fieldUid: field.field_uid };
+                          }}
+                        ></button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+
+                <!-- Virtualized Scrollable Columns Pane -->
+                <div
+                  class="nk-grid-scroll-pane"
+                  role="presentation"
+                  style={`width: ${scrollColMetrics.totalWidth}px;`}
+                >
+                  {#each renderedScrollCols as col (col.field.field_uid)}
+                    {@const field = col.field}
+                    {@const isEditing =
+                      editingCell?.recordUid === rec.record_uid &&
+                      editingCell?.fieldUid === field.field_uid}
+                    {@const isFocused =
+                      focusCell?.recordUid === rec.record_uid &&
+                      focusCell?.fieldUid === field.field_uid}
+                    {@const isSelected = isCellSelected(rec.record_uid, field.field_uid)}
+                    {@const isReadonly = isCellReadonly(rec.record_uid, field)}
+                    {@const cfTone = getConditionalTone(rec, field.field_uid)}
+                    {@const cellVal = rec.values[field.field_uid]}
+                    {@const cellMeta = rec.computed_meta?.[field.field_uid]}
+                    {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
+                    {@const cellRedacted = computedStatus === "redacted" || isRedactedValue(cellVal)}
+                    {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
+                    {@const showLastValid =
+                      !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
+                    <div
+                      class={`nk-grid-cell is-virtual-col ${isSelected ? "is-selected" : ""} ${isFocused ? "is-focused" : ""} ${isReadonly ? "is-readonly" : ""} ${wrapText ? "is-wrap" : ""} ${cfTone ? `nk-cf-${cfTone}` : ""} ${isCellInFillPreview(rIdx, col.colIdx) ? "is-fill-preview" : ""}`}
+                      style={`left: ${col.left}px; width: ${col.width}px;`}
+                      role="gridcell"
+                      tabindex={isFocused ? 0 : -1}
+                      aria-colindex={col.colIdx + 2}
+                      aria-selected={isSelected}
+                      aria-readonly={isReadonly}
+                      data-testid={`grid-cell-${rec.record_uid}-${field.field_uid}`}
+                      data-cf-tone={cfTone ?? ""}
+                      data-computed-status={computedStatus ?? undefined}
+                      onmousedown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
+                      onmouseenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
+                    >
+                      {#if isEditing}
+                        <input
+                          class="nk-grid-cell-editor"
+                          type="text"
+                          data-grid-cell-editor="true"
+                          data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+                          aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+                          bind:this={editorInputEl}
+                          bind:value={editDraft}
+                          oncompositionstart={() => (isComposing = true)}
+                          oncompositionend={() => (isComposing = false)}
+                          onkeydown={handleEditorKeyDown}
+                          onblur={() => {
+                            if (!isComposing) void commitActiveEdit();
+                          }}
+                        />
+                      {:else if cellRedacted}
+                        <span class="nk-grid-cell-badge nk-grid-cell-redacted" data-redacted="true">
+                          {ft("tables.sensitive.redacted")}
+                        </span>
+                      {:else if cellErr}
+                        <span class="nk-grid-cell-computed">
+                          <span
+                            class="nk-grid-cell-badge nk-grid-cell-error"
+                            data-derived-error={cellErr.code}
+                            title={cellErr.message ?? cellErr.code}
+                          >
+                            {formatDerivedErrorLabel(ft, cellErr)}
+                          </span>
+                          {#if showLastValid && cellMeta}
+                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
+                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
+                            <span
+                              class="nk-grid-cell-badge nk-grid-cell-last-valid"
+                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
+                              title={lvTime
+                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
+                                : ft("tables.computed.last_valid_title", { value: lvText })}
+                            >
+                              {ft("tables.computed.last_valid_chip", { value: lvText })}
+                            </span>
+                          {/if}
+                        </span>
+                      {:else if computedStatus === "stale"}
+                        <span class="nk-grid-cell-computed">
+                          <span class="nk-grid-cell-text">
+                            {formatCellDisplay(cellVal, field)}
+                          </span>
+                          <span
+                            class="nk-grid-cell-badge nk-grid-cell-stale"
+                            data-computed-status="stale"
+                            data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
+                            title={cellMeta
+                              ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
+                              : ft("tables.computed.stale")}
+                          >
+                            {ft("tables.computed.stale")}
+                          </span>
+                        </span>
+                      {:else}
+                        <span class="nk-grid-cell-text">
+                          {formatCellDisplay(cellVal, field)}
+                        </span>
+                      {/if}
+                      {#if isFillHandleCell(rIdx, col.colIdx) && !isEditing}
+                        <button
+                          type="button"
+                          class="nk-grid-fill-handle"
+                          aria-label={ft("tables.grid.fill_handle_label")}
+                          data-testid="grid-fill-handle"
+                          onmousedown={(ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            draggingFill = true;
+                            fillTargetCell = { recordUid: rec.record_uid, fieldUid: field.field_uid };
+                          }}
+                        ></button>
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+
+        <!-- Sticky Column Summary Footer Row (T067) -->
+        <div class="nk-grid-footer-row" role="rowgroup" data-testid="grid-summary-footer">
+          <div class="nk-grid-row nk-grid-footer" role="row" aria-rowindex={visibleRecords.length + 2}>
+            <div
+              class="nk-grid-sticky-left"
+              role="presentation"
+              style={`width: ${frozenColOffsets.totalWidth}px;`}
+            >
+              <div
+                class="nk-grid-row-header"
+                style={`width: ${ROW_HEADER_WIDTH}px;`}
+                role="rowheader"
+                aria-colindex={1}
+              >
+                {ft("tables.grid.summary_label")}
+              </div>
+              {#each frozenCols as field, fIdx (field.field_uid)}
+                {@const colW = getColWidth(field.field_uid)}
+                <div
+                  class="nk-grid-summary-cell is-frozen"
+                  style={`width: ${colW}px;`}
+                  role="gridcell"
+                  aria-colindex={fIdx + 2}
+                  data-testid={`grid-summary-${field.field_uid}`}
+                >
+                  <select
+                    class="nk-grid-summary-select"
+                    aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
+                    data-testid={`grid-summary-mode-${field.field_uid}`}
+                    value={summaryModes[field.field_uid] ?? "none"}
+                    onchange={(ev) =>
+                      setSummaryMode(
+                        field.field_uid,
+                        (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
+                      )}
+                  >
+                    <option value="none">{ft("tables.grid.summary.none")}</option>
+                    <option value="count">{ft("tables.grid.summary.count")}</option>
+                    <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
+                    <option value="sum">{ft("tables.grid.summary.sum")}</option>
+                    <option value="avg">{ft("tables.grid.summary.avg")}</option>
+                    <option value="min">{ft("tables.grid.summary.min")}</option>
+                    <option value="max">{ft("tables.grid.summary.max")}</option>
+                  </select>
+                  <span
+                    class="nk-grid-summary-value"
+                    data-testid={`grid-summary-val-${field.field_uid}`}
+                  >
+                    {computeSummaryText(field)}
+                  </span>
+                </div>
+              {/each}
+            </div>
+
+            <div
+              class="nk-grid-scroll-pane"
+              role="presentation"
+              style={`width: ${scrollColMetrics.totalWidth}px;`}
+            >
+              {#each renderedScrollCols as col (col.field.field_uid)}
+                {@const field = col.field}
+                <div
+                  class="nk-grid-summary-cell is-virtual-col"
+                  style={`left: ${col.left}px; width: ${col.width}px;`}
+                  role="gridcell"
+                  aria-colindex={col.colIdx + 2}
+                  data-testid={`grid-summary-${field.field_uid}`}
+                >
+                  <select
+                    class="nk-grid-summary-select"
+                    aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
+                    data-testid={`grid-summary-mode-${field.field_uid}`}
+                    value={summaryModes[field.field_uid] ?? "none"}
+                    onchange={(ev) =>
+                      setSummaryMode(
+                        field.field_uid,
+                        (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
+                      )}
+                  >
+                    <option value="none">{ft("tables.grid.summary.none")}</option>
+                    <option value="count">{ft("tables.grid.summary.count")}</option>
+                    <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
+                    <option value="sum">{ft("tables.grid.summary.sum")}</option>
+                    <option value="avg">{ft("tables.grid.summary.avg")}</option>
+                    <option value="min">{ft("tables.grid.summary.min")}</option>
+                    <option value="max">{ft("tables.grid.summary.max")}</option>
+                  </select>
+                  <span
+                    class="nk-grid-summary-value"
+                    data-testid={`grid-summary-val-${field.field_uid}`}
+                  >
+                    {computeSummaryText(field)}
+                  </span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Status Footer -->
+  <div class="nk-grid-statusbar" data-testid="grid-statusbar">
+    <span class="nk-muted" data-testid="grid-selection-status">
+      {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
+    </span>
+    <div class="nk-row">
+      <span class="nk-muted" data-testid="grid-render-stats">
+        {ft("tables.grid.stats_rendered", {
+          rows: renderedRows.length,
+          totalRows: totalRecordCount ?? visibleRecords.length,
+        })}
+      </span>
+      {#if hasMore && onLoadMore}
+        <button
+          type="button"
+          class="nk-button nk-grid-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-load-more-btn"
+          onclick={() => void onLoadMore?.()}
+        >
+          {ft("tables.grid.load_more_pages")}
+        </button>
+      {/if}
+    </div>
+  </div>
+</div>
+
+<style>
+  .nk-grid-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: var(--nk-radius, 8px);
+    padding: 0.5rem;
+  }
+
+  .nk-grid-shell.is-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    border-radius: 0;
+    background: var(--nk-bg, #f8fafc);
+    padding: 0.75rem;
+  }
+
+  .nk-grid-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+  }
+
+  .nk-grid-btn {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .nk-grid-select {
+    width: auto;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .nk-grid-compact-input {
+    width: 11rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .nk-grid-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: var(--nk-radius, 8px);
+    background: var(--nk-surface-subtle, #f1f5f9);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    font-size: 0.88rem;
+  }
+
+  .nk-grid-panel {
+    padding: 0.6rem;
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: var(--nk-radius, 8px);
+    background: var(--nk-surface-subtle, #f1f5f9);
+  }
+
+  .nk-grid-col-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 14rem;
+    overflow-y: auto;
+  }
+
+  .nk-grid-col-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+    font-size: 0.88rem;
+  }
+
+  .nk-grid-viewport {
+    position: relative;
+    overflow: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 460px;
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+    background: var(--nk-surface, #ffffff);
+    user-select: none;
+  }
+
+  .nk-grid-shell.is-fullscreen .nk-grid-viewport {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 300px;
+  }
+
+  .nk-grid-canvas {
+    position: relative;
+    min-width: 100%;
+  }
+
+  .nk-grid-header-row {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--nk-surface-subtle, #f1f5f9);
+  }
+
+  .nk-grid-footer-row {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--nk-surface-subtle, #f1f5f9);
+    border-top: 2px solid var(--nk-border, #cbd5e1);
+  }
+
+  .nk-grid-row {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .nk-grid-header {
+    height: 38px;
+    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+  }
+
+  .nk-grid-footer {
+    height: 40px;
+  }
+
+  .nk-grid-body {
+    position: relative;
+  }
+
+  .nk-grid-body-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    border-bottom: 1px solid var(--nk-border, #e2e8f0);
+    background: var(--nk-surface, #ffffff);
+  }
+
+  .nk-grid-body-row.is-row-selected {
+    background: #eff6ff;
+  }
+
+  .nk-grid-sticky-left {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    display: flex;
+    flex-shrink: 0;
+    background: inherit;
+    box-shadow: 2px 0 4px rgba(15, 23, 42, 0.06);
+  }
+
+  .nk-grid-scroll-pane {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .nk-grid-corner-wrap {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .nk-grid-corner-cell,
+  .nk-grid-row-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    flex-shrink: 0;
+    border: none;
+    border-right: 1px solid var(--nk-border, #cbd5e1);
+    background: var(--nk-surface-subtle, #f1f5f9);
+    color: var(--nk-text-muted, #475569);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .nk-grid-row-num {
+    padding-right: 18px;
+  }
+
+  .nk-grid-row-detail-btn {
+    position: absolute;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--nk-border, #94a3b8);
+    border-radius: 4px;
+    background: var(--nk-surface, #ffffff);
+    color: var(--nk-text, #0f172a);
+    font-size: 0.72rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .nk-grid-row-detail-btn:hover {
+    border-color: var(--nk-accent, #1d4ed8);
+    color: var(--nk-accent, #1d4ed8);
+  }
+
+  .nk-grid-row-header.is-selected {
+    background: #dbeafe;
+    color: var(--nk-accent, #1d4ed8);
+  }
+
+  .nk-grid-col-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.5rem;
+    border-right: 1px solid var(--nk-border, #cbd5e1);
+    background: var(--nk-surface-subtle, #f1f5f9);
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .nk-grid-col-header.is-selected {
+    background: #dbeafe;
+    color: var(--nk-accent, #1d4ed8);
+  }
+
+  .nk-grid-col-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-grid-ro-tag {
+    font-size: 0.7rem;
+    padding: 0.05rem 0.3rem;
+    border-radius: 4px;
+    background: #e2e8f0;
+    color: #334155;
+    flex-shrink: 0;
+  }
+
+  .nk-grid-col-resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 8px;
+    z-index: 2;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: col-resize;
+  }
+
+  .nk-grid-col-resizer:hover {
+    background: var(--nk-accent, #1d4ed8);
+  }
+
+  .nk-grid-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 0.5rem;
+    border-right: 1px solid var(--nk-border, #e2e8f0);
+    font-size: 0.9rem;
+    overflow: hidden;
+    cursor: cell;
+    background: inherit;
+  }
+
+  .nk-grid-cell.is-virtual-col,
+  .nk-grid-col-header.is-virtual-col,
+  .nk-grid-summary-cell.is-virtual-col {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+
+  .nk-grid-cell.is-frozen,
+  .nk-grid-col-header.is-frozen,
+  .nk-grid-summary-cell.is-frozen {
+    flex-shrink: 0;
+  }
+
+  .nk-grid-cell.is-readonly {
+    background: #f8fafc;
+    color: var(--nk-text-muted, #475569);
+  }
+
+  .nk-grid-cell.is-selected {
+    background: #dbeafe;
+  }
+
+  .nk-grid-cell.is-fill-preview {
+    outline: 1px dashed var(--nk-accent, #1d4ed8);
+    outline-offset: -1px;
+  }
+
+  .nk-grid-cell.is-focused {
+    outline: 2px solid var(--nk-accent, #1d4ed8);
+    outline-offset: -2px;
+    z-index: 2;
+  }
+
+  .nk-grid-cell-text {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-grid-cell-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.42rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-grid-cell-redacted {
+    background: #f1f5f9;
+    border: 1px solid #94a3b8;
+    color: #334155;
+  }
+
+  .nk-grid-cell-error {
+    background: #fef2f2;
+    border: 1px solid #dc2626;
+    color: #991b1b;
+  }
+
+  .nk-grid-cell-computed {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .nk-grid-cell-computed .nk-grid-cell-text {
+    width: auto;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .nk-grid-cell-stale {
+    background: #fef3c7;
+    border: 1px solid #d97706;
+    color: #78350f;
+    flex-shrink: 0;
+  }
+
+  .nk-grid-cell-last-valid {
+    background: #eff6ff;
+    border: 1px solid #2563eb;
+    color: #1e3a8a;
+    flex-shrink: 0;
+  }
+
+  .nk-grid-cell.is-wrap .nk-grid-cell-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.3;
+  }
+
+  .nk-grid-cell-editor {
+    width: 100%;
+    height: calc(100% - 4px);
+    padding: 0 0.35rem;
+    border: 1px solid var(--nk-accent, #1d4ed8);
+    border-radius: 3px;
+    font: inherit;
+    background: var(--nk-surface, #ffffff);
+    color: var(--nk-text, #0f172a);
+  }
+
+  .nk-grid-fill-handle {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 9px;
+    height: 9px;
+    padding: 0;
+    border: 1px solid #ffffff;
+    background: var(--nk-accent, #1d4ed8);
+    cursor: crosshair;
+    z-index: 3;
+  }
+
+  .nk-grid-summary-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
+    padding: 0 0.4rem;
+    border-right: 1px solid var(--nk-border, #cbd5e1);
+    font-size: 0.8rem;
+    background: var(--nk-surface-subtle, #f1f5f9);
+  }
+
+  .nk-grid-summary-select {
+    font: inherit;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.25rem;
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 4px;
+    background: var(--nk-surface, #ffffff);
+    color: var(--nk-text, #0f172a);
+    max-width: 5.5rem;
+  }
+
+  .nk-grid-summary-value {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* High-contrast accessible conditional formatting tones */
+  .nk-cf-success {
+    background: #dcfce7;
+    color: #14532d;
+  }
+
+  .nk-cf-warning {
+    background: #fef3c7;
+    color: #78350f;
+  }
+
+  .nk-cf-danger {
+    background: #fee2e2;
+    color: #7f1d1d;
+  }
+
+  .nk-cf-info {
+    background: #e0f2fe;
+    color: #0c4a6e;
+  }
+
+  .nk-cf-pill {
+    display: inline-block;
+    padding: 0.05rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+  }
+
+  .nk-grid-empty-body {
+    padding: 1.5rem;
+    text-align: center;
+    color: var(--nk-text-muted, #475569);
+  }
+
+  .nk-grid-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    padding-top: 0.25rem;
+  }
+
+  .nk-grid-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .nk-grid-modal {
+    width: min(46rem, 100%);
+    max-height: 85vh;
+    overflow-y: auto;
+    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: var(--nk-radius, 8px);
+    padding: 1rem;
+  }
+
+  .nk-grid-paste-issues {
+    max-height: 14rem;
+    overflow-y: auto;
+    border: 1px solid var(--nk-border, #cbd5e1);
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+  }
+</style>

@@ -1,0 +1,246 @@
+{
+  "schema": "nookrel-architecture-boundaries/1",
+  "accessed": "2026-12-13",
+  "prd_clauses": [
+    "§13/13.1#1",
+    "§13/13.2#5",
+    "§00#8"
+  ],
+  "rules": [
+    {
+      "id": "resident_process",
+      "value": 1,
+      "text": "运行一个常驻应用进程",
+      "quote": "运行一个常驻应用进程"
+    },
+    {
+      "id": "listen_port",
+      "value": 1,
+      "text": "监听一个应用端口；远程 MCP 经同一端口提供",
+      "quote": "监听一个应用端口"
+    },
+    {
+      "id": "main_database",
+      "value": 1,
+      "text": "一个主数据库：权限、版本、队列和索引共用主库",
+      "quote": "权限、版本、队列和索引共用主库"
+    },
+    {
+      "id": "data_dir",
+      "value": 1,
+      "text": "一个业务数据目录",
+      "quote": "管理一个主数据库和一个业务数据目录"
+    },
+    {
+      "id": "embedded_web",
+      "value": true,
+      "text": "网页内嵌于 Rust 可执行文件，不依赖外部静态服务器",
+      "quote": "一个 Rust 可执行文件内嵌网页"
+    },
+    {
+      "id": "same_artifact",
+      "value": true,
+      "text": "两种部署共用同一二进制、迁移、权限与文件格式",
+      "quote": "两种部署共用同一架构下的同一二进制、迁移、权限与文件格式"
+    },
+    {
+      "id": "build_tools_isolated",
+      "value": true,
+      "text": "开发构建工具和测试设施留在构建机",
+      "quote": "开发构建工具和测试设施留在构建机"
+    },
+    {
+      "id": "internal_direct_calls",
+      "value": true,
+      "text": "内部模块直接调用，共享鉴权与事务",
+      "quote": "内部模块直接调用，共享鉴权与事务"
+    },
+    {
+      "id": "orm",
+      "value": false,
+      "text": "不使用 ORM，只用参数化查询",
+      "quote": "参数化查询，无 ORM"
+    },
+    {
+      "id": "network_filesystem",
+      "value": false,
+      "text": "网络文件系统不承载活动数据库，不共享写卷",
+      "quote": "禁止网络文件系统承载活动数据库或多个实例共享写卷"
+    }
+  ],
+  "resident_reject": [
+    {
+      "category": "微服务",
+      "examples": [
+        "独立的应用微服务"
+      ],
+      "verify": [
+        "T008",
+        "T155"
+      ]
+    },
+    {
+      "category": "编排集群",
+      "examples": [
+        "kubernetes",
+        "docker swarm",
+        "service mesh"
+      ],
+      "verify": [
+        "T008",
+        "T159"
+      ]
+    },
+    {
+      "category": "独立数据库",
+      "examples": [
+        "postgresql",
+        "mysql",
+        "mariadb",
+        "mongodb",
+        "sqlserver"
+      ],
+      "verify": [
+        "T008",
+        "T155"
+      ]
+    },
+    {
+      "category": "缓存",
+      "examples": [
+        "redis",
+        "memcached",
+        "valkey"
+      ],
+      "verify": [
+        "T008",
+        "T155"
+      ]
+    },
+    {
+      "category": "搜索",
+      "examples": [
+        "elasticsearch",
+        "opensearch",
+        "meilisearch",
+        "typesense"
+      ],
+      "verify": [
+        "T103",
+        "T155"
+      ]
+    },
+    {
+      "category": "向量库",
+      "examples": [
+        "qdrant",
+        "milvus",
+        "weaviate",
+        "pgvector",
+        "chroma"
+      ],
+      "verify": [
+        "T103",
+        "T155"
+      ]
+    },
+    {
+      "category": "消息代理",
+      "examples": [
+        "kafka",
+        "rabbitmq",
+        "nats",
+        "mosquitto"
+      ],
+      "verify": [
+        "T012",
+        "T155"
+      ]
+    },
+    {
+      "category": "推理服务",
+      "examples": [
+        "ollama",
+        "vllm",
+        "llama.cpp server",
+        "localai"
+      ],
+      "verify": [
+        "T110",
+        "T155"
+      ]
+    },
+    {
+      "category": "Node.js",
+      "examples": [
+        "node 服务进程",
+        "express",
+        "next.js 服务端"
+      ],
+      "verify": [
+        "T008",
+        "T155"
+      ]
+    },
+    {
+      "category": "Python",
+      "examples": [
+        "python 服务进程",
+        "celery",
+        "fastapi"
+      ],
+      "verify": [
+        "T008",
+        "T155"
+      ]
+    },
+    {
+      "category": "Chromium",
+      "examples": [
+        "chromium",
+        "chrome",
+        "headless shell",
+        "puppeteer 常驻进程"
+      ],
+      "verify": [
+        "T058",
+        "T155"
+      ]
+    },
+    {
+      "category": "办公套件",
+      "examples": [
+        "libreoffice",
+        "collabora",
+        "onlyoffice",
+        "microsoft office"
+      ],
+      "verify": [
+        "T058",
+        "T096"
+      ]
+    },
+    {
+      "category": "AI 网关",
+      "examples": [
+        "litellm",
+        "one-api",
+        "openrouter 代理"
+      ],
+      "verify": [
+        "T110",
+        "T155"
+      ]
+    }
+  ],
+  "feature_policy": {
+    "default_features": false,
+    "runtime_scope_only": true,
+    "text": "按需启用 Cargo 特性；运行时依赖一律关闭默认特性，只登记并启用所需特性；全量特性不得进入生产构建。构建期与测试依赖留在构建机。",
+    "verify": [
+      "T005",
+      "T008",
+      "T155"
+    ]
+  }
+}

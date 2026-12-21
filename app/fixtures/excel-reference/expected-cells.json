@@ -1,0 +1,2561 @@
+{
+  "ref_01_conditional_stats": {
+    "pre": [
+      {
+        "address": "H2",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(C2>=90,\"A\",IF(C2>=75,\"B\",IF(C2>=60,\"C\",\"D\")))",
+        "value_type": "string",
+        "value": "A",
+        "error_code": null,
+        "display_text": "A",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H3",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(C6>=90,\"A\",IF(C6>=75,\"B\",IF(C6>=60,\"C\",\"D\")))",
+        "value_type": "string",
+        "value": "D",
+        "error_code": null,
+        "display_text": "D",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H4",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFS(C3>=90,\"A\",C3>=75,\"B\",C3>=60,\"C\",TRUE,\"D\")",
+        "value_type": "string",
+        "value": "B",
+        "error_code": null,
+        "display_text": "B",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H5",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AND(A2=\"Eng\",C2>80,E2)",
+        "value_type": "bool",
+        "value": true,
+        "error_code": null,
+        "display_text": "TRUE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H6",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=OR(A4=\"Eng\",D4>=200)",
+        "value_type": "bool",
+        "value": true,
+        "error_code": null,
+        "display_text": "TRUE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H7",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AND(A4=\"Ops\",E4)",
+        "value_type": "bool",
+        "value": false,
+        "error_code": null,
+        "display_text": "FALSE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H8",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFERROR(10/0,\"SAFE_FALLBACK\")",
+        "value_type": "string",
+        "value": "SAFE_FALLBACK",
+        "error_code": null,
+        "display_text": "SAFE_FALLBACK",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H9",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFERROR(D2*2,0)",
+        "value_type": "number",
+        "value": 241.0,
+        "error_code": null,
+        "display_text": "$241.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H10",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=10/0",
+        "value_type": "error",
+        "value": "#DIV/0!",
+        "error_code": "#DIV/0!",
+        "display_text": "#DIV/0!",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H11",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=\"abc\"+1",
+        "value_type": "error",
+        "value": "#VALUE!",
+        "error_code": "#VALUE!",
+        "display_text": "#VALUE!",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H12",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(ISBLANK(C7),\"EMPTY\",C7+1)",
+        "value_type": "string",
+        "value": "EMPTY",
+        "error_code": null,
+        "display_text": "EMPTY",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H13",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=C7+10",
+        "value_type": "number",
+        "value": 10.0,
+        "error_code": null,
+        "display_text": "10",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H14",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUMIFS(D2:D7,A2:A7,\"Eng\",B2:B7,\"East\")",
+        "value_type": "number",
+        "value": 180.5,
+        "error_code": null,
+        "display_text": "$180.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H15",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=COUNTIFS(A2:A7,\"Eng\",E2:E7,TRUE)",
+        "value_type": "number",
+        "value": 3.0,
+        "error_code": null,
+        "display_text": "3",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H16",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AVERAGEIFS(D2:D7,B2:B7,\"East\",E2:E7,TRUE)",
+        "value_type": "number",
+        "value": 110.41666666666667,
+        "error_code": null,
+        "display_text": "$110.42",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H17",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUMPRODUCT((A2:A7=\"Eng\")*D2:D7)",
+        "value_type": "number",
+        "value": 260.75,
+        "error_code": null,
+        "display_text": "$260.75",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H18",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(9,D2:D7)",
+        "value_type": "number",
+        "value": 706.5,
+        "error_code": null,
+        "display_text": "$706.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H19",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(109,D2:D7)",
+        "value_type": "number",
+        "value": 506.5,
+        "error_code": null,
+        "display_text": "$506.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H20",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(103,A2:A7)",
+        "value_type": "number",
+        "value": 5.0,
+        "error_code": null,
+        "display_text": "5",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H21",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(101,D2:D7)",
+        "value_type": "number",
+        "value": 101.3,
+        "error_code": null,
+        "display_text": "101.3",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ],
+    "post": [
+      {
+        "address": "H2",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(C2>=90,\"A\",IF(C2>=75,\"B\",IF(C2>=60,\"C\",\"D\")))",
+        "value_type": "string",
+        "value": "A",
+        "error_code": null,
+        "display_text": "A",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H3",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(C6>=90,\"A\",IF(C6>=75,\"B\",IF(C6>=60,\"C\",\"D\")))",
+        "value_type": "string",
+        "value": "B",
+        "error_code": null,
+        "display_text": "B",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H4",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFS(C3>=90,\"A\",C3>=75,\"B\",C3>=60,\"C\",TRUE,\"D\")",
+        "value_type": "string",
+        "value": "B",
+        "error_code": null,
+        "display_text": "B",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H5",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AND(A2=\"Eng\",C2>80,E2)",
+        "value_type": "bool",
+        "value": true,
+        "error_code": null,
+        "display_text": "TRUE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H6",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=OR(A4=\"Eng\",D4>=200)",
+        "value_type": "bool",
+        "value": true,
+        "error_code": null,
+        "display_text": "TRUE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H7",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AND(A4=\"Ops\",E4)",
+        "value_type": "bool",
+        "value": true,
+        "error_code": null,
+        "display_text": "TRUE",
+        "number_format": "G/通用格式",
+        "compare_mode": "bool_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H8",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFERROR(10/0,\"SAFE_FALLBACK\")",
+        "value_type": "string",
+        "value": "SAFE_FALLBACK",
+        "error_code": null,
+        "display_text": "SAFE_FALLBACK",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H9",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IFERROR(D2*2,0)",
+        "value_type": "number",
+        "value": 501.0,
+        "error_code": null,
+        "display_text": "$501.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H10",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=10/0",
+        "value_type": "error",
+        "value": "#DIV/0!",
+        "error_code": "#DIV/0!",
+        "display_text": "#DIV/0!",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H11",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=\"abc\"+1",
+        "value_type": "error",
+        "value": "#VALUE!",
+        "error_code": "#VALUE!",
+        "display_text": "#VALUE!",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H12",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=IF(ISBLANK(C7),\"EMPTY\",C7+1)",
+        "value_type": "string",
+        "value": "EMPTY",
+        "error_code": null,
+        "display_text": "EMPTY",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H13",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=C7+10",
+        "value_type": "number",
+        "value": 10.0,
+        "error_code": null,
+        "display_text": "10",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H14",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUMIFS(D2:D7,A2:A7,\"Eng\",B2:B7,\"East\")",
+        "value_type": "number",
+        "value": 310.5,
+        "error_code": null,
+        "display_text": "$310.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H15",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=COUNTIFS(A2:A7,\"Eng\",E2:E7,TRUE)",
+        "value_type": "number",
+        "value": 3.0,
+        "error_code": null,
+        "display_text": "3",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H16",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=AVERAGEIFS(D2:D7,B2:B7,\"East\",E2:E7,TRUE)",
+        "value_type": "number",
+        "value": 165.3125,
+        "error_code": null,
+        "display_text": "$165.31",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H17",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUMPRODUCT((A2:A7=\"Eng\")*D2:D7)",
+        "value_type": "number",
+        "value": 390.75,
+        "error_code": null,
+        "display_text": "$390.75",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H18",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(9,D2:D7)",
+        "value_type": "number",
+        "value": 836.5,
+        "error_code": null,
+        "display_text": "$836.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H19",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(109,D2:D7)",
+        "value_type": "number",
+        "value": 836.5,
+        "error_code": null,
+        "display_text": "$836.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H20",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(103,A2:A7)",
+        "value_type": "number",
+        "value": 6.0,
+        "error_code": null,
+        "display_text": "6",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H21",
+        "sheet": "CondStats",
+        "is_formula": true,
+        "formula": "=SUBTOTAL(101,D2:D7)",
+        "value_type": "number",
+        "value": 139.41666666666666,
+        "error_code": null,
+        "display_text": "139.4167",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ]
+  },
+  "ref_02_lookup_dynarray": {
+    "pre": [
+      {
+        "address": "B2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"C300\",SkuCodes,SkuPrices,\"MISSING\")",
+        "value_type": "number",
+        "value": 88.0,
+        "error_code": null,
+        "display_text": "$88.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B3",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"Z999\",SkuCodes,SkuPrices,\"MISSING\")",
+        "value_type": "string",
+        "value": "MISSING",
+        "error_code": null,
+        "display_text": "MISSING",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B4",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"对象存储\",SkuNames,SkuCodes,\"NONE\",0,-1)",
+        "value_type": "string",
+        "value": "D400",
+        "error_code": null,
+        "display_text": "D400",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B5",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=VLOOKUP(\"B200\",CatalogTable,3,FALSE)",
+        "value_type": "number",
+        "value": 45.5,
+        "error_code": null,
+        "display_text": "$45.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B6",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=VLOOKUP(\"Z999\",CatalogTable,3,FALSE)",
+        "value_type": "error",
+        "value": "#N/A",
+        "error_code": "#N/A",
+        "display_text": "#N/A",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B7",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=INDEX(SkuNames,MATCH(\"E500\",SkuCodes,0))",
+        "value_type": "string",
+        "value": "备份空间",
+        "error_code": null,
+        "display_text": "备份空间",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B8",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=INDEX(SkuNames,MATCH(\"Z999\",SkuCodes,0))",
+        "value_type": "error",
+        "value": "#N/A",
+        "error_code": "#N/A",
+        "display_text": "#N/A",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "D2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=FILTER(SkuCodes,SkuPrices>=50,\"EMPTY\")",
+        "value_type": "string",
+        "value": "A100",
+        "error_code": null,
+        "display_text": "A100",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": true,
+        "spill_range": "D2:D3",
+        "spill_shape": [
+          2,
+          1
+        ],
+        "spill_values": [
+          [
+            "A100"
+          ],
+          [
+            "C300"
+          ]
+        ]
+      },
+      {
+        "address": "F2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SORT(SkuPrices,1,-1)",
+        "value_type": "number",
+        "value": 120.0,
+        "error_code": null,
+        "display_text": "120",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": true,
+        "spill_range": "F2:F6",
+        "spill_shape": [
+          5,
+          1
+        ],
+        "spill_values": [
+          [
+            120.0
+          ],
+          [
+            88.0
+          ],
+          [
+            45.5
+          ],
+          [
+            45.5
+          ],
+          [
+            30.0
+          ]
+        ]
+      },
+      {
+        "address": "H2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=UNIQUE(SkuNames)",
+        "value_type": "string",
+        "value": "服务器节点",
+        "error_code": null,
+        "display_text": "服务器节点",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": true,
+        "spill_range": "H2:H5",
+        "spill_shape": [
+          4,
+          1
+        ],
+        "spill_values": [
+          [
+            "服务器节点"
+          ],
+          [
+            "对象存储"
+          ],
+          [
+            "带宽包"
+          ],
+          [
+            "备份空间"
+          ]
+        ]
+      },
+      {
+        "address": "J2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SEQUENCE(3,2,10,5)",
+        "value_type": "number",
+        "value": 10.0,
+        "error_code": null,
+        "display_text": "10",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": true,
+        "spill_range": "J2:K4",
+        "spill_shape": [
+          3,
+          2
+        ],
+        "spill_values": [
+          [
+            10.0,
+            15.0
+          ],
+          [
+            20.0,
+            25.0
+          ],
+          [
+            30.0,
+            35.0
+          ]
+        ]
+      },
+      {
+        "address": "M2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SEQUENCE(3,1,1,1)",
+        "value_type": "number",
+        "value": -2146826243.0,
+        "error_code": null,
+        "display_text": "#溢出!",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ],
+    "post": [
+      {
+        "address": "B2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"C300\",SkuCodes,SkuPrices,\"MISSING\")",
+        "value_type": "number",
+        "value": 88.0,
+        "error_code": null,
+        "display_text": "$88.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B3",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"Z999\",SkuCodes,SkuPrices,\"MISSING\")",
+        "value_type": "string",
+        "value": "MISSING",
+        "error_code": null,
+        "display_text": "MISSING",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B4",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=XLOOKUP(\"对象存储\",SkuNames,SkuCodes,\"NONE\",0,-1)",
+        "value_type": "string",
+        "value": "D400",
+        "error_code": null,
+        "display_text": "D400",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B5",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=VLOOKUP(\"B200\",CatalogTable,3,FALSE)",
+        "value_type": "number",
+        "value": 45.5,
+        "error_code": null,
+        "display_text": "$45.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B6",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=VLOOKUP(\"Z999\",CatalogTable,3,FALSE)",
+        "value_type": "error",
+        "value": "#N/A",
+        "error_code": "#N/A",
+        "display_text": "#N/A",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B7",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=INDEX(SkuNames,MATCH(\"E500\",SkuCodes,0))",
+        "value_type": "string",
+        "value": "备份空间",
+        "error_code": null,
+        "display_text": "备份空间",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "B8",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=INDEX(SkuNames,MATCH(\"Z999\",SkuCodes,0))",
+        "value_type": "error",
+        "value": "#N/A",
+        "error_code": "#N/A",
+        "display_text": "#N/A",
+        "number_format": "G/通用格式",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "D2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=FILTER(SkuCodes,SkuPrices>=50,\"EMPTY\")",
+        "value_type": "string",
+        "value": "A100",
+        "error_code": null,
+        "display_text": "A100",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": true,
+        "spill_range": "D2:D4",
+        "spill_shape": [
+          3,
+          1
+        ],
+        "spill_values": [
+          [
+            "A100"
+          ],
+          [
+            "C300"
+          ],
+          [
+            "D400"
+          ]
+        ]
+      },
+      {
+        "address": "F2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SORT(SkuPrices,1,-1)",
+        "value_type": "number",
+        "value": 120.0,
+        "error_code": null,
+        "display_text": "120",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": true,
+        "spill_range": "F2:F6",
+        "spill_shape": [
+          5,
+          1
+        ],
+        "spill_values": [
+          [
+            120.0
+          ],
+          [
+            99.0
+          ],
+          [
+            88.0
+          ],
+          [
+            45.5
+          ],
+          [
+            30.0
+          ]
+        ]
+      },
+      {
+        "address": "H2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=UNIQUE(SkuNames)",
+        "value_type": "string",
+        "value": "服务器节点",
+        "error_code": null,
+        "display_text": "服务器节点",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": true,
+        "spill_range": "H2:H5",
+        "spill_shape": [
+          4,
+          1
+        ],
+        "spill_values": [
+          [
+            "服务器节点"
+          ],
+          [
+            "对象存储"
+          ],
+          [
+            "带宽包"
+          ],
+          [
+            "备份空间"
+          ]
+        ]
+      },
+      {
+        "address": "J2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SEQUENCE(3,2,10,5)",
+        "value_type": "number",
+        "value": 10.0,
+        "error_code": null,
+        "display_text": "10",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": true,
+        "spill_range": "J2:K4",
+        "spill_shape": [
+          3,
+          2
+        ],
+        "spill_values": [
+          [
+            10.0,
+            15.0
+          ],
+          [
+            20.0,
+            25.0
+          ],
+          [
+            30.0,
+            35.0
+          ]
+        ]
+      },
+      {
+        "address": "M2",
+        "sheet": "LookupDyn",
+        "is_formula": true,
+        "formula": "=SEQUENCE(3,1,1,1)",
+        "value_type": "number",
+        "value": 1.0,
+        "error_code": null,
+        "display_text": "1",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": true,
+        "spill_range": "M2:M4",
+        "spill_shape": [
+          3,
+          1
+        ],
+        "spill_values": [
+          [
+            1.0
+          ],
+          [
+            2.0
+          ],
+          [
+            3.0
+          ]
+        ]
+      }
+    ]
+  },
+  "ref_03_text_date_1900": {
+    "pre": [
+      {
+        "address": "E2",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXT(B4,\"$#,##0.00\")",
+        "value_type": "string",
+        "value": "$1,234.50",
+        "error_code": null,
+        "display_text": "$1,234.50",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E3",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXT(B2,\"yyyy-mm-dd\")",
+        "value_type": "string",
+        "value": "2025-12-31",
+        "error_code": null,
+        "display_text": "2025-12-31",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E4",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXTJOIN(\" / \",TRUE,B5:B7)",
+        "value_type": "string",
+        "value": "北京 / Shanghai",
+        "error_code": null,
+        "display_text": "北京 / Shanghai",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E5",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXTJOIN(\"-\",FALSE,B5:B7)",
+        "value_type": "string",
+        "value": "北京--Shanghai",
+        "error_code": null,
+        "display_text": "北京--Shanghai",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E6",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=DAYS(B2,B1)",
+        "value_type": "number",
+        "value": 700.0,
+        "error_code": null,
+        "display_text": "700",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E7",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=DATEDIF(B1,B2,\"M\")",
+        "value_type": "number",
+        "value": 23.0,
+        "error_code": null,
+        "display_text": "23",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E8",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=EOMONTH(B1,1)",
+        "value_type": "number",
+        "value": 45351.0,
+        "error_code": null,
+        "display_text": "2024-02-29",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E9",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=EOMONTH(B2,1)",
+        "value_type": "number",
+        "value": 46053.0,
+        "error_code": null,
+        "display_text": "2026-01-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E10",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=WORKDAY(DATE(2025,12,30),3,B3:B3)",
+        "value_type": "number",
+        "value": 46027.0,
+        "error_code": null,
+        "display_text": "2026-01-05",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E11",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=NETWORKDAYS(DATE(2025,12,29),DATE(2026,1,5),B3:B3)",
+        "value_type": "number",
+        "value": 5.0,
+        "error_code": null,
+        "display_text": "5",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E12",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=B8",
+        "value_type": "number",
+        "value": 46371.0,
+        "error_code": null,
+        "display_text": "2026-12-15",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ],
+    "post": [
+      {
+        "address": "E2",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXT(B4,\"$#,##0.00\")",
+        "value_type": "string",
+        "value": "$9,876.54",
+        "error_code": null,
+        "display_text": "$9,876.54",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E3",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXT(B2,\"yyyy-mm-dd\")",
+        "value_type": "string",
+        "value": "2026-02-28",
+        "error_code": null,
+        "display_text": "2026-02-28",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E4",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXTJOIN(\" / \",TRUE,B5:B7)",
+        "value_type": "string",
+        "value": "北京 / 深圳 / Shanghai",
+        "error_code": null,
+        "display_text": "北京 / 深圳 / Shanghai",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E5",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=TEXTJOIN(\"-\",FALSE,B5:B7)",
+        "value_type": "string",
+        "value": "北京-深圳-Shanghai",
+        "error_code": null,
+        "display_text": "北京-深圳-Shanghai",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E6",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=DAYS(B2,B1)",
+        "value_type": "number",
+        "value": 759.0,
+        "error_code": null,
+        "display_text": "759",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E7",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=DATEDIF(B1,B2,\"M\")",
+        "value_type": "number",
+        "value": 24.0,
+        "error_code": null,
+        "display_text": "24",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E8",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=EOMONTH(B1,1)",
+        "value_type": "number",
+        "value": 45351.0,
+        "error_code": null,
+        "display_text": "2024-02-29",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E9",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=EOMONTH(B2,1)",
+        "value_type": "number",
+        "value": 46112.0,
+        "error_code": null,
+        "display_text": "2026-03-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E10",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=WORKDAY(DATE(2025,12,30),3,B3:B3)",
+        "value_type": "number",
+        "value": 46027.0,
+        "error_code": null,
+        "display_text": "2026-01-05",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E11",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=NETWORKDAYS(DATE(2025,12,29),DATE(2026,1,5),B3:B3)",
+        "value_type": "number",
+        "value": 5.0,
+        "error_code": null,
+        "display_text": "5",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E12",
+        "sheet": "TextDate1900",
+        "is_formula": true,
+        "formula": "=B8",
+        "value_type": "number",
+        "value": 46371.0,
+        "error_code": null,
+        "display_text": "2026-12-15",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ]
+  },
+  "ref_04_date_1904": {
+    "pre": [
+      {
+        "address": "E2",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=B1",
+        "value_type": "number",
+        "value": 43860.0,
+        "error_code": null,
+        "display_text": "2024-01-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E3",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=EOMONTH(B1,1)",
+        "value_type": "number",
+        "value": 43889.0,
+        "error_code": null,
+        "display_text": "2024-02-29",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E4",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=EOMONTH(B2,1)",
+        "value_type": "number",
+        "value": 44591.0,
+        "error_code": null,
+        "display_text": "2026-01-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E5",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=WORKDAY(B2,2)",
+        "value_type": "number",
+        "value": 44562.0,
+        "error_code": null,
+        "display_text": "2026-01-02",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E6",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=DAYS(B2,B1)",
+        "value_type": "number",
+        "value": 700.0,
+        "error_code": null,
+        "display_text": "700",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E7",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=TEXT(B3,\"yyyy-mm-dd\")",
+        "value_type": "string",
+        "value": "2026-12-15",
+        "error_code": null,
+        "display_text": "2026-12-15",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ],
+    "post": [
+      {
+        "address": "E2",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=B1",
+        "value_type": "number",
+        "value": 44226.0,
+        "error_code": null,
+        "display_text": "2025-01-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E3",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=EOMONTH(B1,1)",
+        "value_type": "number",
+        "value": 44254.0,
+        "error_code": null,
+        "display_text": "2025-02-28",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E4",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=EOMONTH(B2,1)",
+        "value_type": "number",
+        "value": 44591.0,
+        "error_code": null,
+        "display_text": "2026-01-31",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E5",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=WORKDAY(B2,2)",
+        "value_type": "number",
+        "value": 44562.0,
+        "error_code": null,
+        "display_text": "2026-01-02",
+        "number_format": "yyyy-mm-dd",
+        "compare_mode": "date_serial_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E6",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=DAYS(B2,B1)",
+        "value_type": "number",
+        "value": 334.0,
+        "error_code": null,
+        "display_text": "334",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "E7",
+        "sheet": "Date1904",
+        "is_formula": true,
+        "formula": "=TEXT(B3,\"yyyy-mm-dd\")",
+        "value_type": "string",
+        "value": "2026-12-15",
+        "error_code": null,
+        "display_text": "2026-12-15",
+        "number_format": "G/通用格式",
+        "compare_mode": "string_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ]
+  },
+  "ref_05_numeric_financial_composite": {
+    "pre": [
+      {
+        "address": "H2",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(0.1+0.2,2)",
+        "value_type": "number",
+        "value": 0.3,
+        "error_code": null,
+        "display_text": "$0.30",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H3",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(1234.565,2)",
+        "value_type": "number",
+        "value": 1234.57,
+        "error_code": null,
+        "display_text": "$1,234.57",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H4",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(1234.56,-2)",
+        "value_type": "number",
+        "value": 1200.0,
+        "error_code": null,
+        "display_text": "1200",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H5",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=PMT(C2/12,C3*5,C4)",
+        "value_type": "number",
+        "value": -2027.6394288413683,
+        "error_code": null,
+        "display_text": "-$2,027.64",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H6",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=NPV(C2,A3:A6)+A2",
+        "value_type": "number",
+        "value": 3614.2346939735526,
+        "error_code": null,
+        "display_text": "$3,614.23",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H7",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=IRR(A2:A6)",
+        "value_type": "number",
+        "value": 0.2279812928274545,
+        "error_code": null,
+        "display_text": "23%",
+        "number_format": "0%",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H8",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=IRR(B2:B6)",
+        "value_type": "error",
+        "value": "#NUM!",
+        "error_code": "#NUM!",
+        "display_text": "#NUM!",
+        "number_format": "0%",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H9",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=LET(r,C2/12,n,C3*5,p,PMT(r,n,C4),ROUND(ABS(p)*n-C4,2))",
+        "value_type": "number",
+        "value": 21658.37,
+        "error_code": null,
+        "display_text": "$21,658.37",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H10",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=$D2+D$2+$D$2",
+        "value_type": "number",
+        "value": 30.0,
+        "error_code": null,
+        "display_text": "30",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H11",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=$D3+E$2+$D$2",
+        "value_type": "number",
+        "value": 60.0,
+        "error_code": null,
+        "display_text": "60",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H12",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=SUM(LargeRange!B2:B201)",
+        "value_type": "number",
+        "value": 25125.0,
+        "error_code": null,
+        "display_text": "$25,125.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H13",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=LET(s,SUM(LargeRange!B2:B201),IF(s>20000,ROUND(s*0.1,2),0))",
+        "value_type": "number",
+        "value": 2512.5,
+        "error_code": null,
+        "display_text": "$2,512.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ],
+    "post": [
+      {
+        "address": "H2",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(0.1+0.2,2)",
+        "value_type": "number",
+        "value": 0.3,
+        "error_code": null,
+        "display_text": "$0.30",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H3",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(1234.565,2)",
+        "value_type": "number",
+        "value": 1234.57,
+        "error_code": null,
+        "display_text": "$1,234.57",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H4",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=ROUND(1234.56,-2)",
+        "value_type": "number",
+        "value": 1200.0,
+        "error_code": null,
+        "display_text": "1200",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H5",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=PMT(C2/12,C3*5,C4)",
+        "value_type": "number",
+        "value": -1933.2801529427916,
+        "error_code": null,
+        "display_text": "-$1,933.28",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H6",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=NPV(C2,A3:A6)+A2",
+        "value_type": "number",
+        "value": 5147.8154500340315,
+        "error_code": null,
+        "display_text": "$5,147.82",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H7",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=IRR(A2:A6)",
+        "value_type": "number",
+        "value": 0.26260516039430315,
+        "error_code": null,
+        "display_text": "26%",
+        "number_format": "0%",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H8",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=IRR(B2:B6)",
+        "value_type": "error",
+        "value": "#NUM!",
+        "error_code": "#NUM!",
+        "display_text": "#NUM!",
+        "number_format": "0%",
+        "compare_mode": "error_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H9",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=LET(r,C2/12,n,C3*5,p,PMT(r,n,C4),ROUND(ABS(p)*n-C4,2))",
+        "value_type": "number",
+        "value": 15996.81,
+        "error_code": null,
+        "display_text": "$15,996.81",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H10",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=$D2+D$2+$D$2",
+        "value_type": "number",
+        "value": 30.0,
+        "error_code": null,
+        "display_text": "30",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H11",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=$D3+E$2+$D$2",
+        "value_type": "number",
+        "value": 60.0,
+        "error_code": null,
+        "display_text": "60",
+        "number_format": "G/通用格式",
+        "compare_mode": "float_1e9",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H12",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=SUM(LargeRange!B2:B201)",
+        "value_type": "number",
+        "value": 26125.0,
+        "error_code": null,
+        "display_text": "$26,125.00",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      },
+      {
+        "address": "H13",
+        "sheet": "FinComp",
+        "is_formula": true,
+        "formula": "=LET(s,SUM(LargeRange!B2:B201),IF(s>20000,ROUND(s*0.1,2),0))",
+        "value_type": "number",
+        "value": 2612.5,
+        "error_code": null,
+        "display_text": "$2,612.50",
+        "number_format": "$#,##0.00",
+        "compare_mode": "currency_display_exact",
+        "has_spill": false,
+        "spill_range": null,
+        "spill_shape": [
+          1,
+          1
+        ],
+        "spill_values": null
+      }
+    ]
+  },
+  "ref_06_charts_pivot": {
+    "pre": {
+      "chart_types": [
+        "column",
+        "line",
+        "pie"
+      ],
+      "chart_series": [
+        {
+          "value": 300.0,
+          "category": "Compute"
+        },
+        {
+          "value": 150.0,
+          "category": "Storage"
+        },
+        {
+          "value": 120.0,
+          "category": "Network"
+        }
+      ],
+      "pivot_range": "A1:C5",
+      "pivot_rows": [
+        [
+          "行标签",
+          "SumCost",
+          "CountAsset"
+        ],
+        [
+          "Compute",
+          300.0,
+          2.0
+        ],
+        [
+          "Network",
+          120.0,
+          2.0
+        ],
+        [
+          "Storage",
+          150.0,
+          2.0
+        ],
+        [
+          "总计",
+          570.0,
+          6.0
+        ]
+      ]
+    },
+    "post": {
+      "chart_types": [
+        "column",
+        "line",
+        "pie"
+      ],
+      "chart_series": [
+        {
+          "value": 400.0,
+          "category": "Compute"
+        },
+        {
+          "value": 200.0,
+          "category": "Storage"
+        },
+        {
+          "value": 70.0,
+          "category": "Network"
+        }
+      ],
+      "pivot_range": "A1:C5",
+      "pivot_rows": [
+        [
+          "行标签",
+          "SumCost",
+          "CountAsset"
+        ],
+        [
+          "Compute",
+          400.0,
+          2.0
+        ],
+        [
+          "Network",
+          70.0,
+          1.0
+        ],
+        [
+          "Storage",
+          200.0,
+          3.0
+        ],
+        [
+          "总计",
+          670.0,
+          6.0
+        ]
+      ]
+    }
+  }
+}

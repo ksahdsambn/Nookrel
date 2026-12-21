@@ -1,0 +1,34 @@
+services:
+  nookrel:
+    image: ${NOOKREL_IMAGE:-nookrel:0.1.0}
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${NOOKREL_HOST_PORT:-8080}:8080"
+    environment:
+      NOOKREL_LISTEN_ADDR: "0.0.0.0:8080"
+      NOOKREL_EXTERNAL_URL: "${NOOKREL_EXTERNAL_URL:-http://127.0.0.1:8080}"
+      NOOKREL_DATA_DIR: "/var/lib/nookrel/data"
+      NOOKREL_BACKUP_DIR: "/var/lib/nookrel/backups"
+      NOOKREL_MASTER_KEY_FILE: "/etc/nookrel/master.key"
+      NOOKREL_BACKUP_KEY_FILE: "/etc/nookrel/backup.key"
+      NOOKREL_ENV: "${NOOKREL_ENV:-production}"
+      NOOKREL_INSTANCE_ID: "${NOOKREL_INSTANCE_ID:-nookrel-container}"
+      NOOKREL_OWNER_INIT_TOKEN: "${NOOKREL_OWNER_INIT_TOKEN:-}"
+      NOOKREL_ALLOW_FIRST_INIT: "${NOOKREL_ALLOW_FIRST_INIT:-false}"
+    volumes:
+      - nookrel_data:/var/lib/nookrel/data
+      - nookrel_backups:/var/lib/nookrel/backups
+      - ./master.key:/etc/nookrel/master.key:ro
+      - ./backup.key:/etc/nookrel/backup.key:ro
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    restart: unless-stopped
+
+volumes:
+  nookrel_data:
+  nookrel_backups:

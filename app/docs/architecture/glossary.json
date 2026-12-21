@@ -1,0 +1,1000 @@
+{
+  "schema": "nookrel-glossary/1",
+  "accessed": "2026-12-13",
+  "source": "简体中文为 PRD 原文术语；英文对应词由翻译子智能体生成，经一次歧义复核（项目外成员、投递、交付）与一次编辑语境界定（撤销、恢复）。",
+  "rules": [
+    "同一简体中文术语只对应一个英文标签，同一英文标签只对应一个简体中文术语",
+    "四个主导航的英文名称顺序、含义和数量与简体中文一致",
+    "界面标签用句首大写；资源标识、接口字段、状态值与错误码不翻译"
+  ],
+  "terms": [
+    {
+      "id": "t001",
+      "zh-CN": "项目",
+      "en": "Project",
+      "nav": true
+    },
+    {
+      "id": "t002",
+      "zh-CN": "进展",
+      "en": "Progress",
+      "nav": true
+    },
+    {
+      "id": "t003",
+      "zh-CN": "动态",
+      "en": "Activity",
+      "nav": true
+    },
+    {
+      "id": "t004",
+      "zh-CN": "我自己",
+      "en": "Me",
+      "nav": true
+    },
+    {
+      "id": "t005",
+      "zh-CN": "根团队",
+      "en": "Root team"
+    },
+    {
+      "id": "t006",
+      "zh-CN": "成员",
+      "en": "Member"
+    },
+    {
+      "id": "t007",
+      "zh-CN": "角色",
+      "en": "Role"
+    },
+    {
+      "id": "t008",
+      "zh-CN": "根管理员",
+      "en": "Root admin"
+    },
+    {
+      "id": "t009",
+      "zh-CN": "项目管理员",
+      "en": "Project admin"
+    },
+    {
+      "id": "t010",
+      "zh-CN": "编辑者",
+      "en": "Editor"
+    },
+    {
+      "id": "t011",
+      "zh-CN": "查看者",
+      "en": "Viewer"
+    },
+    {
+      "id": "t012",
+      "zh-CN": "项目外成员",
+      "en": "Outside member",
+      "note": "团队中不在本项目内的成员；备选 Non-project member"
+    },
+    {
+      "id": "t013",
+      "zh-CN": "Agent",
+      "en": "Agent"
+    },
+    {
+      "id": "t014",
+      "zh-CN": "责任人",
+      "en": "Owner",
+      "note": "对 Agent 负责的人"
+    },
+    {
+      "id": "t015",
+      "zh-CN": "主体",
+      "en": "Principal"
+    },
+    {
+      "id": "t016",
+      "zh-CN": "会话",
+      "en": "Session"
+    },
+    {
+      "id": "t017",
+      "zh-CN": "凭据",
+      "en": "Credentials"
+    },
+    {
+      "id": "t018",
+      "zh-CN": "授权",
+      "en": "Authorization"
+    },
+    {
+      "id": "t019",
+      "zh-CN": "邀请",
+      "en": "Invitation"
+    },
+    {
+      "id": "t020",
+      "zh-CN": "令牌",
+      "en": "Token",
+      "note": "访问令牌"
+    },
+    {
+      "id": "t021",
+      "zh-CN": "密钥",
+      "en": "Secret key"
+    },
+    {
+      "id": "t022",
+      "zh-CN": "通道",
+      "en": "Channel"
+    },
+    {
+      "id": "t023",
+      "zh-CN": "委托范围",
+      "en": "Delegated scope"
+    },
+    {
+      "id": "t024",
+      "zh-CN": "任务",
+      "en": "Task"
+    },
+    {
+      "id": "t025",
+      "zh-CN": "子任务",
+      "en": "Subtask"
+    },
+    {
+      "id": "t026",
+      "zh-CN": "里程碑",
+      "en": "Milestone"
+    },
+    {
+      "id": "t027",
+      "zh-CN": "清单",
+      "en": "Task list"
+    },
+    {
+      "id": "t028",
+      "zh-CN": "交付物",
+      "en": "Deliverable"
+    },
+    {
+      "id": "t029",
+      "zh-CN": "依赖",
+      "en": "Dependency"
+    },
+    {
+      "id": "t030",
+      "zh-CN": "提醒",
+      "en": "Reminder"
+    },
+    {
+      "id": "t031",
+      "zh-CN": "评论",
+      "en": "Comment"
+    },
+    {
+      "id": "t032",
+      "zh-CN": "回复",
+      "en": "Reply"
+    },
+    {
+      "id": "t033",
+      "zh-CN": "提及",
+      "en": "Mention"
+    },
+    {
+      "id": "t034",
+      "zh-CN": "标签",
+      "en": "Tag"
+    },
+    {
+      "id": "t035",
+      "zh-CN": "看板",
+      "en": "Board",
+      "note": "看板"
+    },
+    {
+      "id": "t036",
+      "zh-CN": "日历",
+      "en": "Calendar"
+    },
+    {
+      "id": "t037",
+      "zh-CN": "重复任务",
+      "en": "Recurring task"
+    },
+    {
+      "id": "t038",
+      "zh-CN": "批量指派",
+      "en": "Bulk assign"
+    },
+    {
+      "id": "t039",
+      "zh-CN": "文档",
+      "en": "Document"
+    },
+    {
+      "id": "t040",
+      "zh-CN": "文件夹",
+      "en": "Folder"
+    },
+    {
+      "id": "t041",
+      "zh-CN": "模板",
+      "en": "Template"
+    },
+    {
+      "id": "t042",
+      "zh-CN": "置顶",
+      "en": "Pin"
+    },
+    {
+      "id": "t043",
+      "zh-CN": "收藏",
+      "en": "Favorite"
+    },
+    {
+      "id": "t044",
+      "zh-CN": "星标",
+      "en": "Star"
+    },
+    {
+      "id": "t045",
+      "zh-CN": "最近访问",
+      "en": "Recently visited"
+    },
+    {
+      "id": "t046",
+      "zh-CN": "最近使用",
+      "en": "Recently used"
+    },
+    {
+      "id": "t047",
+      "zh-CN": "全部项目",
+      "en": "All projects"
+    },
+    {
+      "id": "t048",
+      "zh-CN": "内部链接",
+      "en": "Internal link"
+    },
+    {
+      "id": "t049",
+      "zh-CN": "反向引用",
+      "en": "Backlink"
+    },
+    {
+      "id": "t050",
+      "zh-CN": "段落评论",
+      "en": "Paragraph comment"
+    },
+    {
+      "id": "t051",
+      "zh-CN": "块",
+      "en": "Block"
+    },
+    {
+      "id": "t052",
+      "zh-CN": "斜杠菜单",
+      "en": "Slash menu"
+    },
+    {
+      "id": "t053",
+      "zh-CN": "数据表",
+      "en": "Data table"
+    },
+    {
+      "id": "t054",
+      "zh-CN": "记录",
+      "en": "Record"
+    },
+    {
+      "id": "t055",
+      "zh-CN": "字段",
+      "en": "Field"
+    },
+    {
+      "id": "t056",
+      "zh-CN": "视图",
+      "en": "View"
+    },
+    {
+      "id": "t057",
+      "zh-CN": "选项",
+      "en": "Option"
+    },
+    {
+      "id": "t058",
+      "zh-CN": "关联",
+      "en": "Relation",
+      "note": "记录之间的关联"
+    },
+    {
+      "id": "t059",
+      "zh-CN": "查找引用",
+      "en": "Lookup"
+    },
+    {
+      "id": "t060",
+      "zh-CN": "汇总",
+      "en": "Rollup"
+    },
+    {
+      "id": "t061",
+      "zh-CN": "公式",
+      "en": "Formula"
+    },
+    {
+      "id": "t062",
+      "zh-CN": "自动编号",
+      "en": "Auto number"
+    },
+    {
+      "id": "t063",
+      "zh-CN": "主显示字段",
+      "en": "Primary display field"
+    },
+    {
+      "id": "t064",
+      "zh-CN": "唯一",
+      "en": "Unique"
+    },
+    {
+      "id": "t065",
+      "zh-CN": "工作簿",
+      "en": "Workbook"
+    },
+    {
+      "id": "t066",
+      "zh-CN": "工作表",
+      "en": "Worksheet"
+    },
+    {
+      "id": "t067",
+      "zh-CN": "命名区域",
+      "en": "Named range"
+    },
+    {
+      "id": "t068",
+      "zh-CN": "命名快照",
+      "en": "Named snapshot"
+    },
+    {
+      "id": "t069",
+      "zh-CN": "批次",
+      "en": "Batch"
+    },
+    {
+      "id": "t070",
+      "zh-CN": "编辑权",
+      "en": "Edit lease"
+    },
+    {
+      "id": "t071",
+      "zh-CN": "单编辑权",
+      "en": "Single-editor lease"
+    },
+    {
+      "id": "t072",
+      "zh-CN": "接管",
+      "en": "Take over"
+    },
+    {
+      "id": "t073",
+      "zh-CN": "版本",
+      "en": "Version"
+    },
+    {
+      "id": "t074",
+      "zh-CN": "快照",
+      "en": "Snapshot"
+    },
+    {
+      "id": "t075",
+      "zh-CN": "草稿",
+      "en": "Draft"
+    },
+    {
+      "id": "t076",
+      "zh-CN": "回收站",
+      "en": "Recycle bin"
+    },
+    {
+      "id": "t077",
+      "zh-CN": "恢复",
+      "en": "Restore"
+    },
+    {
+      "id": "t078",
+      "zh-CN": "引用",
+      "en": "Reference"
+    },
+    {
+      "id": "t079",
+      "zh-CN": "实时引用",
+      "en": "Live reference"
+    },
+    {
+      "id": "t080",
+      "zh-CN": "固定版本快照",
+      "en": "Pinned version snapshot"
+    },
+    {
+      "id": "t081",
+      "zh-CN": "来源已更新",
+      "en": "Source updated"
+    },
+    {
+      "id": "t082",
+      "zh-CN": "附件",
+      "en": "Attachment"
+    },
+    {
+      "id": "t083",
+      "zh-CN": "原件",
+      "en": "Original"
+    },
+    {
+      "id": "t084",
+      "zh-CN": "文件中心",
+      "en": "File center"
+    },
+    {
+      "id": "t085",
+      "zh-CN": "全文搜索",
+      "en": "Full-text search"
+    },
+    {
+      "id": "t086",
+      "zh-CN": "导入",
+      "en": "Import"
+    },
+    {
+      "id": "t087",
+      "zh-CN": "导出",
+      "en": "Export"
+    },
+    {
+      "id": "t088",
+      "zh-CN": "导入导出报告",
+      "en": "Import and export report"
+    },
+    {
+      "id": "t089",
+      "zh-CN": "兼容清单",
+      "en": "Compatibility list"
+    },
+    {
+      "id": "t090",
+      "zh-CN": "自动化",
+      "en": "Automation"
+    },
+    {
+      "id": "t091",
+      "zh-CN": "作业",
+      "en": "Job"
+    },
+    {
+      "id": "t092",
+      "zh-CN": "作业队列",
+      "en": "Job queue"
+    },
+    {
+      "id": "t093",
+      "zh-CN": "无交互作业",
+      "en": "Unattended job"
+    },
+    {
+      "id": "t094",
+      "zh-CN": "投递",
+      "en": "Dispatch",
+      "note": "事件投递给消费者"
+    },
+    {
+      "id": "t095",
+      "zh-CN": "死信",
+      "en": "Dead letter"
+    },
+    {
+      "id": "t096",
+      "zh-CN": "重试",
+      "en": "Retry"
+    },
+    {
+      "id": "t097",
+      "zh-CN": "租约",
+      "en": "Lease"
+    },
+    {
+      "id": "t098",
+      "zh-CN": "幂等",
+      "en": "Idempotency"
+    },
+    {
+      "id": "t099",
+      "zh-CN": "退避",
+      "en": "Backoff"
+    },
+    {
+      "id": "t100",
+      "zh-CN": "检查点",
+      "en": "Checkpoint"
+    },
+    {
+      "id": "t101",
+      "zh-CN": "变更计划",
+      "en": "Change plan"
+    },
+    {
+      "id": "t102",
+      "zh-CN": "审批",
+      "en": "Approval"
+    },
+    {
+      "id": "t103",
+      "zh-CN": "确认",
+      "en": "Confirm"
+    },
+    {
+      "id": "t104",
+      "zh-CN": "撤销",
+      "en": "Revoke",
+      "note": "撤销授权或令牌"
+    },
+    {
+      "id": "t105",
+      "zh-CN": "撤权",
+      "en": "Revoke access"
+    },
+    {
+      "id": "t106",
+      "zh-CN": "暂停",
+      "en": "Pause"
+    },
+    {
+      "id": "t107",
+      "zh-CN": "模型",
+      "en": "Model"
+    },
+    {
+      "id": "t108",
+      "zh-CN": "提示",
+      "en": "Prompt"
+    },
+    {
+      "id": "t109",
+      "zh-CN": "用量上限",
+      "en": "Usage limit"
+    },
+    {
+      "id": "t110",
+      "zh-CN": "上下文",
+      "en": "Context"
+    },
+    {
+      "id": "t111",
+      "zh-CN": "变更前后差异",
+      "en": "Before and after diff"
+    },
+    {
+      "id": "t112",
+      "zh-CN": "来源",
+      "en": "Source"
+    },
+    {
+      "id": "t113",
+      "zh-CN": "会议纪要",
+      "en": "Meeting minutes"
+    },
+    {
+      "id": "t114",
+      "zh-CN": "MCP 工具",
+      "en": "MCP tool"
+    },
+    {
+      "id": "t115",
+      "zh-CN": "接口字段",
+      "en": "API field"
+    },
+    {
+      "id": "t116",
+      "zh-CN": "状态值",
+      "en": "Status value"
+    },
+    {
+      "id": "t117",
+      "zh-CN": "错误码",
+      "en": "Error code"
+    },
+    {
+      "id": "t118",
+      "zh-CN": "审计",
+      "en": "Audit"
+    },
+    {
+      "id": "t119",
+      "zh-CN": "通知",
+      "en": "Notification"
+    },
+    {
+      "id": "t120",
+      "zh-CN": "已读",
+      "en": "Mark as read"
+    },
+    {
+      "id": "t121",
+      "zh-CN": "静音",
+      "en": "Mute"
+    },
+    {
+      "id": "t122",
+      "zh-CN": "个人工作台",
+      "en": "Personal workbench"
+    },
+    {
+      "id": "t123",
+      "zh-CN": "头像菜单",
+      "en": "Avatar menu"
+    },
+    {
+      "id": "t124",
+      "zh-CN": "个人设置",
+      "en": "Personal settings"
+    },
+    {
+      "id": "t125",
+      "zh-CN": "访客",
+      "en": "Visitor"
+    },
+    {
+      "id": "t126",
+      "zh-CN": "偏好",
+      "en": "Preferences"
+    },
+    {
+      "id": "t127",
+      "zh-CN": "简体中文",
+      "en": "Simplified Chinese"
+    },
+    {
+      "id": "t128",
+      "zh-CN": "英语",
+      "en": "English"
+    },
+    {
+      "id": "t129",
+      "zh-CN": "校验",
+      "en": "Validation"
+    },
+    {
+      "id": "t130",
+      "zh-CN": "空态",
+      "en": "Empty state"
+    },
+    {
+      "id": "t131",
+      "zh-CN": "快捷键说明",
+      "en": "Keyboard shortcuts"
+    },
+    {
+      "id": "t132",
+      "zh-CN": "无障碍标签",
+      "en": "Accessibility label"
+    },
+    {
+      "id": "t133",
+      "zh-CN": "运行状态",
+      "en": "Runtime status"
+    },
+    {
+      "id": "t134",
+      "zh-CN": "AI 操作",
+      "en": "AI action"
+    },
+    {
+      "id": "t135",
+      "zh-CN": "下载报告",
+      "en": "Download report"
+    },
+    {
+      "id": "t136",
+      "zh-CN": "第三方编辑器",
+      "en": "Third-party editor"
+    },
+    {
+      "id": "t137",
+      "zh-CN": "辅助技术",
+      "en": "Assistive technology"
+    },
+    {
+      "id": "t138",
+      "zh-CN": "备份",
+      "en": "Backup"
+    },
+    {
+      "id": "t139",
+      "zh-CN": "恢复点",
+      "en": "Restore point"
+    },
+    {
+      "id": "t140",
+      "zh-CN": "校验清单",
+      "en": "Checksum manifest"
+    },
+    {
+      "id": "t141",
+      "zh-CN": "数据迁移",
+      "en": "Data migration"
+    },
+    {
+      "id": "t142",
+      "zh-CN": "版本化迁移",
+      "en": "Schema migration"
+    },
+    {
+      "id": "t143",
+      "zh-CN": "升级",
+      "en": "Upgrade"
+    },
+    {
+      "id": "t144",
+      "zh-CN": "回退",
+      "en": "Roll back"
+    },
+    {
+      "id": "t145",
+      "zh-CN": "初始化",
+      "en": "Initialization"
+    },
+    {
+      "id": "t146",
+      "zh-CN": "实例",
+      "en": "Instance"
+    },
+    {
+      "id": "t147",
+      "zh-CN": "本地卷",
+      "en": "Local volume"
+    },
+    {
+      "id": "t148",
+      "zh-CN": "配置",
+      "en": "Configuration"
+    },
+    {
+      "id": "t149",
+      "zh-CN": "限额",
+      "en": "Quota"
+    },
+    {
+      "id": "t150",
+      "zh-CN": "限流",
+      "en": "Rate limiting"
+    },
+    {
+      "id": "t151",
+      "zh-CN": "就绪",
+      "en": "Ready"
+    },
+    {
+      "id": "t152",
+      "zh-CN": "存活",
+      "en": "Alive"
+    },
+    {
+      "id": "t153",
+      "zh-CN": "优雅停止",
+      "en": "Graceful stop"
+    },
+    {
+      "id": "t154",
+      "zh-CN": "只读",
+      "en": "Read-only"
+    },
+    {
+      "id": "t155",
+      "zh-CN": "敏感字段",
+      "en": "Sensitive field"
+    },
+    {
+      "id": "t156",
+      "zh-CN": "主页",
+      "en": "Home"
+    },
+    {
+      "id": "t157",
+      "zh-CN": "主页模块",
+      "en": "Home module"
+    },
+    {
+      "id": "t158",
+      "zh-CN": "交付",
+      "en": "Delivery",
+      "note": "把完成的工作交给用户"
+    },
+    {
+      "id": "t159",
+      "zh-CN": "验收",
+      "en": "Acceptance"
+    },
+    {
+      "id": "t160",
+      "zh-CN": "追踪标识",
+      "en": "Trace ID"
+    },
+    {
+      "id": "t161",
+      "zh-CN": "重新认证",
+      "en": "Re-authenticate"
+    },
+    {
+      "id": "t162",
+      "zh-CN": "保存",
+      "en": "Save"
+    },
+    {
+      "id": "t163",
+      "zh-CN": "取消",
+      "en": "Cancel"
+    },
+    {
+      "id": "t164",
+      "zh-CN": "删除",
+      "en": "Delete"
+    },
+    {
+      "id": "t165",
+      "zh-CN": "重命名",
+      "en": "Rename"
+    },
+    {
+      "id": "t166",
+      "zh-CN": "复制",
+      "en": "Duplicate"
+    },
+    {
+      "id": "t167",
+      "zh-CN": "移动",
+      "en": "Move"
+    },
+    {
+      "id": "t168",
+      "zh-CN": "搜索",
+      "en": "Search"
+    },
+    {
+      "id": "t169",
+      "zh-CN": "筛选",
+      "en": "Filter"
+    },
+    {
+      "id": "t170",
+      "zh-CN": "排序",
+      "en": "Sort"
+    },
+    {
+      "id": "t171",
+      "zh-CN": "分组",
+      "en": "Group by"
+    },
+    {
+      "id": "t172",
+      "zh-CN": "冻结",
+      "en": "Freeze"
+    },
+    {
+      "id": "t173",
+      "zh-CN": "撤销（编辑）",
+      "en": "Undo",
+      "note": "编辑语境"
+    },
+    {
+      "id": "t174",
+      "zh-CN": "恢复（编辑）",
+      "en": "Redo",
+      "note": "编辑语境"
+    },
+    {
+      "id": "t175",
+      "zh-CN": "保存中",
+      "en": "Saving"
+    },
+    {
+      "id": "t176",
+      "zh-CN": "已保存",
+      "en": "Saved"
+    },
+    {
+      "id": "t177",
+      "zh-CN": "未保存",
+      "en": "Unsaved"
+    },
+    {
+      "id": "t178",
+      "zh-CN": "连接中断",
+      "en": "Connection lost"
+    },
+    {
+      "id": "t179",
+      "zh-CN": "重连",
+      "en": "Reconnect"
+    },
+    {
+      "id": "t180",
+      "zh-CN": "登录",
+      "en": "Sign in"
+    },
+    {
+      "id": "t181",
+      "zh-CN": "退出",
+      "en": "Sign out"
+    },
+    {
+      "id": "t182",
+      "zh-CN": "找回",
+      "en": "Account recovery"
+    },
+    {
+      "id": "t183",
+      "zh-CN": "临时密码",
+      "en": "Temporary password"
+    },
+    {
+      "id": "t184",
+      "zh-CN": "修改密码",
+      "en": "Change password"
+    },
+    {
+      "id": "t185",
+      "zh-CN": "设备管理",
+      "en": "Device management"
+    },
+    {
+      "id": "t186",
+      "zh-CN": "公开注册",
+      "en": "Public sign-up"
+    },
+    {
+      "id": "t187",
+      "zh-CN": "实例标识",
+      "en": "Instance ID"
+    },
+    {
+      "id": "t188",
+      "zh-CN": "资源",
+      "en": "Resource"
+    },
+    {
+      "id": "t189",
+      "zh-CN": "工作表标签",
+      "en": "Sheet tab"
+    },
+    {
+      "id": "t190",
+      "zh-CN": "只读计算列",
+      "en": "Read-only computed column"
+    },
+    {
+      "id": "t191",
+      "zh-CN": "条件着色",
+      "en": "Conditional coloring"
+    },
+    {
+      "id": "t192",
+      "zh-CN": "批量更新",
+      "en": "Bulk update"
+    },
+    {
+      "id": "t193",
+      "zh-CN": "隐藏列",
+      "en": "Hidden column"
+    },
+    {
+      "id": "t194",
+      "zh-CN": "类型转换",
+      "en": "Type conversion"
+    }
+  ],
+  "prd_clauses": [
+    "§15/15.3#2",
+    "§02/2.3#2"
+  ]
+}
