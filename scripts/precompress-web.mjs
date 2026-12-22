@@ -28,7 +28,14 @@ function contentType(rel) {
   if (rel.endsWith(".js")) return "application/javascript; charset=utf-8";
   if (rel.endsWith(".css")) return "text/css; charset=utf-8";
   if (rel.endsWith(".json")) return "application/json; charset=utf-8";
+  if (rel.endsWith(".webmanifest")) return "application/manifest+json; charset=utf-8";
   if (rel.endsWith(".svg")) return "image/svg+xml";
+  if (rel.endsWith(".png")) return "image/png";
+  if (rel.endsWith(".ico")) return "image/x-icon";
+  if (rel.endsWith(".jpg") || rel.endsWith(".jpeg")) return "image/jpeg";
+  if (rel.endsWith(".webp")) return "image/webp";
+  if (rel.endsWith(".txt")) return "text/plain; charset=utf-8";
+  if (rel.endsWith(".xml")) return "application/xml; charset=utf-8";
   if (rel.endsWith(".wasm")) return "application/wasm";
   return "application/octet-stream";
 }

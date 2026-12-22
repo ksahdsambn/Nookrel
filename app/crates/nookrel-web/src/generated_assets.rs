@@ -11,6 +11,26 @@ pub struct EmbeddedAsset {
 
 pub const ASSETS: &[EmbeddedAsset] = &[
     EmbeddedAsset {
+        path: "/apple-touch-icon.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "apple-touch-icon.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "apple-touch-icon.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "apple-touch-icon.png.gz"
+        )),
+    },
+    EmbeddedAsset {
         path: "/assets/ActivityView-BXDkWE0n.css",
         content_type: "text/css; charset=utf-8",
         fingerprinted: true,
@@ -2011,6 +2031,146 @@ pub const ASSETS: &[EmbeddedAsset] = &[
         )),
     },
     EmbeddedAsset {
+        path: "/favicon-16x16.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-16x16.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-16x16.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-16x16.png.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/favicon-32x32.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-32x32.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-32x32.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon-32x32.png.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/favicon.ico",
+        content_type: "image/x-icon",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.ico"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.ico.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.ico.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/favicon.svg",
+        content_type: "image/svg+xml",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.svg"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.svg.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "favicon.svg.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/icon-192.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-192.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-192.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-192.png.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/icon-512.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-512.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-512.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-512.png.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/icon-maskable-512.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-maskable-512.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-maskable-512.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "icon-maskable-512.png.gz"
+        )),
+    },
+    EmbeddedAsset {
         path: "/index.html",
         content_type: "text/html; charset=utf-8",
         fingerprinted: false,
@@ -2031,6 +2191,26 @@ pub const ASSETS: &[EmbeddedAsset] = &[
         )),
     },
     EmbeddedAsset {
+        path: "/logo.svg",
+        content_type: "image/svg+xml",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "logo.svg"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "logo.svg.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "logo.svg.gz"
+        )),
+    },
+    EmbeddedAsset {
         path: "/nookrel_domain.wasm",
         content_type: "application/wasm",
         fingerprinted: false,
@@ -2048,6 +2228,66 @@ pub const ASSETS: &[EmbeddedAsset] = &[
             env!("CARGO_MANIFEST_DIR"),
             "/embedded/",
             "nookrel_domain.wasm.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/og-image.png",
+        content_type: "image/png",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "og-image.png"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "og-image.png.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "og-image.png.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/robots.txt",
+        content_type: "text/plain; charset=utf-8",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "robots.txt"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "robots.txt.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "robots.txt.gz"
+        )),
+    },
+    EmbeddedAsset {
+        path: "/site.webmanifest",
+        content_type: "application/manifest+json; charset=utf-8",
+        fingerprinted: false,
+        raw: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "site.webmanifest"
+        )),
+        br: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "site.webmanifest.br"
+        )),
+        gz: include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/embedded/",
+            "site.webmanifest.gz"
         )),
     },
 ];

@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-adapters"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "aws-lc-rs",
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-contracts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "icu",
  "serde",
@@ -1551,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-domain"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "blake3",
@@ -1565,7 +1565,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "nookrel-adapters",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-web"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "axum-extra",

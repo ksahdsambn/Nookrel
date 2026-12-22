@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://very-tobi-my-project-2026-948d8182.koyeb.app" target="_blank"><img src="https://img.shields.io/badge/Demo-Live%20Preview-38bdf8.svg" alt="Live Demo" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-2dd4bf.svg" alt="License: AGPL-3.0" /></a>
   <a href="https://github.com/ksahdsambn/Nookrel/actions"><img src="https://img.shields.io/badge/CI-Rust%20%7C%20Svelte%205-38bdf8.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Docker-AMD64%20%7C%20ARM64-0ea5e9.svg" alt="Docker AMD64 | ARM64" />
@@ -23,6 +24,18 @@
 **A place for every project. Your projects. Your workspace. Your data.**
 
 Nookrel 是一个基于 **Rust + Svelte 5** 从零实现的**自托管单进程项目协作工作区**（开源协议：**GNU AGPL-3.0**）。单个可执行文件内嵌前端资源、运行一个常驻进程、监听一个端口、使用单一 SQLite（WAL + FTS5）主库与本地数据目录，**零外部数据库/缓存/消息队列依赖**。支持 **Linux VPS 原生单二进制（`systemd`）** 与 **Docker 单容器**（均支持 AMD64 / ARM64），原生完整支持**简体中文**与**英语**。
+
+## 在线演示（Live Demo）
+
+无需部署即可直接体验 Nookrel 的 **iOS 26 Liquid Glass** 工作台与全部核心功能：
+
+| 项目 | 信息 |
+| --- | --- |
+| 演示地址 | [https://very-tobi-my-project-2026-948d8182.koyeb.app](https://very-tobi-my-project-2026-948d8182.koyeb.app) |
+| 用户名 | `nookrel` |
+| 密码 | `nookrel@admin` |
+
+> 公共演示环境仅用于体验，请勿上传任何敏感或私密数据；演示数据可能会被定期重置。
 
 ## 核心特性
 
@@ -116,6 +129,18 @@ cd app && cargo build --release --locked --bin nookrel
 **A place for every project. Your projects. Your workspace. Your data.**
 
 Nookrel is a **self-hosted, single-process project collaboration workspace** built from scratch in **Rust + Svelte 5** (**GNU AGPL-3.0**). A single binary embeds the compiled frontend, runs one resident process, listens on one port, and stores data in a single SQLite (WAL + FTS5) database plus a local data directory — with **zero external database, cache, or queue services required**. It ships for both **Linux VPS native binary (`systemd`)** and **Docker single-container** (AMD64 & ARM64), with full first-class **Simplified Chinese (`zh-CN`)** and **English (`en`)** localization.
+
+## Live Demo
+
+Try Nookrel's **iOS 26 Liquid Glass** workspace directly in your browser without deploying:
+
+| Field | Value |
+| --- | --- |
+| Demo URL | [https://very-tobi-my-project-2026-948d8182.koyeb.app](https://very-tobi-my-project-2026-948d8182.koyeb.app) |
+| Username | `nookrel` |
+| Password | `nookrel@admin` |
+
+> This is a shared public demo instance — please do not upload sensitive or private data. Demo data may be reset periodically.
 
 ## Key Features
 

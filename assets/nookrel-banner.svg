@@ -1,110 +1,164 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-labelledby="title desc">
   <title id="title">Nookrel — Self-Hosted Single-Process Project Workspace</title>
-  <desc id="desc">A place for every project. Your projects. Your workspace. Your data. Rust + Svelte 5 + SQLite WAL.</desc>
+  <desc id="desc">A place for every project. Your projects. Your workspace. Your data. iOS 26 Liquid Glass UI · Rust + Svelte 5 + SQLite WAL.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1220"/>
-      <stop offset="55%" stop-color="#111c32"/>
-      <stop offset="100%" stop-color="#0f2933"/>
+      <stop offset="0%" stop-color="#070b14"/>
+      <stop offset="50%" stop-color="#0b1528"/>
+      <stop offset="100%" stop-color="#081f29"/>
     </linearGradient>
-    <radialGradient id="glow1" cx="0.18" cy="0.22" r="0.55">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+    <radialGradient id="glow1" cx="0.16" cy="0.2" r="0.55">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/>
       <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glow2" cx="0.88" cy="0.78" r="0.5">
-      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.22"/>
+    <radialGradient id="glow2" cx="0.86" cy="0.78" r="0.5">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.26"/>
       <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow3" cx="0.62" cy="0.12" r="0.45">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow4" cx="0.35" cy="0.92" r="0.36">
+      <stop offset="0%" stop-color="#ec4899" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ec4899" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#2dd4bf"/>
+      <stop offset="55%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="glassPane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#cbd5e1" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="glassRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="aiBtn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.9"/>
     </linearGradient>
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
     </pattern>
+    <clipPath id="outer">
+      <rect width="1280" height="400" rx="24"/>
+    </clipPath>
   </defs>
 
-  <rect width="1280" height="380" rx="20" fill="url(#bg)"/>
-  <rect width="1280" height="380" rx="20" fill="url(#grid)"/>
-  <rect width="1280" height="380" rx="20" fill="url(#glow1)"/>
-  <rect width="1280" height="380" rx="20" fill="url(#glow2)"/>
-  <rect x="0.5" y="0.5" width="1279" height="379" rx="19.5" fill="none" stroke="#ffffff" stroke-opacity="0.09"/>
+  <g clip-path="url(#outer)">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <rect width="1280" height="400" fill="url(#grid)"/>
+    <rect width="1280" height="400" fill="url(#glow1)"/>
+    <rect width="1280" height="400" fill="url(#glow2)"/>
+    <rect width="1280" height="400" fill="url(#glow3)"/>
+    <rect width="1280" height="400" fill="url(#glow4)"/>
 
-  <!-- Brand mark -->
-  <g transform="translate(88, 92)">
-    <rect width="68" height="68" rx="16" fill="url(#accent)"/>
-    <path d="M21 49V19h8l18 22V19h8v30h-8L29 27v22h-8z" fill="#0b1220"/>
+    <!-- Floating Liquid Glass UI preview (right) -->
+    <g transform="translate(760, 56)">
+      <!-- Main preview window -->
+      <rect width="468" height="296" rx="22" fill="url(#glassPane)" stroke="url(#glassRim)" stroke-width="1.2"/>
+      <line x1="20" y1="1" x2="448" y2="1" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>
+
+      <!-- Floating pill topbar -->
+      <rect x="18" y="16" width="432" height="36" rx="18" fill="#0f172a" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.14"/>
+      <rect x="28" y="25" width="18" height="18" rx="5" fill="url(#accent)"/>
+      <rect x="66" y="23" width="54" height="22" rx="11" fill="url(#accent)"/>
+      <rect x="128" y="29" width="32" height="10" rx="5" fill="#94a3b8" fill-opacity="0.35"/>
+      <rect x="170" y="29" width="32" height="10" rx="5" fill="#94a3b8" fill-opacity="0.28"/>
+      <rect x="358" y="23" width="60" height="22" rx="11" fill="url(#aiBtn)"/>
+      <circle cx="432" cy="34" r="10" fill="#38bdf8" fill-opacity="0.85"/>
+
+      <!-- Project cards row -->
+      <g transform="translate(18, 70)">
+        <rect width="136" height="104" rx="14" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.13"/>
+        <circle cx="20" cy="22" r="8" fill="#38bdf8" fill-opacity="0.3"/>
+        <circle cx="20" cy="22" r="3.5" fill="#38bdf8"/>
+        <rect x="36" y="17" width="76" height="9" rx="4.5" fill="#f1f5f9" fill-opacity="0.82"/>
+        <rect x="14" y="42" width="104" height="6" rx="3" fill="#94a3b8" fill-opacity="0.35"/>
+        <rect x="14" y="54" width="78" height="6" rx="3" fill="#94a3b8" fill-opacity="0.22"/>
+        <rect x="14" y="76" width="108" height="6" rx="3" fill="#ffffff" fill-opacity="0.09"/>
+        <rect x="14" y="76" width="84" height="6" rx="3" fill="url(#accent)"/>
+      </g>
+      <g transform="translate(166, 70)">
+        <rect width="136" height="104" rx="14" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.13"/>
+        <circle cx="20" cy="22" r="8" fill="#818cf8" fill-opacity="0.3"/>
+        <circle cx="20" cy="22" r="3.5" fill="#818cf8"/>
+        <rect x="36" y="17" width="82" height="9" rx="4.5" fill="#f1f5f9" fill-opacity="0.82"/>
+        <rect x="14" y="42" width="96" height="6" rx="3" fill="#94a3b8" fill-opacity="0.35"/>
+        <rect x="14" y="54" width="68" height="6" rx="3" fill="#94a3b8" fill-opacity="0.22"/>
+        <rect x="14" y="76" width="108" height="6" rx="3" fill="#ffffff" fill-opacity="0.09"/>
+        <rect x="14" y="76" width="60" height="6" rx="3" fill="#818cf8"/>
+      </g>
+      <!-- AI sidebar mini -->
+      <g transform="translate(314, 70)">
+        <rect width="136" height="206" rx="14" fill="#0d172c" fill-opacity="0.58" stroke="#818cf8" stroke-opacity="0.3"/>
+        <circle cx="20" cy="20" r="7" fill="url(#aiBtn)"/>
+        <rect x="34" y="16" width="54" height="8" rx="4" fill="#f1f5f9" fill-opacity="0.86"/>
+        <rect x="14" y="42" width="108" height="24" rx="8" fill="url(#aiBtn)" fill-opacity="0.45"/>
+        <rect x="28" y="80" width="94" height="32" rx="10" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.25"/>
+        <rect x="14" y="124" width="102" height="38" rx="10" fill="#ffffff" fill-opacity="0.05"/>
+        <rect x="14" y="174" width="108" height="20" rx="8" fill="#0f172a" fill-opacity="0.7" stroke="#ffffff" stroke-opacity="0.14"/>
+      </g>
+
+      <!-- Bottom metrics pane -->
+      <g transform="translate(18, 190)">
+        <rect width="284" height="86" rx="14" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.11"/>
+        <rect x="16" y="16" width="76" height="54" rx="10" fill="#ffffff" fill-opacity="0.04"/>
+        <text x="28" y="46" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="800" fill="#38bdf8">94%</text>
+        <text x="28" y="61" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#94a3b8">Completion</text>
+        <rect x="104" y="16" width="76" height="54" rx="10" fill="#ffffff" fill-opacity="0.04"/>
+        <text x="116" y="46" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="800" fill="#2dd4bf">&lt;35M</text>
+        <text x="116" y="61" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#94a3b8">Idle RAM</text>
+        <rect x="192" y="16" width="76" height="54" rx="10" fill="#ffffff" fill-opacity="0.04"/>
+        <text x="204" y="46" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="800" fill="#818cf8">MCP</text>
+        <text x="204" y="61" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#94a3b8">AI &amp; Agents</text>
+      </g>
+    </g>
+
+    <!-- Brand mark (left) -->
+    <g transform="translate(76, 86)">
+      <rect width="74" height="74" rx="20" fill="#0d172c" stroke="url(#glassRim)" stroke-width="1.5"/>
+      <rect width="74" height="74" rx="20" fill="url(#glow1)"/>
+      <path d="M21 53V21h8.8l14.4 18.8V21H53v32h-8.8L29.8 34.2V53H21z" fill="url(#accent)"/>
+    </g>
+
+    <!-- Title & version pill -->
+    <text x="172" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="62" font-weight="800" fill="#f8fafc" letter-spacing="-1.8">Nookrel</text>
+    <rect x="424" y="101" width="76" height="28" rx="14" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <text x="462" y="120" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" fill="#7dd3fc">v0.2.1</text>
+
+    <!-- Tagline -->
+    <text x="76" y="206" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="25" font-weight="700" fill="#e2e8f0">A place for every project.</text>
+    <text x="76" y="238" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="500" fill="#94a3b8">自托管单进程项目协作工作区 · iOS 26 Liquid Glass · Your data stays yours.</text>
+
+    <!-- Feature glass chips -->
+    <g transform="translate(76, 276)">
+      <rect width="128" height="36" rx="18" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.16"/>
+      <circle cx="20" cy="18" r="4.5" fill="#38bdf8"/>
+      <text x="33" y="23" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#e2e8f0">Rust + Svelte 5</text>
+    </g>
+    <g transform="translate(216, 276)">
+      <rect width="126" height="36" rx="18" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.16"/>
+      <circle cx="20" cy="18" r="4.5" fill="#2dd4bf"/>
+      <text x="33" y="23" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#e2e8f0">SQLite + FTS5</text>
+    </g>
+    <g transform="translate(354, 276)">
+      <rect width="136" height="36" rx="18" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.16"/>
+      <circle cx="20" cy="18" r="4.5" fill="#818cf8"/>
+      <text x="33" y="23" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#e2e8f0">Liquid Glass UI</text>
+    </g>
+    <g transform="translate(502, 276)">
+      <rect width="122" height="36" rx="18" fill="url(#glassPane)" stroke="#ffffff" stroke-opacity="0.16"/>
+      <circle cx="20" cy="18" r="4.5" fill="#f472b6"/>
+      <text x="33" y="23" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600" fill="#e2e8f0">AI · MCP · API</text>
+    </g>
+
+    <!-- Bottom mono specs -->
+    <text x="76" y="348" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#64748b">Single Binary · Zero External DB · AMD64 &amp; ARM64 · zh-CN / en · GNU AGPL-3.0</text>
   </g>
-
-  <!-- Title & tagline -->
-  <text x="176" y="138" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" fill="#f8fafc" letter-spacing="-1.5">Nookrel</text>
-  <rect x="424" y="102" width="84" height="28" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.45"/>
-  <text x="466" y="121" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#7dd3fc">v0.2.0</text>
-
-  <text x="88" y="212" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#e2e8f0">
-    A place for every project. Your workspace. Your data.
-  </text>
-  <text x="88" y="250" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" fill="#94a3b8">
-    Rust + Svelte 5 自托管单进程协作工作区  ·  SQLite WAL / FTS5  ·  零外部服务依赖  ·  中英双语
-  </text>
-
-  <!-- Feature pills -->
-  <g transform="translate(88, 286)" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="600">
-    <rect x="0" y="0" width="134" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="67" y="22" text-anchor="middle" fill="#cbd5e1">Single Binary</text>
-
-    <rect x="148" y="0" width="150" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="223" y="22" text-anchor="middle" fill="#cbd5e1">Tables + Workbooks</text>
-
-    <rect x="312" y="0" width="138" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="381" y="22" text-anchor="middle" fill="#cbd5e1">REST + MCP + AI</text>
-
-    <rect x="464" y="0" width="144" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14"/>
-    <text x="536" y="22" text-anchor="middle" fill="#cbd5e1">AMD64 &amp; ARM64</text>
-
-    <rect x="622" y="0" width="118" height="34" rx="17" fill="#2dd4bf" fill-opacity="0.14" stroke="#2dd4bf" stroke-opacity="0.45"/>
-    <text x="681" y="22" text-anchor="middle" fill="#5eead4">AGPL-3.0</text>
-  </g>
-
-  <!-- Right-side subtle workspace card graphic -->
-  <g transform="translate(888, 66)">
-    <rect width="308" height="248" rx="14" fill="#0f172a" fill-opacity="0.88" stroke="#ffffff" stroke-opacity="0.12"/>
-    <circle cx="24" cy="22" r="5" fill="#f87171"/>
-    <circle cx="42" cy="22" r="5" fill="#fbbf24"/>
-    <circle cx="60" cy="22" r="5" fill="#34d399"/>
-    <line x1="0" y1="40" x2="308" y2="40" stroke="#ffffff" stroke-opacity="0.08"/>
-
-    <!-- Nav pills -->
-    <rect x="18" y="56" width="60" height="16" rx="4" fill="#38bdf8" fill-opacity="0.28"/>
-    <rect x="86" y="56" width="52" height="16" rx="4" fill="#ffffff" fill-opacity="0.08"/>
-    <rect x="146" y="56" width="52" height="16" rx="4" fill="#ffffff" fill-opacity="0.08"/>
-    <rect x="206" y="56" width="44" height="16" rx="4" fill="#ffffff" fill-opacity="0.08"/>
-
-    <!-- Cards -->
-    <rect x="18" y="88" width="130" height="64" rx="8" fill="#1e293b" stroke="#ffffff" stroke-opacity="0.08"/>
-    <rect x="30" y="102" width="70" height="8" rx="4" fill="#38bdf8" fill-opacity="0.7"/>
-    <rect x="30" y="118" width="104" height="6" rx="3" fill="#64748b" fill-opacity="0.55"/>
-    <rect x="30" y="132" width="84" height="6" rx="3" fill="#64748b" fill-opacity="0.35"/>
-
-    <rect x="160" y="88" width="130" height="64" rx="8" fill="#1e293b" stroke="#ffffff" stroke-opacity="0.08"/>
-    <rect x="172" y="102" width="76" height="8" rx="4" fill="#2dd4bf" fill-opacity="0.75"/>
-    <rect x="172" y="118" width="98" height="6" rx="3" fill="#64748b" fill-opacity="0.55"/>
-    <rect x="172" y="132" width="72" height="6" rx="3" fill="#64748b" fill-opacity="0.35"/>
-
-    <!-- Data table rows -->
-    <rect x="18" y="166" width="272" height="64" rx="8" fill="#1e293b" stroke="#ffffff" stroke-opacity="0.08"/>
-    <line x1="18" y1="188" x2="290" y2="188" stroke="#ffffff" stroke-opacity="0.08"/>
-    <line x1="18" y1="210" x2="290" y2="210" stroke="#ffffff" stroke-opacity="0.06"/>
-    <line x1="108" y1="166" x2="108" y2="230" stroke="#ffffff" stroke-opacity="0.06"/>
-    <line x1="202" y1="166" x2="202" y2="230" stroke="#ffffff" stroke-opacity="0.06"/>
-    <rect x="30" y="173" width="52" height="8" rx="4" fill="#94a3b8" fill-opacity="0.6"/>
-    <rect x="120" y="173" width="60" height="8" rx="4" fill="#94a3b8" fill-opacity="0.6"/>
-    <rect x="214" y="173" width="52" height="8" rx="4" fill="#94a3b8" fill-opacity="0.6"/>
-    <rect x="30" y="195" width="64" height="7" rx="3.5" fill="#cbd5e1" fill-opacity="0.45"/>
-    <rect x="120" y="195" width="46" height="7" rx="3.5" fill="#38bdf8" fill-opacity="0.6"/>
-    <rect x="214" y="195" width="40" height="7" rx="3.5" fill="#34d399" fill-opacity="0.6"/>
-    <rect x="30" y="216" width="58" height="7" rx="3.5" fill="#cbd5e1" fill-opacity="0.35"/>
-    <rect x="120" y="216" width="54" height="7" rx="3.5" fill="#2dd4bf" fill-opacity="0.5"/>
-    <rect x="214" y="216" width="46" height="7" rx="3.5" fill="#fbbf24" fill-opacity="0.55"/>
-  </g>
+  <rect x="0.75" y="0.75" width="1278.5" height="398.5" rx="23.25" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>
 </svg>
