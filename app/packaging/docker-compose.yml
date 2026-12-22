@@ -1,6 +1,6 @@
 services:
   nookrel:
-    image: ${NOOKREL_IMAGE:-ghcr.io/ksahdsambn/nookrel:0.2.0}
+    image: ${NOOKREL_IMAGE:-ghcr.io/ksahdsambn/nookrel:latest}
     user: "1000:1000"
     read_only: true
     cap_drop:

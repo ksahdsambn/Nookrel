@@ -61,7 +61,7 @@ chmod +x scripts/init-instance.sh
 ./scripts/init-instance.sh
 
 # 3. 拉取并启动服务（默认仅监听 127.0.0.1:8080，建议前接 Nginx/Caddy/Traefik 终止 HTTPS）
-docker pull ghcr.io/ksahdsambn/nookrel:0.2.0
+docker pull ghcr.io/ksahdsambn/nookrel:latest
 docker compose up -d
 ```
 
@@ -69,7 +69,7 @@ docker compose up -d
 
 > 如需从源码本地构建镜像：
 > ```bash
-> docker build -f app/packaging/Dockerfile.source -t nookrel:0.2.0 .
+> docker build -f app/packaging/Dockerfile.source -t nookrel:latest .
 > ```
 
 ### 方式二：Linux VPS 原生单二进制（`systemd`）
@@ -154,7 +154,7 @@ chmod +x scripts/init-instance.sh
 ./scripts/init-instance.sh
 
 # 3. Pull and start (binds 127.0.0.1:8080 by default; terminate HTTPS via Nginx/Caddy/Traefik)
-docker pull ghcr.io/ksahdsambn/nookrel:0.2.0
+docker pull ghcr.io/ksahdsambn/nookrel:latest
 docker compose up -d
 ```
 
@@ -162,7 +162,7 @@ Open the instance URL and create the first admin using the one-time token printe
 
 > To build from source locally:
 > ```bash
-> docker build -f app/packaging/Dockerfile.source -t nookrel:0.2.0 .
+> docker build -f app/packaging/Dockerfile.source -t nookrel:latest .
 > ```
 
 ### Option 2: Linux VPS Single Binary (`systemd`)
