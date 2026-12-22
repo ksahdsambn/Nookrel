@@ -1,6 +1,9 @@
 {
   "app.locale.label": "界面语言",
   "app.shell.title": "Nookrel",
+  "app.theme.label": "外观主题",
+  "app.theme.toggle_to_dark": "切换为深色主题",
+  "app.theme.toggle_to_light": "切换为浅色主题",
   "auth.error.csrf_rejected": "安全校验未通过，请刷新页面后重试",
   "auth.error.duplicate_email": "该邮箱已被其他账号绑定",
   "auth.error.duplicate_username": "该用户名已被占用",

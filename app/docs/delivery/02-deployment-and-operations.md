@@ -124,7 +124,7 @@ sudo systemctl is-active nookrel.service
 # 1. 离线加载压缩镜像并校验摘要（arm64 替换为 nookrel-t158-docker-arm64.tar.gz）
 sha256sum -c SHA256SUMS.txt
 LOADED_IMG=$(gunzip -c ./nookrel-t158-docker-amd64.tar.gz | docker load | sed -n 's/.*Loaded image.*: //p' | tail -n 1)
-docker tag "$LOADED_IMG" nookrel:0.1.1
+docker tag "$LOADED_IMG" nookrel:0.2.0
 
 # 2. 准备本地持久化目录与独立只读密钥目录（属主 UID 1000:1000）
 sudo mkdir -p /srv/nookrel/data /srv/nookrel/backups /srv/nookrel/secrets
@@ -152,7 +152,7 @@ docker run -d --name nookrel --restart unless-stopped \
   -e NOOKREL_ALLOW_FIRST_INIT=true \
   -e NOOKREL_OWNER_INIT_TOKEN='<REPLACE_WITH_ONE_TIME_INIT_TOKEN>' \
   -e NOOKREL_BACKUP_KEY_FILE=/etc/nookrel/backup.key \
-  nookrel:0.1.1
+  nookrel:0.2.0
 
 # 4. 核对内置 HEALTHCHECK 状态变为 healthy
 docker inspect --format '{{.State.Health.Status}}' nookrel
@@ -163,7 +163,7 @@ docker inspect --format '{{.State.Health.Status}}' nookrel
 使用随仓加固模板 [app/packaging/docker-compose.yml](../../packaging/docker-compose.yml)（**仅含 1 个应用服务 `nookrel`**，默认无外部数据库、无缓存、无消息队列容器，使用 `docker compose` v2 插件）。
 
 ```bash
-# 1. 准备部署目录并复制 docker-compose.yml（镜像须已通过 docker load 加载并打标 nookrel:0.1.1）
+# 1. 准备部署目录并复制 docker-compose.yml（镜像须已通过 docker load 加载并打标 nookrel:0.2.0）
 mkdir -p /srv/nookrel-compose && cd /srv/nookrel-compose
 cp /path/to/app/packaging/docker-compose.yml ./docker-compose.yml
 
@@ -174,7 +174,7 @@ chown 1000:1000 ./master.key ./backup.key
 chmod 0400 ./master.key ./backup.key
 
 # 3. 首次启动（通过 .env 或命令前缀传入一次性初始化开关与口令）
-NOOKREL_IMAGE=nookrel:0.1.1 \
+NOOKREL_IMAGE=nookrel:0.2.0 \
 NOOKREL_HOST_PORT=8080 \
 NOOKREL_ALLOW_FIRST_INIT=true \
 NOOKREL_OWNER_INIT_TOKEN='<REPLACE_WITH_ONE_TIME_INIT_TOKEN>' \

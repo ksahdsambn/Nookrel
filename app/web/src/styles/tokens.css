@@ -1,30 +1,129 @@
+/*!
+ * Nookrel Design Tokens & Base Styles — Dual-theme Liquid Glass.
+ * Maps existing `--nk-*` variables onto `html[data-theme="dark|light"]`
+ * so every view inherits the glass aesthetic seamlessly.
+ */
+
 :root {
-  --nk-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --nk-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  --nk-bg: #f8fafc;
-  --nk-surface: #ffffff;
-  --nk-surface-subtle: #f1f5f9;
-  --nk-border: #cbd5e1;
-  --nk-text: #0f172a;
-  --nk-text-muted: #475569;
-  --nk-accent: #1d4ed8;
-  --nk-accent-hover: #1e40af;
-  --nk-accent-text: #ffffff;
-  --nk-danger: #b91c1c;
-  --nk-danger-bg: #fef2f2;
-  --nk-success: #166534;
-  --nk-success-bg: #f0fdf4;
-  --nk-radius: 8px;
+  --nk-font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --nk-font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono",
+    monospace;
+  --nk-radius: 12px;
+  --nk-radius-lg: 18px;
+  --nk-radius-pill: 9999px;
   --nk-space-xs: 0.25rem;
   --nk-space-sm: 0.5rem;
   --nk-space-md: 1rem;
   --nk-space-lg: 1.5rem;
 }
 
+/* ─────────────────────────────────────────────────────────
+   DARK — Deep Obsidian (default)
+   ───────────────────────────────────────────────────────── */
+:root,
+html[data-theme="dark"] {
+  --nk-bg: #070b14;
+  --nk-surface: rgba(15, 23, 42, 0.56);
+  --nk-surface-elevated: rgba(18, 28, 48, 0.72);
+  --nk-surface-subtle: rgba(255, 255, 255, 0.06);
+  --nk-surface-hover: rgba(255, 255, 255, 0.1);
+  --nk-input-bg: rgba(9, 14, 26, 0.58);
+  --nk-border: rgba(255, 255, 255, 0.14);
+  --nk-border-subtle: rgba(255, 255, 255, 0.1);
+  --nk-divider: rgba(255, 255, 255, 0.1);
+
+  --nk-text: #f1f5f9;
+  --nk-text-muted: #a8b8d0;
+
+  /* Cyan accent tuned for dark-mode WCAG AA (≥ 8:1 on #070b14) */
+  --nk-accent: #38bdf8;
+  --nk-accent-hover: #7dd3fc;
+  --nk-accent-text: #051322;
+  --nk-accent-soft: rgba(56, 189, 248, 0.16);
+  --nk-teal: #2dd4bf;
+  --nk-indigo: #818cf8;
+
+  /* Semantic alerts / states */
+  --nk-danger: #fca5a5;
+  --nk-danger-solid: #b91c1c;
+  --nk-danger-solid-text: #ffffff;
+  --nk-danger-bg: rgba(127, 29, 29, 0.42);
+  --nk-danger-border: rgba(248, 113, 113, 0.42);
+
+  --nk-success: #86efac;
+  --nk-success-bg: rgba(20, 83, 45, 0.44);
+  --nk-success-border: rgba(74, 222, 128, 0.4);
+
+  --nk-warning: #fde68a;
+  --nk-warning-bg: rgba(120, 53, 15, 0.46);
+  --nk-warning-border: rgba(251, 191, 36, 0.4);
+
+  --nk-segmented-thumb-bg: rgba(255, 255, 255, 0.16);
+  --nk-scrollbar-thumb: rgba(255, 255, 255, 0.18);
+  --nk-scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+  --nk-option-bg: #0f172a;
+}
+
+/* ─────────────────────────────────────────────────────────
+   LIGHT — Pearl Frost
+   ───────────────────────────────────────────────────────── */
+html[data-theme="light"] {
+  --nk-bg: #eef2f9;
+  --nk-surface: rgba(255, 255, 255, 0.66);
+  --nk-surface-elevated: rgba(255, 255, 255, 0.84);
+  --nk-surface-subtle: rgba(15, 23, 42, 0.055);
+  --nk-surface-hover: rgba(15, 23, 42, 0.085);
+  --nk-input-bg: rgba(255, 255, 255, 0.78);
+  --nk-border: rgba(15, 23, 42, 0.14);
+  --nk-border-subtle: rgba(15, 23, 42, 0.09);
+  --nk-divider: rgba(15, 23, 42, 0.1);
+
+  --nk-text: #0f172a;
+  --nk-text-muted: #475569;
+
+  /* Darkened sky-blue accent for light-mode WCAG AA (≥ 5.3:1 on #eef2f9) */
+  --nk-accent: #0369a1;
+  --nk-accent-hover: #075985;
+  --nk-accent-text: #ffffff;
+  --nk-accent-soft: rgba(3, 105, 161, 0.12);
+  --nk-teal: #0f766e;
+  --nk-indigo: #4f46e5;
+
+  --nk-danger: #b91c1c;
+  --nk-danger-solid: #b91c1c;
+  --nk-danger-solid-text: #ffffff;
+  --nk-danger-bg: rgba(254, 226, 226, 0.82);
+  --nk-danger-border: rgba(220, 38, 38, 0.34);
+
+  --nk-success: #166534;
+  --nk-success-bg: rgba(220, 252, 231, 0.82);
+  --nk-success-border: rgba(22, 163, 74, 0.34);
+
+  --nk-warning: #92400e;
+  --nk-warning-bg: rgba(254, 243, 199, 0.86);
+  --nk-warning-border: rgba(217, 119, 6, 0.36);
+
+  --nk-segmented-thumb-bg: rgba(255, 255, 255, 0.92);
+  --nk-scrollbar-thumb: rgba(15, 23, 42, 0.18);
+  --nk-scrollbar-thumb-hover: rgba(15, 23, 42, 0.32);
+  --nk-option-bg: #ffffff;
+}
+
+/* ─────────────────────────────────────────────────────────
+   Base Reset & Optical Typography
+   ───────────────────────────────────────────────────────── */
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -33,6 +132,24 @@ body {
   background: var(--nk-bg);
   color: var(--nk-text);
   line-height: 1.5;
+  letter-spacing: -0.008em;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+code,
+pre,
+.nk-mono {
+  font-family: var(--nk-font-mono);
 }
 
 :focus-visible {
@@ -40,10 +157,50 @@ body {
   outline-offset: 2px;
 }
 
+.nk-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Subtle custom scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nk-scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--nk-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--nk-scrollbar-thumb-hover);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Shell & Layout
+   ───────────────────────────────────────────────────────── */
 .nk-shell {
-  max-width: 72rem;
+  width: 100%;
+  max-width: 96rem;
   margin: 0 auto;
-  padding: var(--nk-space-md);
+  padding: var(--nk-space-md) var(--nk-space-lg);
 }
 
 .nk-header {
@@ -52,30 +209,90 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--nk-space-md);
-  padding: var(--nk-space-md);
+  padding: 0.65rem 1rem;
   background: var(--nk-surface);
-  border: 1px solid var(--nk-border);
-  border-radius: var(--nk-radius);
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--nk-radius-lg);
+  box-shadow:
+    var(--glass-shadow, 0 10px 30px rgba(0, 0, 0, 0.2)),
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.25));
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
   margin-bottom: var(--nk-space-lg);
 }
 
 .nk-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nk-space-md);
+  align-items: center;
+  gap: 0.35rem;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+.nk-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--nk-radius-pill);
+  text-decoration: none;
+  color: var(--nk-text);
+  font-weight: 500;
+  font-size: 0.92rem;
+  white-space: nowrap;
+  transition:
+    color 180ms var(--ease-spring, ease),
+    background 180ms var(--ease-spring, ease);
+}
+
+.nk-nav-link:hover {
+  background: var(--nk-surface-hover);
+}
+
+.nk-nav-link[aria-current="page"] {
+  background: var(--nk-accent);
+  color: var(--nk-accent-text);
+  font-weight: 600;
+}
+
+/* ─────────────────────────────────────────────────────────
+   Glass Cards & Surfaces (Rule 3: subtle child hairlines)
+   ───────────────────────────────────────────────────────── */
 .nk-card {
   background: var(--nk-surface);
-  border: 1px solid var(--nk-border);
-  border-radius: var(--nk-radius);
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--nk-radius-lg);
   padding: var(--nk-space-lg);
   margin-bottom: var(--nk-space-md);
   max-width: 100%;
   overflow-wrap: break-word;
+  box-shadow:
+    var(--glass-shadow, 0 12px 32px rgba(0, 0, 0, 0.16)),
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.22));
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+
+/* Avoid double-bordering when a card is explicitly paired with .liquid-glass */
+.nk-card.liquid-glass {
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+}
+
+.nk-card.liquid-glass.liquid-glass--modal {
+  background:
+    linear-gradient(180deg, var(--glass-modal-tint), var(--glass-modal-tint)),
+    linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+}
+
+/* Prevent nested heavy box chrome inside glass panels (Rule 3) */
+.liquid-glass .nk-card:not(.liquid-glass):not(.liquid-glass-menu) {
+  background: var(--nk-surface-subtle);
+  border-color: var(--nk-divider);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .nk-auth-card {
@@ -83,52 +300,125 @@ body {
   margin: 1.5rem auto;
 }
 
+/* ─────────────────────────────────────────────────────────
+   Forms & Inputs
+   ───────────────────────────────────────────────────────── */
 .nk-field {
   display: flex;
   flex-direction: column;
-  gap: var(--nk-space-xs);
+  gap: 0.35rem;
   margin-bottom: var(--nk-space-md);
 }
 
 .nk-field label {
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  color: var(--nk-text);
 }
 
-.nk-input {
+.nk-input,
+select.nk-input,
+textarea.nk-input {
   font: inherit;
-  padding: 0.55rem 0.75rem;
+  padding: 0.56rem 0.82rem;
   border: 1px solid var(--nk-border);
   border-radius: var(--nk-radius);
-  background: var(--nk-surface);
+  background: var(--nk-input-bg);
   color: var(--nk-text);
   width: 100%;
   max-width: 100%;
+  transition:
+    border-color 180ms var(--ease-spring, ease),
+    background 180ms var(--ease-spring, ease),
+    box-shadow 180ms var(--ease-spring, ease);
 }
 
+.nk-input::placeholder {
+  color: var(--nk-text-muted);
+  opacity: 0.82;
+}
+
+.nk-input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--nk-accent) 45%, var(--nk-border));
+}
+
+.nk-input:focus-visible {
+  outline: none;
+  border-color: var(--nk-accent);
+  box-shadow: 0 0 0 3px var(--nk-accent-soft);
+}
+
+select.nk-input option,
+select.nk-input optgroup {
+  background: var(--nk-option-bg);
+  color: var(--nk-text);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Buttons with instant :active tactile press feedback
+   ───────────────────────────────────────────────────────── */
 .nk-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   font: inherit;
+  font-weight: 500;
+  font-size: 0.9rem;
   padding: 0.5rem 0.95rem;
   border: 1px solid var(--nk-border);
   border-radius: var(--nk-radius);
-  background: var(--nk-surface);
+  background: var(--nk-surface-subtle);
   color: var(--nk-text);
   cursor: pointer;
   max-width: 100%;
   overflow-wrap: break-word;
+  transition:
+    transform 120ms var(--ease-spring, ease),
+    background 180ms var(--ease-spring, ease),
+    border-color 180ms var(--ease-spring, ease),
+    box-shadow 180ms var(--ease-spring, ease),
+    color 180ms var(--ease-spring, ease);
+}
+
+.nk-button:hover:not(:disabled) {
+  background: var(--nk-surface-hover);
+  border-color: color-mix(in srgb, var(--nk-text) 24%, transparent);
+}
+
+.nk-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nk-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .nk-button-primary,
 .nk-button[aria-pressed="true"] {
-  background: var(--nk-accent);
-  color: var(--nk-accent-text);
-  border-color: var(--nk-accent);
+  background: var(--glass-primary-bg, var(--nk-accent));
+  color: var(--glass-primary-fg, var(--nk-accent-text));
+  border-color: var(--glass-primary-border, var(--nk-accent));
+  box-shadow: var(--glass-primary-shadow, none);
+  font-weight: 600;
+}
+
+.nk-button-primary:hover:not(:disabled),
+.nk-button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--glass-primary-bg-hover, var(--nk-accent-hover));
+  color: var(--glass-primary-fg, var(--nk-accent-text));
 }
 
 .nk-button-danger {
-  background: var(--nk-danger);
-  color: var(--nk-accent-text);
-  border-color: var(--nk-danger);
+  background: var(--nk-danger-solid);
+  color: var(--nk-danger-solid-text);
+  border-color: var(--nk-danger-solid);
+  font-weight: 600;
+}
+
+.nk-button-danger:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .nk-button-link {
@@ -136,9 +426,15 @@ body {
   border: none;
   color: var(--nk-accent);
   text-decoration: underline;
+  text-underline-offset: 3px;
   padding: var(--nk-space-xs) 0;
   cursor: pointer;
   font: inherit;
+  transition: opacity 150ms ease;
+}
+
+.nk-button-link:hover {
+  opacity: 0.85;
 }
 
 .nk-row {
@@ -148,22 +444,29 @@ body {
   gap: var(--nk-space-sm);
 }
 
+/* ─────────────────────────────────────────────────────────
+   Alerts, Lists, Meta & Popovers
+   ───────────────────────────────────────────────────────── */
 .nk-alert-error {
-  padding: 0.75rem;
+  padding: 0.8rem 1rem;
   border-radius: var(--nk-radius);
   background: var(--nk-danger-bg);
   color: var(--nk-danger);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--nk-danger-border);
   margin-bottom: var(--nk-space-md);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .nk-alert-success {
-  padding: 0.75rem;
+  padding: 0.8rem 1rem;
   border-radius: var(--nk-radius);
   background: var(--nk-success-bg);
   color: var(--nk-success);
-  border: 1px solid #bbf7d0;
+  border: 1px solid var(--nk-success-border);
   margin-bottom: var(--nk-space-md);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .nk-muted {
@@ -174,9 +477,10 @@ body {
 .nk-mono {
   font-family: var(--nk-font-mono);
   background: var(--nk-surface-subtle);
-  padding: 0.5rem;
+  padding: 0.5rem 0.65rem;
   border-radius: var(--nk-radius);
   word-break: break-all;
+  font-size: 0.86rem;
 }
 
 .nk-list {
@@ -194,23 +498,29 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: var(--nk-space-sm);
-  padding: 0.65rem;
-  border: 1px solid var(--nk-border);
+  padding: 0.72rem 0.85rem;
+  border: 1px solid var(--nk-divider);
   border-radius: var(--nk-radius);
+  background: var(--nk-surface-subtle);
+  transition: background 160ms var(--ease-spring, ease);
 }
 
-.nk-nav-link {
-  display: inline-block;
-  padding: 0.4rem 0.75rem;
-  border-radius: var(--nk-radius);
-  text-decoration: none;
-  color: var(--nk-text);
-  font-weight: 500;
+.nk-list-item:hover {
+  background: var(--nk-surface-hover);
 }
 
-.nk-nav-link[aria-current="page"] {
-  background: var(--nk-accent);
-  color: var(--nk-accent-text);
+/* Rule 3: list items inside glass panels use subtle hairline divider only */
+.liquid-glass .nk-list-item,
+.liquid-glass-menu .nk-list-item {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--nk-divider);
+  border-radius: 10px;
+}
+
+.liquid-glass .nk-list-item:hover,
+.liquid-glass-menu .nk-list-item:hover {
+  background: var(--nk-surface-subtle);
 }
 
 .nk-breadcrumbs {
@@ -219,25 +529,38 @@ body {
   align-items: center;
   gap: 0.4rem;
   margin-bottom: var(--nk-space-md);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--nk-text-muted);
 }
 
+/* ─────────────────────────────────────────────────────────
+   Workspace Grid & AI Sidebar
+   ───────────────────────────────────────────────────────── */
 .nk-workspace-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nk-space-md);
+  align-items: start;
 }
 
 .nk-workspace-layout.has-ai {
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+
+.nk-workspace-layout > * {
+  min-width: 0;
 }
 
 .nk-ai-panel {
-  background: var(--nk-surface);
-  border: 1px solid var(--nk-border);
-  border-radius: var(--nk-radius);
+  background: var(--nk-surface-elevated);
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--nk-radius-lg);
   padding: var(--nk-space-md);
+  box-shadow:
+    var(--glass-shadow, 0 16px 40px rgba(0, 0, 0, 0.25)),
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.25));
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
 }
 
 .nk-avatar-btn {
@@ -246,19 +569,35 @@ body {
   justify-content: center;
   min-width: 2.25rem;
   height: 2.25rem;
-  border-radius: 999px;
-  border: none;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
   color: #ffffff;
   font-weight: 700;
+  font-size: 0.88rem;
   cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  transition: transform 140ms var(--ease-spring, ease);
+}
+
+.nk-avatar-btn:active {
+  transform: scale(0.94);
 }
 
 .nk-popover {
-  background: var(--nk-surface);
-  border: 1px solid var(--nk-border);
-  border-radius: var(--nk-radius);
+  background: color-mix(
+    in srgb,
+    var(--glass-menu-surface, #0c1220) var(--glass-menu-alpha, 74%),
+    transparent
+  );
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--nk-radius-lg);
   padding: var(--nk-space-md);
   margin-bottom: var(--nk-space-md);
+  box-shadow:
+    var(--glass-menu-shadow, 0 20px 48px rgba(0, 0, 0, 0.45)),
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.3));
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
 }
 
 .nk-home-grid {
@@ -271,8 +610,13 @@ body {
   grid-column: 1 / -1;
 }
 
-.nk-workspace-layout > * {
-  min-width: 0;
+/* ─────────────────────────────────────────────────────────
+   Responsive (mobile 390×844 zero horizontal overflow)
+   ───────────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .nk-workspace-layout.has-ai {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
 }
 
 @media (max-width: 768px) {
@@ -283,19 +627,46 @@ body {
     padding: var(--nk-space-sm);
   }
   .nk-header {
-    padding: 0.75rem;
+    padding: 0.65rem 0.75rem;
+    gap: var(--nk-space-sm);
   }
   .nk-card {
     padding: var(--nk-space-md);
   }
   .nk-workspace-layout.has-ai {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .nk-ai-panel {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 60;
     border-radius: 0;
     overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nk-button,
+  .nk-nav-link,
+  .nk-input,
+  .nk-list-item,
+  .nk-avatar-btn {
+    transition-duration: 0.01ms !important;
+  }
+  .nk-button:active:not(:disabled),
+  .nk-avatar-btn:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .nk-header,
+  .nk-card,
+  .nk-ai-panel,
+  .nk-popover,
+  .nk-alert-error,
+  .nk-alert-success {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }

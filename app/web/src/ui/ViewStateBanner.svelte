@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon, { type IconName } from "./Icon.svelte";
+  import { liquidGlass } from "./liquidGlass";
   import type { UnifiedViewState } from "./requestGuard";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
@@ -40,6 +42,28 @@
     }
   });
 
+  const iconName = $derived.by((): IconName => {
+    switch (state) {
+      case "loading":
+        return "refresh";
+      case "empty":
+        return "folder";
+      case "no_match":
+        return "search";
+      case "offline":
+      case "error":
+        return "alert";
+      case "forbidden":
+        return "shield";
+      case "not_found":
+        return "info";
+      case "readonly":
+        return "info";
+      default:
+        return "info";
+    }
+  });
+
   const isAlert = $derived(
     state === "offline" || state === "forbidden" || state === "not_found" || state === "error",
   );
@@ -47,24 +71,116 @@
 
 {#if state !== "ready"}
   <div
-    class={isAlert ? "nk-alert-error" : "nk-card"}
+    class={isAlert
+      ? "nk-alert-error nk-view-state nk-view-state--alert nk-fade-slide-in"
+      : "nk-card liquid-glass nk-view-state nk-fade-slide-in"}
     role={isAlert ? "alert" : "status"}
     data-testid={`view-state-${state}`}
+    use:liquidGlass
   >
-    <p style="margin: 0 0 0.5rem 0;">{t(messageKey)}</p>
-    {#if detail}
-      <p class="nk-muted" style="margin: 0 0 0.5rem 0;">{detail}</p>
-    {/if}
+    <div class="nk-view-state__inner">
+      <span class={`nk-view-state__icon ${state === "loading" ? "is-loading" : ""}`}>
+        <Icon name={iconName} size={20} />
+      </span>
+      <div class="nk-view-state__body">
+        <p class="nk-view-state__msg">{t(messageKey)}</p>
+        {#if detail}
+          <p class="nk-muted nk-view-state__detail">{detail}</p>
+        {/if}
+      </div>
+    </div>
     {#if onRetry && (state === "offline" || state === "error")}
       <button
         type="button"
-        class="nk-button"
+        class="nk-button nk-view-state__retry"
         disabled={retrying}
         data-testid="view-state-retry"
         onclick={onRetry}
       >
-        {t("ui.state.retry")}
+        <Icon name="refresh" size={15} />
+        <span>{t("ui.state.retry")}</span>
       </button>
     {/if}
   </div>
 {/if}
+
+<style>
+  .nk-view-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 1.15rem 1.25rem;
+  }
+
+  .nk-view-state__inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    min-width: 0;
+    flex: 1 1 14rem;
+  }
+
+  .nk-view-state__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 9999px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-accent);
+    flex-shrink: 0;
+  }
+
+  .nk-view-state--alert .nk-view-state__icon {
+    background: rgba(248, 113, 113, 0.16);
+    color: var(--nk-danger);
+  }
+
+  .nk-view-state__icon.is-loading :global(.nk-icon) {
+    animation: nk-vs-spin 1.1s linear infinite;
+  }
+
+  .nk-view-state__body {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-top: 0.18rem;
+  }
+
+  .nk-view-state__msg {
+    margin: 0;
+    font-weight: 500;
+  }
+
+  .nk-view-state__detail {
+    margin: 0;
+  }
+
+  .nk-view-state--alert .nk-view-state__detail {
+    color: inherit;
+    opacity: 0.9;
+  }
+
+  .nk-view-state__retry {
+    flex-shrink: 0;
+  }
+
+  @keyframes nk-vs-spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nk-view-state__icon.is-loading :global(.nk-icon) {
+      animation: none;
+    }
+  }
+</style>

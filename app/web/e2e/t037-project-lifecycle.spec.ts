@@ -28,6 +28,7 @@ test.describe("T037 project archive, readonly enforcement, restore & delete impa
     await page.getByRole("button", { name: "登录" }).click();
     await expect(page).toHaveURL(/\/projects$/);
 
+    await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("new-project-name").fill("Ops Archive");
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();

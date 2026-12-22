@@ -1,7 +1,7 @@
 # Self-contained multi-stage source build for Nookrel (AMD64 & ARM64).
 # Zero secrets, zero build tools in the final runtime image.
 # Usage from repository root:
-#   docker build -f app/packaging/Dockerfile.source -t nookrel:0.1.1 .
+#   docker build -f app/packaging/Dockerfile.source -t nookrel:0.2.0 .
 
 FROM node:24-slim AS web-builder
 WORKDIR /src

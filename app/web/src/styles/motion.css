@@ -1,0 +1,226 @@
+/*!
+ * Nookrel Motion System — compositor-only springs & micro-interactions.
+ * Uses only `transform`, `opacity`, and `filter` for 60fps transitions.
+ */
+
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+/* Materialize entrance (modals, popovers, drawers).
+   Use `backwards` fill and `none` end values so settled panels do not retain
+   permanent `transform` / `filter` Backdrop Roots in Chromium. */
+@keyframes nk-materialize {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.nk-materialize {
+  animation: nk-materialize 280ms var(--ease-spring) backwards;
+}
+
+/* Fade + subtle upward settle (route views, banners, sections) */
+@keyframes nk-fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nk-fade-slide-in {
+  animation: nk-fade-slide-in 320ms var(--ease-spring) backwards;
+}
+
+/* Staggered list/card reveal driven by `--stagger-i` */
+@keyframes nk-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nk-stagger {
+  animation: nk-stagger-in 340ms var(--ease-spring) backwards;
+  animation-delay: calc(var(--stagger-i, 0) * 42ms);
+}
+
+/* Pointer-tracked specular sheen driven by `use:spotlight` */
+.nk-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.nk-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--ease-spring);
+  background: radial-gradient(
+    260px circle at var(--mx, -999px) var(--my, -999px),
+    var(--glass-spotlight-color, rgba(186, 230, 253, 0.14)),
+    transparent 65%
+  );
+}
+
+.nk-spotlight:hover::after {
+  opacity: 1;
+}
+
+.nk-spotlight > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* iOS 26 sliding Segmented Control */
+.nk-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--glass-radius-full, 9999px);
+  background: var(--nk-surface-subtle);
+  border: 1px solid var(--nk-border-subtle, var(--nk-border));
+  isolation: isolate;
+}
+
+.nk-segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: var(--glass-radius-full, 9999px);
+  background: var(--nk-segmented-thumb-bg, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.4)),
+    0 2px 8px rgba(0, 0, 0, 0.18);
+  transition:
+    transform 280ms var(--ease-bounce),
+    width 280ms var(--ease-spring);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nk-segmented > button,
+.nk-segmented > a {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: none;
+  color: var(--nk-text-muted);
+  border-radius: var(--glass-radius-full, 9999px);
+  transition: color 180ms var(--ease-spring);
+}
+
+.nk-segmented > button[aria-pressed="true"],
+.nk-segmented > button[aria-selected="true"],
+.nk-segmented > a[aria-current="page"] {
+  color: var(--nk-text);
+  font-weight: 600;
+}
+
+/* Aurora progress bar (scaleX compositor animation) */
+.nk-progress-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--nk-surface-subtle);
+  overflow: hidden;
+}
+
+.nk-progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #38bdf8, #2dd4bf, #818cf8);
+  transition: transform 420ms var(--ease-spring);
+}
+
+/* Pulsing live/online/thinking dot */
+@keyframes nk-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.48;
+    transform: scale(0.82);
+  }
+}
+
+.nk-pulse-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: nk-pulse-dot 1.8s ease-in-out infinite;
+}
+
+/* Shimmer loading skeleton */
+@keyframes nk-skeleton-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.nk-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--nk-surface-subtle);
+}
+
+.nk-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  animation: nk-skeleton-shimmer 1.5s var(--ease-spring) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nk-materialize,
+  .nk-fade-slide-in,
+  .nk-stagger,
+  .nk-pulse-dot,
+  .nk-skeleton::after {
+    animation: none !important;
+  }
+  .nk-segmented-thumb,
+  .nk-progress-fill,
+  .nk-spotlight::after {
+    transition-duration: 0.01ms !important;
+  }
+}

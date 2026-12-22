@@ -1409,7 +1409,8 @@
     position: fixed;
     inset: 0;
     z-index: 900;
-    background: #ffffff;
+    background: var(--nk-bg);
+    color: var(--nk-text);
     overflow: auto;
     padding: 16px;
   }
@@ -1426,10 +1427,10 @@
     display: flex;
     justify-content: space-between;
     padding: 10px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--nk-border);
     border-radius: 6px;
-    background: #ffffff;
-    color: #0f172a;
+    background: var(--nk-surface);
+    color: var(--nk-text);
     cursor: pointer;
     text-align: left;
   }
@@ -1440,7 +1441,7 @@
   .docs-versions-panel {
     margin-top: 14px;
     padding-top: 10px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--nk-border-subtle, var(--nk-border));
   }
   .docs-versions-panel ul {
     list-style: none;
@@ -1458,32 +1459,34 @@
   .docs-diff-box {
     margin-top: 10px;
     padding: 10px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--nk-border);
     border-radius: 6px;
-    background: #f8fafc;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
   }
   .nk-doc-freshness-banner {
     margin: 0.5rem 0;
     padding: 0.65rem 0.75rem;
     border-radius: 6px;
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
+    background: var(--nk-warning-bg);
+    color: var(--nk-warning);
+    border: 1px solid var(--nk-warning-border);
   }
   .nk-doc-inferences-box {
     margin: 0.5rem 0;
     padding: 0.55rem 0.7rem;
     border-radius: 6px;
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    border: 1px solid var(--nk-border);
   }
   .nk-doc-inf-pill {
     display: inline-block;
     padding: 0.1rem 0.4rem;
     border-radius: 999px;
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
+    background: var(--nk-warning-bg);
+    color: var(--nk-warning);
+    border: 1px solid var(--nk-warning-border);
     font-size: 0.76rem;
     font-weight: 600;
     margin-right: 0.35rem;

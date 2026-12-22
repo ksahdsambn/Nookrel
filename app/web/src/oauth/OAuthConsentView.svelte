@@ -1,6 +1,9 @@
 <script lang="ts">
   import { apiRequest, type ApiError, type SessionUser } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import BrandMark from "../ui/BrandMark.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
   import {
     buildAuthorizeContextUrl,
     buildAuthorizeDecisionPayload,
@@ -150,16 +153,20 @@
   });
 </script>
 
-<section class="nk-card nk-oauth-card" data-testid="oauth-consent-view">
+<section class="nk-card nk-oauth-card liquid-glass liquid-glass--modal nk-materialize" use:liquidGlass data-testid="oauth-consent-view">
   <div class="nk-oauth-header">
-    <div>
-      <h1 class="nk-oauth-title" data-testid="oauth-consent-title">{t("oauth.consent.title")}</h1>
-      <p class="nk-muted" data-testid="oauth-consent-subtitle">
-        {t("oauth.consent.subtitle", { username: user.username })}
-      </p>
+    <div class="nk-oauth-header-main">
+      <BrandMark size={38} />
+      <div>
+        <h1 class="nk-oauth-title" data-testid="oauth-consent-title">{t("oauth.consent.title")}</h1>
+        <p class="nk-muted" style="margin: 0;" data-testid="oauth-consent-subtitle">
+          {t("oauth.consent.subtitle", { username: user.username })}
+        </p>
+      </div>
     </div>
     <span class="nk-oauth-badge nk-oauth-badge-delegated" data-testid="oauth-identity-badge">
-      {t("oauth.consent.identity_delegated_badge")}
+      <Icon name="shield" size={14} />
+      <span>{t("oauth.consent.identity_delegated_badge")}</span>
     </span>
   </div>
 
@@ -306,8 +313,11 @@
     </div>
 
     <div class="nk-oauth-section nk-oauth-risks-box" data-testid="oauth-risks-section">
-      <h2 class="nk-oauth-heading">{t("oauth.consent.risks_section_title")}</h2>
-      <p class="nk-muted">{t("oauth.consent.ceiling_notice")}</p>
+      <h2 class="nk-oauth-heading nk-oauth-risk-heading">
+        <Icon name="alert" size={16} />
+        <span>{t("oauth.consent.risks_section_title")}</span>
+      </h2>
+      <p class="nk-oauth-risk-note">{t("oauth.consent.ceiling_notice")}</p>
       {#if localizedRisks.length > 0}
         <ul class="nk-oauth-risk-list" data-testid="oauth-risk-list">
           {#each localizedRisks as notice, idx (idx)}
@@ -320,12 +330,13 @@
     <div class="nk-oauth-actions" data-testid="oauth-consent-actions">
       <button
         type="button"
-        class="nk-button nk-button-primary"
+        class="nk-button nk-button-primary liquid-glass-primary"
         data-testid="oauth-approve-btn"
         disabled={!canApprove}
         onclick={handleApproveClick}
       >
-        {submitting === "approve" ? t("oauth.consent.submitting") : t("oauth.consent.approve_btn")}
+        <Icon name="check" size={16} />
+        <span>{submitting === "approve" ? t("oauth.consent.submitting") : t("oauth.consent.approve_btn")}</span>
       </button>
       <button
         type="button"
@@ -334,7 +345,8 @@
         disabled={Boolean(submitting || redirectingUrl)}
         onclick={handleDenyClick}
       >
-        {submitting === "deny" ? t("oauth.consent.submitting") : t("oauth.consent.deny_btn")}
+        <Icon name="close" size={16} />
+        <span>{submitting === "deny" ? t("oauth.consent.submitting") : t("oauth.consent.deny_btn")}</span>
       </button>
     </div>
   {/if}
@@ -342,8 +354,33 @@
 
 <style>
   .nk-oauth-card {
+    --oauth-delegated-bg: rgba(56, 189, 248, 0.16);
+    --oauth-delegated-fg: #bae6fd;
+    --oauth-read-bg: rgba(45, 212, 191, 0.16);
+    --oauth-read-fg: #99f6e4;
+    --oauth-write-bg: rgba(245, 158, 11, 0.18);
+    --oauth-write-fg: #fde68a;
+    --oauth-risk-bg: rgba(245, 158, 11, 0.12);
+    --oauth-risk-fg: #fde68a;
+    --oauth-risk-muted: #fcd34d;
+
     max-width: 46rem;
-    margin: 0 auto;
+    width: 100%;
+    margin: 0.5rem auto 2rem;
+    padding: 1.75rem;
+    border-radius: 1.5rem;
+  }
+
+  :global(html[data-theme="light"]) .nk-oauth-card {
+    --oauth-delegated-bg: rgba(2, 132, 199, 0.12);
+    --oauth-delegated-fg: #0c4a6e;
+    --oauth-read-bg: rgba(13, 148, 136, 0.12);
+    --oauth-read-fg: #115e59;
+    --oauth-write-bg: rgba(217, 119, 6, 0.14);
+    --oauth-write-fg: #78350f;
+    --oauth-risk-bg: rgba(245, 158, 11, 0.12);
+    --oauth-risk-fg: #78350f;
+    --oauth-risk-muted: #92400e;
   }
 
   .nk-oauth-header {
@@ -355,22 +392,40 @@
     margin-bottom: var(--nk-space-md);
   }
 
+  .nk-oauth-header-main {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+
   .nk-oauth-title {
-    margin: 0 0 0.25rem 0;
-    font-size: 1.45rem;
-    line-height: 1.3;
+    margin: 0 0 0.2rem 0;
+    font-size: 1.42rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
   }
 
   .nk-oauth-heading {
     margin: 0 0 var(--nk-space-sm) 0;
-    font-size: 1.05rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     line-height: 1.35;
+  }
+
+  .nk-oauth-risk-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--oauth-risk-fg);
   }
 
   .nk-oauth-section {
     padding-top: var(--nk-space-md);
     margin-top: var(--nk-space-md);
-    border-top: 1px solid var(--nk-border);
+    border-top: 1px solid var(--nk-divider);
   }
 
   .nk-oauth-section-head {
@@ -386,7 +441,7 @@
     margin: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
+    gap: 0.55rem;
   }
 
   .nk-oauth-dl-row {
@@ -399,7 +454,7 @@
   .nk-oauth-dl-row dt {
     font-weight: 600;
     color: var(--nk-text-muted);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   .nk-oauth-dl-row dd {
@@ -408,36 +463,49 @@
   }
 
   .nk-oauth-mono-inline {
-    padding: 0.2rem 0.45rem;
-    font-size: 0.85rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.84rem;
   }
 
   .nk-oauth-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.2rem 0.6rem;
+    gap: 0.35rem;
+    padding: 0.26rem 0.68rem;
     border-radius: 999px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     line-height: 1.25;
   }
 
   .nk-oauth-badge-delegated {
-    background: #dbeafe;
-    color: #1e3a8a;
-    border: 1px solid #93c5fd;
+    background: var(--oauth-delegated-bg);
+    color: var(--oauth-delegated-fg);
   }
 
   .nk-oauth-badge-read {
-    background: #e0f2fe;
-    color: #0c4a6e;
-    border: 1px solid #7dd3fc;
+    background: var(--oauth-read-bg);
+    color: var(--oauth-read-fg);
   }
 
   .nk-oauth-badge-write {
-    background: #fef3c7;
-    color: #78350f;
-    border: 1px solid #fcd34d;
+    background: var(--oauth-write-bg);
+    color: var(--oauth-write-fg);
+  }
+
+  .nk-oauth-card :global(.nk-list) {
+    gap: 0;
+  }
+
+  .nk-oauth-card :global(.nk-list-item) {
+    border: none;
+    border-radius: 0;
+    padding: 0.65rem 0.35rem;
+    background: transparent;
+  }
+
+  .nk-oauth-card :global(.nk-list-item + .nk-list-item) {
+    border-top: 1px solid var(--nk-divider);
   }
 
   .nk-oauth-checkbox-label {
@@ -449,7 +517,7 @@
   }
 
   .nk-oauth-project-roles {
-    font-size: 0.85rem;
+    font-size: 0.84rem;
   }
 
   .nk-oauth-scroll-region {
@@ -469,24 +537,32 @@
 
   .nk-oauth-scope-code {
     font-family: var(--nk-font-mono);
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--nk-text-muted);
   }
 
   .nk-oauth-risks-box {
-    background: #fffbeb;
-    border: 1px solid #fcd34d;
-    border-radius: var(--nk-radius);
-    padding: var(--nk-space-md);
+    background: var(--oauth-risk-bg);
+    border: none;
+    border-radius: 1rem;
+    padding: 1rem 1.15rem;
+    margin-top: var(--nk-space-md);
+  }
+
+  .nk-oauth-risk-note {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--oauth-risk-muted);
   }
 
   .nk-oauth-risk-list {
-    margin: 0.4rem 0 0 1.25rem;
+    margin: 0.45rem 0 0 1.25rem;
     padding: 0;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    color: #78350f;
+    font-size: 0.88rem;
+    color: var(--oauth-risk-fg);
   }
 
   .nk-oauth-alert-text {
@@ -499,10 +575,22 @@
     gap: var(--nk-space-sm);
     margin-top: var(--nk-space-lg);
     padding-top: var(--nk-space-md);
-    border-top: 1px solid var(--nk-border);
+    border-top: 1px solid var(--nk-divider);
+  }
+
+  .nk-oauth-actions .nk-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
   }
 
   @media (max-width: 640px) {
+    .nk-oauth-card {
+      padding: 1.25rem;
+      border-radius: 1.25rem;
+    }
+
     .nk-oauth-dl-row {
       grid-template-columns: 1fr;
       gap: 0.15rem;

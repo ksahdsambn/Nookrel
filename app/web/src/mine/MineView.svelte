@@ -4,6 +4,8 @@
   import { buildPlanDeepLink, formatApprovalError } from "../ai/approvalHelpers";
   import { buildRunDeepLink, runStatusLabel, type AiRunDetail } from "../ai/executionHelpers";
   import type { Locale } from "../i18n/index";
+  import Icon, { type IconName } from "../ui/Icon.svelte";
+  import { liquidGlass, spotlight } from "../ui/liquidGlass";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -306,6 +308,22 @@
     return `/projects/${puid}`;
   }
 
+  function resourceIcon(resourceType: string): IconName {
+    if (resourceType === "doc") return "doc";
+    if (resourceType === "table") return "table";
+    if (resourceType === "workbook") return "workbook";
+    if (resourceType === "file") return "file";
+    if (resourceType === "task") return "check-square";
+    return "external";
+  }
+
+  function priorityChipClass(priority: string): string {
+    const p = priority.toLowerCase();
+    if (p === "urgent" || p === "high" || p === "p0" || p === "p1") return "nk-mine-chip--danger";
+    if (p === "medium" || p === "p2") return "nk-mine-chip--warning";
+    return "nk-mine-chip--neutral";
+  }
+
   async function decideAgentDelivery(
     item: MinePendingAgentDelivery,
     approve: boolean,
@@ -369,98 +387,212 @@
 
 <div class="nk-mine-root" data-testid="mine-workspace">
   {#if loading && !data}
-    <p class="nk-muted">{t("system.status.loading")}</p>
+    <div class="liquid-glass nk-mine-panel" use:liquidGlass>
+      <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
+    </div>
   {:else if errMsg}
-    <div class="nk-error" role="alert">
-      {errMsg}
+    <div class="nk-alert-error nk-mine-err-bar" role="alert">
+      <span>{errMsg}</span>
       <button type="button" class="nk-button" onclick={() => void loadMine()}>
-        {t("ui.state.retry")}
+        <Icon name="refresh" size={14} />
+        <span>{t("ui.state.retry")}</span>
       </button>
     </div>
   {:else if data}
-    <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
-      <span class="nk-muted">{t("app.tools.default_home_label")}:</span>
+    <div class="liquid-glass nk-mine-home-bar nk-materialize" use:liquidGlass>
+      <span class="nk-muted nk-mine-home-label">
+        <Icon name="mine" size={15} />
+        <span>{t("app.tools.default_home_label")}:</span>
+      </span>
+      <div class="nk-mine-home-pills">
+        <button
+          type="button"
+          class={`nk-button nk-mine-pill-btn ${data.default_home === "projects" ? "liquid-glass-primary" : ""}`}
+          aria-pressed={data.default_home === "projects"}
+          data-testid="mine-home-projects"
+          onclick={() => void changeDefaultHome("projects")}
+        >
+          <Icon name="projects" size={14} />
+          <span>{t("app.tools.default_home_projects")}</span>
+        </button>
+        <button
+          type="button"
+          class={`nk-button nk-mine-pill-btn ${data.default_home === "mine" ? "liquid-glass-primary" : ""}`}
+          aria-pressed={data.default_home === "mine"}
+          data-testid="mine-home-mine"
+          onclick={() => void changeDefaultHome("mine")}
+        >
+          <Icon name="mine" size={14} />
+          <span>{t("app.tools.default_home_mine")}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="nk-mine-kpi-strip" role="tablist">
       <button
         type="button"
-        class="nk-button"
-        aria-pressed={data.default_home === "projects"}
-        data-testid="mine-home-projects"
-        onclick={() => void changeDefaultHome("projects")}
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${activeTab === "today" ? "is-active" : ""}`}
+        aria-selected={activeTab === "today"}
+        data-testid="mine-tab-today"
+        use:spotlight
+        onclick={() => (activeTab = "today")}
       >
-        {t("app.tools.default_home_projects")}
+        <span class="nk-mine-kpi-top">
+          <Icon name="clock" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.today}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("mine.tab.today")}<span class="nk-sr-only"> ({data.counts.today})</span></span>
       </button>
+
       <button
         type="button"
-        class="nk-button"
-        aria-pressed={data.default_home === "mine"}
-        data-testid="mine-home-mine"
-        onclick={() => void changeDefaultHome("mine")}
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${data.counts.overdue > 0 ? "is-danger" : ""} ${activeTab === "overdue" ? "is-active" : ""}`}
+        aria-selected={activeTab === "overdue"}
+        data-testid="mine-tab-overdue"
+        use:spotlight
+        onclick={() => (activeTab = "overdue")}
       >
-        {t("app.tools.default_home_mine")}
+        <span class="nk-mine-kpi-top">
+          <Icon name="alert" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.overdue}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("progress.metric.overdue")}<span class="nk-sr-only"> ({data.counts.overdue})</span></span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${data.counts.due_soon > 0 ? "is-warning" : ""} ${activeTab === "due_soon" ? "is-active" : ""}`}
+        aria-selected={activeTab === "due_soon"}
+        data-testid="mine-tab-due-soon"
+        use:spotlight
+        onclick={() => (activeTab = "due_soon")}
+      >
+        <span class="nk-mine-kpi-top">
+          <Icon name="clock" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.due_soon}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("progress.metric.due_soon")}<span class="nk-sr-only"> ({data.counts.due_soon})</span></span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${activeTab === "assigned" ? "is-active" : ""}`}
+        aria-selected={activeTab === "assigned"}
+        data-testid="mine-tab-assigned"
+        use:spotlight
+        onclick={() => (activeTab = "assigned")}
+      >
+        <span class="nk-mine-kpi-top">
+          <Icon name="check-square" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.assigned_to_me}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("mine.tab.assigned")}<span class="nk-sr-only"> ({data.counts.assigned_to_me})</span></span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${activeTab === "subtasks" ? "is-active" : ""}`}
+        aria-selected={activeTab === "subtasks"}
+        data-testid="mine-tab-subtasks"
+        use:spotlight
+        onclick={() => (activeTab = "subtasks")}
+      >
+        <span class="nk-mine-kpi-top">
+          <Icon name="layers" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.my_subtasks}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("mine.tab.subtasks")}<span class="nk-sr-only"> ({data.counts.my_subtasks})</span></span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${activeTab === "created" ? "is-active" : ""}`}
+        aria-selected={activeTab === "created"}
+        data-testid="mine-tab-created"
+        use:spotlight
+        onclick={() => (activeTab = "created")}
+      >
+        <span class="nk-mine-kpi-top">
+          <Icon name="edit" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.created_by_me}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("mine.tab.created")}<span class="nk-sr-only"> ({data.counts.created_by_me})</span></span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class={`liquid-glass-chip nk-spotlight nk-mine-kpi-tab ${activeTab === "done" ? "is-active" : ""}`}
+        aria-selected={activeTab === "done"}
+        data-testid="mine-tab-done"
+        use:spotlight
+        onclick={() => (activeTab = "done")}
+      >
+        <span class="nk-mine-kpi-top">
+          <Icon name="check" size={14} />
+          <span class="nk-mine-kpi-num nk-tabular">{data.counts.completed_by_me}</span>
+        </span>
+        <span class="nk-mine-kpi-label">{t("mine.tab.done")}<span class="nk-sr-only"> ({data.counts.completed_by_me})</span></span>
       </button>
     </div>
 
-    <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1rem;" role="tablist">
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "today"} data-testid="mine-tab-today" onclick={() => (activeTab = "today")}>
-        {t("mine.tab.today")} ({data.counts.today})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "overdue"} data-testid="mine-tab-overdue" onclick={() => (activeTab = "overdue")}>
-        {t("progress.metric.overdue")} ({data.counts.overdue})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "due_soon"} data-testid="mine-tab-due-soon" onclick={() => (activeTab = "due_soon")}>
-        {t("progress.metric.due_soon")} ({data.counts.due_soon})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "assigned"} data-testid="mine-tab-assigned" onclick={() => (activeTab = "assigned")}>
-        {t("mine.tab.assigned")} ({data.counts.assigned_to_me})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "subtasks"} data-testid="mine-tab-subtasks" onclick={() => (activeTab = "subtasks")}>
-        {t("mine.tab.subtasks")} ({data.counts.my_subtasks})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "created"} data-testid="mine-tab-created" onclick={() => (activeTab = "created")}>
-        {t("mine.tab.created")} ({data.counts.created_by_me})
-      </button>
-      <button type="button" role="tab" class="nk-button" aria-selected={activeTab === "done"} data-testid="mine-tab-done" onclick={() => (activeTab = "done")}>
-        {t("mine.tab.done")} ({data.counts.completed_by_me})
-      </button>
-    </div>
-
-    <div class="nk-card" style="margin-bottom: 1rem;" data-testid="mine-task-list">
+    <div class="liquid-glass nk-mine-panel nk-materialize" use:liquidGlass data-testid="mine-task-list">
       {#if currentList.length === 0}
-        <p class="nk-muted">{t("app.page.mine_empty")}</p>
+        <p class="nk-muted nk-mine-empty">{t("app.page.mine_empty")}</p>
       {:else}
-        <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+        <ul class="nk-mine-list">
           {#each currentList as item (item.task_uid)}
-            <li
-              class="nk-row"
-              style="justify-content: space-between; align-items: center; padding: 0.5rem; border: 1px solid var(--nk-border, #d1d5db); border-radius: 6px;"
-              data-testid={`mine-task-${item.task_uid}`}
-            >
-              <div>
-                <strong>{item.title}</strong>
-                {#if item.parent_title}
-                  <span class="nk-muted"> ({item.parent_title})</span>
-                {/if}
-                <div class="nk-muted" style="font-size: 0.85rem;">
-                  {item.project_name}{item.due_date ? ` · ${item.due_date}` : ""}
+            <li class="nk-mine-item" data-testid={`mine-task-${item.task_uid}`}>
+              <div class="nk-mine-item-main">
+                <div class="nk-mine-item-title-row">
+                  <strong class="nk-mine-item-title">{item.title}</strong>
+                  {#if item.parent_title}
+                    <span class="nk-muted nk-mine-parent">({item.parent_title})</span>
+                  {/if}
+                  {#if item.priority}
+                    <span class={`liquid-glass-chip nk-mine-chip ${priorityChipClass(item.priority)}`}>
+                      {item.priority}
+                    </span>
+                  {/if}
+                </div>
+                <div class="nk-mine-item-meta nk-tabular">
+                  <span class="nk-mine-meta-piece">
+                    <Icon name="folder" size={13} />
+                    <span>{item.project_name}</span>
+                  </span>
+                  {#if item.due_date}
+                    <span class="nk-mine-meta-piece">
+                      <Icon name="clock" size={13} />
+                      <span>{item.due_date}</span>
+                    </span>
+                  {/if}
                 </div>
               </div>
-              <div class="nk-row" style="gap: 0.5rem;">
+              <div class="nk-mine-item-actions">
                 {#if item.status !== "done"}
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-button nk-mine-action-btn"
                     data-testid={`mine-complete-${item.task_uid}`}
                     onclick={() => void completeInPlace(item)}
                   >
-                    {t("task.status.done")}
+                    <Icon name="check" size={14} />
+                    <span>{t("task.status.done")}</span>
                   </button>
                 {/if}
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-button nk-mine-action-btn"
                   onclick={() => onNavigate(`/projects/${item.project_uid}/tasks`)}
                 >
-                  {t("project.tab.tasks")}
+                  <span>{t("project.tab.tasks")}</span>
+                  <Icon name="chevron-right" size={14} />
                 </button>
               </div>
             </li>
@@ -469,11 +601,14 @@
       {/if}
     </div>
 
-    <section class="nk-card" style="margin-bottom: 1rem;" data-testid="mine-pending-approvals">
-      <h2>
-        {t("mine.pending_approvals.title")}
-        (<span data-testid="mine-pending-approvals-count">{pendingApprovalsCount}</span>)
-      </h2>
+    <section class="liquid-glass nk-mine-panel nk-stagger" style="--stagger-i: 1;" use:liquidGlass data-testid="mine-pending-approvals">
+      <div class="nk-mine-panel-head">
+        <Icon name="shield" size={17} />
+        <h2>
+          {t("mine.pending_approvals.title")}
+          (<span data-testid="mine-pending-approvals-count" class="nk-tabular">{pendingApprovalsCount}</span>)
+        </h2>
+      </div>
       {#if approvalErrMsg}
         <p class="nk-alert-error" role="alert" data-testid="mine-approval-error">{approvalErrMsg}</p>
       {/if}
@@ -481,23 +616,19 @@
         <p class="nk-alert-success" role="status" data-testid="mine-approval-notice">{approvalNotice}</p>
       {/if}
       {#if pendingApprovals.length === 0}
-        <p class="nk-muted" data-testid="mine-pending-approvals-empty">
+        <p class="nk-muted nk-mine-empty" data-testid="mine-pending-approvals-empty">
           {t("mine.pending_approvals.empty")}
         </p>
       {:else}
-        <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem;">
+        <ul class="nk-mine-list">
           {#each pendingApprovals as item (item.approval_uid)}
-            <li
-              class="nk-row"
-              style="justify-content: space-between; align-items: center; padding: 0.6rem; border: 1px solid var(--nk-border, #cbd5e1); border-radius: 6px; gap: 0.6rem;"
-              data-testid={`mine-approval-${item.approval_uid}`}
-            >
-              <div style="min-width: 12rem; flex: 1 1 auto;">
-                <div class="nk-row" style="gap: 0.4rem; align-items: center;">
-                  <strong>{item.plan_title}</strong>
+            <li class="nk-mine-item" data-testid={`mine-approval-${item.approval_uid}`}>
+              <div class="nk-mine-item-main">
+                <div class="nk-mine-item-title-row">
+                  <strong class="nk-mine-item-title">{item.plan_title}</strong>
                   {#if item.has_conflicts}
                     <span
-                      style="display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;"
+                      class="liquid-glass-chip nk-mine-chip nk-mine-chip--danger"
                       data-testid={`mine-approval-conflict-${item.approval_uid}`}
                     >
                       {t("mine.pending_approvals.badge_conflict")}
@@ -505,43 +636,46 @@
                   {/if}
                   {#if item.is_expired}
                     <span
-                      style="display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
+                      class="liquid-glass-chip nk-mine-chip nk-mine-chip--warning"
                       data-testid={`mine-approval-expired-${item.approval_uid}`}
                     >
                       {t("mine.pending_approvals.badge_expired")}
                     </span>
                   {/if}
                 </div>
-                <div class="nk-muted" style="font-size: 0.85rem;">
+                <div class="nk-mine-item-meta nk-tabular">
                   {item.project_name} · {t("mine.pending_approvals.items_count", { count: item.active_items_count })} · {t("mine.pending_approvals.total_amount", { amount: String(item.total_amount) })} · {t("mine.pending_approvals.expires_at", { time: formatApprovalExpiry(item.expires_at_ms) })}
                 </div>
               </div>
-              <div class="nk-row" style="gap: 0.45rem;">
+              <div class="nk-mine-item-actions">
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-button nk-mine-action-btn"
                   data-testid={`mine-approval-open-${item.approval_uid}`}
                   onclick={() => openPendingApproval(item)}
                 >
-                  {t("mine.pending_approvals.open_btn")}
+                  <Icon name="external" size={14} />
+                  <span>{t("mine.pending_approvals.open_btn")}</span>
                 </button>
                 <button
                   type="button"
-                  class="nk-button nk-button-primary"
+                  class="nk-button liquid-glass-primary nk-mine-action-btn"
                   disabled={approvalBusyUid === item.approval_uid}
                   data-testid={`mine-approval-approve-${item.approval_uid}`}
                   onclick={() => void approvePendingItem(item)}
                 >
-                  {t("mine.pending_approvals.approve_btn")}
+                  <Icon name="check" size={14} />
+                  <span>{t("mine.pending_approvals.approve_btn")}</span>
                 </button>
                 <button
                   type="button"
-                  class="nk-button nk-button-danger"
+                  class="nk-button nk-button-danger nk-mine-action-btn"
                   disabled={approvalBusyUid === item.approval_uid}
                   data-testid={`mine-approval-reject-${item.approval_uid}`}
                   onclick={() => void rejectPendingItem(item)}
                 >
-                  {t("mine.pending_approvals.reject_btn")}
+                  <Icon name="close" size={14} />
+                  <span>{t("mine.pending_approvals.reject_btn")}</span>
                 </button>
               </div>
             </li>
@@ -550,11 +684,14 @@
       {/if}
     </section>
 
-    <section class="nk-card" style="margin-bottom: 1rem;" data-testid="mine-agent-deliveries">
-      <h2>
-        {t("mine.deliveries.title")}
-        (<span data-testid="mine-agent-deliveries-count">{pendingDeliveries.length}</span>)
-      </h2>
+    <section class="liquid-glass nk-mine-panel nk-stagger" style="--stagger-i: 2;" use:liquidGlass data-testid="mine-agent-deliveries">
+      <div class="nk-mine-panel-head">
+        <Icon name="sparkles" size={17} />
+        <h2>
+          {t("mine.deliveries.title")}
+          (<span data-testid="mine-agent-deliveries-count" class="nk-tabular">{pendingDeliveries.length}</span>)
+        </h2>
+      </div>
       {#if deliveryErrMsg}
         <p class="nk-alert-error" role="alert" data-testid="mine-delivery-error">{deliveryErrMsg}</p>
       {/if}
@@ -562,28 +699,23 @@
         <p class="nk-alert-success" role="status" data-testid="mine-delivery-notice">{deliveryNotice}</p>
       {/if}
       {#if pendingDeliveries.length === 0}
-        <p class="nk-muted" data-testid="mine-agent-deliveries-empty">
+        <p class="nk-muted nk-mine-empty" data-testid="mine-agent-deliveries-empty">
           {t("mine.deliveries.empty")}
         </p>
       {:else}
-        <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.65rem;">
+        <ul class="nk-mine-list">
           {#each pendingDeliveries as d (d.delivery_uid)}
-            <li
-              style="padding: 0.7rem; border: 1px solid var(--nk-border, #cbd5e1); border-radius: 6px; display: flex; flex-direction: column; gap: 0.5rem;"
-              data-testid={`mine-delivery-${d.delivery_uid}`}
-            >
-              <div class="nk-row" style="justify-content: space-between; align-items: center;">
-                <div class="nk-row" style="gap: 0.4rem;">
-                  <strong>{d.task_title}</strong>
-                  <span class="nk-muted">
+            <li class="nk-mine-delivery-item" data-testid={`mine-delivery-${d.delivery_uid}`}>
+              <div class="nk-mine-delivery-head">
+                <div class="nk-mine-item-title-row">
+                  <strong class="nk-mine-item-title">{d.task_title}</strong>
+                  <span class="nk-muted nk-mine-meta-inline nk-tabular">
                     · {d.project_name} · {d.agent_name} ({d.channel}) · {`v${d.revision_no}`}
                   </span>
                 </div>
-                <div class="nk-row" style="gap: 0.35rem;">
+                <div class="nk-mine-item-title-row">
                   <span
-                    style={d.verification_passed
-                      ? "display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"
-                      : "display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-danger-bg); color: var(--nk-danger); border: 1px solid #fecaca;"}
+                    class={`liquid-glass-chip nk-mine-chip ${d.verification_passed ? "nk-mine-chip--success" : "nk-mine-chip--danger"}`}
                     data-testid={`mine-delivery-verified-${d.delivery_uid}`}
                     data-verified={d.verification_passed ? "true" : "false"}
                   >
@@ -593,7 +725,7 @@
                   </span>
                   {#if d.reviewer_takeover}
                     <span
-                      style="display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
+                      class="liquid-glass-chip nk-mine-chip nk-mine-chip--warning"
                       data-testid={`mine-delivery-takeover-${d.delivery_uid}`}
                     >
                       {t("mine.deliveries.takeover_badge")}
@@ -602,34 +734,34 @@
                 </div>
               </div>
 
-              <div class="nk-muted" style="font-size: 0.9rem;">{d.change_summary}</div>
+              <div class="nk-muted nk-mine-delivery-summary">{d.change_summary}</div>
 
               {#if d.deliverable_links.length > 0}
-                <div class="nk-row" style="gap: 0.5rem;">
-                  <span class="nk-muted" style="font-size: 0.85rem;">
+                <div class="nk-mine-links-row">
+                  <span class="nk-muted nk-mine-links-label">
                     {t("mine.deliveries.links_label")}:
                   </span>
                   {#each d.deliverable_links as lnk (lnk.resource_uid)}
                     <button
                       type="button"
-                      class="nk-button-link"
+                      class="liquid-glass-chip nk-mine-link-pill"
                       data-testid={`mine-delivery-link-${d.delivery_uid}-${lnk.resource_uid}`}
                       onclick={() => onNavigate(buildDeliverablePath(d.project_uid, lnk))}
                     >
-                      {lnk.label || lnk.resource_uid} ({lnk.resource_type})
+                      <Icon name={resourceIcon(lnk.resource_type)} size={13} />
+                      <span>{lnk.label || lnk.resource_uid} ({lnk.resource_type})</span>
                     </button>
                   {/each}
                 </div>
               {/if}
 
-              <div class="nk-row" style="gap: 0.5rem; align-items: center;">
+              <div class="nk-mine-delivery-actions">
                 <label class="nk-sr-only" for={`mine-del-fb-${d.delivery_uid}`}>
                   {t("mine.deliveries.feedback_label")}
                 </label>
                 <input
                   id={`mine-del-fb-${d.delivery_uid}`}
-                  class="nk-input"
-                  style="flex: 1; min-width: 12rem;"
+                  class="nk-input nk-mine-feedback-input"
                   type="text"
                   placeholder={t("mine.deliveries.feedback_placeholder")}
                   data-testid={`mine-delivery-feedback-${d.delivery_uid}`}
@@ -637,21 +769,23 @@
                 />
                 <button
                   type="button"
-                  class="nk-button nk-button-primary"
+                  class="nk-button liquid-glass-primary nk-mine-action-btn"
                   disabled={deliveryBusyUid === d.delivery_uid}
                   data-testid={`mine-delivery-approve-${d.delivery_uid}`}
                   onclick={() => void decideAgentDelivery(d, true)}
                 >
-                  {t("mine.deliveries.approve_btn")}
+                  <Icon name="check" size={14} />
+                  <span>{t("mine.deliveries.approve_btn")}</span>
                 </button>
                 <button
                   type="button"
-                  class="nk-button nk-button-danger"
+                  class="nk-button nk-button-danger nk-mine-action-btn"
                   disabled={deliveryBusyUid === d.delivery_uid}
                   data-testid={`mine-delivery-return-${d.delivery_uid}`}
                   onclick={() => void decideAgentDelivery(d, false)}
                 >
-                  {t("mine.deliveries.return_btn")}
+                  <Icon name="refresh" size={14} />
+                  <span>{t("mine.deliveries.return_btn")}</span>
                 </button>
               </div>
             </li>
@@ -660,32 +794,38 @@
       {/if}
     </section>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem;">
-      <section class="nk-card" data-testid="mine-favorites">
-        <h2>{t("mine.tab.favorites")} ({data.counts.favorites_accessible + data.counts.favorites_invalid})</h2>
+    <div class="nk-mine-secondary-grid">
+      <section class="liquid-glass liquid-glass--hover nk-spotlight nk-mine-panel" use:spotlight data-testid="mine-favorites">
+        <div class="nk-mine-panel-head">
+          <Icon name="star" size={16} />
+          <h2>{t("mine.tab.favorites")} ({data.counts.favorites_accessible + data.counts.favorites_invalid})</h2>
+        </div>
         {#if data.favorites.length === 0}
-          <p class="nk-muted">{t("app.page.mine_empty")}</p>
+          <p class="nk-muted nk-mine-empty">{t("app.page.mine_empty")}</p>
         {:else}
-          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+          <ul class="nk-mine-compact-list">
             {#each data.favorites as fav (fav.project_uid)}
               <li data-testid={`mine-fav-${fav.project_uid}`}>
                 {#if fav.accessible}
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-mine-compact-btn"
                     onclick={() => onNavigate(`/projects/${fav.project_uid}`)}
                   >
-                    {fav.project_name}
+                    <Icon name="star" size={14} filled={true} />
+                    <span>{fav.project_name}</span>
+                    <Icon name="chevron-right" size={14} class="nk-mine-push-right" />
                   </button>
                 {:else}
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-mine-compact-btn is-disabled"
                     disabled
                     aria-disabled="true"
                     data-testid={`mine-fav-invalid-${fav.project_uid}`}
                   >
-                    {t("mine.fav.invalid")}
+                    <Icon name="alert" size={14} />
+                    <span>{t("mine.fav.invalid")}</span>
                   </button>
                 {/if}
               </li>
@@ -694,20 +834,25 @@
         {/if}
       </section>
 
-      <section class="nk-card" data-testid="mine-recent">
-        <h2>{t("mine.tab.recent")} ({data.counts.recent_visits})</h2>
+      <section class="liquid-glass liquid-glass--hover nk-spotlight nk-mine-panel" use:spotlight data-testid="mine-recent">
+        <div class="nk-mine-panel-head">
+          <Icon name="clock" size={16} />
+          <h2>{t("mine.tab.recent")} ({data.counts.recent_visits})</h2>
+        </div>
         {#if data.recent_visits.length === 0}
-          <p class="nk-muted">{t("app.page.mine_empty")}</p>
+          <p class="nk-muted nk-mine-empty">{t("app.page.mine_empty")}</p>
         {:else}
-          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+          <ul class="nk-mine-compact-list">
             {#each data.recent_visits as rec (rec.project_uid)}
               <li>
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-mine-compact-btn"
                   onclick={() => onNavigate(`/projects/${rec.project_uid}`)}
                 >
-                  {rec.project_name}
+                  <Icon name="folder" size={14} />
+                  <span>{rec.project_name}</span>
+                  <Icon name="chevron-right" size={14} class="nk-mine-push-right" />
                 </button>
               </li>
             {/each}
@@ -715,77 +860,83 @@
         {/if}
       </section>
 
-      <section class="nk-card" data-testid="mine-mentions">
-        <h2>{t("notif.kind.mention")} ({data.counts.mentions})</h2>
+      <section class="liquid-glass liquid-glass--hover nk-spotlight nk-mine-panel" use:spotlight data-testid="mine-mentions">
+        <div class="nk-mine-panel-head">
+          <Icon name="bell" size={16} />
+          <h2>{t("notif.kind.mention")} ({data.counts.mentions})</h2>
+        </div>
         {#if data.mentions.length === 0}
-          <p class="nk-muted">{t("app.page.mine_empty")}</p>
+          <p class="nk-muted nk-mine-empty">{t("app.page.mine_empty")}</p>
         {:else}
-          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+          <ul class="nk-mine-compact-list">
             {#each data.mentions as m (m.comment_uid)}
-              <li>
-                <strong>{m.author_name}</strong> ({m.project_name}): {m.body_excerpt}
+              <li class="nk-mine-mention-row">
+                <strong>{m.author_name}</strong>
+                <span class="nk-muted"> ({m.project_name}):</span>
+                <span> {m.body_excerpt}</span>
               </li>
             {/each}
           </ul>
         {/if}
       </section>
 
-      <section class="nk-card" data-testid="mine-ai-sessions">
-        <h2>{t("ai.mine.title")} ({aiSessions.length})</h2>
+      <section class="liquid-glass liquid-glass--hover nk-spotlight nk-mine-panel" use:spotlight data-testid="mine-ai-sessions">
+        <div class="nk-mine-panel-head">
+          <Icon name="sparkles" size={16} />
+          <h2>{t("ai.mine.title")} ({aiSessions.length})</h2>
+        </div>
         {#if aiSessions.length === 0}
-          <p class="nk-muted">{t("ai.mine.empty")}</p>
+          <p class="nk-muted nk-mine-empty">{t("ai.mine.empty")}</p>
         {:else}
-          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+          <ul class="nk-mine-compact-list">
             {#each aiSessions as s (s.session_uid)}
-              <li
-                class="nk-row"
-                style="justify-content: space-between; align-items: center; gap: 0.5rem;"
-                data-testid={`mine-ai-session-${s.session_uid}`}
-              >
-                <div>
+              <li class="nk-mine-row-split" data-testid={`mine-ai-session-${s.session_uid}`}>
+                <div class="nk-mine-item-main">
                   <strong>{s.title.trim() || t("ai.sidebar.session_untitled")}</strong>
                   {#if s.draft_text.trim()}
-                    <div class="nk-muted" style="font-size: 0.85rem;">{s.draft_text}</div>
+                    <div class="nk-muted nk-mine-draft">{s.draft_text}</div>
                   {/if}
                 </div>
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-button liquid-glass-ai nk-mine-action-btn"
                   data-testid={`mine-ai-resume-${s.session_uid}`}
                   onclick={() => handleResumeAiSession(s.session_uid)}
                 >
-                  {t("ai.mine.resume")}
+                  <Icon name="sparkles" size={13} />
+                  <span>{t("ai.mine.resume")}</span>
                 </button>
               </li>
             {/each}
           </ul>
         {/if}
       </section>
-      <section class="nk-card" data-testid="mine-ai-runs">
-        <h2>{t("mine.ai_runs.title")} ({recentAiRuns.length})</h2>
+
+      <section class="liquid-glass liquid-glass--hover nk-spotlight nk-mine-panel" use:spotlight data-testid="mine-ai-runs">
+        <div class="nk-mine-panel-head">
+          <Icon name="cpu" size={16} />
+          <h2>{t("mine.ai_runs.title")} ({recentAiRuns.length})</h2>
+        </div>
         {#if recentAiRuns.length === 0}
-          <p class="nk-muted">{t("mine.ai_runs.empty")}</p>
+          <p class="nk-muted nk-mine-empty">{t("mine.ai_runs.empty")}</p>
         {:else}
-          <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem;">
+          <ul class="nk-mine-compact-list">
             {#each recentAiRuns as r (r.run_uid)}
-              <li
-                class="nk-row"
-                style="justify-content: space-between; align-items: center; gap: 0.5rem;"
-                data-testid={`mine-ai-run-${r.run_uid}`}
-              >
-                <div>
-                  <strong>{r.run_uid}</strong>
-                  <div class="nk-muted" style="font-size: 0.85rem;">
+              <li class="nk-mine-row-split" data-testid={`mine-ai-run-${r.run_uid}`}>
+                <div class="nk-mine-item-main">
+                  <strong class="nk-mine-mono-sm">{r.run_uid}</strong>
+                  <div class="nk-muted nk-mine-draft">
                     {runStatusLabel(t, r.status)} · {r.channel}
                   </div>
                 </div>
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-button nk-mine-action-btn"
                   data-testid={`mine-ai-run-open-${r.run_uid}`}
                   onclick={() => onNavigate(buildRunDeepLink(r.project_uid, r.run_uid))}
                 >
-                  {t("mine.ai_runs.open_btn")}
+                  <span>{t("mine.ai_runs.open_btn")}</span>
+                  <Icon name="external" size={13} />
                 </button>
               </li>
             {/each}
@@ -795,3 +946,460 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .nk-mine-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .nk-mine-err-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .nk-mine-home-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem 1rem;
+    padding: 0.7rem 1.05rem;
+    border-radius: 1.15rem;
+  }
+
+  .nk-mine-home-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+  }
+
+  .nk-mine-home-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .nk-mine-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.86rem;
+  }
+
+  .nk-mine-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.6rem, 1fr));
+    gap: 0.6rem;
+  }
+
+  .nk-mine-kpi-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.28rem;
+    padding: 0.72rem 0.85rem;
+    border-radius: 1rem;
+    cursor: pointer;
+    text-align: left;
+    color: var(--nk-text);
+    font: inherit;
+    min-width: 0;
+    transition:
+      transform 180ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+      box-shadow 180ms ease;
+  }
+
+  .nk-mine-kpi-tab:hover {
+    transform: translateY(-2px);
+  }
+
+  .nk-mine-kpi-tab.is-active {
+    box-shadow:
+      inset 0 0 0 1.5px rgba(56, 189, 248, 0.7),
+      0 6px 18px rgba(56, 189, 248, 0.16);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(45, 212, 191, 0.1));
+  }
+
+  .nk-mine-kpi-tab.is-danger .nk-mine-kpi-num,
+  .nk-mine-kpi-tab.is-danger .nk-mine-kpi-top {
+    color: #b91c1c;
+  }
+
+  :global(html[data-theme="dark"]) .nk-mine-kpi-tab.is-danger .nk-mine-kpi-num,
+  :global(html[data-theme="dark"]) .nk-mine-kpi-tab.is-danger .nk-mine-kpi-top {
+    color: #fca5a5;
+  }
+
+  .nk-mine-kpi-tab.is-warning .nk-mine-kpi-num,
+  .nk-mine-kpi-tab.is-warning .nk-mine-kpi-top {
+    color: #92400e;
+  }
+
+  :global(html[data-theme="dark"]) .nk-mine-kpi-tab.is-warning .nk-mine-kpi-num,
+  :global(html[data-theme="dark"]) .nk-mine-kpi-tab.is-warning .nk-mine-kpi-top {
+    color: #fcd34d;
+  }
+
+  .nk-mine-kpi-top {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-mine-kpi-num {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--nk-text);
+  }
+
+  .nk-mine-kpi-label {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--nk-text-muted);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .nk-mine-panel {
+    border-radius: 1.25rem;
+    padding: 1.15rem 1.25rem;
+    min-width: 0;
+  }
+
+  .nk-mine-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    color: var(--nk-text);
+  }
+
+  .nk-mine-panel-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .nk-mine-empty {
+    margin: 0;
+    padding: 0.5rem 0;
+  }
+
+  .nk-mine-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .nk-mine-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem 1rem;
+    padding: 0.78rem 0.55rem;
+    border-radius: 0.75rem;
+    transition: background-color 150ms ease;
+  }
+
+  .nk-mine-item + .nk-mine-item {
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .nk-mine-item:hover {
+    background: rgba(148, 163, 184, 0.08);
+  }
+
+  .nk-mine-delivery-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.85rem 0.55rem;
+    border-radius: 0.75rem;
+    transition: background-color 150ms ease;
+  }
+
+  .nk-mine-delivery-item + .nk-mine-delivery-item {
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .nk-mine-delivery-item:hover {
+    background: rgba(148, 163, 184, 0.06);
+  }
+
+  .nk-mine-delivery-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .nk-mine-item-main {
+    flex: 1 1 12rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .nk-mine-item-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .nk-mine-item-title {
+    color: var(--nk-text);
+    overflow-wrap: anywhere;
+  }
+
+  .nk-mine-parent,
+  .nk-mine-meta-inline {
+    font-size: 0.84rem;
+  }
+
+  .nk-mine-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.85rem;
+    font-size: 0.83rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-mine-meta-piece {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+  }
+
+  .nk-mine-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .nk-mine-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.35rem 0.72rem;
+    font-size: 0.84rem;
+  }
+
+  .nk-mine-delivery-summary {
+    font-size: 0.89rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .nk-mine-links-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .nk-mine-links-label {
+    font-size: 0.82rem;
+  }
+
+  .nk-mine-link-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--nk-text);
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .nk-mine-delivery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .nk-mine-feedback-input {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .nk-mine-secondary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+    gap: 1rem;
+  }
+
+  .nk-mine-compact-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .nk-mine-compact-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.55rem;
+    border: none;
+    border-radius: 0.65rem;
+    background: transparent;
+    color: var(--nk-text);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+
+  .nk-mine-compact-btn:hover:not(:disabled) {
+    background: rgba(148, 163, 184, 0.1);
+  }
+
+  .nk-mine-compact-btn.is-disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .nk-mine-compact-btn :global(.nk-mine-push-right) {
+    margin-left: auto;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-mine-mention-row {
+    padding: 0.5rem 0.35rem;
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+  }
+
+  .nk-mine-mention-row + .nk-mine-mention-row {
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .nk-mine-row-split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.48rem 0.35rem;
+  }
+
+  .nk-mine-row-split + .nk-mine-row-split {
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+  }
+
+  .nk-mine-draft {
+    font-size: 0.82rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-mine-mono-sm {
+    font-family: var(--nk-font-mono);
+    font-size: 0.82rem;
+    word-break: break-all;
+  }
+
+  .nk-mine-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .nk-mine-chip--success {
+    color: #0f766e;
+    background: rgba(45, 212, 191, 0.16);
+  }
+
+  .nk-mine-chip--warning {
+    color: #92400e;
+    background: rgba(251, 191, 36, 0.2);
+  }
+
+  .nk-mine-chip--danger {
+    color: #b91c1c;
+    background: rgba(248, 113, 113, 0.18);
+  }
+
+  .nk-mine-chip--neutral {
+    color: var(--nk-text-muted);
+    background: rgba(148, 163, 184, 0.14);
+  }
+
+  :global(html[data-theme="dark"]) .nk-mine-chip--success {
+    color: #5eead4;
+  }
+  :global(html[data-theme="dark"]) .nk-mine-chip--warning {
+    color: #fcd34d;
+  }
+  :global(html[data-theme="dark"]) .nk-mine-chip--danger {
+    color: #fca5a5;
+  }
+
+  .nk-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  @media (max-width: 640px) {
+    .nk-mine-kpi-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    .nk-mine-panel {
+      padding: 0.95rem 0.95rem;
+      border-radius: 1rem;
+    }
+  }
+</style>

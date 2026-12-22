@@ -2,6 +2,8 @@
   import { onMount, type Component } from "svelte";
   import { apiRequest } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -543,40 +545,54 @@
 </script>
 
 <aside
-  class="nk-ai-panel nk-ai-sidebar"
+  class="nk-ai-panel nk-ai-sidebar liquid-glass nk-materialize"
+  use:liquidGlass
   aria-label={t("ai.sidebar.title")}
   data-testid="ai-sidebar"
 >
-  <div class="nk-ai-header">
-    <h2 class="nk-ai-title">{t("ai.sidebar.title")}</h2>
-    <div class="nk-row" style="gap: 0.4rem;">
+  <!-- Two-tier header fixes wrapped title permanently -->
+  <header class="nk-ai-header">
+    <div class="nk-ai-header-top">
+      <div class="nk-ai-brand">
+        <span class="nk-ai-medallion" aria-hidden="true">
+          <Icon name="sparkles" size={16} strokeWidth={1.9} />
+        </span>
+        <h2 class="nk-ai-title" style="white-space: nowrap;">{t("ai.sidebar.title")}</h2>
+      </div>
       <button
         type="button"
-        class="nk-button"
+        class="nk-ai-close-btn"
+        aria-label={t("ai.sidebar.close")}
+        title={t("ai.sidebar.close")}
+        data-testid="ai-close-btn"
+        onclick={handleClose}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+
+    <div class="nk-ai-header-actions">
+      <button
+        type="button"
+        class="nk-button liquid-glass-ai nk-ai-head-btn"
+        data-testid="ai-new-session-btn"
+        onclick={() => void handleNewSession()}
+      >
+        <Icon name="plus" size={14} strokeWidth={2.2} />
+        <span>{t("ai.sidebar.new_session")}</span>
+      </button>
+      <button
+        type="button"
+        class="nk-button nk-ai-head-btn nk-ai-head-btn--ghost"
         aria-expanded={planDrawerOpen}
         data-testid="ai-open-plan-btn"
         onclick={togglePlanDrawer}
       >
-        {t("ai.plan.open_drawer")}
-      </button>
-      <button
-        type="button"
-        class="nk-button"
-        data-testid="ai-new-session-btn"
-        onclick={() => void handleNewSession()}
-      >
-        {t("ai.sidebar.new_session")}
-      </button>
-      <button
-        type="button"
-        class="nk-button"
-        data-testid="ai-close-btn"
-        onclick={handleClose}
-      >
-        {t("ai.sidebar.close")}
+        <Icon name="layers" size={14} />
+        <span>{t("ai.plan.open_drawer")}</span>
       </button>
     </div>
-  </div>
+  </header>
 
   {#if planDrawerOpen}
     {#if ChangePlanDrawerComp}
@@ -589,11 +605,12 @@
       />
     {:else}
       <section
-        class="nk-plan-drawer"
+        class="nk-ai-section nk-ai-loading-row"
         aria-label={t("ai.plan.title")}
         data-testid="ai-change-plan-drawer"
       >
-        <p class="nk-muted">{t("system.status.loading")}</p>
+        <span class="nk-pulse-dot" aria-hidden="true"></span>
+        <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
       </section>
     {/if}
   {/if}
@@ -609,20 +626,22 @@
       />
     {:else}
       <section
-        class="nk-plan-drawer"
+        class="nk-ai-section nk-ai-loading-row"
         aria-label={t("ai.run.drawer_title")}
         data-testid="ai-run-status-drawer"
       >
-        <p class="nk-muted">{t("system.status.loading")}</p>
+        <span class="nk-pulse-dot" aria-hidden="true"></span>
+        <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
       </section>
     {/if}
   {/if}
 
-  <div class="nk-field nk-ai-section">
-    <label for="nk-ai-session-select">{t("ai.sidebar.history_label")}</label>
+  <!-- History selector -->
+  <div class="nk-field nk-ai-history">
+    <label for="nk-ai-session-select" class="nk-ai-field-label">{t("ai.sidebar.history_label")}</label>
     <select
       id="nk-ai-session-select"
-      class="nk-input"
+      class="nk-input nk-ai-select"
       data-testid="ai-session-select"
       value={activeSession?.session_uid ?? ""}
       onchange={handleSelectSession}
@@ -638,16 +657,36 @@
   </div>
 
   {#if errMsg}
-    <p class="nk-error" role="alert" data-testid="ai-error-banner">{errMsg}</p>
+    <p class="nk-alert-error nk-ai-alert" role="alert" data-testid="ai-error-banner">{errMsg}</p>
   {/if}
 
   {#if loading && !activeSession}
-    <p class="nk-muted">{t("system.status.loading")}</p>
+    <div class="nk-ai-loading-row">
+      <span class="nk-pulse-dot" aria-hidden="true"></span>
+      <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
+    </div>
   {:else if !activeSession}
-    <p class="nk-muted" data-testid="ai-empty-state">{t("ai.sidebar.empty_state")}</p>
+    <div class="nk-ai-empty" data-testid="ai-empty-state">
+      <div class="nk-ai-empty-orb" aria-hidden="true">
+        <Icon name="sparkles" size={26} strokeWidth={1.6} />
+      </div>
+      <p class="nk-ai-empty-text">{t("ai.sidebar.empty_state")}</p>
+      <button
+        type="button"
+        class="nk-button liquid-glass-ai nk-ai-empty-cta"
+        onclick={() => void handleNewSession()}
+      >
+        <Icon name="plus" size={15} strokeWidth={2.2} />
+        <span>{t("ai.sidebar.empty_cta")}</span>
+      </button>
+    </div>
   {:else}
-    <section class="nk-ai-disclosure" data-testid="ai-disclosure-bar">
-      <h3 class="nk-ai-subtitle">{t("ai.disclosure.title")}</h3>
+    <!-- Disclosure Bar (Rule 3: hairline divider, no nested bordered box) -->
+    <section class="nk-ai-section nk-ai-disclosure" data-testid="ai-disclosure-bar">
+      <h3 class="nk-ai-subtitle">
+        <Icon name="shield" size={13} />
+        <span>{t("ai.disclosure.title")}</span>
+      </h3>
       {#if disclosure}
         <dl class="nk-ai-dl">
           <div>
@@ -682,58 +721,73 @@
           </div>
         </dl>
       {:else if disclosureUnavailable}
-        <p class="nk-muted">{t("ai.disclosure.unavailable")}</p>
+        <p class="nk-muted" style="margin: 0; font-size: 0.82rem;">{t("ai.disclosure.unavailable")}</p>
       {/if}
     </section>
 
+    <!-- References -->
     <section class="nk-ai-section" data-testid="ai-references-section">
-      <h3 class="nk-ai-subtitle">{t("ai.refs.title")}</h3>
+      <h3 class="nk-ai-subtitle">
+        <Icon name="file" size={13} />
+        <span>{t("ai.refs.title")}</span>
+      </h3>
       <form class="nk-ai-ref-form" onsubmit={(e) => void handleAddRef(e)}>
-        <div class="nk-field">
-          <label for="nk-ai-ref-type">{t("ai.refs.type_label")}</label>
-          <select
-            id="nk-ai-ref-type"
-            class="nk-input"
-            data-testid="ai-ref-type-select"
-            bind:value={refTypeInput}
+        <div class="nk-ai-ref-row">
+          <div class="nk-field nk-ai-ref-type">
+            <label for="nk-ai-ref-type" class="nk-sr-only">{t("ai.refs.type_label")}</label>
+            <select
+              id="nk-ai-ref-type"
+              class="nk-input nk-ai-compact-input"
+              data-testid="ai-ref-type-select"
+              bind:value={refTypeInput}
+            >
+              <option value="doc">{t("ai.refs.type_doc")}</option>
+              <option value="task">{t("ai.refs.type_task")}</option>
+              <option value="table">{t("ai.refs.type_table")}</option>
+              <option value="file">{t("ai.refs.type_file")}</option>
+              <option value="workbook">{t("ai.refs.type_workbook")}</option>
+            </select>
+          </div>
+          <div class="nk-field nk-ai-ref-uid">
+            <label for="nk-ai-ref-uid" class="nk-sr-only">{t("ai.refs.uid_label")}</label>
+            <input
+              id="nk-ai-ref-uid"
+              class="nk-input nk-ai-compact-input"
+              type="text"
+              placeholder={t("ai.refs.uid_placeholder")}
+              data-testid="ai-ref-uid-input"
+              bind:value={refUidInput}
+            />
+          </div>
+          <button
+            type="submit"
+            class="nk-button nk-ai-ref-add-btn"
+            aria-label={t("ai.refs.add_btn")}
+            title={t("ai.refs.add_btn")}
+            data-testid="ai-add-ref-btn"
           >
-            <option value="doc">{t("ai.refs.type_doc")}</option>
-            <option value="task">{t("ai.refs.type_task")}</option>
-            <option value="table">{t("ai.refs.type_table")}</option>
-            <option value="file">{t("ai.refs.type_file")}</option>
-            <option value="workbook">{t("ai.refs.type_workbook")}</option>
-          </select>
+            <Icon name="plus" size={14} strokeWidth={2.2} />
+            <span class="nk-sr-only">{t("ai.refs.add_btn")}</span>
+          </button>
         </div>
-        <div class="nk-field">
-          <label for="nk-ai-ref-uid">{t("ai.refs.uid_label")}</label>
-          <input
-            id="nk-ai-ref-uid"
-            class="nk-input"
-            type="text"
-            placeholder={t("ai.refs.uid_placeholder")}
-            data-testid="ai-ref-uid-input"
-            bind:value={refUidInput}
-          />
-        </div>
-        <button type="submit" class="nk-button" data-testid="ai-add-ref-btn">
-          {t("ai.refs.add_btn")}
-        </button>
       </form>
 
       {#if includedReferences.length === 0}
-        <p class="nk-muted">{t("ai.refs.empty")}</p>
+        <p class="nk-muted" style="margin: 0; font-size: 0.8rem;">{t("ai.refs.empty")}</p>
       {:else}
         <ul class="nk-ai-ref-list" data-testid="ai-ref-list">
           {#each includedReferences as ref (ref.ref_uid)}
-            <li class="nk-ai-ref-item" data-testid={`ai-ref-item-${ref.ref_uid}`}>
-              <span>{ref.resource_type}:{ref.resource_uid} ({ref.source_version})</span>
+            <li class="nk-ai-ref-item liquid-glass-chip" data-testid={`ai-ref-item-${ref.ref_uid}`}>
+              <span class="nk-ai-ref-text">{ref.resource_type}:{ref.resource_uid} ({ref.source_version})</span>
               <button
                 type="button"
-                class="nk-button"
+                class="nk-ai-ref-rm"
+                aria-label={t("ai.refs.remove_btn")}
+                title={t("ai.refs.remove_btn")}
                 data-testid={`ai-remove-ref-${ref.ref_uid}`}
                 onclick={() => void handleRemoveRef(ref.ref_uid)}
               >
-                {t("ai.refs.remove_btn")}
+                <Icon name="close" size={12} strokeWidth={2.2} />
               </button>
             </li>
           {/each}
@@ -741,10 +795,14 @@
       {/if}
     </section>
 
-    <section class="nk-ai-section" data-testid="ai-messages-section">
-      <h3 class="nk-ai-subtitle">{t("ai.messages.title")}</h3>
-      {#if activeSession.messages.length === 0}
-        <p class="nk-muted">{t("ai.messages.empty")}</p>
+    <!-- Messages -->
+    <section class="nk-ai-section nk-ai-messages-sec" data-testid="ai-messages-section">
+      <h3 class="nk-ai-subtitle">
+        <Icon name="sparkles" size={13} />
+        <span>{t("ai.messages.title")}</span>
+      </h3>
+      {#if activeSession.messages.length === 0 && !sending}
+        <p class="nk-muted" style="margin: 0; font-size: 0.82rem;">{t("ai.messages.empty")}</p>
       {:else}
         <ul class="nk-ai-msg-list" data-testid="ai-message-list">
           {#each activeSession.messages as msg (msg.message_uid)}
@@ -752,12 +810,34 @@
               class={`nk-ai-msg nk-ai-msg-${msg.role}`}
               data-testid={`ai-msg-${msg.role}`}
             >
-              <strong>
-                {msg.role === "user" ? t("ai.messages.role_user") : t("ai.messages.role_assistant")}
-              </strong>
+              <div class="nk-ai-msg-meta">
+                {#if msg.role === "assistant"}
+                  <span class="nk-ai-msg-avatar" aria-hidden="true">
+                    <Icon name="sparkles" size={11} />
+                  </span>
+                {/if}
+                <strong>
+                  {msg.role === "user" ? t("ai.messages.role_user") : t("ai.messages.role_assistant")}
+                </strong>
+              </div>
               <p class="nk-ai-msg-body">{msg.content}</p>
             </li>
           {/each}
+          {#if sending}
+            <li class="nk-ai-msg nk-ai-msg-assistant nk-ai-thinking" aria-live="polite">
+              <div class="nk-ai-msg-meta">
+                <span class="nk-ai-msg-avatar" aria-hidden="true">
+                  <Icon name="sparkles" size={11} />
+                </span>
+                <strong>{t("ai.messages.role_assistant")}</strong>
+              </div>
+              <div class="nk-thinking-dots" aria-label={t("ai.actions.sending")}>
+                <span class="nk-pulse-dot"></span>
+                <span class="nk-pulse-dot" style="animation-delay: 0.18s;"></span>
+                <span class="nk-pulse-dot" style="animation-delay: 0.36s;"></span>
+              </div>
+            </li>
+          {/if}
         </ul>
       {/if}
 
@@ -773,9 +853,10 @@
       {/if}
     </section>
 
+    <!-- Floating Composer -->
     <form class="nk-ai-composer" onsubmit={(e) => void handleSend(e)}>
-      <div class="nk-field">
-        <label for="nk-ai-prompt">{t("ai.prompt.label")}</label>
+      <div class="nk-field" style="margin-bottom: 0;">
+        <label for="nk-ai-prompt" class="nk-sr-only">{t("ai.prompt.label")}</label>
         <textarea
           id="nk-ai-prompt"
           class="nk-input nk-ai-textarea"
@@ -787,80 +868,95 @@
       </div>
 
       {#if statusNotice}
-        <p class="nk-muted" role="status" data-testid="ai-status-notice">{statusNotice}</p>
+        <p class="nk-ai-status" role="status" data-testid="ai-status-notice">{statusNotice}</p>
       {/if}
       {#if copyNotice}
-        <p class="nk-muted" role="status" data-testid="ai-copy-status">{t("ai.actions.copied")}</p>
+        <p class="nk-ai-status" role="status" data-testid="ai-copy-status">{t("ai.actions.copied")}</p>
       {/if}
 
-      <div class="nk-row nk-ai-actions">
+      <div class="nk-ai-composer-primary">
         <button
           type="submit"
-          class="nk-button nk-button-primary"
+          class="nk-button liquid-glass-primary nk-ai-send-btn"
           disabled={sending || !promptDraft.trim()}
           data-testid="ai-send-btn"
         >
-          {sending ? t("ai.actions.sending") : t("ai.actions.send")}
+          <Icon name="send" size={14} />
+          <span>{sending ? t("ai.actions.sending") : t("ai.actions.send")}</span>
         </button>
+      </div>
+
+      <div class="nk-ai-actions">
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           data-testid="ai-save-draft-btn"
           onclick={() => void handleSaveDraft()}
         >
-          {t("ai.prompt.save_draft")}
+          <span>{t("ai.prompt.save_draft")}</span>
         </button>
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           data-testid="ai-stop-btn"
           onclick={() => void handleStop()}
         >
-          {t("ai.actions.stop")}
+          <Icon name="stop" size={12} />
+          <span>{t("ai.actions.stop")}</span>
         </button>
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           disabled={sending || activeSession.messages.length === 0}
           data-testid="ai-continue-btn"
           onclick={() => void handleContinue()}
         >
-          {t("ai.actions.continue")}
+          <Icon name="refresh" size={12} />
+          <span>{t("ai.actions.continue")}</span>
         </button>
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           disabled={!lastAssistantMessage}
           data-testid="ai-copy-btn"
           onclick={() => void handleCopyLastReply()}
         >
-          {t("ai.actions.copy")}
+          <Icon name="copy" size={12} />
+          <span>{t("ai.actions.copy")}</span>
         </button>
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           disabled={convertingSessionToTasks || activeSession.messages.length === 0}
           data-testid="ai-session-to-tasks-btn"
           onclick={() => void handleSessionToTasks()}
         >
-          {convertingSessionToTasks
-            ? t("ai.planning.session_to_tasks_busy")
-            : t("ai.planning.session_to_tasks_btn")}
+          <Icon name="check-square" size={12} />
+          <span>
+            {convertingSessionToTasks
+              ? t("ai.planning.session_to_tasks_busy")
+              : t("ai.planning.session_to_tasks_btn")}
+          </span>
         </button>
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-ai-action-chip"
           disabled={convertingSessionToDoc || activeSession.messages.length === 0}
           data-testid="ai-session-to-doc-btn"
           onclick={() => void handleSessionToDoc()}
         >
-          {convertingSessionToDoc
-            ? t("ai.doc.session_to_doc_busy")
-            : t("ai.doc.session_to_doc_btn")}
+          <Icon name="doc" size={12} />
+          <span>
+            {convertingSessionToDoc
+              ? t("ai.doc.session_to_doc_busy")
+              : t("ai.doc.session_to_doc_btn")}
+          </span>
         </button>
       </div>
-      <p class="nk-muted" style="margin: 0; font-size: 0.8rem;" data-testid="ai-session-private-note">
-        {t("ai.doc.session_private_note")}
+
+      <p class="nk-muted nk-ai-private-note" data-testid="ai-session-private-note">
+        <Icon name="shield" size={12} />
+        <span>{t("ai.doc.session_private_note")}</span>
       </p>
     </form>
   {/if}
@@ -868,128 +964,503 @@
 
 <style>
   .nk-ai-sidebar {
+    position: sticky;
+    top: 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    max-height: calc(100vh - 6rem);
+    gap: 0.85rem;
+    padding: 1.05rem;
+    border-radius: 1.35rem;
+    max-height: calc(100vh - 6.5rem);
     overflow-y: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
   }
 
+  .nk-ai-sidebar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .nk-ai-sidebar::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.28);
+    border-radius: 999px;
+  }
+
+  /* Two-tier Header: keeps title single-line permanently */
   .nk-ai-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .nk-ai-header-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .nk-ai-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .nk-ai-medallion {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.7rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #c4b5fd;
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.35), rgba(56, 189, 248, 0.25));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 16px -6px rgba(99, 102, 241, 0.55);
+  }
+
+  :global(html[data-theme="light"]) .nk-ai-medallion {
+    color: #4f46e5;
   }
 
   .nk-ai-title {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nk-ai-close-btn {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    border: none;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 160ms ease, transform 180ms ease;
+  }
+
+  .nk-ai-close-btn:hover {
+    background: rgba(148, 163, 184, 0.25);
+  }
+
+  .nk-ai-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+  }
+
+  .nk-ai-head-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.44rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nk-ai-head-btn--ghost {
+    background: rgba(148, 163, 184, 0.1);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.16));
+  }
+
+  .nk-ai-history {
+    margin-bottom: 0;
+    gap: 0.3rem;
+  }
+
+  .nk-ai-field-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-ai-select {
+    border-radius: 0.8rem;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.84rem;
+    background: rgba(148, 163, 184, 0.08);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.18));
+  }
+
+  .nk-ai-alert {
+    margin-bottom: 0;
+    font-size: 0.82rem;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .nk-ai-loading-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.75rem 0;
+  }
+
+  /* Empty state */
+  .nk-ai-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.85rem;
+    padding: 2rem 0.75rem 1.5rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
+  }
+
+  .nk-ai-empty-orb {
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #818cf8;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.25), rgba(56, 189, 248, 0.08) 72%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 32px -6px rgba(99, 102, 241, 0.45);
+  }
+
+  .nk-ai-empty-text {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-ai-empty-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    padding: 0.52rem 1rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+  }
+
+  /* Sections separated strictly by hairline (Rule 3) */
+  .nk-ai-section {
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
+    padding-top: 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
   .nk-ai-subtitle {
-    margin: 0 0 0.4rem 0;
-    font-size: 0.9rem;
-  }
-
-  .nk-ai-section {
-    border-top: 1px solid var(--nk-border, #d1d5db);
-    padding-top: 0.6rem;
+    margin: 0;
+    font-size: 0.76rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--nk-text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
   }
 
   .nk-ai-disclosure {
-    background: var(--nk-bg, #f8fafc);
-    border: 1px solid var(--nk-border, #d1d5db);
-    border-radius: 6px;
-    padding: 0.6rem;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
   }
 
   .nk-ai-dl {
     margin: 0;
     display: grid;
-    gap: 0.25rem;
+    gap: 0.28rem;
   }
 
   .nk-ai-dl > div {
     display: flex;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.6rem;
+    padding-bottom: 0.24rem;
+    border-bottom: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.08));
+  }
+
+  .nk-ai-dl > div:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
   }
 
   .nk-ai-dl dt {
     font-weight: 600;
-    color: var(--nk-text-muted, #475569);
+    color: var(--nk-text-muted);
+    flex-shrink: 0;
   }
 
   .nk-ai-dl dd {
     margin: 0;
     text-align: right;
     word-break: break-all;
+    color: var(--nk-text);
   }
 
+  /* References */
   .nk-ai-ref-form {
-    display: grid;
-    gap: 0.4rem;
-    margin-bottom: 0.5rem;
+    display: flex;
+    flex-direction: column;
   }
 
-  .nk-ai-ref-list,
+  .nk-ai-ref-row {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr) 2.1rem;
+    gap: 0.35rem;
+    align-items: center;
+  }
+
+  .nk-ai-ref-type,
+  .nk-ai-ref-uid {
+    margin-bottom: 0;
+  }
+
+  .nk-ai-compact-input {
+    padding: 0.36rem 0.55rem;
+    font-size: 0.8rem;
+    border-radius: 0.65rem;
+    background: rgba(148, 163, 184, 0.08);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.16));
+  }
+
+  .nk-ai-ref-add-btn {
+    width: 2.1rem;
+    height: 2.1rem;
+    padding: 0;
+    border-radius: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(148, 163, 184, 0.12);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.16));
+  }
+
+  .nk-ai-ref-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.38rem;
+  }
+
+  .nk-ai-ref-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    padding: 0.24rem 0.5rem 0.24rem 0.62rem;
+    border-radius: 999px;
+    max-width: 100%;
+  }
+
+  .nk-ai-ref-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-ai-ref-rm {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--nk-text-muted);
+    padding: 0.1rem;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .nk-ai-ref-rm:hover {
+    color: var(--nk-danger, #ef4444);
+  }
+
+  /* Messages */
+  .nk-ai-messages-sec {
+    flex: 1 1 auto;
+  }
+
   .nk-ai-msg-list {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: grid;
-    gap: 0.4rem;
-  }
-
-  .nk-ai-ref-item {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    padding: 0.3rem 0.45rem;
-    border: 1px solid var(--nk-border, #d1d5db);
-    border-radius: 6px;
+    flex-direction: column;
+    gap: 0.6rem;
   }
 
   .nk-ai-msg {
-    padding: 0.5rem;
-    border-radius: 6px;
-    border: 1px solid var(--nk-border, #d1d5db);
-    font-size: 0.9rem;
+    padding: 0.62rem 0.75rem;
+    border-radius: 1rem;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    max-width: 94%;
+  }
+
+  .nk-ai-msg-user {
+    align-self: flex-end;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.18));
+    border-bottom-right-radius: 0.3rem;
+  }
+
+  .nk-ai-msg-assistant {
+    align-self: flex-start;
+    background: transparent;
+    padding-left: 0.15rem;
+    padding-right: 0.25rem;
+  }
+
+  .nk-ai-msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    color: var(--nk-text-muted);
+    margin-bottom: 0.2rem;
+  }
+
+  .nk-ai-msg-avatar {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #818cf8;
+    background: rgba(99, 102, 241, 0.2);
   }
 
   .nk-ai-msg-body {
-    margin: 0.25rem 0 0 0;
+    margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
   }
 
-  .nk-ai-notes {
-    margin-top: 0.5rem;
-    padding: 0.5rem;
-    border: 1px solid var(--nk-border, #d1d5db);
-    border-radius: 6px;
-    font-size: 0.85rem;
+  .nk-thinking-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.25rem 0;
   }
 
+  .nk-ai-notes {
+    margin-top: 0.3rem;
+    padding: 0.45rem 0.65rem;
+    border-left: 2px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.08);
+    border-radius: 0 0.5rem 0.5rem 0;
+    font-size: 0.8rem;
+  }
+
+  .nk-ai-notes ul {
+    margin: 0.25rem 0 0 0;
+    padding-left: 1rem;
+  }
+
+  /* Composer */
   .nk-ai-composer {
-    display: grid;
-    gap: 0.5rem;
-    border-top: 1px solid var(--nk-border, #d1d5db);
-    padding-top: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.16));
+    padding-top: 0.75rem;
   }
 
   .nk-ai-textarea {
     width: 100%;
     resize: vertical;
+    border-radius: 0.9rem;
+    font-size: 0.86rem;
+    background: rgba(148, 163, 184, 0.08);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.18));
+  }
+
+  .nk-ai-status {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--nk-accent, #38bdf8);
+  }
+
+  .nk-ai-composer-primary {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .nk-ai-send-btn {
+    width: 100%;
+    border-radius: 999px;
+    padding: 0.5rem 0.95rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
   }
 
   .nk-ai-actions {
+    display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.35rem;
+  }
+
+  .nk-ai-action-chip {
+    padding: 0.28rem 0.58rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    background: rgba(148, 163, 184, 0.09);
+    border-color: var(--nk-hairline, rgba(148, 163, 184, 0.14));
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-ai-action-chip:hover:not(:disabled) {
+    color: var(--nk-text);
+    background: rgba(148, 163, 184, 0.18);
+  }
+
+  .nk-ai-private-note {
+    margin: 0;
+    font-size: 0.73rem;
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.3rem;
+    line-height: 1.4;
+    opacity: 0.82;
+  }
+
+  .nk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   @media (max-width: 768px) {
@@ -997,13 +1468,21 @@
       position: fixed;
       inset: 0;
       z-index: 60;
+      top: 0;
       max-height: none;
       width: 100%;
       height: 100%;
       border-radius: 0;
       overflow-y: auto;
-      background: var(--nk-surface, #ffffff);
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+      background: var(--nk-overlay-frost, rgba(10, 15, 28, 0.92));
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+      backdrop-filter: blur(28px) saturate(160%);
       box-sizing: border-box;
+    }
+
+    :global(html[data-theme="light"]) .nk-ai-sidebar {
+      background: rgba(246, 249, 255, 0.94);
     }
   }
 </style>

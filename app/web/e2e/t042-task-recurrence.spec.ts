@@ -37,6 +37,7 @@ test.describe("T042 recurring tasks: month-end, skip once, edit following preser
     await page.getByRole("button", { name: "登录" }).click();
     await expect(page).toHaveURL(/\/projects$/);
 
+    await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("new-project-name").fill("T042 Recur Project");
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();

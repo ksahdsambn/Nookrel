@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
   import { apiRequest } from "../api/client";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
   import {
     approvalStatusLabel,
     canRevokeApproval,
@@ -991,31 +993,42 @@
 </script>
 
 <section
-  class="nk-plan-drawer"
+  class="nk-plan-drawer liquid-glass liquid-glass--modal nk-materialize"
+  use:liquidGlass
   aria-label={t("ai.plan.title")}
   data-testid="ai-change-plan-drawer"
 >
   <div class="nk-plan-header">
-    <h2 class="nk-plan-title">{t("ai.plan.title")}</h2>
+    <div class="nk-plan-brand">
+      <span class="nk-plan-medallion" aria-hidden="true">
+        <Icon name="layers" size={16} />
+      </span>
+      <h2 class="nk-plan-title">{t("ai.plan.title")}</h2>
+    </div>
     <div class="nk-row nk-plan-header-actions">
       {#if plan}
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-plan-icon-pill"
           disabled={loadingPlan}
+          aria-label={t("ai.plan.refresh")}
+          title={t("ai.plan.refresh")}
           data-testid="plan-refresh-btn"
           onclick={() => void handleReload()}
         >
-          {t("ai.plan.refresh")}
+          <Icon name="refresh" size={13} />
+          <span>{t("ai.plan.refresh")}</span>
         </button>
       {/if}
       <button
         type="button"
-        class="nk-button"
+        class="nk-plan-close-btn"
+        aria-label={t("ai.plan.close")}
+        title={t("ai.plan.close")}
         data-testid="plan-close-btn"
         onclick={handleClose}
       >
-        {t("ai.plan.close")}
+        <Icon name="close" size={15} />
       </button>
     </div>
   </div>
@@ -1564,10 +1577,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    padding: 0.9rem;
+    border-radius: 1.15rem;
+    padding: 0.95rem;
   }
 
   .nk-plan-header {
@@ -1578,19 +1589,70 @@
     flex-wrap: wrap;
   }
 
+  .nk-plan-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .nk-plan-medallion {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--nk-accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.16);
+    flex-shrink: 0;
+  }
+
   .nk-plan-title {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 0.98rem;
+    font-weight: 700;
+  }
+
+  .nk-plan-icon-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    padding: 0.28rem 0.62rem;
+    font-size: 0.78rem;
+  }
+
+  .nk-plan-close-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 999px;
+    border: none;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .nk-plan-close-btn:hover {
+    background: rgba(148, 163, 184, 0.24);
   }
 
   .nk-plan-subtitle {
     margin: 0 0 0.45rem 0;
-    font-size: 0.92rem;
+    font-size: 0.8rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--nk-text-muted);
   }
 
   .nk-plan-readonly-note {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
   }
 
   .nk-plan-loader {
@@ -1605,12 +1667,14 @@
     margin-bottom: 0;
   }
 
+  /* Rule 3: subtle hairline section dividers inside glass drawer */
   .nk-plan-box {
-    background: var(--nk-bg, #f8fafc);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    padding: 0.65rem;
-    font-size: 0.86rem;
+    background: rgba(148, 163, 184, 0.06);
+    border: none;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
+    border-radius: 0.75rem;
+    padding: 0.68rem;
+    font-size: 0.84rem;
   }
 
   .nk-plan-dl {
@@ -1627,38 +1691,39 @@
 
   .nk-plan-dl dt {
     font-weight: 600;
-    color: var(--nk-text-muted, #475569);
+    color: var(--nk-text-muted);
   }
 
   .nk-plan-dl dd {
     margin: 0;
     text-align: right;
     word-break: break-word;
+    color: var(--nk-text);
   }
 
   .nk-plan-mono {
     font-family: var(--nk-font-mono, monospace);
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     word-break: break-all;
   }
 
   .nk-plan-impact-grid {
-    margin: 0 0 0.5rem 0;
+    margin: 0 0 0.55rem 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
     gap: 0.45rem;
   }
 
   .nk-plan-metric {
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.09);
+    border: none;
+    border-radius: 0.65rem;
     padding: 0.45rem 0.55rem;
   }
 
   .nk-plan-metric dt {
-    font-size: 0.78rem;
-    color: var(--nk-text-muted, #475569);
+    font-size: 0.74rem;
+    color: var(--nk-text-muted);
     font-weight: 600;
   }
 
@@ -1666,71 +1731,94 @@
     margin: 0.15rem 0 0 0;
     font-size: 1rem;
     font-weight: 700;
-    color: var(--nk-text, #0f172a);
+    color: var(--nk-text);
+    font-variant-numeric: tabular-nums;
   }
 
+  /* Dual-theme-safe translucent semantic pills */
   .nk-plan-valid-badge {
     margin: 0;
     display: inline-block;
-    padding: 0.2rem 0.55rem;
+    padding: 0.2rem 0.58rem;
     border-radius: 999px;
-    background: var(--nk-success-bg, #f0fdf4);
-    color: var(--nk-success, #166534);
-    border: 1px solid #bbf7d0;
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.32);
     font-weight: 600;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+
+  :global(html[data-theme="light"]) .nk-plan-valid-badge {
+    color: #166534;
+    background: rgba(34, 197, 94, 0.12);
   }
 
   .nk-plan-invalid-badge {
     margin: 0;
     display: inline-block;
-    padding: 0.2rem 0.55rem;
+    padding: 0.2rem 0.58rem;
     border-radius: 999px;
-    background: var(--nk-danger-bg, #fef2f2);
-    color: var(--nk-danger, #b91c1c);
-    border: 1px solid #fecaca;
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.34);
     font-weight: 600;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+
+  :global(html[data-theme="light"]) .nk-plan-invalid-badge {
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.12);
   }
 
   .nk-plan-warning {
     margin: 0.5rem 0 0 0;
-    padding: 0.55rem 0.65rem;
-    border-radius: 6px;
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
-    font-size: 0.86rem;
+    padding: 0.55rem 0.68rem;
+    border-radius: 0.7rem;
+    background: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    font-size: 0.84rem;
     font-weight: 500;
+  }
+
+  :global(html[data-theme="light"]) .nk-plan-warning {
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.12);
   }
 
   .nk-plan-conflict {
     padding: 0.75rem;
-    border-radius: 6px;
-    background: var(--nk-danger-bg, #fef2f2);
-    color: var(--nk-danger, #b91c1c);
-    border: 1px solid #fca5a5;
+    border-radius: 0.85rem;
+    background: rgba(239, 68, 68, 0.13);
+    color: #fecaca;
+    border: 1px solid rgba(239, 68, 68, 0.35);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
   }
 
+  :global(html[data-theme="light"]) .nk-plan-conflict {
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.09);
+  }
+
   .nk-plan-conflict-desc {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.84rem;
   }
 
   .nk-plan-conflict-list {
     margin: 0;
     padding-left: 1.1rem;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     display: grid;
     gap: 0.25rem;
   }
 
   .nk-plan-conflict-fields {
     display: block;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
+    opacity: 0.88;
   }
 
   .nk-plan-conflict-actions {
@@ -1740,16 +1828,16 @@
   .nk-plan-keep-copy-notice {
     margin: 0;
     padding: 0.45rem 0.6rem;
-    border-radius: 6px;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    font-size: 0.84rem;
+    border-radius: 0.65rem;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text);
+    border: none;
+    font-size: 0.82rem;
   }
 
   .nk-plan-section {
-    border-top: 1px solid var(--nk-border, #cbd5e1);
-    padding-top: 0.65rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.16));
+    padding-top: 0.7rem;
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
@@ -1757,7 +1845,7 @@
 
   .nk-plan-filters {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
     gap: 0.5rem;
   }
 
@@ -1767,36 +1855,37 @@
 
   .nk-plan-table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
+    border: none;
+    border-radius: 0.65rem;
   }
 
   .nk-plan-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
   }
 
   .nk-plan-table th,
   .nk-plan-table td {
     text-align: left;
     vertical-align: top;
-    padding: 0.5rem 0.55rem;
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    padding: 0.5rem 0.52rem;
+    border-bottom: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
   }
 
   .nk-plan-table thead th {
-    background: var(--nk-bg, #f8fafc);
-    color: var(--nk-text, #0f172a);
+    background: transparent;
+    color: var(--nk-text-muted);
     font-weight: 600;
+    font-size: 0.76rem;
   }
 
   .nk-plan-row-canceled {
-    background: var(--nk-surface-subtle, #f1f5f9);
+    background: rgba(148, 163, 184, 0.08);
   }
 
   .nk-plan-row-dependency_broken {
-    background: #fffbeb;
+    background: rgba(245, 158, 11, 0.1);
   }
 
   .nk-plan-resource {
@@ -1815,40 +1904,62 @@
 
   .nk-plan-before {
     display: block;
-    color: var(--nk-text-muted, #475569);
+    color: var(--nk-text-muted);
   }
 
   .nk-plan-after {
     display: block;
-    color: var(--nk-text, #0f172a);
+    color: var(--nk-text);
     font-weight: 600;
   }
 
   .nk-plan-status-pill {
     display: inline-block;
-    padding: 0.15rem 0.45rem;
+    padding: 0.15rem 0.5rem;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 600;
     white-space: nowrap;
   }
 
-  .nk-plan-status-active {
-    background: var(--nk-success-bg, #f0fdf4);
-    color: var(--nk-success, #166534);
-    border: 1px solid #bbf7d0;
+  .nk-plan-status-active,
+  .nk-plan-approval-status-approved,
+  .nk-plan-approval-status-consumed,
+  .nk-plan-policy-auto_commit_pre_authorized {
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.32);
+  }
+
+  :global(html[data-theme="light"]) .nk-plan-status-active,
+  :global(html[data-theme="light"]) .nk-plan-approval-status-approved,
+  :global(html[data-theme="light"]) .nk-plan-approval-status-consumed,
+  :global(html[data-theme="light"]) .nk-plan-policy-auto_commit_pre_authorized {
+    color: #166534;
+    background: rgba(34, 197, 94, 0.12);
   }
 
   .nk-plan-status-canceled {
-    background: var(--nk-surface-subtle, #f1f5f9);
-    color: var(--nk-text-muted, #475569);
-    border: 1px solid var(--nk-border, #cbd5e1);
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text-muted);
+    border: 1px solid rgba(148, 163, 184, 0.24);
   }
 
-  .nk-plan-status-dependency_broken {
-    background: #fffbeb;
+  .nk-plan-status-dependency_broken,
+  .nk-plan-approval-status-expired,
+  .nk-plan-approval-status-superseded,
+  .nk-plan-policy-per_action_manual_confirm {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.34);
+  }
+
+  :global(html[data-theme="light"]) .nk-plan-status-dependency_broken,
+  :global(html[data-theme="light"]) .nk-plan-approval-status-expired,
+  :global(html[data-theme="light"]) .nk-plan-approval-status-superseded,
+  :global(html[data-theme="light"]) .nk-plan-policy-per_action_manual_confirm {
     color: #92400e;
-    border: 1px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
   }
 
   .nk-plan-pagination {
@@ -1856,7 +1967,7 @@
   }
 
   .nk-plan-footer {
-    border-top: 1px solid var(--nk-border, #cbd5e1);
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.16));
     padding-top: 0.65rem;
     justify-content: flex-end;
   }
@@ -1876,31 +1987,32 @@
     gap: 0.45rem;
   }
 
-  .nk-plan-approval-status-pending {
-    background: #eff6ff;
-    color: #1e40af;
-    border: 1px solid #bfdbfe;
+  .nk-plan-approval-status-pending,
+  .nk-plan-policy-default_preview {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.32);
   }
 
-  .nk-plan-approval-status-approved,
-  .nk-plan-approval-status-consumed {
-    background: var(--nk-success-bg, #f0fdf4);
-    color: var(--nk-success, #166534);
-    border: 1px solid #bbf7d0;
+  :global(html[data-theme="light"]) .nk-plan-approval-status-pending,
+  :global(html[data-theme="light"]) .nk-plan-policy-default_preview {
+    color: #0369a1;
+    background: rgba(14, 165, 233, 0.12);
   }
 
   .nk-plan-approval-status-rejected,
-  .nk-plan-approval-status-revoked {
-    background: var(--nk-danger-bg, #fef2f2);
-    color: var(--nk-danger, #b91c1c);
-    border: 1px solid #fecaca;
+  .nk-plan-approval-status-revoked,
+  .nk-plan-policy-forbidden {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.34);
   }
 
-  .nk-plan-approval-status-expired,
-  .nk-plan-approval-status-superseded {
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
+  :global(html[data-theme="light"]) .nk-plan-approval-status-rejected,
+  :global(html[data-theme="light"]) .nk-plan-approval-status-revoked,
+  :global(html[data-theme="light"]) .nk-plan-policy-forbidden {
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.12);
   }
 
   .nk-plan-policy-row {
@@ -1909,31 +2021,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
-    font-size: 0.82rem;
-  }
-
-  .nk-plan-policy-forbidden {
-    background: var(--nk-danger-bg, #fef2f2);
-    color: var(--nk-danger, #b91c1c);
-    border: 1px solid #fecaca;
-  }
-
-  .nk-plan-policy-per_action_manual_confirm {
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
-  }
-
-  .nk-plan-policy-auto_commit_pre_authorized {
-    background: var(--nk-success-bg, #f0fdf4);
-    color: var(--nk-success, #166534);
-    border: 1px solid #bbf7d0;
-  }
-
-  .nk-plan-policy-default_preview {
-    background: #eff6ff;
-    color: #1e40af;
-    border: 1px solid #bfdbfe;
+    font-size: 0.8rem;
   }
 
   .nk-sr-only {

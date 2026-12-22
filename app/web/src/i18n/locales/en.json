@@ -39,6 +39,9 @@
   "app.locale.label": "Interface language",
   "app.locale.zh_cn": "简体中文",
   "app.locale.en": "English",
+  "app.theme.label": "Theme",
+  "app.theme.toggle_to_light": "Switch to light theme",
+  "app.theme.toggle_to_dark": "Switch to dark theme",
   "auth.login.title": "Sign in to Nookrel",
   "auth.login.subtitle": "Enter your username or bound email to continue",
   "auth.login.identifier": "Username or email",
@@ -2156,5 +2159,9 @@
   "settings.status.col_detail": "Sanitized Detail",
   "project.delete.btn": "Delete",
   "ui.state.empty_title": "No previewable content",
-  "project.tab.tasks": "Tasks"
+  "project.tab.tasks": "Tasks",
+  "projects.create.open_modal": "New project",
+  "projects.create.tab_blank": "Blank project",
+  "projects.create.tab_template": "From template",
+  "ai.sidebar.empty_cta": "Start new chat"
 }

@@ -42,6 +42,7 @@ test.describe("T041 Kanban board & Calendar drag-drop views, rollback on failure
     const statusJson = await (await page.request.get("/api/v1/auth/status")).json();
     const csrf = statusJson.csrf_token as string;
 
+    await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("new-project-name").fill("T041 Views Project");
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();

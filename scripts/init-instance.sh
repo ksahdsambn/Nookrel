@@ -42,7 +42,7 @@ else
   INIT_TOKEN="$(gen_hex32)"
   umask 077
   cat > "$ENV_FILE" <<EOF
-NOOKREL_IMAGE=nookrel:0.1.1
+NOOKREL_IMAGE=nookrel:0.2.0
 NOOKREL_HOST_PORT=8080
 NOOKREL_EXTERNAL_URL=http://127.0.0.1:8080
 NOOKREL_ENV=production

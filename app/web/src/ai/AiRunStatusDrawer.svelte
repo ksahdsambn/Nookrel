@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { apiRequest } from "../api/client";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
   import {
     canCancelRun,
     canRestoreRun,
@@ -211,32 +213,43 @@
 </script>
 
 <section
-  class="nk-run-drawer"
+  class="nk-run-drawer liquid-glass liquid-glass--modal nk-materialize"
+  use:liquidGlass
   aria-label={t("ai.run.drawer_title")}
   data-testid="ai-run-status-drawer"
 >
   <div class="nk-run-header">
-    <h3 class="nk-run-title">{t("ai.run.drawer_title")}</h3>
+    <div class="nk-run-brand">
+      <span class="nk-run-medallion" aria-hidden="true">
+        <Icon name="cpu" size={16} />
+      </span>
+      <h3 class="nk-run-title">{t("ai.run.drawer_title")}</h3>
+    </div>
     <div class="nk-row">
       {#if run}
         <button
           type="button"
-          class="nk-button"
+          class="nk-button nk-run-icon-pill"
           disabled={loading}
+          aria-label={t("ai.run.refresh")}
+          title={t("ai.run.refresh")}
           data-testid="run-refresh-btn"
           onclick={() => void loadRun(run!.run_uid, true)}
         >
-          {t("ai.run.refresh")}
+          <Icon name="refresh" size={13} />
+          <span>{t("ai.run.refresh")}</span>
         </button>
       {/if}
       {#if onClose}
         <button
           type="button"
-          class="nk-button"
+          class="nk-run-close-btn"
+          aria-label={t("ai.run.close")}
+          title={t("ai.run.close")}
           data-testid="run-close-btn"
           onclick={onClose}
         >
-          {t("ai.run.close")}
+          <Icon name="close" size={15} />
         </button>
       {/if}
     </div>
@@ -504,11 +517,9 @@
   .nk-run-drawer {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    padding: 0.85rem;
+    gap: 0.72rem;
+    border-radius: 1.15rem;
+    padding: 0.92rem;
   }
 
   .nk-run-header {
@@ -519,19 +530,70 @@
     flex-wrap: wrap;
   }
 
+  .nk-run-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .nk-run-medallion {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--nk-accent, #38bdf8);
+    background: rgba(56, 189, 248, 0.16);
+    flex-shrink: 0;
+  }
+
   .nk-run-title {
     margin: 0;
-    font-size: 1rem;
+    font-size: 0.98rem;
+    font-weight: 700;
+  }
+
+  .nk-run-icon-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 999px;
+    padding: 0.28rem 0.62rem;
+    font-size: 0.78rem;
+  }
+
+  .nk-run-close-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 999px;
+    border: none;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .nk-run-close-btn:hover {
+    background: rgba(148, 163, 184, 0.24);
   }
 
   .nk-run-subtitle {
     margin: 0 0 0.35rem 0;
-    font-size: 0.9rem;
+    font-size: 0.8rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--nk-text-muted);
   }
 
   .nk-run-note {
     margin: 0;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
   }
 
   .nk-run-loader {
@@ -546,47 +608,51 @@
     margin-bottom: 0;
   }
 
+  /* Rule 3: subtle translucent grouping without nested heavy borders */
   .nk-run-box {
-    background: var(--nk-bg, #f8fafc);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    padding: 0.65rem;
+    background: rgba(148, 163, 184, 0.06);
+    border: none;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
+    border-radius: 0.75rem;
+    padding: 0.68rem;
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
   }
 
   .nk-run-metrics {
     margin: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr));
     gap: 0.4rem;
   }
 
   .nk-run-metric {
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    padding: 0.35rem 0.5rem;
+    background: rgba(148, 163, 184, 0.09);
+    border: none;
+    border-radius: 0.65rem;
+    padding: 0.4rem 0.52rem;
   }
 
   .nk-run-metric dt {
-    font-size: 0.76rem;
-    color: var(--nk-text-muted, #475569);
+    font-size: 0.73rem;
+    color: var(--nk-text-muted);
     font-weight: 600;
   }
 
   .nk-run-metric dd {
     margin: 0.1rem 0 0 0;
-    font-size: 0.96rem;
+    font-size: 0.98rem;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--nk-text);
   }
 
   .nk-run-dl {
     margin: 0;
     display: grid;
-    gap: 0.25rem;
+    gap: 0.28rem;
   }
 
   .nk-run-dl > div {
@@ -597,104 +663,130 @@
 
   .nk-run-dl dt {
     font-weight: 600;
-    color: var(--nk-text-muted, #475569);
+    color: var(--nk-text-muted);
   }
 
   .nk-run-dl dd {
     margin: 0;
     text-align: right;
     word-break: break-word;
+    color: var(--nk-text);
   }
 
   .nk-run-mono {
     font-family: var(--nk-font-mono, monospace);
-    font-size: 0.8rem;
+    font-size: 0.79rem;
     word-break: break-all;
   }
 
   .nk-run-actions {
     gap: 0.45rem;
-    padding-top: 0.35rem;
-    border-top: 1px solid var(--nk-border, #cbd5e1);
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
   }
 
   .nk-run-conflicts {
-    padding: 0.65rem;
-    border-radius: 6px;
-    background: #fffbeb;
-    color: #92400e;
-    border: 1px solid #f59e0b;
+    padding: 0.68rem;
+    border-radius: 0.75rem;
+    background: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.35);
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
   }
 
+  :global(html[data-theme="light"]) .nk-run-conflicts {
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.12);
+  }
+
   .nk-run-conflict-list {
     margin: 0;
     padding-left: 1.1rem;
-    font-size: 0.83rem;
+    font-size: 0.82rem;
   }
 
   .nk-run-section {
-    border-top: 1px solid var(--nk-border, #cbd5e1);
-    padding-top: 0.55rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.16));
+    padding-top: 0.6rem;
   }
 
   .nk-run-table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
+    border: none;
+    border-radius: 0.65rem;
   }
 
   .nk-run-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.82rem;
+    font-size: 0.81rem;
   }
 
   .nk-run-table th,
   .nk-run-table td {
     text-align: left;
     vertical-align: top;
-    padding: 0.45rem 0.5rem;
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    padding: 0.46rem 0.5rem;
+    border-bottom: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
   }
 
   .nk-run-table thead th {
-    background: var(--nk-bg, #f8fafc);
-    color: var(--nk-text, #0f172a);
+    background: transparent;
+    color: var(--nk-text-muted);
     font-weight: 600;
+    font-size: 0.75rem;
   }
 
   .nk-run-pill {
     display: inline-block;
-    padding: 0.14rem 0.45rem;
+    padding: 0.14rem 0.48rem;
     border-radius: 999px;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
   }
 
   .nk-run-status-succeeded,
   .nk-run-step-succeeded {
-    background: var(--nk-success-bg, #f0fdf4);
-    color: var(--nk-success, #166534);
-    border: 1px solid #bbf7d0;
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.32);
+  }
+
+  :global(html[data-theme="light"]) .nk-run-status-succeeded,
+  :global(html[data-theme="light"]) .nk-run-step-succeeded {
+    color: #166534;
+    background: rgba(34, 197, 94, 0.12);
   }
 
   .nk-run-status-failed,
   .nk-run-step-failed {
-    background: var(--nk-danger-bg, #fef2f2);
-    color: var(--nk-danger, #b91c1c);
-    border: 1px solid #fecaca;
+    background: rgba(239, 68, 68, 0.16);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.34);
+  }
+
+  :global(html[data-theme="light"]) .nk-run-status-failed,
+  :global(html[data-theme="light"]) .nk-run-step-failed {
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.12);
   }
 
   .nk-run-status-partial_failed,
   .nk-run-status-pending_confirmation,
   .nk-run-step-restore_conflict {
-    background: #fffbeb;
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.34);
+  }
+
+  :global(html[data-theme="light"]) .nk-run-status-partial_failed,
+  :global(html[data-theme="light"]) .nk-run-status-pending_confirmation,
+  :global(html[data-theme="light"]) .nk-run-step-restore_conflict {
     color: #92400e;
-    border: 1px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
   }
 
   .nk-run-status-preparing,
@@ -703,22 +795,36 @@
   .nk-run-step-pending,
   .nk-run-step-running,
   .nk-run-step-restored {
-    background: #eff6ff;
-    color: #1e40af;
-    border: 1px solid #bfdbfe;
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+  }
+
+  :global(html[data-theme="light"]) .nk-run-status-preparing,
+  :global(html[data-theme="light"]) .nk-run-status-running,
+  :global(html[data-theme="light"]) .nk-run-status-restored,
+  :global(html[data-theme="light"]) .nk-run-step-pending,
+  :global(html[data-theme="light"]) .nk-run-step-running,
+  :global(html[data-theme="light"]) .nk-run-step-restored {
+    color: #0369a1;
+    background: rgba(14, 165, 233, 0.12);
   }
 
   .nk-run-status-canceled,
   .nk-run-step-canceled {
-    background: var(--nk-surface-subtle, #f1f5f9);
-    color: var(--nk-text-muted, #475569);
-    border: 1px solid var(--nk-border, #cbd5e1);
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text-muted);
+    border: 1px solid rgba(148, 163, 184, 0.24);
   }
 
   .nk-run-err-text {
     margin-top: 0.2rem;
-    color: var(--nk-danger, #b91c1c);
-    font-size: 0.78rem;
+    color: #fca5a5;
+    font-size: 0.77rem;
     word-break: break-word;
+  }
+
+  :global(html[data-theme="light"]) .nk-run-err-text {
+    color: #b91c1c;
   }
 </style>

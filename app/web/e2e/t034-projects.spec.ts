@@ -29,10 +29,12 @@ test.describe("T034 blank projects, duplicate names, private isolation & invite 
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create two projects with the EXACT same name
+    await pageAdmin.getByTestId("open-create-project-modal").click();
     await pageAdmin.getByTestId("new-project-name").fill("服务器管理");
     await pageAdmin.getByTestId("create-project-submit").click();
     await expect(pageAdmin.getByTestId("projects-info")).toBeVisible();
 
+    await pageAdmin.getByTestId("open-create-project-modal").click();
     await pageAdmin.getByTestId("new-project-name").fill("服务器管理");
     await pageAdmin.getByTestId("create-project-submit").click();
     const cards = pageAdmin.locator('[data-testid="project-list"] li');

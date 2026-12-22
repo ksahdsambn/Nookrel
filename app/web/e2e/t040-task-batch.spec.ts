@@ -37,6 +37,7 @@ test.describe("T040 list view batch operations & conflict-aware undo", () => {
     await page.getByRole("button", { name: "登录" }).click();
     await expect(page).toHaveURL(/\/projects$/);
 
+    await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("new-project-name").fill("T040 Batch Project");
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();

@@ -29,6 +29,7 @@ test.describe("T036 project homepage, 7 internal nav entries, module layout & pe
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create project & grant viewer member
+    await pageAdmin.getByTestId("open-create-project-modal").click();
     await pageAdmin.getByTestId("new-project-name").fill("Home Demo");
     await pageAdmin.getByTestId("create-project-submit").click();
     await expect(pageAdmin.getByTestId("projects-info")).toBeVisible();

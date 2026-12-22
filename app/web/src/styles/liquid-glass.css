@@ -1,0 +1,399 @@
+/*!
+ * Nookrel Liquid Glass — dual-theme frosted & refracting surfaces.
+ *
+ * Keys off `data-theme="dark" | "light"` on <html> (set pre-paint in index.html).
+ * Default theme is `dark` (Deep Obsidian).
+ *
+ * Four rules enforced:
+ * 1. Ambient aurora backdrop is required so glass always has color to refract.
+ * 2. The glass tint is colorless (6% white → 70% gray) in both themes; color
+ *    arrives from behind. Branded CTAs override tint locally while keeping rims.
+ * 3. Children of glass panels should remain transparent — no nested double borders.
+ * 4. SVG displacement refraction is Chromium-only (handled in liquidGlass.ts);
+ *    every other engine gets the CSS blur fallback below.
+ */
+
+:root {
+  --glass-radius: 16px;
+  --glass-radius-lg: 22px;
+  --glass-radius-full: 9999px;
+
+  --glass-duration: 200ms;
+  --glass-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ─────────────────────────────────────────────────────────
+   DARK — Deep Obsidian (default)
+   ───────────────────────────────────────────────────────── */
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --glass-tint-top: rgba(255, 255, 255, 0.06);
+  --glass-tint-bottom: rgba(179, 179, 179, 0.06);
+  --glass-tint-top-hover: rgba(255, 255, 255, 0.11);
+  --glass-tint-bottom-hover: rgba(179, 179, 179, 0.09);
+
+  /* 3-layer inset specular rim */
+  --glass-rim-top: rgba(255, 255, 255, 0.42);
+  --glass-rim-hairline: rgba(255, 255, 255, 0.1);
+  --glass-rim-bottom: rgba(255, 255, 255, 0.05);
+
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.42),
+    0 4px 12px rgba(0, 0, 0, 0.28);
+  --glass-shadow-hover:
+    0 24px 52px rgba(0, 0, 0, 0.5),
+    0 8px 20px rgba(56, 189, 248, 0.12);
+
+  /* Menu tier — heavy blur + dark translucent wash for WCAG AA text */
+  --glass-menu-surface: #0c1220;
+  --glass-menu-alpha: 74%;
+  --glass-menu-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.62),
+    0 6px 16px rgba(0, 0, 0, 0.38);
+
+  /* Modal tier — frost layer over tint for crisp body legibility */
+  --glass-modal-tint: rgba(9, 14, 26, 0.82);
+  --glass-scrim: rgba(2, 6, 14, 0.62);
+
+  /* Nookrel brand aurora mesh (derived from assets/nookrel-banner.svg) */
+  --glass-page-bg: #070b14;
+  --glass-page-fg: #f1f5f9;
+  --glass-mesh-cyan: rgba(56, 189, 248, 0.22);
+  --glass-mesh-teal: rgba(45, 212, 191, 0.18);
+  --glass-mesh-indigo: rgba(129, 140, 248, 0.22);
+  --glass-mesh-rose: rgba(236, 72, 153, 0.11);
+  --glass-mesh-deep: rgba(56, 189, 248, 0.08);
+  --glass-grid-line: rgba(255, 255, 255, 0.028);
+
+  /* Branded glass CTA variants */
+  --glass-primary-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.9), rgba(45, 212, 191, 0.86));
+  --glass-primary-bg-hover: linear-gradient(135deg, rgba(96, 205, 252, 0.96), rgba(74, 224, 205, 0.92));
+  --glass-primary-fg: #051322;
+  --glass-primary-border: rgba(125, 211, 252, 0.55);
+  --glass-primary-shadow:
+    0 10px 28px rgba(56, 189, 248, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+
+  --glass-ai-bg: linear-gradient(135deg, rgba(79, 70, 229, 0.88), rgba(2, 132, 199, 0.86));
+  --glass-ai-bg-hover: linear-gradient(135deg, rgba(99, 102, 241, 0.94), rgba(3, 105, 161, 0.94));
+  --glass-ai-fg: #f8fafc;
+  --glass-ai-border: rgba(129, 140, 248, 0.55);
+  --glass-ai-shadow:
+    0 10px 30px rgba(99, 102, 241, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+
+  /* Spotlight hover glow */
+  --glass-spotlight-color: rgba(186, 230, 253, 0.14);
+}
+
+/* ─────────────────────────────────────────────────────────
+   LIGHT — Pearl Frost
+   ───────────────────────────────────────────────────────── */
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* Same colorless glass tint recipe */
+  --glass-tint-top: rgba(255, 255, 255, 0.06);
+  --glass-tint-bottom: rgba(179, 179, 179, 0.06);
+  --glass-tint-top-hover: rgba(255, 255, 255, 0.22);
+  --glass-tint-bottom-hover: rgba(215, 225, 240, 0.14);
+
+  --glass-rim-top: rgba(255, 255, 255, 0.78);
+  --glass-rim-hairline: rgba(255, 255, 255, 0.35);
+  --glass-rim-bottom: rgba(15, 23, 42, 0.06);
+
+  --glass-border: rgba(15, 23, 42, 0.11);
+  --glass-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.08),
+    0 2px 8px rgba(15, 23, 42, 0.04);
+  --glass-shadow-hover:
+    0 18px 44px rgba(15, 23, 42, 0.12),
+    0 6px 16px rgba(3, 105, 161, 0.1);
+
+  --glass-menu-surface: #f4f7fc;
+  --glass-menu-alpha: 76%;
+  --glass-menu-shadow:
+    0 16px 40px rgba(15, 23, 42, 0.16),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+
+  --glass-modal-tint: rgba(248, 250, 255, 0.86);
+  --glass-scrim: rgba(15, 23, 42, 0.36);
+
+  --glass-page-bg: #eef2f9;
+  --glass-page-fg: #0f172a;
+  --glass-mesh-cyan: rgba(56, 189, 248, 0.22);
+  --glass-mesh-teal: rgba(45, 212, 191, 0.2);
+  --glass-mesh-indigo: rgba(129, 140, 248, 0.18);
+  --glass-mesh-rose: rgba(244, 114, 182, 0.12);
+  --glass-mesh-deep: rgba(14, 165, 233, 0.08);
+  --glass-grid-line: rgba(15, 23, 42, 0.032);
+
+  /* Darkened cyan→teal in light mode so white text maintains ≥ 4.5:1 */
+  --glass-primary-bg: linear-gradient(135deg, #0369a1, #0f766e);
+  --glass-primary-bg-hover: linear-gradient(135deg, #075985, #115e59);
+  --glass-primary-fg: #ffffff;
+  --glass-primary-border: rgba(3, 105, 161, 0.65);
+  --glass-primary-shadow:
+    0 10px 24px rgba(3, 105, 161, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+
+  --glass-ai-bg: linear-gradient(135deg, #4f46e5, #0369a1);
+  --glass-ai-bg-hover: linear-gradient(135deg, #4338ca, #075985);
+  --glass-ai-fg: #ffffff;
+  --glass-ai-border: rgba(79, 70, 229, 0.62);
+  --glass-ai-shadow:
+    0 10px 26px rgba(79, 70, 229, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+
+  --glass-spotlight-color: rgba(255, 255, 255, 0.48);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Ambient Aurora Backdrop — Rule 1
+   Nookrel DNA: cyan / teal / indigo / subtle rose + 48px grid
+   ───────────────────────────────────────────────────────── */
+.liquid-glass-backdrop {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: var(--glass-page-bg);
+  color: var(--glass-page-fg);
+}
+
+.liquid-glass-backdrop::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(48rem 38rem at 18% 14%, var(--glass-mesh-cyan), transparent 62%),
+    radial-gradient(42rem 34rem at 82% 20%, var(--glass-mesh-indigo), transparent 60%),
+    radial-gradient(46rem 38rem at 76% 80%, var(--glass-mesh-teal), transparent 62%),
+    radial-gradient(36rem 30rem at 28% 76%, var(--glass-mesh-rose), transparent 64%),
+    radial-gradient(56rem 42rem at 50% 48%, var(--glass-mesh-deep), transparent 68%);
+  will-change: transform;
+  animation: nk-aurora-drift 28s ease-in-out infinite alternate;
+}
+
+.liquid-glass-backdrop::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--glass-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--glass-grid-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 30%, #000 35%, transparent 100%);
+}
+
+@keyframes nk-aurora-drift {
+  0% {
+    transform: translate3d(-1.5%, -1%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(1.2%, 1.4%, 0) scale(1.03);
+  }
+  100% {
+    transform: translate3d(-0.8%, 1.8%, 0) scale(1.01);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────
+   Panel tier — pair with `use:liquidGlass`
+   ───────────────────────────────────────────────────────── */
+.liquid-glass {
+  position: relative;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline),
+    inset 0 -1px 0 var(--glass-rim-bottom);
+  /* Fallback for Safari/Firefox and before the action attaches url(#…). */
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+
+.liquid-glass--hover {
+  transition:
+    transform var(--glass-duration) var(--glass-ease),
+    box-shadow var(--glass-duration) var(--glass-ease),
+    background var(--glass-duration) var(--glass-ease),
+    border-color var(--glass-duration) var(--glass-ease);
+}
+
+.liquid-glass--hover:hover {
+  background: linear-gradient(180deg, var(--glass-tint-top-hover), var(--glass-tint-bottom-hover));
+  box-shadow:
+    var(--glass-shadow-hover),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline),
+    inset 0 -1px 0 var(--glass-rim-bottom);
+  transform: translateY(-2px);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Branded tinted glass variants — Rule 2 (keep 3-layer rim)
+   ───────────────────────────────────────────────────────── */
+.liquid-glass-primary {
+  background: var(--glass-primary-bg);
+  color: var(--glass-primary-fg);
+  border: 1px solid var(--glass-primary-border);
+  box-shadow: var(--glass-primary-shadow);
+  font-weight: 600;
+}
+
+.liquid-glass-primary:hover:not(:disabled) {
+  background: var(--glass-primary-bg-hover);
+  color: var(--glass-primary-fg);
+}
+
+.liquid-glass-ai {
+  background: var(--glass-ai-bg);
+  color: var(--glass-ai-fg);
+  border: 1px solid var(--glass-ai-border);
+  box-shadow: var(--glass-ai-shadow);
+  font-weight: 600;
+}
+
+.liquid-glass-ai:hover:not(:disabled) {
+  background: var(--glass-ai-bg-hover);
+  color: var(--glass-ai-fg);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Chip tier — CSS only, no directive
+   ───────────────────────────────────────────────────────── */
+.liquid-glass-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius-full);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  backdrop-filter: blur(8px) saturate(140%);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Menu tier — dropdowns, popovers, context menus
+   Heavy blur + overlay surface wash guarantees readable text.
+   ───────────────────────────────────────────────────────── */
+.liquid-glass-menu {
+  background: color-mix(in srgb, var(--glass-menu-surface) var(--glass-menu-alpha), transparent);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  box-shadow:
+    var(--glass-menu-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Modal tier — buttery heavy frost + rim (pure CSS blur by
+   default so text never bleeds through SVG edge filters).
+   ───────────────────────────────────────────────────────── */
+.liquid-glass--modal {
+  border-radius: var(--glass-radius-lg);
+  background:
+    linear-gradient(180deg, var(--glass-modal-tint), var(--glass-modal-tint)),
+    linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
+}
+
+.liquid-glass-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--glass-scrim);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+}
+
+/* ─────────────────────────────────────────────────────────
+   Accessibility: Reduced Motion / Transparency / More Contrast
+   ───────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass-backdrop::before {
+    animation: none;
+    will-change: auto;
+  }
+  .liquid-glass--hover {
+    transition-duration: 0.01ms;
+  }
+  .liquid-glass--hover:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-chip,
+  .liquid-glass-menu,
+  .liquid-glass--modal,
+  .liquid-glass-scrim {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html[data-theme="dark"] .liquid-glass,
+  html[data-theme="dark"] .liquid-glass-menu,
+  html[data-theme="dark"] .liquid-glass--modal {
+    background: #101726;
+  }
+  html[data-theme="dark"] .liquid-glass-chip {
+    background: #172033;
+  }
+  html[data-theme="light"] .liquid-glass,
+  html[data-theme="light"] .liquid-glass-menu,
+  html[data-theme="light"] .liquid-glass--modal {
+    background: #ffffff;
+  }
+  html[data-theme="light"] .liquid-glass-chip {
+    background: #f1f5f9;
+  }
+  .liquid-glass-backdrop::before {
+    opacity: 0.35;
+    animation: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  html[data-theme="dark"] {
+    --glass-border: rgba(255, 255, 255, 0.38);
+    --glass-rim-top: rgba(255, 255, 255, 0.78);
+    --glass-menu-alpha: 92%;
+    --glass-modal-tint: rgba(8, 12, 22, 0.94);
+  }
+  html[data-theme="light"] {
+    --glass-border: rgba(15, 23, 42, 0.36);
+    --glass-rim-top: rgba(255, 255, 255, 0.95);
+    --glass-menu-alpha: 94%;
+    --glass-modal-tint: rgba(255, 255, 255, 0.96);
+  }
+}

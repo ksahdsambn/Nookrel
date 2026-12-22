@@ -51,6 +51,8 @@ test.describe("T106 Project Templates, Home Templates & Selective Project Copy",
 
     // 1. Open /projects and verify 6 templates + create project from finance_records template
     await page.goto(`${BASE}/projects`);
+    await page.getByTestId("open-create-project-modal").click();
+    await page.getByTestId("create-tab-template").click();
     await expect(page.getByTestId("project-templates-section")).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId("template-key-select").locator("option")).toHaveCount(6);
     await page.getByTestId("template-key-select").selectOption("finance_records");

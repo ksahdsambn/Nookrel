@@ -41,6 +41,7 @@ test.describe("T043 comments, replies, edit/delete, watch, and invalidated locat
     const statusJson = await (await page.request.get("/api/v1/auth/status")).json();
     const csrf = statusJson.csrf_token as string;
 
+    await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("new-project-name").fill("T043 Comment Project");
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { apiRequest } from "../api/client";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
   import {
     countSelectedPlanItems,
     formatPlanningError,
@@ -226,19 +228,27 @@
 </script>
 
 <section
-  class="nk-card nk-planner-modal"
+  class="nk-planner-modal liquid-glass liquid-glass--modal nk-materialize"
+  use:liquidGlass
   aria-label={t("ai.planning.modal_title")}
   data-testid="ai-project-planner-modal"
 >
-  <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
-    <h2 style="margin: 0;">{t("ai.planning.modal_title")}</h2>
+  <div class="nk-planner-header">
+    <div class="nk-planner-brand">
+      <span class="nk-planner-medallion" aria-hidden="true">
+        <Icon name="sparkles" size={18} strokeWidth={1.9} />
+      </span>
+      <h2 class="nk-planner-title">{t("ai.planning.modal_title")}</h2>
+    </div>
     <button
       type="button"
-      class="nk-button"
+      class="nk-planner-close-btn"
+      aria-label={t("ai.planning.close")}
+      title={t("ai.planning.close")}
       data-testid="ai-planner-close-btn"
       onclick={onClose}
     >
-      {t("ai.planning.close")}
+      <Icon name="close" size={16} />
     </button>
   </div>
 
@@ -301,11 +311,12 @@
       </label>
       <button
         type="submit"
-        class="nk-button nk-button-primary"
+        class="nk-button liquid-glass-ai nk-planner-submit-btn"
         disabled={previewing || !prompt.trim()}
         data-testid="ai-planner-preview-btn"
       >
-        {previewing ? t("ai.planning.previewing") : t("ai.planning.preview_btn")}
+        <Icon name="sparkles" size={15} />
+        <span>{previewing ? t("ai.planning.previewing") : t("ai.planning.preview_btn")}</span>
       </button>
     </div>
   </form>
@@ -466,22 +477,24 @@
         {#if wsPlan.status !== "committed"}
           <button
             type="button"
-            class="nk-button nk-button-primary"
+            class="nk-button liquid-glass-primary nk-planner-pill-btn"
             disabled={committing || !wsPlan.valid_for_commit}
             data-testid="ai-ws-commit-btn"
             onclick={() => void handleWsCommit()}
           >
-            {committing ? t("ai.planning.committing") : t("ai.ws_plan.commit_btn")}
+            <Icon name="check" size={14} strokeWidth={2.2} />
+            <span>{committing ? t("ai.planning.committing") : t("ai.ws_plan.commit_btn")}</span>
           </button>
         {/if}
         {#if wsPlan.created_project_uid}
           <button
             type="button"
-            class="nk-button nk-button-primary"
+            class="nk-button liquid-glass-primary nk-planner-pill-btn"
             data-testid="ai-ws-open-project-btn"
             onclick={() => onCreated(wsPlan!.created_project_uid!)}
           >
-            {t("ai.planning.open_created_btn")}
+            <span>{t("ai.planning.open_created_btn")}</span>
+            <Icon name="chevron-right" size={14} />
           </button>
         {/if}
       </div>
@@ -615,30 +628,34 @@
         {#if plan.status !== "committed" && plan.status !== "succeeded"}
           <button
             type="button"
-            class="nk-button nk-button-primary"
+            class="nk-button liquid-glass-primary nk-planner-pill-btn"
             disabled={committing}
             data-testid={plan.status === "partial_failed"
               ? "ai-planner-retry-btn"
               : "ai-planner-commit-btn"}
             onclick={() => void handleCommit()}
           >
-            {#if committing}
-              {t("ai.planning.committing")}
-            {:else if plan.status === "partial_failed"}
-              {t("ai.planning.retry_btn")}
-            {:else}
-              {t("ai.planning.commit_btn")}
-            {/if}
+            <Icon name={plan.status === "partial_failed" ? "refresh" : "check"} size={14} strokeWidth={2.2} />
+            <span>
+              {#if committing}
+                {t("ai.planning.committing")}
+              {:else if plan.status === "partial_failed"}
+                {t("ai.planning.retry_btn")}
+              {:else}
+                {t("ai.planning.commit_btn")}
+              {/if}
+            </span>
           </button>
         {/if}
         {#if plan.created_project_uid}
           <button
             type="button"
-            class="nk-button nk-button-primary"
+            class="nk-button liquid-glass-primary nk-planner-pill-btn"
             data-testid="ai-planner-open-project-btn"
             onclick={() => onCreated(plan!.created_project_uid!)}
           >
-            {t("ai.planning.open_created_btn")}
+            <span>{t("ai.planning.open_created_btn")}</span>
+            <Icon name="chevron-right" size={14} />
           </button>
         {/if}
       </div>
@@ -650,19 +667,90 @@
   .nk-planner-modal {
     display: flex;
     flex-direction: column;
+    gap: 0.9rem;
+    border-radius: 1.5rem;
+    padding: 1.4rem 1.5rem;
+    position: relative;
+  }
+
+  .nk-planner-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.75rem;
+  }
+
+  .nk-planner-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+  }
+
+  .nk-planner-medallion {
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #c4b5fd;
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.34), rgba(56, 189, 248, 0.22));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 20px -8px rgba(99, 102, 241, 0.55);
+  }
+
+  :global(html[data-theme="light"]) .nk-planner-medallion {
+    color: #4f46e5;
+  }
+
+  .nk-planner-title {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  .nk-planner-close-btn {
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 999px;
+    border: none;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--nk-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 160ms ease;
+  }
+
+  .nk-planner-close-btn:hover {
+    background: rgba(148, 163, 184, 0.24);
+  }
+
+  .nk-planner-submit-btn,
+  .nk-planner-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    padding: 0.52rem 1rem;
+    font-weight: 600;
+    font-size: 0.88rem;
   }
 
   .nk-planner-form {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 0.7rem;
   }
 
   .nk-planner-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 0.55rem;
+    gap: 0.65rem;
   }
 
   .nk-planner-grid .nk-field {
@@ -672,58 +760,72 @@
   .nk-planner-preview {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    border-top: 1px solid var(--nk-border, #cbd5e1);
-    padding-top: 0.75rem;
+    gap: 0.75rem;
+    border-top: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.16));
+    padding-top: 0.9rem;
   }
 
+  /* Rule 3: hairline separation inside glass modal, no nested opaque boxes */
   .nk-planner-box {
-    background: var(--nk-bg, #f8fafc);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    padding: 0.65rem;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
+    padding: 0.2rem 0 0.75rem;
+  }
+
+  .nk-planner-box:last-of-type {
+    border-bottom: none;
   }
 
   .nk-planner-subtitle {
-    margin: 0 0 0.45rem 0;
-    font-size: 0.92rem;
+    margin: 0 0 0.5rem 0;
+    font-size: 0.82rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--nk-text-muted);
   }
 
   .nk-planner-dl {
     margin: 0;
     display: grid;
-    gap: 0.25rem;
-    font-size: 0.85rem;
+    gap: 0.3rem;
+    font-size: 0.86rem;
   }
 
   .nk-planner-dl > div {
     display: flex;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.6rem;
   }
 
   .nk-planner-dl dt {
     font-weight: 600;
-    color: var(--nk-text-muted, #475569);
+    color: var(--nk-text-muted);
   }
 
   .nk-planner-dl dd {
     margin: 0;
     text-align: right;
+    color: var(--nk-text);
   }
 
   .nk-planner-check {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.4rem;
     font-size: 0.86rem;
+    cursor: pointer;
+  }
+
+  .nk-planner-check input[type="checkbox"] {
+    accent-color: var(--nk-accent, #38bdf8);
   }
 
   .nk-planner-table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    background: var(--nk-surface, #ffffff);
+    border: none;
+    background: transparent;
   }
 
   .nk-planner-table {
@@ -735,13 +837,19 @@
   .nk-planner-table th,
   .nk-planner-table td {
     text-align: left;
-    padding: 0.45rem 0.55rem;
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    padding: 0.5rem 0.55rem;
+    border-bottom: 1px solid var(--nk-hairline, rgba(148, 163, 184, 0.14));
   }
 
   .nk-planner-table thead th {
-    background: var(--nk-bg, #f8fafc);
+    background: transparent;
+    color: var(--nk-text-muted);
     font-weight: 600;
+    font-size: 0.78rem;
+  }
+
+  .nk-planner-table tbody tr:hover {
+    background: rgba(148, 163, 184, 0.08);
   }
 
   .nk-sr-only {
@@ -754,5 +862,12 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+
+  @media (max-width: 768px) {
+    .nk-planner-modal {
+      padding: 1.15rem 1rem;
+      border-radius: 1.25rem;
+    }
   }
 </style>

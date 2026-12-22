@@ -39,6 +39,9 @@
   "app.locale.label": "界面语言",
   "app.locale.zh_cn": "简体中文",
   "app.locale.en": "English",
+  "app.theme.label": "外观主题",
+  "app.theme.toggle_to_light": "切换为浅色主题",
+  "app.theme.toggle_to_dark": "切换为深色主题",
   "auth.login.title": "登录 Nookrel",
   "auth.login.subtitle": "输入用户名或已绑定邮箱继续工作",
   "auth.login.identifier": "用户名或邮箱",
@@ -2156,5 +2159,9 @@
   "settings.status.col_detail": "脱敏详情",
   "project.delete.btn": "删除",
   "ui.state.empty_title": "暂无可预览内容",
-  "project.tab.tasks": "任务"
+  "project.tab.tasks": "任务",
+  "projects.create.open_modal": "新建项目",
+  "projects.create.tab_blank": "空白项目",
+  "projects.create.tab_template": "从模板创建",
+  "ai.sidebar.empty_cta": "开启新对话"
 }

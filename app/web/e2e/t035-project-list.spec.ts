@@ -34,6 +34,7 @@ test.describe("T035 project starring, groups, search, recent, card/list toggle &
       ["Beta", "Ops"],
       ["SecretGamma", "Private"],
     ]) {
+      await pageAdmin.getByTestId("open-create-project-modal").click();
       await pageAdmin.getByTestId("new-project-name").fill(nm);
       await pageAdmin.getByTestId("new-project-group").fill(grp);
       await pageAdmin.getByTestId("create-project-submit").click();

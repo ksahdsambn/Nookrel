@@ -1,6 +1,9 @@
 {
   "app.locale.label": "Interface language",
   "app.shell.title": "Nookrel",
+  "app.theme.label": "Theme",
+  "app.theme.toggle_to_dark": "Switch to dark theme",
+  "app.theme.toggle_to_light": "Switch to light theme",
   "auth.error.csrf_rejected": "Security verification failed. Refresh the page and retry.",
   "auth.error.duplicate_email": "That email is already bound to another account.",
   "auth.error.duplicate_username": "That username is already taken.",

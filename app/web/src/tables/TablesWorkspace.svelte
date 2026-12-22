@@ -4647,9 +4647,7 @@
                                   data-dep-uid={dep.consumer_uid}
                                   data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}
                                 >
-                                  <span
-                                    style="display: inline-block; padding: 0.05rem 0.35rem; margin-right: 0.35rem; border-radius: 4px; background: #e2e8f0; border: 1px solid #94a3b8; color: #1e293b; font-size: 0.76rem; font-weight: 600;"
-                                  >
+                                  <span class="nk-tbl-dep-chip">
                                     {formatDepConsumerKind(dep.consumer_kind)}
                                   </span>
                                   <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
@@ -4662,7 +4660,7 @@
                           {/if}
                           {#if requiresReplacement && !deleteReplacementFieldUid}
                             <div
-                              style="padding: 0.35rem 0.55rem; border-radius: 6px; background: #fef3c7; border: 1px solid #d97706; color: #78350f; font-size: 0.84rem;"
+                              class="nk-tbl-warn-hint"
                               data-testid="field-delete-replace-hint"
                             >
                               {ft("tables.field.delete_replace_required_hint")}
@@ -4725,7 +4723,7 @@
                       {#each fieldOpts as opt (opt.id)}
                         <div
                           class="nk-row"
-                          style="justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0.45rem; border: 1px solid var(--nk-border, #e5e7eb); border-radius: 4px;"
+                          style="justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0.45rem; border: 1px solid var(--nk-border); border-radius: 4px;"
                           data-testid={`option-row-${opt.id}`}
                         >
                           {#if renamingOptionKey === `${field.field_uid}:${opt.id}`}
@@ -5446,7 +5444,7 @@
                             {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
                             {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
                             <span
-                              style="display: inline-block; margin-left: 0.35rem; padding: 0.08rem 0.4rem; border-radius: 4px; background: #eff6ff; border: 1px solid #2563eb; color: #1e3a8a; font-size: 0.78rem; font-weight: 600;"
+                              class="nk-tbl-valid-chip"
                               data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
                               title={lvTime
                                 ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
@@ -5466,7 +5464,7 @@
                           <span>{displayCellValue(cellVal, field)}</span>
                           {#if computedStatus === "stale"}
                             <span
-                              style="display: inline-block; margin-left: 0.35rem; padding: 0.08rem 0.4rem; border-radius: 4px; background: #fef3c7; border: 1px solid #d97706; color: #78350f; font-size: 0.78rem; font-weight: 600;"
+                              class="nk-tbl-stale-chip"
                               data-computed-status="stale"
                               data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
                               title={cellMeta
@@ -5594,3 +5592,50 @@
   {/if}
 </section>
 {/if}
+
+<style>
+  .nk-tbl-dep-chip {
+    display: inline-block;
+    padding: 0.05rem 0.35rem;
+    margin-right: 0.35rem;
+    border-radius: 4px;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-border);
+    color: var(--nk-text);
+    font-size: 0.76rem;
+    font-weight: 600;
+  }
+
+  .nk-tbl-warn-hint {
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    background: var(--nk-warning-bg);
+    border: 1px solid var(--nk-warning-border);
+    color: var(--nk-warning);
+    font-size: 0.84rem;
+  }
+
+  .nk-tbl-valid-chip {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 4px;
+    background: var(--nk-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--nk-accent) 45%, transparent);
+    color: var(--nk-accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .nk-tbl-stale-chip {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 4px;
+    background: var(--nk-warning-bg);
+    border: 1px solid var(--nk-warning-border);
+    color: var(--nk-warning);
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+</style>
