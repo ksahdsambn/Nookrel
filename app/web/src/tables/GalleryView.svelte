@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
+  import { spotlight } from "../ui/liquidGlass";
   import type { FieldDef, GalleryViewPayload, Translator } from "./types";
 
   interface SelectOption {
@@ -171,7 +172,11 @@
     <div class="nk-gallery-grid">
       {#each gallery.cards as card (card.record_uid)}
         {@const cardTitle = card.title || card.record_uid}
-        <article class="nk-gallery-card" data-testid={`gallery-card-${card.record_uid}`}>
+        <article
+          class="nk-gallery-card nk-spotlight"
+          use:spotlight
+          data-testid={`gallery-card-${card.record_uid}`}
+        >
           <button
             type="button"
             class="nk-gallery-card-btn"
@@ -235,11 +240,16 @@
     gap: var(--nk-space-md, 1rem);
   }
   .nk-gallery-card {
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--glass-border, var(--nk-hairline));
+    border-radius: var(--nk-radius-lg, 18px);
     overflow: hidden;
     display: flex;
+    transition: background 140ms ease, border-color 140ms ease;
+  }
+  .nk-gallery-card:hover {
+    background: var(--nk-surface-hover);
+    border-color: var(--nk-border);
   }
   .nk-gallery-card-btn {
     width: 100%;

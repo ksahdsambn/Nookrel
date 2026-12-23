@@ -3,6 +3,11 @@
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass, spotlight } from "../ui/liquidGlass";
+  import Popover from "../ui/Popover.svelte";
+  import SlideDrawer from "../ui/SlideDrawer.svelte";
   import WorkbookChartsPanel, { type ChartEvaluated, type WorkbookImage } from "./WorkbookChartsPanel.svelte";
   import WorkbookPivotPanel, { type PivotEvaluated, type PivotValueField } from "./WorkbookPivotPanel.svelte";
 
@@ -1605,6 +1610,304 @@
     }, 60_000);
   });
 
+  // Tower-style progressive disclosure drawers & popovers
+  let chartsDrawerOpen = $state(false);
+  let pivotDrawerOpen = $state(false);
+  let ioDrawerOpen = $state(false);
+  let refsDrawerOpen = $state(false);
+  let findPopoverOpen = $state(false);
+  let sheetRenameOpen = $state(false);
+
+  const pasteMenuItems = $derived.by((): ActionMenuItem[] => [
+    {
+      id: "paste-all",
+      label: ft("workbooks.ops.paste_all"),
+      disabled: busy || !copiedSelection,
+      testid: "wb-paste-all-btn",
+      onSelect: () => void handlePaste("all"),
+    },
+    {
+      id: "paste-values",
+      label: ft("workbooks.ops.paste_values"),
+      disabled: busy || !copiedSelection,
+      testid: "wb-paste-values-btn",
+      onSelect: () => void handlePaste("values"),
+    },
+    {
+      id: "paste-formulas",
+      label: ft("workbooks.ops.paste_formulas"),
+      disabled: busy || !copiedSelection,
+      testid: "wb-paste-formulas-btn",
+      onSelect: () => void handlePaste("formulas"),
+    },
+    {
+      id: "paste-formats",
+      label: ft("workbooks.ops.paste_formats"),
+      disabled: busy || !copiedSelection,
+      testid: "wb-paste-formats-btn",
+      onSelect: () => void handlePaste("formats"),
+    },
+  ]);
+
+  const cellOpsMenuItems = $derived.by((): ActionMenuItem[] => [
+    {
+      id: "ins-row",
+      label: ft("workbooks.ops.insert_row"),
+      icon: "plus",
+      disabled: busy,
+      testid: "wb-ins-row-btn",
+      onSelect: () => void runEditOp({ op: "insert_rows", sheet_uid: activeSheetUid, at_row: selectedRow, count: 1 }),
+    },
+    {
+      id: "del-row",
+      label: ft("workbooks.ops.delete_row"),
+      icon: "trash",
+      disabled: busy,
+      testid: "wb-del-row-btn",
+      onSelect: () => void runEditOp({ op: "delete_rows", sheet_uid: activeSheetUid, at_row: selectedRow, count: 1 }),
+    },
+    {
+      id: "ins-col",
+      label: ft("workbooks.ops.insert_col"),
+      icon: "plus",
+      disabled: busy,
+      testid: "wb-ins-col-btn",
+      onSelect: () => void runEditOp({ op: "insert_cols", sheet_uid: activeSheetUid, at_col: selectedCol, count: 1 }),
+    },
+    {
+      id: "del-col",
+      label: ft("workbooks.ops.delete_col"),
+      icon: "trash",
+      disabled: busy,
+      testid: "wb-del-col-btn",
+      onSelect: () => void runEditOp({ op: "delete_cols", sheet_uid: activeSheetUid, at_col: selectedCol, count: 1 }),
+    },
+    {
+      id: "fill-series",
+      label: ft("workbooks.ops.fill_series"),
+      dividerBefore: true,
+      disabled: busy,
+      testid: "wb-fill-series-btn",
+      onSelect: () => void handleFillSeriesDown(),
+    },
+    {
+      id: "hide-row",
+      label: ft("workbooks.fmt.hide_row"),
+      icon: "eye-off",
+      disabled: busy,
+      testid: "wb-hide-row-btn",
+      onSelect: () => void handleHideCurrentRow(),
+    },
+    {
+      id: "show-rows",
+      label: ft("workbooks.fmt.show_rows"),
+      icon: "eye",
+      disabled: busy,
+      testid: "wb-show-rows-btn",
+      onSelect: () => void handleShowAllRows(),
+    },
+    {
+      id: "cond-fmt",
+      label: ft("workbooks.fmt.cond_gt150"),
+      dividerBefore: true,
+      disabled: busy,
+      testid: "wb-cond-fmt-btn",
+      onSelect: () => void handleAddCondFormat(),
+    },
+    {
+      id: "val-list",
+      label: ft("workbooks.fmt.validate_list"),
+      disabled: busy,
+      testid: "wb-val-list-btn",
+      onSelect: () => void handleAddListValidation(),
+    },
+    {
+      id: "protect",
+      label: ft("workbooks.fmt.protect_range"),
+      icon: "lock",
+      disabled: busy,
+      testid: "wb-protect-btn",
+      onSelect: () => void handleProtectCurrentRange(),
+    },
+    {
+      id: "trace",
+      label: ft("workbooks.refs.trace"),
+      icon: "link",
+      dividerBefore: true,
+      disabled: busy,
+      testid: "wb-trace-btn",
+      onSelect: () => {
+        void handleTraceCell();
+        refsDrawerOpen = true;
+      },
+    },
+  ]);
+
+  const insertMenuItems = $derived.by((): ActionMenuItem[] => [
+    {
+      id: "charts",
+      label: ft("workbooks.charts_drawer_title"),
+      icon: "grid",
+      ...(charts.length > 0 ? { hint: String(charts.length) } : {}),
+      testid: "wb-open-charts-btn",
+      onSelect: () => {
+        chartsDrawerOpen = true;
+      },
+    },
+    {
+      id: "pivot",
+      label: ft("workbooks.pivot_drawer_title"),
+      icon: "table",
+      ...(pivots.length > 0 ? { hint: String(pivots.length) } : {}),
+      testid: "wb-open-pivot-btn",
+      onSelect: () => {
+        pivotDrawerOpen = true;
+      },
+    },
+    {
+      id: "refs",
+      label: ft("workbooks.refs_drawer_title"),
+      icon: "message-square",
+      testid: "wb-open-refs-btn",
+      onSelect: () => {
+        refsDrawerOpen = true;
+      },
+    },
+  ]);
+
+  const moreMenuItems = $derived.by((): ActionMenuItem[] => [
+    {
+      id: "versions",
+      label: ft("workbooks.info_drawer_title"),
+      icon: "history",
+      testid: "wb-versions-btn",
+      onSelect: () => void openVersions(),
+    },
+    {
+      id: "io",
+      label: ft("workbooks.io_drawer_title"),
+      icon: "download",
+      testid: "wb-open-io-btn",
+      onSelect: () => (ioDrawerOpen = true),
+    },
+    {
+      id: "recalc",
+      label: ft("workbooks.recalc"),
+      icon: "refresh",
+      dividerBefore: true,
+      testid: "wb-recalc-btn",
+      onSelect: () => void runWasmRecalc(),
+    },
+    {
+      id: "fullscreen",
+      label: fullscreen ? ft("workbooks.exit_fullscreen") : ft("workbooks.fullscreen"),
+      icon: fullscreen ? "minimize" : "maximize",
+      testid: "wb-fullscreen-btn",
+      onSelect: () => (fullscreen = !fullscreen),
+    },
+    {
+      id: "zoom-75",
+      label: `${ft("workbooks.zoom")} 75%`,
+      active: zoomPct === 75,
+      dividerBefore: true,
+      onSelect: () => (zoomPct = 75),
+    },
+    {
+      id: "zoom-100",
+      label: `${ft("workbooks.zoom")} 100%`,
+      active: zoomPct === 100,
+      onSelect: () => (zoomPct = 100),
+    },
+    {
+      id: "zoom-125",
+      label: `${ft("workbooks.zoom")} 125%`,
+      active: zoomPct === 125,
+      onSelect: () => (zoomPct = 125),
+    },
+  ]);
+
+  const activeSheetMenuItems = $derived.by((): ActionMenuItem[] => {
+    const activeSheetObj = detail?.sheets.find((x) => x.sheet_uid === activeSheetUid);
+    if (!activeSheetObj || !canWrite) return [];
+    return [
+      {
+        id: "rename",
+        label: ft("workbooks.sheets.rename"),
+        icon: "edit",
+        disabled: busy,
+        testid: "wb-sheet-rename-open-btn",
+        onSelect: () => {
+          renameDraft = activeSheetObj.name;
+          sheetRenameOpen = true;
+        },
+      },
+      {
+        id: "dup",
+        label: ft("workbooks.sheets.duplicate"),
+        icon: "copy",
+        disabled: busy,
+        testid: "wb-sheet-dup-btn",
+        onSelect: () => void handleDuplicateSheet(),
+      },
+      {
+        id: "left",
+        label: ft("workbooks.sheets.move_left"),
+        icon: "chevron-left",
+        disabled: busy,
+        testid: "wb-sheet-left-btn",
+        onSelect: () => void handleMoveSheet(-1),
+      },
+      {
+        id: "right",
+        label: ft("workbooks.sheets.move_right"),
+        icon: "chevron-right",
+        disabled: busy,
+        testid: "wb-sheet-right-btn",
+        onSelect: () => void handleMoveSheet(1),
+      },
+      {
+        id: "hide",
+        label: activeSheetObj.hidden ? ft("workbooks.sheets.unhide") : ft("workbooks.sheets.hide"),
+        icon: activeSheetObj.hidden ? "eye" : "eye-off",
+        disabled: busy,
+        dividerBefore: true,
+        testid: "wb-sheet-hide-btn",
+        onSelect: () => void handleToggleHideSheet(activeSheetObj.sheet_uid, !activeSheetObj.hidden),
+      },
+      {
+        id: "color-blue",
+        label: `${ft("workbooks.sheets.color")}: ${ft("workbooks.sheets.color_blue")}`,
+        active: activeSheetObj.tab_color === "#2563eb",
+        disabled: busy,
+        onSelect: () => void handleSetTabColor("#2563eb"),
+      },
+      {
+        id: "color-green",
+        label: `${ft("workbooks.sheets.color")}: ${ft("workbooks.sheets.color_green")}`,
+        active: activeSheetObj.tab_color === "#16a34a",
+        disabled: busy,
+        onSelect: () => void handleSetTabColor("#16a34a"),
+      },
+      {
+        id: "color-red",
+        label: `${ft("workbooks.sheets.color")}: ${ft("workbooks.sheets.color_red")}`,
+        active: activeSheetObj.tab_color === "#dc2626",
+        disabled: busy,
+        onSelect: () => void handleSetTabColor("#dc2626"),
+      },
+      {
+        id: "delete",
+        label: ft("workbooks.sheets.delete"),
+        icon: "trash",
+        danger: true,
+        disabled: busy,
+        dividerBefore: true,
+        testid: "wb-sheet-delete-btn",
+        onSelect: () => void handlePreviewDeleteSheet(),
+      },
+    ];
+  });
+
   onDestroy(() => {
     if (leaseHeartbeatTimer) {
       clearInterval(leaseHeartbeatTimer);
@@ -1618,137 +1921,317 @@
 </script>
 
 <section
-  class="nk-card nk-workbook-shell"
+  class="nk-sheet liquid-glass nk-spotlight nk-workbook-shell"
   class:nk-wb-fullscreen={fullscreen}
+  use:liquidGlass
+  use:spotlight
   data-testid="workbook-editor"
   data-wasm-version={wasmVersion ?? ""}
 >
-  <div class="nk-row" style="justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem;">
-    <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
-      <button type="button" class="nk-button" data-testid="wb-back-btn" onclick={onBack}>
-        {ft("workbooks.back")}
+  <!-- ROW 1: Slim Top Bar (Back + Title | AI + Insert + IO + More) -->
+  <header class="nk-toolbar nk-wb-topbar">
+    <div class="nk-toolbar-left nk-wb-head-left">
+      <button
+        type="button"
+        class="nk-btn-ghost nk-wb-back-btn"
+        data-testid="wb-back-btn"
+        onclick={onBack}
+      >
+        <Icon name="chevron-left" size={16} />
+        <span>{ft("workbooks.back")}</span>
       </button>
-      <h2 style="margin: 0; font-size: 1.1rem;" data-testid="wb-title">
+      <span class="nk-wb-vsep" aria-hidden="true"></span>
+      <h2 class="nk-wb-title" data-testid="wb-title">
         {detail?.name ?? ft("workbooks.title")}
       </h2>
-      {#if detail}
-        <span class="nk-badge" data-testid="wb-version-badge">
-          {ft("workbooks.version", { version: String(detail.current_version) })}
-        </span>
-        <span class="nk-badge" data-testid="wb-date-system-badge">
-          {ft("workbooks.date_system", { system: detail.date_system })}
+      {#if lockedByOther}
+        <span class="nk-badge nk-badge--warn" data-testid="wb-lease-status">
+          {ft("workbooks.lease_locked_by")}
         </span>
       {/if}
-      <span class="nk-badge" data-testid="wb-wasm-status">
-        {wasmVersion !== null
-          ? ft("workbooks.wasm_ready", { version: String(wasmVersion) })
-          : ft("workbooks.wasm_loading")}
-      </span>
-      <span class="nk-badge" data-testid="wb-lease-status">
-        {#if leaseToken}
-          {ft("workbooks.lease_held")}
-        {:else if lockedByOther}
-          {ft("workbooks.lease_locked_by")}
-        {:else}
-          {ft("workbooks.lease_readonly")}
-        {/if}
-      </span>
     </div>
 
-    <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
-      <label class="nk-row" style="gap: 0.25rem; font-size: 0.85rem;">
-        <span>{ft("workbooks.zoom")}</span>
-        <select
-          class="nk-input"
-          style="width: auto; padding: 0.2rem 0.4rem;"
-          data-testid="wb-zoom-select"
-          bind:value={zoomPct}
-        >
-          <option value={75}>75%</option>
-          <option value={100}>100%</option>
-          <option value={125}>125%</option>
-        </select>
-      </label>
+    <div class="nk-toolbar-right nk-wb-head-right">
       <button
         type="button"
-        class="nk-button"
-        data-testid="wb-fullscreen-btn"
-        onclick={() => (fullscreen = !fullscreen)}
-      >
-        {fullscreen ? ft("workbooks.exit_fullscreen") : ft("workbooks.fullscreen")}
-      </button>
-      <button type="button" class="nk-button" data-testid="wb-versions-btn" onclick={() => void openVersions()}>
-        {ft("workbooks.versions_btn")}
-      </button>
-      <button
-        type="button"
-        class="nk-button nk-button-primary"
+        class="nk-btn-ghost nk-wb-top-btn"
+        class:is-active={aiWorkbookOpsOpen}
         aria-expanded={aiWorkbookOpsOpen}
         data-testid="wb-ai-ops-open-btn"
         onclick={toggleAiWorkbookOps}
       >
-        {t("ai.wb_ops.open_btn")}
+        <Icon name="sparkles" size={14} />
+        <span>{t("ai.wb_ops.open_btn")}</span>
       </button>
-      <button type="button" class="nk-button" data-testid="wb-recalc-btn" onclick={() => void runWasmRecalc()}>
-        {ft("workbooks.recalc")}
-      </button>
-    </div>
-  </div>
 
-  {#if aiWorkbookOpsOpen && detail}
-    {#if AiWorkbookOpsComp}
-      <AiWorkbookOpsComp
-        {t}
-        {projectUid}
-        {workbookUid}
-        workbookName={detail.name}
-        sheets={detail.sheets}
-        {activeSheetUid}
-        currentSelectionRange={formatSelectionA1()}
-        {leaseToken}
-        {canWrite}
-        onClose={() => (aiWorkbookOpsOpen = false)}
-        onMutated={() => void loadWorkbook()}
+      <ActionMenu
+        items={insertMenuItems}
+        label={ft("workbooks.insert_menu")}
+        triggerText={ft("workbooks.insert_menu")}
+        triggerIcon="plus"
+        align="right"
+        compact={true}
+        testid="wb-insert-menu-btn"
       />
-    {:else}
-      <section class="nk-card" data-testid="ai-wb-ops-panel">
-        <p class="nk-muted">{t("system.status.loading")}</p>
-      </section>
-    {/if}
-  {/if}
 
-  {#if detail}
-    <div style="font-size: 0.82rem; color: var(--nk-muted); margin-bottom: 0.5rem;" data-testid="wb-chunks-stat">
-      {ft("workbooks.chunks_stat", {
-        active: String(detail.chunk_count),
-        cells: String(detail.non_empty_cells),
-      })}
+      <button
+        type="button"
+        class="nk-btn-ghost nk-wb-top-btn"
+        class:is-active={ioDrawerOpen}
+        data-testid="wb-io-drawer-btn"
+        onclick={() => (ioDrawerOpen = true)}
+      >
+        <Icon name="download" size={14} />
+        <span>{ft("workbooks.io_menu")}</span>
+      </button>
+
+      <ActionMenu
+        items={moreMenuItems}
+        label={ft("workbooks.more_menu")}
+        triggerIcon="more-horizontal"
+        align="right"
+        compact={true}
+        testid="wb-more-menu-btn"
+      />
+    </div>
+  </header>
+
+  <!-- ROW 2: Slim Spreadsheet Format Strip (when writable) -->
+  {#if canWrite}
+    <div class="nk-subtoolbar nk-wb-formatbar" data-testid="wb-format-bar">
+      <div class="nk-toolbar-left nk-wb-fmt-left" data-testid="wb-edit-ops-bar">
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          disabled={busy}
+          aria-label={ft("workbooks.ops.undo")}
+          title={ft("workbooks.ops.undo")}
+          data-testid="wb-undo-btn"
+          onclick={() => void handleUndoRedo("undo")}
+        >
+          <Icon name="undo" size={15} />
+        </button>
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          disabled={busy}
+          aria-label={ft("workbooks.ops.redo")}
+          title={ft("workbooks.ops.redo")}
+          data-testid="wb-redo-btn"
+          onclick={() => void handleUndoRedo("redo")}
+        >
+          <Icon name="redo" size={15} />
+        </button>
+
+        <span class="nk-wb-vsep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          aria-label={ft("workbooks.ops.copy")}
+          title={ft("workbooks.ops.copy")}
+          data-testid="wb-copy-btn"
+          onclick={handleCopySelection}
+        >
+          <Icon name="copy" size={15} />
+        </button>
+        <ActionMenu
+          items={pasteMenuItems}
+          label={ft("workbooks.ops.paste_all")}
+          triggerText={ft("workbooks.ops.paste_all")}
+          triggerIcon="file"
+          align="left"
+          compact={true}
+          disabled={busy || !copiedSelection}
+          testid="wb-paste-menu-btn"
+        />
+
+        <span class="nk-wb-vsep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          class:is-active={Boolean(cellsMap[`${selectedRow},${selectedCol}`]?.style?.bold)}
+          disabled={busy}
+          aria-label={ft("workbooks.fmt.bold")}
+          title={ft("workbooks.fmt.bold")}
+          data-testid="wb-fmt-bold-btn"
+          onclick={toggleBold}
+        >
+          <Icon name="bold" size={15} />
+        </button>
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          class:is-active={Boolean(cellsMap[`${selectedRow},${selectedCol}`]?.style?.wrap)}
+          disabled={busy}
+          aria-label={ft("workbooks.fmt.wrap")}
+          title={ft("workbooks.fmt.wrap")}
+          data-testid="wb-fmt-wrap-btn"
+          onclick={toggleWrap}
+        >
+          <Icon name="list" size={15} />
+        </button>
+
+        <select
+          class="nk-input nk-wb-compact-select"
+          aria-label={ft("workbooks.fmt.number_format")}
+          data-testid="wb-fmt-num-select"
+          onchange={handleNumFormatChange}
+        >
+          <option value="">{ft("workbooks.fmt.general")}</option>
+          <option value="$#,##0.00">{ft("workbooks.fmt.currency")}</option>
+          <option value="0.00%">{ft("workbooks.fmt.percent")}</option>
+          <option value="yyyy-mm-dd">{ft("workbooks.fmt.date")}</option>
+        </select>
+
+        <span class="nk-wb-vsep" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          class="nk-btn-ghost nk-wb-mini-btn"
+          disabled={busy}
+          data-testid="wb-merge-btn"
+          onclick={() => void handleMergeRange()}
+        >
+          {ft("workbooks.fmt.merge")}
+        </button>
+        <button
+          type="button"
+          class="nk-btn-ghost nk-wb-mini-btn"
+          disabled={busy}
+          data-testid="wb-unmerge-btn"
+          onclick={() => void handleUnmergeAll()}
+        >
+          {ft("workbooks.fmt.unmerge")}
+        </button>
+        <button
+          type="button"
+          class="nk-btn-ghost nk-wb-mini-btn"
+          disabled={busy}
+          data-testid="wb-freeze-btn"
+          onclick={() => void saveSheetMeta({ frozen_rows: 1 })}
+        >
+          {ft("workbooks.fmt.freeze_row")}
+        </button>
+        <button
+          type="button"
+          class="nk-btn-ghost nk-wb-mini-btn"
+          disabled={busy}
+          data-testid="wb-unfreeze-btn"
+          onclick={() => void saveSheetMeta({ frozen_rows: 0 })}
+        >
+          {ft("workbooks.fmt.unfreeze")}
+        </button>
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          disabled={busy}
+          aria-label={ft("workbooks.fmt.sort_asc")}
+          title={ft("workbooks.fmt.sort_asc")}
+          data-testid="wb-sort-asc-btn"
+          onclick={() => void runEditOp({ op: "sort_range", sheet_uid: activeSheetUid, range: currentRangeObj(), sort_col: selectedCol, ascending: true, has_header: true })}
+        >
+          <Icon name="sort-asc" size={15} />
+        </button>
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          disabled={busy}
+          aria-label={ft("workbooks.fmt.sort_desc")}
+          title={ft("workbooks.fmt.sort_desc")}
+          data-testid="wb-sort-desc-btn"
+          onclick={() => void runEditOp({ op: "sort_range", sheet_uid: activeSheetUid, range: currentRangeObj(), sort_col: selectedCol, ascending: false, has_header: true })}
+        >
+          <Icon name="sort-desc" size={15} />
+        </button>
+
+        <ActionMenu
+          items={cellOpsMenuItems}
+          label={ft("workbooks.format_menu")}
+          triggerText={ft("workbooks.format_menu")}
+          triggerIcon="sliders"
+          align="left"
+          compact={true}
+          testid="wb-cell-ops-menu-btn"
+        />
+      </div>
+
+      <div class="nk-toolbar-right">
+        <Popover
+          bind:open={findPopoverOpen}
+          align="right"
+          width="19rem"
+          label={ft("workbooks.find_btn")}
+          testid="wb-find-popover"
+        >
+          {#snippet trigger({ toggle, open })}
+            <button
+              type="button"
+              class="nk-btn-ghost nk-wb-mini-btn"
+              class:is-active={open}
+              data-testid="wb-find-open-btn"
+              onclick={toggle}
+            >
+              <Icon name="search" size={14} />
+              <span>{ft("workbooks.find_btn")}</span>
+            </button>
+          {/snippet}
+          {#snippet children({ close })}
+            <form
+              class="nk-wb-pop-form"
+              onsubmit={async (ev) => {
+                await handleFindReplace(ev);
+                close();
+              }}
+              data-testid="wb-find-replace-form"
+            >
+              <input
+                class="nk-input"
+                type="text"
+                aria-label={ft("workbooks.ops.find_placeholder")}
+                placeholder={ft("workbooks.ops.find_placeholder")}
+                data-testid="wb-find-input"
+                bind:value={findText}
+              />
+              <input
+                class="nk-input"
+                type="text"
+                aria-label={ft("workbooks.ops.replace_placeholder")}
+                placeholder={ft("workbooks.ops.replace_placeholder")}
+                data-testid="wb-replace-input"
+                bind:value={replaceTextVal}
+              />
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || !findText}
+                data-testid="wb-replace-btn"
+              >
+                {ft("workbooks.ops.replace_all")}
+              </button>
+            </form>
+          {/snippet}
+        </Popover>
+      </div>
     </div>
   {/if}
 
-  {#if errorMsg}
-    <div class="nk-alert-error" role="alert" data-testid="wb-error">{errorMsg}</div>
-  {/if}
-  {#if infoMsg}
-    <div class="nk-alert-success" role="status" data-testid="wb-info">{infoMsg}</div>
-  {/if}
-
-  <div class="nk-row" style="gap: 0.4rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
-    <form class="nk-row" style="gap: 0.25rem;" onsubmit={handleNameBoxJump} data-testid="wb-name-box-form">
+  <!-- ROW 3: Clean Formula Bar (Name Box + fx + Input) -->
+  <div class="nk-wb-formulabar">
+    <form class="nk-wb-namebox-form" onsubmit={handleNameBoxJump} data-testid="wb-name-box-form">
       <input
-        class="nk-input"
-        style="width: 7.5rem; padding: 0.25rem 0.4rem;"
+        class="nk-input nk-wb-namebox"
         type="text"
         aria-label={ft("workbooks.ops.name_box")}
         data-testid="wb-name-box"
         bind:value={nameBoxInput}
       />
     </form>
-    <form class="nk-row" style="gap: 0.5rem; flex: 1;" onsubmit={applyCellEdit} data-testid="wb-formula-form">
-      <span class="nk-badge" data-testid="wb-selected-addr">{formatSelectionAddr()}</span>
+    <span class="nk-wb-fx-badge" data-testid="wb-selected-addr">{formatSelectionAddr()} · fx</span>
+    <form class="nk-wb-fx-form" onsubmit={applyCellEdit} data-testid="wb-formula-form">
       <input
-        class="nk-input"
-        style="flex: 1;"
+        class="nk-wb-fx-input"
         type="text"
         aria-label={ft("workbooks.formula_label")}
         placeholder={ft("workbooks.formula_placeholder")}
@@ -1757,294 +2240,61 @@
         bind:value={formulaInput}
       />
       {#if canWrite}
-        <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="wb-apply-cell-btn">
+        <button
+          type="submit"
+          class="nk-button nk-button-primary nk-wb-apply-btn"
+          disabled={busy}
+          data-testid="wb-apply-cell-btn"
+        >
           {ft("workbooks.apply_cell")}
         </button>
       {/if}
     </form>
   </div>
 
-  {#if canWrite}
-    <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.55rem;" data-testid="wb-edit-ops-bar">
-      <button type="button" class="nk-button" data-testid="wb-copy-btn" onclick={handleCopySelection}>{ft("workbooks.ops.copy")}</button>
-      <button type="button" class="nk-button" data-testid="wb-paste-all-btn" disabled={busy || !copiedSelection} onclick={() => void handlePaste("all")}>{ft("workbooks.ops.paste_all")}</button>
-      <button type="button" class="nk-button" data-testid="wb-paste-values-btn" disabled={busy || !copiedSelection} onclick={() => void handlePaste("values")}>{ft("workbooks.ops.paste_values")}</button>
-      <button type="button" class="nk-button" data-testid="wb-paste-formulas-btn" disabled={busy || !copiedSelection} onclick={() => void handlePaste("formulas")}>{ft("workbooks.ops.paste_formulas")}</button>
-      <button type="button" class="nk-button" data-testid="wb-paste-formats-btn" disabled={busy || !copiedSelection} onclick={() => void handlePaste("formats")}>{ft("workbooks.ops.paste_formats")}</button>
-      <button type="button" class="nk-button" data-testid="wb-fill-series-btn" disabled={busy} onclick={() => void handleFillSeriesDown()}>{ft("workbooks.ops.fill_series")}</button>
-      <button type="button" class="nk-button" data-testid="wb-ins-row-btn" disabled={busy} onclick={() => void runEditOp({ op: "insert_rows", sheet_uid: activeSheetUid, at_row: selectedRow, count: 1 })}>{ft("workbooks.ops.insert_row")}</button>
-      <button type="button" class="nk-button" data-testid="wb-del-row-btn" disabled={busy} onclick={() => void runEditOp({ op: "delete_rows", sheet_uid: activeSheetUid, at_row: selectedRow, count: 1 })}>{ft("workbooks.ops.delete_row")}</button>
-      <button type="button" class="nk-button" data-testid="wb-ins-col-btn" disabled={busy} onclick={() => void runEditOp({ op: "insert_cols", sheet_uid: activeSheetUid, at_col: selectedCol, count: 1 })}>{ft("workbooks.ops.insert_col")}</button>
-      <button type="button" class="nk-button" data-testid="wb-del-col-btn" disabled={busy} onclick={() => void runEditOp({ op: "delete_cols", sheet_uid: activeSheetUid, at_col: selectedCol, count: 1 })}>{ft("workbooks.ops.delete_col")}</button>
-      <button type="button" class="nk-button" data-testid="wb-undo-btn" disabled={busy} onclick={() => void handleUndoRedo("undo")}>{ft("workbooks.ops.undo")}</button>
-      <button type="button" class="nk-button" data-testid="wb-redo-btn" disabled={busy} onclick={() => void handleUndoRedo("redo")}>{ft("workbooks.ops.redo")}</button>
-      <form class="nk-row" style="gap: 0.25rem;" onsubmit={handleFindReplace} data-testid="wb-find-replace-form">
-        <input class="nk-input" style="width: 7rem; padding: 0.2rem 0.4rem;" type="text" aria-label={ft("workbooks.ops.find_placeholder")} placeholder={ft("workbooks.ops.find_placeholder")} data-testid="wb-find-input" bind:value={findText} />
-        <input class="nk-input" style="width: 7rem; padding: 0.2rem 0.4rem;" type="text" aria-label={ft("workbooks.ops.replace_placeholder")} placeholder={ft("workbooks.ops.replace_placeholder")} data-testid="wb-replace-input" bind:value={replaceTextVal} />
-        <button type="submit" class="nk-button" disabled={busy || !findText} data-testid="wb-replace-btn">{ft("workbooks.ops.replace_all")}</button>
-      </form>
+  <!-- On-demand AI panel & Alerts -->
+  {#if errorMsg}
+    <div class="nk-alert-error nk-wb-banner" role="alert" data-testid="wb-error">
+      <span>{errorMsg}</span>
+      <button type="button" class="nk-icon-btn nk-icon-btn--sm" aria-label={ft("workbooks.close_versions")} onclick={() => (errorMsg = "")}>
+        <Icon name="close" size={14} />
+      </button>
     </div>
+  {/if}
+  {#if infoMsg}
+    <div class="nk-alert-success nk-wb-banner" role="status" data-testid="wb-info">
+      <span>{infoMsg}</span>
+      <button type="button" class="nk-icon-btn nk-icon-btn--sm" aria-label={ft("workbooks.close_versions")} onclick={() => (infoMsg = "")}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
 
-    <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.55rem;" data-testid="wb-format-bar">
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-fmt-bold-btn" onclick={toggleBold}>{ft("workbooks.fmt.bold")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-fmt-wrap-btn" onclick={toggleWrap}>{ft("workbooks.fmt.wrap")}</button>
-      <select
-        class="nk-input"
-        style="width: auto; padding: 0.2rem 0.4rem;"
-        aria-label={ft("workbooks.fmt.number_format")}
-        data-testid="wb-fmt-num-select"
-        onchange={handleNumFormatChange}
-      >
-        <option value="">{ft("workbooks.fmt.general")}</option>
-        <option value="$#,##0.00">{ft("workbooks.fmt.currency")}</option>
-        <option value="0.00%">{ft("workbooks.fmt.percent")}</option>
-        <option value="yyyy-mm-dd">{ft("workbooks.fmt.date")}</option>
-      </select>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-merge-btn" onclick={() => void handleMergeRange()}>{ft("workbooks.fmt.merge")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-unmerge-btn" onclick={() => void handleUnmergeAll()}>{ft("workbooks.fmt.unmerge")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-freeze-btn" onclick={() => void saveSheetMeta({ frozen_rows: 1 })}>{ft("workbooks.fmt.freeze_row")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-unfreeze-btn" onclick={() => void saveSheetMeta({ frozen_rows: 0 })}>{ft("workbooks.fmt.unfreeze")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-hide-row-btn" onclick={() => void handleHideCurrentRow()}>{ft("workbooks.fmt.hide_row")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-show-rows-btn" onclick={() => void handleShowAllRows()}>{ft("workbooks.fmt.show_rows")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-sort-asc-btn" onclick={() => void runEditOp({ op: "sort_range", sheet_uid: activeSheetUid, range: currentRangeObj(), sort_col: selectedCol, ascending: true, has_header: true })}>{ft("workbooks.fmt.sort_asc")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-sort-desc-btn" onclick={() => void runEditOp({ op: "sort_range", sheet_uid: activeSheetUid, range: currentRangeObj(), sort_col: selectedCol, ascending: false, has_header: true })}>{ft("workbooks.fmt.sort_desc")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-cond-fmt-btn" onclick={() => void handleAddCondFormat()}>{ft("workbooks.fmt.cond_gt150")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-val-list-btn" onclick={() => void handleAddListValidation()}>{ft("workbooks.fmt.validate_list")}</button>
-      <button type="button" class="nk-button" disabled={busy} data-testid="wb-protect-btn" onclick={() => void handleProtectCurrentRange()}>{ft("workbooks.fmt.protect_range")}</button>
-      <form class="nk-row" style="gap: 0.25rem;" onsubmit={handleAddComment} data-testid="wb-comment-form">
-        <input class="nk-input" style="width: 8rem; padding: 0.2rem 0.4rem;" type="text" aria-label={ft("workbooks.fmt.comment_placeholder")} placeholder={ft("workbooks.fmt.comment_placeholder")} data-testid="wb-comment-input" bind:value={commentDraft} />
-        <button type="submit" class="nk-button" disabled={busy || !commentDraft.trim()} data-testid="wb-add-comment-btn">{ft("workbooks.fmt.add_comment")}</button>
-      </form>
-      <form class="nk-row" style="gap: 0.25rem; flex-wrap: wrap;" onsubmit={handleSaveNamedRange}>
-        <input
-          class="nk-input"
-          style="max-width: 9rem; padding: 0.2rem 0.4rem;"
-          type="text"
-          aria-label={ft("workbooks.refs.name_placeholder")}
-          placeholder={ft("workbooks.refs.name_placeholder")}
-          data-testid="wb-nr-name-input"
-          bind:value={namedRangeName}
+  {#if aiWorkbookOpsOpen && detail}
+    <div class="nk-wb-ai-dock">
+      {#if AiWorkbookOpsComp}
+        <AiWorkbookOpsComp
+          {t}
+          {projectUid}
+          {workbookUid}
+          workbookName={detail.name}
+          sheets={detail.sheets}
+          {activeSheetUid}
+          currentSelectionRange={formatSelectionA1()}
+          {leaseToken}
+          {canWrite}
+          onClose={() => (aiWorkbookOpsOpen = false)}
+          onMutated={() => void loadWorkbook()}
         />
-        <input
-          class="nk-input"
-          style="max-width: 11rem; padding: 0.2rem 0.4rem;"
-          type="text"
-          aria-label={ft("workbooks.refs.expr_placeholder")}
-          placeholder={ft("workbooks.refs.expr_placeholder")}
-          data-testid="wb-nr-expr-input"
-          bind:value={namedRangeExpr}
-        />
-        <button type="submit" class="nk-button" disabled={busy} data-testid="wb-nr-save-btn">
-          {ft("workbooks.refs.save_name")}
-        </button>
-        <button type="button" class="nk-button" disabled={busy} data-testid="wb-trace-btn" onclick={() => void handleTraceCell()}>
-          {ft("workbooks.refs.trace")}
-        </button>
-      </form>
-      {#if namedRanges.length > 0}
-        <div class="nk-row" style="gap: 0.25rem; flex-wrap: wrap;" data-testid="wb-nr-list">
-          {#each namedRanges as nr (nr.name)}
-            <span class="nk-badge" data-testid={`wb-nr-chip-${nr.name}`}>
-              {nr.name}={nr.ref_expr}
-              <button
-                type="button"
-                class="nk-button"
-                style="padding: 0 0.25rem; margin-left: 0.25rem;"
-                data-testid={`wb-nr-del-${nr.name}`}
-                onclick={() => void handleDeleteNamedRange(nr.name)}
-              >
-                {ft("workbooks.refs.delete_name")}
-              </button>
-            </span>
-          {/each}
-        </div>
-      {/if}
-      {#if traceResult}
-        <div class="nk-badge" data-testid="wb-trace-summary">
-          {ft("workbooks.refs.trace_summary", {
-            precedents: traceResult.precedents.join(", ") || "-",
-            dependents: traceResult.dependents.join(", ") || "-",
-          })}
-        </div>
-      {/if}
-      <div class="nk-row" style="gap: 0.25rem; flex-wrap: wrap;">
-        <input
-          class="nk-input"
-          style="max-width: 9rem; padding: 0.2rem 0.4rem;"
-          type="text"
-          aria-label={ft("workbooks.print.area_ph")}
-          placeholder={ft("workbooks.print.area_ph")}
-          data-testid="wb-print-area-input"
-          bind:value={printArea}
-        />
-        <button type="button" class="nk-button" disabled={busy} data-testid="wb-print-preview-btn" onclick={() => void handlePrintPreview()}>
-          {ft("workbooks.print.preview")}
-        </button>
-        <a class="nk-button" href={pdfExportUrl()} download data-testid="wb-export-pdf-link">
-          {ft("workbooks.print.export_pdf")}
-        </a>
-        <form class="nk-row" style="gap: 0.25rem;" onsubmit={handleAddRangeComment}>
-          <input
-            class="nk-input"
-            style="max-width: 10rem; padding: 0.2rem 0.4rem;"
-            type="text"
-            aria-label={ft("workbooks.print.range_comment_ph")}
-            placeholder={ft("workbooks.print.range_comment_ph")}
-            data-testid="wb-range-comment-input"
-            bind:value={rangeCommentDraft}
-          />
-          <button type="submit" class="nk-button" disabled={busy} data-testid="wb-range-comment-btn">
-            {ft("workbooks.print.add_range_comment")}
-          </button>
-        </form>
-      </div>
-      {#if printPreview}
-        <div class="nk-card" style="width: 100%;" data-testid="wb-print-preview-panel">
-          <div class="nk-badge" style="margin-bottom: 0.35rem;">
-            {ft("workbooks.print.pages_badge", {
-              pages: String(printPreview.page_count),
-              area: printPreview.print_area,
-            })}
-          </div>
-          {#each printPreview.layout.pages as pg (pg.page_no)}
-            <pre style="margin: 0.25rem 0; font-size: 0.78rem; white-space: pre-wrap;">{pg.lines.map((l) => l.text).join("\n")}</pre>
-          {/each}
-        </div>
-      {/if}
-      {#if rangeComments.length > 0}
-        <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;" data-testid="wb-range-comments-list">
-          {#each rangeComments as rc (rc.comment_uid)}
-            <span class="nk-badge">
-              [{rc.range_a1}] {rc.body}{#if rc.stale} ({ft("workbooks.print.stale_anchor")}){/if}
-            </span>
-          {/each}
-        </div>
-      {/if}
-      <div class="nk-row" style="gap: 0.25rem; flex-wrap: wrap; align-items: center; width: 100%;">
-        <textarea
-          class="nk-input"
-          rows="2"
-          style="min-width: 16rem; flex: 1; padding: 0.25rem 0.4rem; font-size: 0.8rem;"
-          aria-label={ft("workbooks.csv.input_ph")}
-          placeholder={ft("workbooks.csv.input_ph")}
-          data-testid="wb-csv-input"
-          bind:value={csvInput}
-        ></textarea>
-        <button type="button" class="nk-button" disabled={busy || !csvInput.trim()} data-testid="wb-csv-preview-btn" onclick={() => void handleCsvPreview()}>
-          {ft("workbooks.csv.preview")}
-        </button>
-        <button type="button" class="nk-button" data-testid="wb-csv-cancel-btn" onclick={handleCsvCancel}>
-          {ft("workbooks.csv.cancel")}
-        </button>
-        <button type="button" class="nk-button" disabled={busy || !csvInput.trim()} data-testid="wb-csv-import-btn" onclick={() => void handleCsvImport()}>
-          {ft("workbooks.csv.import")}
-        </button>
-        <a class="nk-button" href={csvExportUrl()} download data-testid="wb-csv-export-link">
-          {ft("workbooks.csv.export")}
-        </a>
-      </div>
-      {#if csvPreview}
-        <div class="nk-card" style="width: 100%;" data-testid="wb-csv-preview-panel">
-          <div class="nk-badge" style="margin-bottom: 0.35rem;">
-            {csvPreview.detected_encoding} ({csvPreview.total_rows})
-          </div>
-          <pre style="margin: 0; font-size: 0.78rem; white-space: pre-wrap;">{csvPreview.preview_rows.map((r) => r.join(" | ")).join("\n")}</pre>
-        </div>
-      {/if}
-      <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; align-items: center; width: 100%;">
-        <input
-          type="file"
-          accept=".xlsx"
-          aria-label={ft("workbooks.xlsx.file_label")}
-          data-testid="wb-xlsx-file-input"
-          onchange={(e) => void handleXlsxFileChange(e)}
-        />
-        <button type="button" class="nk-button" disabled={busy || !xlsxFileBase64} data-testid="wb-xlsx-inspect-btn" onclick={() => void handleXlsxInspect()}>
-          {ft("workbooks.xlsx.inspect_btn")}
-        </button>
-        <button type="button" class="nk-button" disabled={busy || !xlsxFileBase64} data-testid="wb-xlsx-import-btn" onclick={() => void handleXlsxImportCopy()}>
-          {ft("workbooks.xlsx.import_btn")}
-        </button>
-        <a class="nk-button" href={xlsxExportUrl()} download data-testid="wb-xlsx-export-link">
-          {ft("workbooks.xlsx.export_btn")}
-        </a>
-        <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-recalc-btn" onclick={() => void handleEnqueueBgJob("recalc")}>
-          {ft("workbooks.jobs.recalc_btn")}
-        </button>
-        <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-xlsx-btn" onclick={() => void handleEnqueueBgJob("export_xlsx")}>
-          {ft("workbooks.jobs.export_xlsx_btn")}
-        </button>
-        <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-pdf-btn" onclick={() => void handleEnqueueBgJob("export_pdf")}>
-          {ft("workbooks.jobs.export_pdf_btn")}
-        </button>
-      </div>
-      {#if bgJob}
-        <div class="nk-row" style="gap: 0.4rem; align-items: center;" data-testid="wb-bg-job-status" data-job-id={bgJob.job_id}>
-          <span class="nk-badge">{bgJob.job_kind}: {bgJob.status}</span>
-          {#if bgJob.artifact_ready}
-            <a class="nk-button" href={bgJobArtifactUrl(bgJob.job_id)} download data-testid="wb-bg-artifact-link">
-              {ft("workbooks.jobs.download_artifact")}
-            </a>
-          {/if}
-        </div>
-      {/if}
-      {#if xlsxReport}
-        <div class="nk-card" style="width: 100%;" data-testid="wb-xlsx-report-panel">
-          <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
-            <strong>{ft("workbooks.xlsx.report_title")}</strong>
-            <span class="nk-badge" data-testid="wb-xlsx-mode-badge">
-              {xlsxReport.recommended_mode === "read_only_preview"
-                ? ft("workbooks.xlsx.mode_readonly")
-                : ft("workbooks.xlsx.mode_editable")}
-            </span>
-            <span class="nk-badge" data-testid="wb-xlsx-sha-badge">
-              {ft("workbooks.xlsx.sha_label", { sha: xlsxReport.original_sha256.slice(0, 12) })}
-            </span>
-            <span class="nk-badge" data-testid="wb-xlsx-findings-badge">
-              {ft("workbooks.xlsx.findings_count", { count: String(xlsxReport.findings.length) })}
-            </span>
-          </div>
-          {#if xlsxReport.findings.length > 0}
-            <ul style="margin: 0 0 0.35rem 1rem; font-size: 0.8rem;" data-testid="wb-xlsx-findings-list">
-              {#each xlsxReport.findings as f, idx (idx)}
-                <li>[{f.kind}] {f.location} ({f.impact}): {f.detail}</li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
+      {:else}
+        <section class="nk-card" data-testid="ai-wb-ops-panel">
+          <p class="nk-muted">{t("system.status.loading")}</p>
+        </section>
       {/if}
     </div>
   {/if}
 
-  {#if showVersions}
-    <div class="nk-card" style="margin-bottom: 0.75rem;" data-testid="wb-versions-panel">
-      <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.4rem;">
-        <strong>{ft("workbooks.versions_title")}</strong>
-        <button type="button" class="nk-button" onclick={() => (showVersions = false)}>
-          {ft("workbooks.close_versions")}
-        </button>
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 0.35rem;">
-        {#each versions as v (v.version_uid)}
-          <div class="nk-row" style="justify-content: space-between;" data-testid={`wb-version-row-${v.version}`}>
-            <span>v{v.version} {v.label ? `(${v.label})` : ""} · {v.dataset_hash.slice(0, 10)}</span>
-            {#if canWrite}
-              <button
-                type="button"
-                class="nk-button"
-                data-testid={`wb-restore-v-${v.version}`}
-                disabled={busy}
-                onclick={() => void restoreVersion(v.version)}
-              >
-                {ft("workbooks.restore_btn")}
-              </button>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    </div>
-  {/if}
-
+  <!-- MAIN FULL-HEIGHT SPREADSHEET GRID -->
   <div class="nk-wb-grid-wrap" style={`font-size: ${zoomPct}%;`} data-testid="wb-grid-wrap">
     <table class="nk-wb-grid" role="grid" aria-label={ft("workbooks.title")}>
       <thead>
@@ -2058,225 +2308,844 @@
       <tbody>
         {#each Array.from({ length: VISIBLE_ROWS }, (_, r) => r) as r (r)}
           {#if !(activeSheetMeta().hidden_rows ?? []).includes(r)}
-          <tr>
-            <th scope="row" class="nk-wb-rowhdr">{r + 1}</th>
-            {#each Array.from({ length: VISIBLE_COLS }, (_, c) => c) as c (c)}
-              {@const cell = cellsMap[`${r},${c}`]}
-              {@const isSel = r >= Math.min(selectedRow, selEndRow) && r <= Math.max(selectedRow, selEndRow) && c >= Math.min(selectedCol, selEndCol) && c <= Math.max(selectedCol, selEndCol)}
-              {@const condBg = cellCondBg(r, c, cell)}
-              {@const cmt = cellHasComment(r, c)}
-              {@const prot = cellIsProtected(r, c)}
-              <td
-                class:nk-wb-selected={isSel}
-                style={`${condBg ? `background:${condBg};` : (cell?.style?.bg_color ? `background:${cell.style.bg_color};` : "")}${cell?.style?.bold ? "font-weight:700;" : ""}`}
-                data-protected={prot ? "1" : "0"}
-                data-has-comment={cmt ? "1" : "0"}
-              >
-                <button
-                  type="button"
-                  class="nk-wb-cell-btn"
-                  style={cell?.style?.wrap ? "white-space:normal;" : ""}
-                  data-testid={`wb-cell-${cellAddr(r, c)}`}
-                  aria-label={`${cellAddr(r, c)} ${cell?.display_text ?? ""}`}
-                  title={cmt ?? undefined}
-                  onclick={(e) => selectCell(r, c, e.shiftKey)}
+            <tr>
+              <th scope="row" class="nk-wb-rowhdr">{r + 1}</th>
+              {#each Array.from({ length: VISIBLE_COLS }, (_, c) => c) as c (c)}
+                {@const cell = cellsMap[`${r},${c}`]}
+                {@const isSel = r >= Math.min(selectedRow, selEndRow) && r <= Math.max(selectedRow, selEndRow) && c >= Math.min(selectedCol, selEndCol) && c <= Math.max(selectedCol, selEndCol)}
+                {@const condBg = cellCondBg(r, c, cell)}
+                {@const cmt = cellHasComment(r, c)}
+                {@const prot = cellIsProtected(r, c)}
+                <td
+                  class:nk-wb-selected={isSel}
+                  style={`${condBg ? `background:${condBg};color:#0f172a;` : (cell?.style?.bg_color ? `background:${cell.style.bg_color};` : "")}${cell?.style?.bold ? "font-weight:700;" : ""}`}
+                  data-protected={prot ? "1" : "0"}
+                  data-has-comment={cmt ? "1" : "0"}
                 >
-                  {cell?.display_text ?? ""}{#if cmt} *{/if}
-                </button>
-              </td>
-            {/each}
-          </tr>
+                  <button
+                    type="button"
+                    class="nk-wb-cell-btn"
+                    style={cell?.style?.wrap ? "white-space:normal;" : ""}
+                    data-testid={`wb-cell-${cellAddr(r, c)}`}
+                    aria-label={`${cellAddr(r, c)} ${cell?.display_text ?? ""}`}
+                    title={cmt ?? undefined}
+                    onclick={(e) => selectCell(r, c, e.shiftKey)}
+                  >
+                    {cell?.display_text ?? ""}{#if cmt} *{/if}
+                  </button>
+                </td>
+              {/each}
+            </tr>
           {/if}
         {/each}
       </tbody>
     </table>
   </div>
 
-  <WorkbookChartsPanel
-    {charts}
-    {images}
-    {canWrite}
-    {busy}
-    {ft}
-    onSaveChart={handleSaveChart}
-    onDeleteChart={handleDeleteChart}
-    onAddImage={handleAddImage}
-  />
-
-  <WorkbookPivotPanel
-    {pivots}
-    {canWrite}
-    {busy}
-    {ft}
-    onSavePivot={handleSavePivot}
-    onDeletePivot={handleDeletePivot}
-    onRefreshPivots={loadPivots}
-  />
-
+  <!-- SINGLE-ROW BOTTOM SHEET BAR (Excel / Feishu Style) -->
   {#if detail}
-    <div class="nk-wb-sheetbar" data-testid="wb-sheet-bar">
-      <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+    <footer class="nk-wb-sheetbar" data-testid="wb-sheet-bar">
+      <div class="nk-wb-sheet-tabs">
+        {#if canWrite}
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={ft("workbooks.sheets.add")}
+            title={ft("workbooks.sheets.add")}
+            data-testid="wb-add-sheet-btn"
+            disabled={busy}
+            onclick={() => void handleAddSheet()}
+          >
+            <Icon name="plus" size={15} />
+          </button>
+        {/if}
+
         {#each detail.sheets as s (s.sheet_uid)}
           <button
             type="button"
-            class={`nk-button ${activeSheetUid === s.sheet_uid ? "nk-button-primary" : ""}`}
-            style={s.tab_color ? `border-bottom: 3px solid ${s.tab_color};` : ""}
+            class="nk-wb-sheet-tab liquid-glass-chip"
+            class:is-active={activeSheetUid === s.sheet_uid}
+            style={s.tab_color ? `border-bottom: 2px solid ${s.tab_color};` : ""}
             data-testid={`wb-sheet-tab-${s.sheet_uid}`}
             data-sheet-name={s.name}
             onclick={() => void switchSheet(s.sheet_uid)}
           >
-            {s.name}{#if s.hidden} ({ft("workbooks.sheets.hidden_badge")}){/if}
+            <span>{s.name}</span>
+            {#if s.hidden}
+              <span class="nk-badge nk-badge--muted">{ft("workbooks.sheets.hidden_badge")}</span>
+            {/if}
           </button>
         {/each}
-        {#if canWrite}
-          <button type="button" class="nk-button" data-testid="wb-add-sheet-btn" disabled={busy} onclick={() => void handleAddSheet()}>
-            {ft("workbooks.sheets.add")}
-          </button>
-        {/if}
-      </div>
 
-      {#if canWrite && activeSheetUid}
-        {@const activeSheetObj = detail.sheets.find((x) => x.sheet_uid === activeSheetUid)}
-        <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem;" data-testid="wb-sheet-actions">
-          <form class="nk-row" style="gap: 0.25rem;" onsubmit={handleRenameSheet}>
+        {#if canWrite && activeSheetUid}
+          <div class="nk-wb-sheet-menu-wrap" data-testid="wb-sheet-actions">
+            <ActionMenu
+              items={activeSheetMenuItems}
+              label={ft("workbooks.sheet_actions_label")}
+              triggerIcon="more-horizontal"
+              align="left"
+              compact={true}
+              testid="wb-sheet-menu-btn"
+            />
+          </div>
+        {/if}
+
+        {#if sheetRenameOpen && canWrite && activeSheetUid}
+          <form
+            class="nk-wb-sheet-rename-inline"
+            onsubmit={async (ev) => {
+              await handleRenameSheet(ev);
+              sheetRenameOpen = false;
+            }}
+          >
             <input
-              class="nk-input"
-              style="max-width: 10rem; padding: 0.2rem 0.4rem;"
+              class="nk-input nk-wb-sheet-rename-input"
               type="text"
               aria-label={ft("workbooks.sheets.rename_placeholder")}
               placeholder={ft("workbooks.sheets.rename_placeholder")}
               data-testid="wb-sheet-rename-input"
               bind:value={renameDraft}
             />
-            <button type="submit" class="nk-button" disabled={busy} data-testid="wb-sheet-rename-btn">
+            <button type="submit" class="nk-button nk-button-primary nk-wb-mini-btn" disabled={busy} data-testid="wb-sheet-rename-btn">
               {ft("workbooks.sheets.rename")}
             </button>
-          </form>
-          <button type="button" class="nk-button" disabled={busy} data-testid="wb-sheet-dup-btn" onclick={() => void handleDuplicateSheet()}>
-            {ft("workbooks.sheets.duplicate")}
-          </button>
-          <button type="button" class="nk-button" disabled={busy} data-testid="wb-sheet-left-btn" onclick={() => void handleMoveSheet(-1)}>
-            {ft("workbooks.sheets.move_left")}
-          </button>
-          <button type="button" class="nk-button" disabled={busy} data-testid="wb-sheet-right-btn" onclick={() => void handleMoveSheet(1)}>
-            {ft("workbooks.sheets.move_right")}
-          </button>
-          {#if activeSheetObj}
-            <button
-              type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid="wb-sheet-hide-btn"
-              onclick={() => void handleToggleHideSheet(activeSheetObj.sheet_uid, !activeSheetObj.hidden)}
-            >
-              {activeSheetObj.hidden ? ft("workbooks.sheets.unhide") : ft("workbooks.sheets.hide")}
+            <button type="button" class="nk-btn-ghost nk-wb-mini-btn" onclick={() => (sheetRenameOpen = false)}>
+              {ft("workbooks.sheets.cancel")}
             </button>
-          {/if}
-          <label class="nk-row" style="gap: 0.25rem; font-size: 0.85rem;">
-            <span>{ft("workbooks.sheets.color")}</span>
-            <select
-              class="nk-input"
-              style="width: auto; padding: 0.2rem 0.4rem;"
-              data-testid="wb-sheet-color-select"
-              value={activeSheetObj?.tab_color ?? ""}
-              onchange={(e) => void handleSetTabColor((e.currentTarget as HTMLSelectElement).value)}
-            >
-              <option value="">—</option>
-              <option value="#2563eb">{ft("workbooks.sheets.color_blue")}</option>
-              <option value="#16a34a">{ft("workbooks.sheets.color_green")}</option>
-              <option value="#dc2626">{ft("workbooks.sheets.color_red")}</option>
-            </select>
-          </label>
-          <button type="button" class="nk-button" disabled={busy} data-testid="wb-sheet-delete-btn" onclick={() => void handlePreviewDeleteSheet()}>
-            {ft("workbooks.sheets.delete")}
-          </button>
-        </div>
-      {/if}
-    </div>
-  {/if}
+          </form>
+        {/if}
+      </div>
 
-  {#if deletePreview}
-    <div class="nk-card" style="margin-top: 0.6rem; border-color: var(--nk-danger, #cf222e);" data-testid="wb-sheet-delete-modal">
-      <strong>{ft("workbooks.sheets.delete_preview_title")}: {deletePreview.sheet_name}</strong>
-      {#if !deletePreview.can_delete}
-        <p class="nk-alert-error" data-testid="wb-sheet-delete-blocked">{ft("workbooks.error.last_visible_sheet")}</p>
-      {:else if deletePreview.referencing_cells.length > 0}
-        <p data-testid="wb-sheet-delete-refs-summary">
-          {ft("workbooks.sheets.delete_refs_count", { count: String(deletePreview.referencing_cells.length) })}
-        </p>
-        <ul>
-          {#each deletePreview.referencing_cells as r (r.sheet_uid + r.address)}
-            <li>{r.sheet_name}!{r.address}: <code>{r.formula}</code></li>
-          {/each}
-        </ul>
-      {:else}
-        <p>{ft("workbooks.sheets.delete_no_refs")}</p>
-      {/if}
-      <div class="nk-row" style="gap: 0.4rem;">
-        {#if deletePreview.can_delete}
-          <button type="button" class="nk-button nk-button-primary" data-testid="wb-sheet-delete-confirm-btn" disabled={busy} onclick={() => void handleConfirmDeleteSheet()}>
-            {ft("workbooks.sheets.delete_confirm")}
+      <div class="nk-wb-sheet-status">
+        {#if charts.length > 0}
+          <button type="button" class="nk-btn-ghost nk-wb-mini-btn" onclick={() => (chartsDrawerOpen = true)}>
+            {ft("workbooks.charts.title")} ({charts.length})
           </button>
         {/if}
-        <button type="button" class="nk-button" data-testid="wb-sheet-delete-cancel-btn" onclick={() => (deletePreview = null)}>
-          {ft("workbooks.sheets.cancel")}
-        </button>
+        {#if pivots.length > 0}
+          <button type="button" class="nk-btn-ghost nk-wb-mini-btn" onclick={() => (pivotDrawerOpen = true)}>
+            {ft("workbooks.pivot.title")} ({pivots.length})
+          </button>
+        {/if}
+      </div>
+    </footer>
+  {/if}
+
+  <!-- Delete Sheet Confirmation Modal -->
+  {#if deletePreview}
+    <div class="nk-wb-modal-scrim liquid-glass-scrim" role="dialog" aria-modal="true" aria-label={ft("workbooks.sheets.delete_preview_title")} data-testid="wb-sheet-delete-modal">
+      <div class="nk-wb-modal liquid-glass liquid-glass--modal" use:liquidGlass>
+        <h3 style="margin: 0 0 0.5rem 0;">{ft("workbooks.sheets.delete_preview_title")}: {deletePreview.sheet_name}</h3>
+        {#if !deletePreview.can_delete}
+          <p class="nk-alert-error" data-testid="wb-sheet-delete-blocked">{ft("workbooks.error.last_visible_sheet")}</p>
+        {:else if deletePreview.referencing_cells.length > 0}
+          <p data-testid="wb-sheet-delete-refs-summary">
+            {ft("workbooks.sheets.delete_refs_count", { count: String(deletePreview.referencing_cells.length) })}
+          </p>
+          <ul>
+            {#each deletePreview.referencing_cells as r (r.sheet_uid + r.address)}
+              <li>{r.sheet_name}!{r.address}: <code>{r.formula}</code></li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="nk-muted">{ft("workbooks.sheets.delete_no_refs")}</p>
+        {/if}
+        <div class="nk-row" style="justify-content: flex-end; gap: 0.45rem; margin-top: 0.75rem;">
+          <button type="button" class="nk-btn-ghost" data-testid="wb-sheet-delete-cancel-btn" onclick={() => (deletePreview = null)}>
+            {ft("workbooks.sheets.cancel")}
+          </button>
+          {#if deletePreview.can_delete}
+            <button type="button" class="nk-button nk-button-danger" data-testid="wb-sheet-delete-confirm-btn" disabled={busy} onclick={() => void handleConfirmDeleteSheet()}>
+              {ft("workbooks.sheets.delete_confirm")}
+            </button>
+          {/if}
+        </div>
       </div>
     </div>
   {/if}
+
+  <!-- DRAWER 1: Charts & Images -->
+  <SlideDrawer
+    bind:open={chartsDrawerOpen}
+    title={ft("workbooks.charts_drawer_title")}
+    width="36rem"
+    testid="wb-charts-drawer"
+    closeLabel={ft("workbooks.close_versions")}
+  >
+    <WorkbookChartsPanel
+      {charts}
+      {images}
+      {canWrite}
+      {busy}
+      {ft}
+      onSaveChart={handleSaveChart}
+      onDeleteChart={handleDeleteChart}
+      onAddImage={handleAddImage}
+    />
+  </SlideDrawer>
+
+  <!-- DRAWER 2: Pivot Tables -->
+  <SlideDrawer
+    bind:open={pivotDrawerOpen}
+    title={ft("workbooks.pivot_drawer_title")}
+    width="36rem"
+    testid="wb-pivot-drawer"
+    closeLabel={ft("workbooks.close_versions")}
+  >
+    <WorkbookPivotPanel
+      {pivots}
+      {canWrite}
+      {busy}
+      {ft}
+      onSavePivot={handleSavePivot}
+      onDeletePivot={handleDeletePivot}
+      onRefreshPivots={loadPivots}
+    />
+  </SlideDrawer>
+
+  <!-- DRAWER 3: Named Ranges, Cell Comments, Range Comments & Trace -->
+  <SlideDrawer
+    bind:open={refsDrawerOpen}
+    title={ft("workbooks.refs_drawer_title")}
+    width="30rem"
+    testid="wb-refs-drawer"
+    closeLabel={ft("workbooks.close_versions")}
+  >
+    <div class="nk-wb-drawer-stack">
+      {#if canWrite}
+        <div class="nk-wb-drawer-card">
+          <div class="nk-wb-drawer-sec-title">{ft("workbooks.fmt.add_comment")} ({formatSelectionAddr()})</div>
+          <form class="nk-row" style="gap: 0.35rem;" onsubmit={handleAddComment} data-testid="wb-comment-form">
+            <input class="nk-input" style="flex: 1;" type="text" aria-label={ft("workbooks.fmt.comment_placeholder")} placeholder={ft("workbooks.fmt.comment_placeholder")} data-testid="wb-comment-input" bind:value={commentDraft} />
+            <button type="submit" class="nk-button nk-button-primary" disabled={busy || !commentDraft.trim()} data-testid="wb-add-comment-btn">
+              {ft("workbooks.fmt.add_comment")}
+            </button>
+          </form>
+        </div>
+
+        <div class="nk-wb-drawer-card">
+          <div class="nk-wb-drawer-sec-title">{ft("workbooks.print.add_range_comment")}</div>
+          <form class="nk-row" style="gap: 0.35rem;" onsubmit={handleAddRangeComment}>
+            <input class="nk-input" style="flex: 1;" type="text" aria-label={ft("workbooks.print.range_comment_ph")} placeholder={ft("workbooks.print.range_comment_ph")} data-testid="wb-range-comment-input" bind:value={rangeCommentDraft} />
+            <button type="submit" class="nk-button" disabled={busy} data-testid="wb-range-comment-btn">
+              {ft("workbooks.print.add_range_comment")}
+            </button>
+          </form>
+          {#if rangeComments.length > 0}
+            <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-top: 0.5rem;" data-testid="wb-range-comments-list">
+              {#each rangeComments as rc (rc.comment_uid)}
+                <span class="nk-badge nk-badge--muted">
+                  [{rc.range_a1}] {rc.body}{#if rc.stale} ({ft("workbooks.print.stale_anchor")}){/if}
+                </span>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        <div class="nk-wb-drawer-card">
+          <div class="nk-wb-drawer-sec-title">{ft("workbooks.refs.save_name")}</div>
+          <form class="nk-wb-pop-form" onsubmit={handleSaveNamedRange}>
+            <input class="nk-input" type="text" aria-label={ft("workbooks.refs.name_placeholder")} placeholder={ft("workbooks.refs.name_placeholder")} data-testid="wb-nr-name-input" bind:value={namedRangeName} />
+            <input class="nk-input" type="text" aria-label={ft("workbooks.refs.expr_placeholder")} placeholder={ft("workbooks.refs.expr_placeholder")} data-testid="wb-nr-expr-input" bind:value={namedRangeExpr} />
+            <div class="nk-row" style="gap: 0.4rem;">
+              <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="wb-nr-save-btn">
+                {ft("workbooks.refs.save_name")}
+              </button>
+              <button type="button" class="nk-button" disabled={busy} onclick={() => void handleTraceCell()}>
+                {ft("workbooks.refs.trace")}
+              </button>
+            </div>
+          </form>
+          {#if namedRanges.length > 0}
+            <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-top: 0.5rem;" data-testid="wb-nr-list">
+              {#each namedRanges as nr (nr.name)}
+                <span class="nk-badge nk-badge--muted" data-testid={`wb-nr-chip-${nr.name}`}>
+                  {nr.name}={nr.ref_expr}
+                  <button
+                    type="button"
+                    class="nk-btn-ghost"
+                    style="padding: 0 0.25rem; margin-left: 0.25rem; font-size: 0.75rem;"
+                    data-testid={`wb-nr-del-${nr.name}`}
+                    onclick={() => void handleDeleteNamedRange(nr.name)}
+                  >
+                    {ft("workbooks.refs.delete_name")}
+                  </button>
+                </span>
+              {/each}
+            </div>
+          {/if}
+          {#if traceResult}
+            <div class="nk-badge nk-badge--accent" style="margin-top: 0.5rem;" data-testid="wb-trace-summary">
+              {ft("workbooks.refs.trace_summary", {
+                precedents: traceResult.precedents.join(", ") || "-",
+                dependents: traceResult.dependents.join(", ") || "-",
+              })}
+            </div>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </SlideDrawer>
+
+  <!-- DRAWER 4: Import / Export / Print / Background Jobs -->
+  <SlideDrawer
+    bind:open={ioDrawerOpen}
+    title={ft("workbooks.io_drawer_title")}
+    width="34rem"
+    testid="wb-io-drawer"
+    closeLabel={ft("workbooks.close_versions")}
+  >
+    <div class="nk-wb-drawer-stack">
+      <div class="nk-wb-drawer-card">
+        <div class="nk-wb-drawer-sec-title">{ft("workbooks.print.preview")} & PDF</div>
+        <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
+          <input class="nk-input" style="max-width: 9rem;" type="text" aria-label={ft("workbooks.print.area_ph")} placeholder={ft("workbooks.print.area_ph")} data-testid="wb-print-area-input" bind:value={printArea} />
+          <button type="button" class="nk-button" disabled={busy} data-testid="wb-print-preview-btn" onclick={() => void handlePrintPreview()}>
+            {ft("workbooks.print.preview")}
+          </button>
+          <a class="nk-button" href={pdfExportUrl()} download data-testid="wb-export-pdf-link">
+            {ft("workbooks.print.export_pdf")}
+          </a>
+        </div>
+        {#if printPreview}
+          <div class="nk-wb-subbox" style="margin-top: 0.5rem;" data-testid="wb-print-preview-panel">
+            <div class="nk-badge nk-badge--muted" style="margin-bottom: 0.35rem;">
+              {ft("workbooks.print.pages_badge", { pages: String(printPreview.page_count), area: printPreview.print_area })}
+            </div>
+            {#each printPreview.layout.pages as pg (pg.page_no)}
+              <pre style="margin: 0.2rem 0; font-size: 0.78rem; white-space: pre-wrap;">{pg.lines.map((l) => l.text).join("\n")}</pre>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="nk-wb-drawer-card">
+        <div class="nk-wb-drawer-sec-title">CSV</div>
+        <textarea
+          class="nk-input"
+          rows="3"
+          style="width: 100%; font-size: 0.82rem; margin-bottom: 0.45rem;"
+          aria-label={ft("workbooks.csv.input_ph")}
+          placeholder={ft("workbooks.csv.input_ph")}
+          data-testid="wb-csv-input"
+          bind:value={csvInput}
+        ></textarea>
+        <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+          <button type="button" class="nk-button" disabled={busy || !csvInput.trim()} data-testid="wb-csv-preview-btn" onclick={() => void handleCsvPreview()}>
+            {ft("workbooks.csv.preview")}
+          </button>
+          <button type="button" class="nk-button" data-testid="wb-csv-cancel-btn" onclick={handleCsvCancel}>
+            {ft("workbooks.csv.cancel")}
+          </button>
+          {#if canWrite}
+            <button type="button" class="nk-button nk-button-primary" disabled={busy || !csvInput.trim()} data-testid="wb-csv-import-btn" onclick={() => void handleCsvImport()}>
+              {ft("workbooks.csv.import")}
+            </button>
+          {/if}
+          <a class="nk-button" href={csvExportUrl()} download data-testid="wb-csv-export-link">
+            {ft("workbooks.csv.export")}
+          </a>
+        </div>
+        {#if csvPreview}
+          <div class="nk-wb-subbox" style="margin-top: 0.5rem;" data-testid="wb-csv-preview-panel">
+            <div class="nk-badge nk-badge--muted" style="margin-bottom: 0.35rem;">
+              {csvPreview.detected_encoding} ({csvPreview.total_rows})
+            </div>
+            <pre style="margin: 0; font-size: 0.78rem; white-space: pre-wrap;">{csvPreview.preview_rows.map((r) => r.join(" | ")).join("\n")}</pre>
+          </div>
+        {/if}
+      </div>
+
+      <div class="nk-wb-drawer-card">
+        <div class="nk-wb-drawer-sec-title">XLSX & {ft("workbooks.jobs.recalc_btn")}</div>
+        <div class="nk-wb-pop-form">
+          <input type="file" accept=".xlsx" aria-label={ft("workbooks.xlsx.file_label")} data-testid="wb-xlsx-file-input" onchange={(e) => void handleXlsxFileChange(e)} />
+          <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+            <button type="button" class="nk-button" disabled={busy || !xlsxFileBase64} data-testid="wb-xlsx-inspect-btn" onclick={() => void handleXlsxInspect()}>
+              {ft("workbooks.xlsx.inspect_btn")}
+            </button>
+            {#if canWrite}
+              <button type="button" class="nk-button nk-button-primary" disabled={busy || !xlsxFileBase64} data-testid="wb-xlsx-import-btn" onclick={() => void handleXlsxImportCopy()}>
+                {ft("workbooks.xlsx.import_btn")}
+              </button>
+            {/if}
+            <a class="nk-button" href={xlsxExportUrl()} download data-testid="wb-xlsx-export-link">
+              {ft("workbooks.xlsx.export_btn")}
+            </a>
+          </div>
+          <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; padding-top: 0.45rem; border-top: 1px solid var(--nk-hairline, var(--nk-border));">
+            <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-recalc-btn" onclick={() => void handleEnqueueBgJob("recalc")}>
+              {ft("workbooks.jobs.recalc_btn")}
+            </button>
+            <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-xlsx-btn" onclick={() => void handleEnqueueBgJob("export_xlsx")}>
+              {ft("workbooks.jobs.export_xlsx_btn")}
+            </button>
+            <button type="button" class="nk-button" disabled={busy} data-testid="wb-bg-pdf-btn" onclick={() => void handleEnqueueBgJob("export_pdf")}>
+              {ft("workbooks.jobs.export_pdf_btn")}
+            </button>
+          </div>
+          {#if bgJob}
+            <div class="nk-row" style="gap: 0.4rem; align-items: center;" data-testid="wb-bg-job-status" data-job-id={bgJob.job_id}>
+              <span class="nk-badge nk-badge--accent">{bgJob.job_kind}: {bgJob.status}</span>
+              {#if bgJob.artifact_ready}
+                <a class="nk-button nk-button-primary" href={bgJobArtifactUrl(bgJob.job_id)} download data-testid="wb-bg-artifact-link">
+                  {ft("workbooks.jobs.download_artifact")}
+                </a>
+              {/if}
+            </div>
+          {/if}
+          {#if xlsxReport}
+            <div class="nk-wb-subbox" data-testid="wb-xlsx-report-panel">
+              <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.35rem;">
+                <strong>{ft("workbooks.xlsx.report_title")}</strong>
+                <span class="nk-badge nk-badge--muted" data-testid="wb-xlsx-mode-badge">
+                  {xlsxReport.recommended_mode === "read_only_preview" ? ft("workbooks.xlsx.mode_readonly") : ft("workbooks.xlsx.mode_editable")}
+                </span>
+                <span class="nk-badge nk-badge--muted" data-testid="wb-xlsx-sha-badge">
+                  {ft("workbooks.xlsx.sha_label", { sha: xlsxReport.original_sha256.slice(0, 12) })}
+                </span>
+                <span class="nk-badge nk-badge--muted" data-testid="wb-xlsx-findings-badge">
+                  {ft("workbooks.xlsx.findings_count", { count: String(xlsxReport.findings.length) })}
+                </span>
+              </div>
+              {#if xlsxReport.findings.length > 0}
+                <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.8rem;" data-testid="wb-xlsx-findings-list">
+                  {#each xlsxReport.findings as f, idx (idx)}
+                    <li>[{f.kind}] {f.location} ({f.impact}): {f.detail}</li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  </SlideDrawer>
+
+  <!-- DRAWER 5: Workbook Info & Version History (houses technical badges out of main header!) -->
+  <SlideDrawer
+    bind:open={showVersions}
+    title={ft("workbooks.info_drawer_title")}
+    subtitle={detail?.name ?? ""}
+    width="28rem"
+    testid="wb-versions-panel"
+    closeLabel={ft("workbooks.close_versions")}
+  >
+    <div class="nk-wb-drawer-stack">
+      {#if detail}
+        <div class="nk-wb-drawer-card">
+          <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
+            <span class="nk-badge nk-badge--muted" data-testid="wb-version-badge">
+              {ft("workbooks.version", { version: String(detail.current_version) })}
+            </span>
+            <span class="nk-badge nk-badge--muted" data-testid="wb-date-system-badge">
+              {ft("workbooks.date_system", { system: detail.date_system })}
+            </span>
+            <span class="nk-badge nk-badge--muted" data-testid="wb-wasm-status">
+              {wasmVersion !== null
+                ? ft("workbooks.wasm_ready", { version: String(wasmVersion) })
+                : ft("workbooks.wasm_loading")}
+            </span>
+            <span class="nk-badge nk-badge--muted" data-testid="wb-lease-status">
+              {#if leaseToken}
+                {ft("workbooks.lease_held")}
+              {:else if lockedByOther}
+                {ft("workbooks.lease_locked_by")}
+              {:else}
+                {ft("workbooks.lease_readonly")}
+              {/if}
+            </span>
+          </div>
+          <div class="nk-muted" style="font-size: 0.82rem;" data-testid="wb-chunks-stat">
+            {ft("workbooks.chunks_stat", {
+              active: String(detail.chunk_count),
+              cells: String(detail.non_empty_cells),
+            })}
+          </div>
+        </div>
+      {/if}
+
+      <div class="nk-wb-drawer-card">
+        <div class="nk-wb-drawer-sec-title">{ft("workbooks.versions_title")}</div>
+        <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+          {#each versions as v (v.version_uid)}
+            <div class="nk-row" style="justify-content: space-between; gap: 0.4rem;" data-testid={`wb-version-row-${v.version}`}>
+              <span style="font-size: 0.84rem;">v{v.version} {v.label ? `(${v.label})` : ""} · {v.dataset_hash.slice(0, 10)}</span>
+              {#if canWrite}
+                <button
+                  type="button"
+                  class="nk-button nk-wb-mini-btn"
+                  data-testid={`wb-restore-v-${v.version}`}
+                  disabled={busy}
+                  onclick={() => void restoreVersion(v.version)}
+                >
+                  {ft("workbooks.restore_btn")}
+                </button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    </div>
+  </SlideDrawer>
 </section>
 
 <style>
+  .nk-workbook-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 196px);
+    padding: 0;
+    overflow: visible;
+  }
+
   .nk-wb-fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 900;
+    z-index: 90;
     margin: 0;
     border-radius: 0;
-    overflow: auto;
-    background: var(--nk-surface, #fff);
+    min-height: 100dvh;
+    background: var(--nk-surface-elevated);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
   }
+
+  .nk-wb-topbar {
+    position: relative;
+    z-index: 30;
+    padding: 0.45rem 0.85rem;
+    min-height: 46px;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    gap: 0.5rem;
+  }
+
+  .nk-wb-head-left,
+  .nk-wb-head-right {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-wb-back-btn {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.83rem;
+    gap: 0.2rem;
+  }
+
+  .nk-wb-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 650;
+    color: var(--nk-text);
+  }
+
+  .nk-wb-top-btn {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.82rem;
+    gap: 0.3rem;
+  }
+
+  .nk-wb-vsep {
+    width: 1px;
+    height: 16px;
+    background: var(--nk-hairline, var(--nk-border));
+    margin: 0 0.1rem;
+  }
+
+  .nk-wb-formatbar {
+    position: relative;
+    z-index: 20;
+    padding: 0.28rem 0.85rem;
+    min-height: 38px;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    gap: 0.35rem;
+  }
+
+  .nk-wb-fmt-left {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-wb-mini-btn {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.8rem;
+    gap: 0.25rem;
+  }
+
+  .nk-wb-compact-select {
+    width: auto;
+    padding: 0.22rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-wb-formulabar {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-wb-namebox-form {
+    display: flex;
+  }
+
+  .nk-wb-namebox {
+    width: 5.5rem;
+    padding: 0.22rem 0.45rem;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .nk-wb-fx-badge {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--nk-text-muted);
+    white-space: nowrap;
+  }
+
+  .nk-wb-fx-form {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .nk-wb-fx-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.26rem 0.55rem;
+    font: inherit;
+    font-size: 0.85rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 8px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+  }
+
+  .nk-wb-fx-input:focus {
+    outline: none;
+    border-color: var(--nk-accent);
+  }
+
+  .nk-wb-apply-btn {
+    padding: 0.26rem 0.65rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-wb-banner {
+    margin: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: 0.4rem 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.84rem;
+  }
+
+  .nk-wb-ai-dock {
+    padding: 0.65rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+  }
+
   .nk-wb-grid-wrap {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
     overflow: auto;
-    border: 1px solid var(--nk-border, #d8dee4);
-    border-radius: 6px;
+    min-height: clamp(340px, calc(100dvh - 335px), 820px);
+    background: transparent;
   }
+
   .nk-wb-grid {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
   }
+
   .nk-wb-grid th,
   .nk-wb-grid td {
-    border: 1px solid var(--nk-border, #d8dee4);
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
     padding: 0;
-    min-width: 5.5rem;
-    height: 1.9rem;
+    min-width: 6.5rem;
+    height: 2.25rem;
   }
+
+  .nk-wb-grid thead th {
+    background: color-mix(in srgb, var(--nk-surface-elevated) 52%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    color: var(--nk-text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
   .nk-wb-corner,
   .nk-wb-rowhdr {
-    width: 2.5rem;
-    min-width: 2.5rem;
+    width: 2.75rem;
+    min-width: 2.75rem;
     text-align: center;
-    background: var(--nk-surface-muted, #f6f8fa);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
+    font-size: 0.78rem;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
+
   .nk-wb-cell-btn {
     width: 100%;
     height: 100%;
     border: 0;
     background: transparent;
     text-align: left;
-    padding: 0.15rem 0.4rem;
-    cursor: pointer;
+    padding: 0.2rem 0.5rem;
+    cursor: cell;
     color: inherit;
     font: inherit;
+    font-size: 0.86rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
   .nk-wb-selected {
-    outline: 2px solid var(--nk-primary, #0969da);
+    outline: 2px solid var(--nk-accent);
     outline-offset: -2px;
+    background: var(--nk-accent-soft);
+  }
+
+  .nk-wb-sheetbar {
+    position: relative;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.36rem 0.9rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+    flex-wrap: wrap;
+  }
+
+  .nk-wb-sheet-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-wb-sheet-tab {
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+    color: var(--nk-text-muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-wb-sheet-tab:hover {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
+  }
+
+  .nk-wb-sheet-tab.is-active {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+    border-color: color-mix(in srgb, var(--nk-accent) 40%, transparent);
+    font-weight: 600;
+  }
+
+  .nk-wb-sheet-menu-wrap {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .nk-wb-sheet-rename-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .nk-wb-sheet-rename-input {
+    width: 9rem;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-wb-sheet-status {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .nk-wb-pop-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .nk-wb-drawer-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .nk-wb-drawer-card {
+    padding: 0.75rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 12px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-wb-drawer-sec-title {
+    font-size: 0.84rem;
+    font-weight: 650;
+    margin-bottom: 0.45rem;
+    color: var(--nk-text);
+  }
+
+  .nk-wb-subbox {
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: transparent;
+  }
+
+  .nk-wb-modal-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .nk-wb-modal {
+    width: min(32rem, 100%);
+    border-radius: var(--nk-radius-xl, 22px);
+    padding: 1.15rem 1.3rem;
   }
 </style>

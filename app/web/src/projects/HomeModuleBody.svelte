@@ -110,9 +110,7 @@
         .then((m) => {
           AiHomeSummaryComp = m.default;
         })
-        .catch(() => {
-          // Ignore aborted chunk preloads during route navigation.
-        });
+        .catch(() => {});
     }
   });
 
@@ -300,7 +298,7 @@
     try {
       await navigator.clipboard?.writeText(url);
     } catch {
-      // clipboard may be restricted in headless browser
+      // clipboard may be restricted
     }
     copiedLink = true;
     setTimeout(() => (copiedLink = false), 1500);
@@ -332,9 +330,9 @@
 
   {#if mod.kind === "overview"}
     <p class="nk-mod-desc">{projectDescription || t("project.home.overview_empty_desc")}</p>
-    <div class="nk-row" style="gap: 0.45rem; flex-wrap: wrap;">
-      <button type="button" class="nk-button nk-mod-mini-btn" data-testid="copy-project-link" onclick={() => void copyInternalLink()}>
-        <Icon name={copiedLink ? "check" : "copy"} size={13} />
+    <div class="nk-row">
+      <button type="button" class="nk-btn-ghost nk-mod-mini-btn" data-testid="copy-project-link" onclick={() => void copyInternalLink()}>
+        <Icon name={copiedLink ? "check" : "link"} size={13} />
         <span>{copiedLink ? t("project.home.link_copied") : t("project.home.copy_internal_link")}</span>
       </button>
     </div>
@@ -345,7 +343,7 @@
           <li class="nk-mod-pill-item">
             <a
               href={safeHref}
-              class="liquid-glass-chip nk-mod-quick-link"
+              class="nk-badge nk-badge--muted nk-mod-quick-link"
               rel={safeHref.startsWith("http") ? "noopener noreferrer" : undefined}
               onclick={(e) => handleQuickLinkClick(e, link.url)}
             >
@@ -388,10 +386,7 @@
       </form>
     {/if}
     {#if tasks.length === 0}
-      <div class="nk-mod-empty">
-        <Icon name="check-square" size={18} />
-        <p class="nk-muted" style="margin: 0;">{t("project.home.empty_tasks")}</p>
-      </div>
+      <p class="nk-muted nk-mod-empty-text">{t("project.home.empty_tasks")}</p>
     {:else}
       <ul class="nk-mod-list">
         {#each tasks as tk (tk.task_uid)}
@@ -401,7 +396,7 @@
               class="nk-mod-row-btn"
               onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(tk.task_uid)}`)}
             >
-              <Icon name="check-square" size={14} />
+              <Icon name={tk.status === "done" ? "check-circle" : "circle"} size={14} class="nk-mod-row-icon" />
               <span class="nk-mod-row-text">{tk.title}</span>
               <Icon name="chevron-right" size={13} class="nk-mod-row-arrow" />
             </button>
@@ -412,10 +407,7 @@
 
   {:else if mod.kind === "docs"}
     {#if docs.length === 0}
-      <div class="nk-mod-empty">
-        <Icon name="doc" size={18} />
-        <p class="nk-muted" style="margin: 0;">{t("project.home.empty_docs")}</p>
-      </div>
+      <p class="nk-muted nk-mod-empty-text">{t("project.home.empty_docs")}</p>
     {:else}
       <ul class="nk-mod-list">
         {#each docs as d (d.doc_uid)}
@@ -425,7 +417,7 @@
               class="nk-mod-row-btn"
               onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/docs/${encodeURIComponent(d.doc_uid)}`)}
             >
-              <Icon name="doc" size={14} />
+              <Icon name="doc" size={14} class="nk-mod-row-icon" />
               <span class="nk-mod-row-text">{d.title}</span>
               <Icon name="chevron-right" size={13} class="nk-mod-row-arrow" />
             </button>
@@ -434,7 +426,7 @@
       </ul>
     {/if}
     <div>
-      <button type="button" class="nk-button nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/docs`)}>
+      <button type="button" class="nk-btn-ghost nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/docs`)}>
         <span>{t("project.home.open_docs")}</span>
         <Icon name="chevron-right" size={13} />
       </button>
@@ -479,7 +471,7 @@
             <Icon name="table" size={14} />
             <span>{pinnedTableName()}{mod.pinned_view_uid ? ` · ${pinnedViewName()}` : ""}</span>
           </strong>
-          <button type="button" class="nk-button nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(mod.pinned_table_uid!)}`)}>
+          <button type="button" class="nk-btn-ghost nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(mod.pinned_table_uid!)}`)}>
             <span>{t("project.home.open_table")}</span>
             <Icon name="external" size={12} />
           </button>
@@ -494,7 +486,7 @@
           </form>
         {/if}
         {#if pinnedRecords.length === 0}
-          <p class="nk-muted" style="margin: 0;">{t("project.home.empty_records")}</p>
+          <p class="nk-muted nk-mod-empty-text">{t("project.home.empty_records")}</p>
         {:else}
           <ul class="nk-mod-list" data-testid={`pinned-records-${mod.module_id}`}>
             {#each pinnedRecords as rec (rec.record_uid)}
@@ -516,32 +508,30 @@
       <p class="nk-muted" style="margin: 0;">
         {t("project.home.tables_summary", { tables: tables.length, workbooks: workbooks.length })}
       </p>
-      <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
-        <button type="button" class="nk-button nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables`)}>
+      <div>
+        <button type="button" class="nk-btn-ghost nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables`)}>
           <Icon name="table" size={13} />
           <span>{t("project.home.open_tables")}</span>
+          <Icon name="chevron-right" size={13} />
         </button>
       </div>
     {/if}
 
   {:else if mod.kind === "files"}
     {#if files.length === 0}
-      <div class="nk-mod-empty">
-        <Icon name="file" size={18} />
-        <p class="nk-muted" style="margin: 0;">{t("project.home.empty_files")}</p>
-      </div>
+      <p class="nk-muted nk-mod-empty-text">{t("project.home.empty_files")}</p>
     {:else}
       <ul class="nk-mod-list">
         {#each files as f (f.file_uid)}
           <li class="nk-mod-static-row">
-            <Icon name="file" size={14} />
+            <Icon name="file" size={14} class="nk-mod-row-icon" />
             <span class="nk-mod-row-text">{f.name}</span>
           </li>
         {/each}
       </ul>
     {/if}
     <div>
-      <button type="button" class="nk-button nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/files`)}>
+      <button type="button" class="nk-btn-ghost nk-mod-mini-btn" onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/files`)}>
         <span>{t("project.home.open_files")}</span>
         <Icon name="chevron-right" size={13} />
       </button>
@@ -555,15 +545,12 @@
       <div class="nk-progress-track" aria-hidden="true">
         <div
           class="nk-progress-fill"
-          style={`width: ${Math.max(0, Math.min(100, Math.round(progressCompletionPct ?? 0)))}%;`}
+          style={`transform: scaleX(${Math.max(0, Math.min(100, Math.round(progressCompletionPct ?? 0))) / 100});`}
         ></div>
       </div>
     </div>
     {#if activities.length === 0}
-      <div class="nk-mod-empty">
-        <Icon name="activity" size={18} />
-        <p class="nk-muted" style="margin: 0;">{t("project.home.empty_activity")}</p>
-      </div>
+      <p class="nk-muted nk-mod-empty-text">{t("project.home.empty_activity")}</p>
     {:else}
       <ul class="nk-mod-list">
         {#each activities as act, idx (`${idx}:${act.action}`)}
@@ -592,25 +579,21 @@
   .nk-mod-body {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.55rem;
     min-width: 0;
   }
 
   .nk-mod-desc {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     color: var(--nk-text);
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
 
   .nk-mod-mini-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    padding: 0.32rem 0.7rem;
-    font-size: 0.82rem;
-    border-radius: 0.65rem;
+    padding: 0.28rem 0.58rem;
+    font-size: 0.8rem;
   }
 
   .nk-mod-pills {
@@ -619,25 +602,22 @@
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
 
   .nk-mod-pill-item {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.15rem;
   }
 
   .nk-mod-quick-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.24rem 0.65rem;
-    border-radius: 999px;
-    font-size: 0.82rem;
-    font-weight: 500;
     text-decoration: none;
     color: var(--nk-text);
+  }
+
+  .nk-mod-quick-link:hover {
+    color: var(--nk-accent);
   }
 
   .nk-mod-pill-rm {
@@ -645,22 +625,22 @@
     background: transparent;
     color: var(--nk-text-muted);
     cursor: pointer;
-    font-size: 1rem;
+    font-size: 0.95rem;
     line-height: 1;
-    padding: 0.1rem 0.25rem;
+    padding: 0.1rem 0.22rem;
     border-radius: 999px;
   }
 
   .nk-mod-pill-rm:hover {
     color: var(--nk-danger);
-    background: rgba(248, 113, 113, 0.14);
+    background: var(--nk-danger-bg);
   }
 
   .nk-mod-inline-form {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
   }
 
   .nk-mod-flex-input {
@@ -677,28 +657,33 @@
   }
 
   .nk-mod-list li + li {
-    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    border-top: 1px solid var(--nk-hairline);
   }
 
   .nk-mod-row-btn {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.48rem 0.4rem;
+    gap: 0.48rem;
+    padding: 0.46rem 0.35rem;
     background: transparent;
     border: none;
-    border-radius: 0.55rem;
+    border-radius: var(--nk-radius-sm);
     color: var(--nk-text);
     font: inherit;
-    font-size: 0.9rem;
+    font-size: 0.87rem;
     text-align: left;
     cursor: pointer;
-    transition: background-color 140ms ease;
+    transition: background-color 120ms ease;
   }
 
   .nk-mod-row-btn:hover {
-    background: rgba(148, 163, 184, 0.09);
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-mod-row-btn :global(.nk-mod-row-icon),
+  .nk-mod-static-row :global(.nk-mod-row-icon) {
+    color: var(--nk-text-muted);
   }
 
   .nk-mod-row-text {
@@ -712,51 +697,43 @@
   .nk-mod-row-btn :global(.nk-mod-row-arrow) {
     color: var(--nk-text-muted);
     flex-shrink: 0;
+    opacity: 0.6;
   }
 
   .nk-mod-static-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.42rem 0.4rem;
-    font-size: 0.87rem;
+    gap: 0.48rem;
+    padding: 0.42rem 0.35rem;
+    font-size: 0.85rem;
   }
 
-  .nk-mod-empty {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.65rem 0.25rem;
-    color: var(--nk-text-muted);
-    font-size: 0.88rem;
+  .nk-mod-empty-text {
+    margin: 0.25rem 0;
+    font-size: 0.84rem;
   }
 
   .nk-mod-pinned {
-    padding-top: 0.5rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--nk-hairline);
   }
 
   .nk-mod-pinned-title {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.9rem;
+    gap: 0.38rem;
+    font-size: 0.88rem;
   }
 
   .nk-mod-progress {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.38rem;
   }
 
   .nk-mod-progress-text {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .nk-mod-progress .nk-progress-track {
-    height: 0.42rem;
   }
 </style>

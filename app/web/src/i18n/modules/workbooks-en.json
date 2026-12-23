@@ -141,5 +141,18 @@
   "workbooks.jobs.recalc_btn": "Background Recalc Job",
   "workbooks.jobs.export_xlsx_btn": "Background Export XLSX",
   "workbooks.jobs.export_pdf_btn": "Background Export PDF",
-  "workbooks.jobs.download_artifact": "Download Job Artifact"
+  "workbooks.jobs.download_artifact": "Download Job Artifact",
+  "workbooks.insert_menu": "Insert",
+  "workbooks.io_menu": "Import / Export",
+  "workbooks.more_menu": "More",
+  "workbooks.edit_menu": "Edit",
+  "workbooks.format_menu": "Format & Range",
+  "workbooks.info_drawer_title": "Workbook Info & Versions",
+  "workbooks.charts_drawer_title": "Charts & Images",
+  "workbooks.pivot_drawer_title": "Pivot Tables",
+  "workbooks.io_drawer_title": "Import, Export & Print",
+  "workbooks.refs_drawer_title": "Named Ranges & Comments",
+  "workbooks.sheet_actions_label": "Sheet Actions",
+  "workbooks.find_btn": "Find & Replace",
+  "workbooks.status_ready": "Ready"
 }

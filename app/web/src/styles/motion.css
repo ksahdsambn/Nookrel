@@ -64,7 +64,6 @@
 /* Pointer-tracked specular sheen driven by `use:spotlight` */
 .nk-spotlight {
   position: relative;
-  overflow: hidden;
 }
 
 .nk-spotlight::after {
@@ -87,7 +86,7 @@
   opacity: 1;
 }
 
-.nk-spotlight > * {
+:where(.nk-spotlight > *) {
   position: relative;
   z-index: 1;
 }

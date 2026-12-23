@@ -3,6 +3,11 @@
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass, spotlight } from "../ui/liquidGlass";
+  import Popover from "../ui/Popover.svelte";
+  import SlideDrawer from "../ui/SlideDrawer.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import BatchUpdateModal from "./BatchUpdateModal.svelte";
   import CalendarView from "./CalendarView.svelte";
@@ -45,6 +50,7 @@
   } from "./types";
   import VirtualTableGrid, {
     type GridBatchOp,
+    type GridControlsState,
     type GridLayoutConfig,
   } from "./VirtualTableGrid.svelte";
 
@@ -3363,6 +3369,167 @@
     }
   }
 
+  // Tower-style progressive disclosure UI state
+  let createPopoverOpen = $state(false);
+  let createMode = $state<"table" | "workbook">("table");
+  let fieldsDrawerOpen = $state(false);
+  let toolsPopoverOpen = $state(false);
+  let lockDrawerOpen = $state(false);
+  let gridRef = $state<VirtualTableGrid | null>(null);
+  let gridControls = $state<GridControlsState>({
+    canUndo: false,
+    canRedo: false,
+    frozenCount: 1,
+    maxFreezeCount: 5,
+    rowHeight: 42,
+    wrapText: false,
+    fullscreen: false,
+    findPanelOpen: false,
+    columnsMenuOpen: false,
+    condPanelOpen: false,
+    selectedCellCount: 0,
+    selectedRowCount: 0,
+    hiddenRowCount: 0,
+  });
+
+  const aiMenuItems = $derived.by((): ActionMenuItem[] => {
+    const items: ActionMenuItem[] = [];
+    if (activeTable) {
+      items.push(
+        {
+          id: "ai-ops",
+          label: t("ai.table_ops.open_btn"),
+          icon: "sparkles",
+          active: aiTableOpsOpen,
+          testid: "ai-table-ops-open-btn",
+          onSelect: () => toggleAiTableOps(),
+        },
+        {
+          id: "ai-autofill",
+          label: t("ai.autofill.open_btn"),
+          icon: "sparkles",
+          active: aiAutofillOpen,
+          testid: "ai-autofill-open-btn",
+          onSelect: () => toggleAiAutofill(),
+        },
+        {
+          id: "ai-samples",
+          label: t("ai.samples.open_btn"),
+          icon: "table",
+          active: sampleDrawerOpen,
+          testid: "table-samples-open-btn",
+          onSelect: () => toggleSampleDrawer(),
+        },
+      );
+    }
+    if (canWrite) {
+      items.push({
+        id: "ai-blueprint",
+        label: t("ai.table_bp.open_btn"),
+        icon: "plus",
+        dividerBefore: items.length > 0,
+        active: aiBlueprintOpen,
+        testid: "ai-table-builder-open-btn",
+        onSelect: () => toggleAiBlueprint(),
+      });
+    }
+    return items;
+  });
+
+  const tableMoreMenuItems = $derived.by((): ActionMenuItem[] => {
+    if (!activeTable) return [];
+    const tbl = activeTable;
+    const isSelfLocked = Boolean(schemaLeaseToken && schemaLeaseTableUid === tbl.table_uid);
+    const items: ActionMenuItem[] = [
+      {
+        id: "fields",
+        label: ft("tables.fields_heading"),
+        icon: "columns",
+        testid: "more-open-fields-btn",
+        onSelect: () => (fieldsDrawerOpen = true),
+      },
+    ];
+    if (canWrite) {
+      items.push({
+        id: "batch-update",
+        label: ft("tables.batch.open_btn"),
+        icon: "sliders",
+        disabled: busy,
+        testid: "table-batch-update-btn",
+        onSelect: () => openBatchUpdateModal(),
+      });
+    }
+    items.push(
+      {
+        id: "export-csv",
+        label: ft("tables.export.csv_btn"),
+        icon: "download",
+        dividerBefore: true,
+        testid: "table-export-csv-btn",
+        onSelect: () => void runAuthorizedExport("csv"),
+      },
+      {
+        id: "export-xlsx",
+        label: ft("tables.export.xlsx_btn"),
+        icon: "download",
+        testid: "table-export-xlsx-btn",
+        onSelect: () => void runAuthorizedExport("xlsx"),
+      },
+      {
+        id: "export-wb",
+        label: ft("tables.export.to_workbook_btn"),
+        icon: "table",
+        testid: "table-export-wb-btn",
+        onSelect: () => void runAuthorizedExport("workbook"),
+      },
+    );
+    if (canWrite) {
+      items.push({
+        id: "duplicate-structure",
+        label: ft("tables.duplicate_btn"),
+        icon: "copy",
+        disabled: busy,
+        dividerBefore: true,
+        testid: "duplicate-structure-btn",
+        onSelect: () => void handleDuplicateStructure(),
+      });
+    }
+    items.push(
+      {
+        id: "refresh",
+        label: ft("tables.refresh_btn"),
+        icon: "refresh",
+        disabled: busy,
+        dividerBefore: !canWrite,
+        testid: "refresh-table-btn",
+        onSelect: () => void openTable(tbl.table_uid),
+      },
+      {
+        id: "classic-view",
+        label: ft("tables.view.classic_short"),
+        icon: "list",
+        active: recordsViewMode === "classic",
+        testid: "records-view-classic-btn",
+        onSelect: () => {
+          recordsViewMode = recordsViewMode === "classic" ? "grid" : "classic";
+        },
+      },
+    );
+    if (canWrite) {
+      items.push({
+        id: "schema-lock",
+        label: isSelfLocked ? ft("tables.lease.schema_release_btn") : ft("tables.lock_status_title"),
+        icon: isSelfLocked ? "unlock" : "lock",
+        dividerBefore: true,
+        testid: "more-schema-lock-btn",
+        onSelect: () => {
+          lockDrawerOpen = true;
+        },
+      });
+    }
+    return items;
+  });
+
   onMount(() => {
     void loadTables(initialTableUid ?? undefined);
     void loadWorkbooks();
@@ -3384,7 +3551,7 @@
   {@const bucketId = `${keyPrefix}${bucket.group_key}`}
   {@const renderableAggs = bucket.aggregates.filter((a) => hasRenderableAggregate(a))}
   <div
-    style={depth > 0 ? "margin-left: 1.25rem; margin-top: 0.45rem; padding: 0.45rem 0.65rem; border-left: 3px solid var(--nk-accent, #1d4ed8); border-top: 1px solid var(--nk-border, #d9dce3); border-right: 1px solid var(--nk-border, #d9dce3); border-bottom: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;" : "padding: 0.55rem 0.7rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"}
+    class={depth > 0 ? "nk-tbl-bucket nk-tbl-bucket--nested" : "nk-tbl-bucket"}
     data-testid={`group-bucket-${bucketId}`}
     data-group-level={depth + 1}
     data-group-field={bucket.field_uid}
@@ -3393,32 +3560,22 @@
     <div class="nk-row" style="flex-wrap: wrap; justify-content: space-between; gap: 0.5rem;">
       <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem; align-items: center;">
         <strong>{field ? `${field.name}: ` : ""}{formatGroupBucketValue(bucket)}</strong>
-        <span
-          class="nk-muted"
-          style="padding: 0.05rem 0.4rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.82rem;"
-          data-testid={`group-count-${bucketId}`}
-        >
+        <span class="nk-badge nk-badge--muted" data-testid={`group-count-${bucketId}`}>
           {ft("tables.query.group_bucket_count", { count: bucket.count })}
         </span>
       </div>
       {#if renderableAggs.length > 0}
-        <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; font-variant-numeric: tabular-nums;">
+        <div class="nk-row" style="flex-wrap: wrap; gap: 0.35rem; font-variant-numeric: tabular-nums;">
           {#each renderableAggs as agg (agg.field_uid)}
             {@const aggField = getFieldByUid(agg.field_uid)}
             {#if aggField && aggField.field_type === "currency"}
               {#each sortedCurrencyEntries(agg) as [ccy, amt] (ccy)}
-                <span
-                  style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
-                  data-testid={`group-agg-${bucketId}-${agg.field_uid}-${ccy}`}
-                >
+                <span class="nk-badge nk-badge--muted" data-testid={`group-agg-${bucketId}-${agg.field_uid}-${ccy}`}>
                   {`${aggField.name} (${ccy}): ${formatAggNumber(amt)}`}
                 </span>
               {/each}
             {:else if aggField && agg.sum !== null && agg.sum !== undefined}
-              <span
-                style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
-                data-testid={`group-agg-${bucketId}-${agg.field_uid}`}
-              >
+              <span class="nk-badge nk-badge--muted" data-testid={`group-agg-${bucketId}-${agg.field_uid}`}>
                 {`${aggField.name}: ${ft("tables.query.agg_sum", { value: formatAggNumber(agg.sum) })}`}
               </span>
             {/if}
@@ -3450,1514 +3607,319 @@
       }}
     />
   {:else}
-    <section class="nk-card" data-testid="workbook-lazy-loading">
+    <section class="nk-sheet liquid-glass nk-tbl-loading-sheet" use:liquidGlass data-testid="workbook-lazy-loading">
       <ViewStateBanner {t} state="loading" detail={ft("tables.workbook.loading")} />
     </section>
   {/if}
 {:else}
-<section class="nk-card" data-testid="tables-workspace">
-  <div class="nk-row" style="justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
-    <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
-      <h2 style="margin: 0; font-size: 1.15rem;">{ft("tables.title")}</h2>
-      <div class="nk-row" style="gap: 0.25rem;" role="group" data-testid="tables-type-filter">
-        <button
-          type="button"
-          class={`nk-button ${resourceTypeFilter === "all" ? "nk-button-primary" : ""}`}
-          data-testid="filter-type-all"
-          onclick={() => (resourceTypeFilter = "all")}
-        >{ft("tables.filter.all")}</button>
-        <button
-          type="button"
-          class={`nk-button ${resourceTypeFilter === "tables" ? "nk-button-primary" : ""}`}
-          data-testid="filter-type-tables"
-          onclick={() => (resourceTypeFilter = "tables")}
-        >{ft("tables.filter.tables")}</button>
-        <button
-          type="button"
-          class={`nk-button ${resourceTypeFilter === "workbooks" ? "nk-button-primary" : ""}`}
-          data-testid="filter-type-workbooks"
-          onclick={() => (resourceTypeFilter = "workbooks")}
-        >{ft("tables.filter.workbooks")}</button>
-      </div>
-    </div>
-    {#if canWrite}
-      <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
-        <form class="nk-row" onsubmit={handleCreateTable} data-testid="create-table-form">
-          <input
-            class="nk-input"
-            style="max-width: 12rem;"
-            type="text"
-            aria-label={ft("tables.create_placeholder")}
-            placeholder={ft("tables.create_placeholder")}
-            data-testid="new-table-name-input"
-            bind:value={newTableName}
-          />
+<section
+  class="nk-sheet liquid-glass nk-spotlight nk-tbl-workspace"
+  use:liquidGlass
+  use:spotlight
+  data-testid="tables-workspace"
+>
+  <!-- ROW 1: Slim Unified Top Bar (Table/Workbook Switcher + Compact "+ 新建" Popover | Primary "+ 新增记录" + "AI" + "⋯") -->
+  <header class="nk-toolbar nk-tbl-topbar">
+    <div class="nk-toolbar-left nk-tbl-switcher-wrap">
+      {#if workbooksList.length > 0 && tables.length > 0}
+        <div class="nk-pill-tabs nk-tbl-type-pills" role="group" aria-label={ft("tables.title")} data-testid="tables-type-filter">
           <button
-            type="submit"
-            class="nk-button nk-button-primary"
-            disabled={busy || !newTableName.trim()}
-            data-testid="create-table-btn"
-          >
-            {ft("tables.create_btn")}
-          </button>
-        </form>
-        <form class="nk-row" onsubmit={handleCreateWorkbook} data-testid="create-workbook-form">
-          <input
-            class="nk-input"
-            style="max-width: 12rem;"
-            type="text"
-            aria-label={ft("tables.workbook.create_placeholder")}
-            placeholder={ft("tables.workbook.create_placeholder")}
-            data-testid="new-workbook-name-input"
-            bind:value={newWorkbookName}
-          />
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "all"}
+            data-testid="filter-type-all"
+            onclick={() => (resourceTypeFilter = "all")}
+          >{ft("tables.filter.all")}</button>
           <button
-            type="submit"
-            class="nk-button"
-            disabled={busy || !newWorkbookName.trim()}
-            data-testid="create-workbook-btn"
-          >
-            {ft("tables.workbook.create_btn")}
-          </button>
-        </form>
-        <button
-          type="button"
-          class="nk-button nk-button-primary"
-          aria-expanded={aiBlueprintOpen}
-          data-testid="ai-table-builder-open-btn"
-          onclick={toggleAiBlueprint}
-        >
-          {t("ai.table_bp.open_btn")}
-        </button>
-      </div>
-    {/if}
-  </div>
-
-  {#if aiBlueprintOpen && canWrite}
-    {#if AiBlueprintComp}
-      <AiBlueprintComp
-        {t}
-        {projectUid}
-        onClose={() => (aiBlueprintOpen = false)}
-        onCommitted={(createdUids: string[]) => {
-          void loadTables(createdUids[0]);
-        }}
-      />
-    {:else}
-      <section class="nk-card" data-testid="ai-table-blueprint-modal">
-        <p class="nk-muted">{t("system.status.loading")}</p>
-      </section>
-    {/if}
-  {/if}
-
-  {#if resourceTypeFilter !== "tables" && workbooksList.length > 0}
-    <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;" data-testid="workbook-list-tabs">
-      {#each workbooksList as wb (wb.workbook_uid)}
-        <button
-          type="button"
-          class="nk-button"
-          data-testid={`workbook-tab-${wb.workbook_uid}`}
-          onclick={() => void openWorkbook(wb.workbook_uid)}
-        >
-          [{ft("tables.workbook.badge")}] {wb.name} (v{wb.current_version})
-        </button>
-      {/each}
-    </div>
-  {/if}
-
-  {#if errorMsg}
-    <div class="nk-alert-error" role="alert" data-testid="tables-error">{errorMsg}</div>
-  {/if}
-  {#if infoMsg}
-    <div class="nk-alert-success" role="status" data-testid="tables-info">{infoMsg}</div>
-  {/if}
-
-  {#if loading}
-    <ViewStateBanner {t} state="loading" />
-  {:else if tables.length === 0}
-    <ViewStateBanner {t} state="empty" detail={ft("tables.empty")} />
-  {:else}
-    <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem;" data-testid="table-list-tabs">
-      {#each tables as item (item.table_uid)}
-        <button
-          type="button"
-          class={`nk-button ${activeTable?.table_uid === item.table_uid ? "nk-button-primary" : ""}`}
-          data-testid={`table-tab-${item.table_uid}`}
-          onclick={() => void openTable(item.table_uid)}
-        >
-          {item.name} ({item.record_count})
-        </button>
-      {/each}
-    </div>
-
-    {#if activeTable}
-      {#if aiTableOpsOpen}
-        {#if AiTableOpsComp}
-          <AiTableOpsComp
-            {t}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            tableName={activeTable.name}
-            fields={activeTable.fields}
-            {canWrite}
-            {activeViewUid}
-            {activeFilter}
-            {activeSorts}
-            {activeGroups}
-            {currentPageRecordUids}
-            selectedRecordUids={selectedGridRecordUids}
-            onClose={() => (aiTableOpsOpen = false)}
-            onMutated={() => {
-              void handleBatchJobCompleted();
-            }}
-          />
-        {:else}
-          <section class="nk-card" data-testid="ai-table-ops-panel">
-            <p class="nk-muted">{t("system.status.loading")}</p>
-          </section>
-        {/if}
-      {/if}
-      {#if aiAutofillOpen}
-        {#if AiAutofillComp}
-          <AiAutofillComp
-            {t}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            tableName={activeTable.name}
-            fields={activeTable.fields}
-            {canWrite}
-            onClose={() => (aiAutofillOpen = false)}
-            onMutated={() => {
-              void handleBatchJobCompleted();
-            }}
-          />
-        {:else}
-          <section class="nk-card" data-testid="ai-autofill-panel">
-            <p class="nk-muted">{t("system.status.loading")}</p>
-          </section>
-        {/if}
-      {/if}
-      {#if sampleDrawerOpen}
-        {#if SampleDrawerComp}
-          <SampleDrawerComp
-            {t}
-            tableUid={activeTable.table_uid}
-            {canWrite}
-            onClose={() => (sampleDrawerOpen = false)}
-            onPromoted={() => {
-              if (activeTable) void openTable(activeTable.table_uid);
-            }}
-          />
-        {:else}
-          <section class="nk-card" data-testid="table-sample-records-drawer">
-            <p class="nk-muted">{t("system.status.loading")}</p>
-          </section>
-        {/if}
-      {/if}
-      <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;" data-testid="active-table-header">
-        <div>
-          <strong data-testid="active-table-name">{activeTable.name}</strong>
-          <span class="nk-muted" style="margin-left: 0.5rem;" data-testid="active-table-schema-ver">
-            {ft("tables.schema_version", { version: activeTable.schema_version })}
-          </span>
-          <span class="nk-muted" style="margin-left: 0.5rem;" data-testid="active-table-record-count">
-            {ft("tables.record_count", { count: activeTable.record_count })}
-          </span>
-          <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem;" data-testid="table-export-toolbar">
-            <button
-              type="button"
-              class="nk-button nk-button-primary"
-              aria-expanded={aiTableOpsOpen}
-              data-testid="ai-table-ops-open-btn"
-              onclick={toggleAiTableOps}
-            >
-              {t("ai.table_ops.open_btn")}
-            </button>
-            <button
-              type="button"
-              class="nk-button"
-              aria-expanded={aiAutofillOpen}
-              data-testid="ai-autofill-open-btn"
-              onclick={toggleAiAutofill}
-            >
-              {t("ai.autofill.open_btn")}
-            </button>
-            <button
-              type="button"
-              class="nk-button"
-              aria-expanded={sampleDrawerOpen}
-              data-testid="table-samples-open-btn"
-              onclick={toggleSampleDrawer}
-            >
-              {t("ai.samples.open_btn")}
-            </button>
-            <button
-              type="button"
-              class="nk-button"
-              data-testid="table-export-csv-btn"
-              onclick={() => void runAuthorizedExport("csv")}
-            >
-              {ft("tables.export.csv_btn")}
-            </button>
-            <button
-              type="button"
-              class="nk-button"
-              data-testid="table-export-xlsx-btn"
-              onclick={() => void runAuthorizedExport("xlsx")}
-            >
-              {ft("tables.export.xlsx_btn")}
-            </button>
-            <button
-              type="button"
-              class="nk-button"
-              data-testid="table-export-wb-btn"
-              onclick={() => void runAuthorizedExport("workbook")}
-            >
-              {ft("tables.export.to_workbook_btn")}
-            </button>
-          </div>
-          {#if lastExportResult}
-            <div class="nk-card" style="margin-top: 0.5rem;" data-testid="table-export-notes-panel">
-              <strong>{ft("tables.export.notes_title")}</strong>
-              <ul class="nk-list">
-                {#each lastExportResult.conversion_notes as note (note)}
-                  <li class="nk-list-item">{note}</li>
-                {/each}
-              </ul>
-              {#if lastExportResult.workbook_uid}
-                <p class="nk-mono" data-testid="table-export-wb-uid">{lastExportResult.workbook_uid}</p>
-              {/if}
-            </div>
-          {/if}
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "tables"}
+            data-testid="filter-type-tables"
+            onclick={() => (resourceTypeFilter = "tables")}
+          >{ft("tables.filter.tables")}</button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "workbooks"}
+            data-testid="filter-type-workbooks"
+            onclick={() => (resourceTypeFilter = "workbooks")}
+          >{ft("tables.filter.workbooks")}</button>
         </div>
-        {#if canWrite}
-          <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem;">
+      {/if}
+
+      <div class="nk-tbl-tabs-rail" data-testid="table-list-tabs">
+        {#if resourceTypeFilter !== "workbooks"}
+          {#each tables as item (item.table_uid)}
             <button
               type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid="refresh-table-btn"
-              onclick={() => void openTable(activeTable!.table_uid)}
+              class="nk-tbl-sheet-tab liquid-glass-chip"
+              class:is-active={activeTable?.table_uid === item.table_uid}
+              data-testid={`table-tab-${item.table_uid}`}
+              onclick={() => void openTable(item.table_uid)}
             >
-              {ft("tables.refresh_btn")}
+              <Icon name="table" size={14} />
+              <span class="nk-tbl-sheet-tab-name">{item.name}</span>
+              <span class="nk-tbl-sheet-tab-count">{item.record_count}</span>
             </button>
-            <button
-              type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid="duplicate-structure-btn"
-              onclick={() => void handleDuplicateStructure()}
-            >
-              {ft("tables.duplicate_btn")}
-            </button>
+          {/each}
+        {/if}
+
+        {#if resourceTypeFilter !== "tables" && workbooksList.length > 0}
+          <div class="nk-tbl-wb-inline" data-testid="workbook-list-tabs">
+            {#each workbooksList as wb (wb.workbook_uid)}
+              <button
+                type="button"
+                class="nk-tbl-sheet-tab nk-tbl-sheet-tab--wb liquid-glass-chip"
+                data-testid={`workbook-tab-${wb.workbook_uid}`}
+                onclick={() => void openWorkbook(wb.workbook_uid)}
+              >
+                <Icon name="grid" size={14} />
+                <span class="nk-tbl-sheet-tab-name">{wb.name}</span>
+                <span class="nk-badge nk-badge--muted">{ft("tables.workbook.badge")}</span>
+              </button>
+            {/each}
           </div>
         {/if}
       </div>
 
       {#if canWrite}
-        <div
-          class="nk-row"
-          style="flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.5rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"
-          data-testid="schema-lease-bar"
+        <Popover
+          bind:open={createPopoverOpen}
+          align="left"
+          width="19.5rem"
+          label={ft("tables.new_modal_title")}
+          testid="create-resource-popover"
         >
-          {#if schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid}
-            <span class="nk-muted" data-testid="schema-lease-self-badge">{ft("tables.lease.schema_held_self")}</span>
+          {#snippet trigger({ toggle, open })}
             <button
               type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid="release-schema-lease-btn"
-              onclick={() => void releaseSchemaLease()}
+              class="nk-btn-ghost nk-tbl-new-trigger"
+              class:is-active={open}
+              aria-expanded={open}
+              data-testid="open-create-menu-btn"
+              onclick={toggle}
             >
-              {ft("tables.lease.schema_release_btn")}
+              <Icon name="plus" size={14} />
+              <span>{ft("tables.new_menu_btn")}</span>
             </button>
-          {:else if schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid}
-            <span class="nk-muted" data-testid="schema-lease-other-badge">
-              {ft("tables.lease.schema_held_other", { holder: schemaLeaseSnapshot.holder_uid })}
-            </span>
-          {:else}
-            <button
-              type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid="acquire-schema-lease-btn"
-              onclick={() => void acquireSchemaLease()}
-            >
-              {ft("tables.lease.schema_lock_btn")}
-            </button>
-          {/if}
-          {#if isProjectAdmin && schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid}
-            <input
-              class="nk-input"
-              style="max-width: 12rem;"
-              type="text"
-              aria-label={ft("tables.lease.takeover_reason_placeholder")}
-              placeholder={ft("tables.lease.takeover_reason_placeholder")}
-              data-testid="schema-takeover-reason-input"
-              bind:value={takeoverReason}
-            />
-            <button
-              type="button"
-              class="nk-button nk-button-danger"
-              disabled={busy}
-              data-testid="takeover-schema-lease-btn"
-              onclick={() => void handleTakeoverSchemaLease()}
-            >
-              {ft("tables.lease.takeover_btn")}
-            </button>
-          {/if}
-        </div>
-      {/if}
-
-      <section class="nk-card" style="margin-bottom: 0.75rem;" data-testid="table-fields-panel">
-        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h3 style="margin: 0; font-size: 1rem;">{ft("tables.fields_heading")}</h3>
-          {#if canWrite}
-            <div class="nk-row" style="flex-wrap: wrap; gap: 0.4rem;">
-              <form
-                class="nk-row"
-                style="flex-wrap: wrap; gap: 0.4rem;"
-                onsubmit={handleAddField}
-                data-testid="add-field-form"
-              >
-                <input
-                  class="nk-input"
-                  style="max-width: 11rem;"
-                  type="text"
-                  aria-label={ft("tables.field_name_placeholder")}
-                  placeholder={ft("tables.field_name_placeholder")}
-                  data-testid="new-field-name-input"
-                  bind:value={newFieldName}
-                />
-                <select
-                  class="nk-input"
-                  style="max-width: 8rem;"
-                  aria-label={ft("tables.fields_heading")}
-                  data-testid="new-field-type-select"
-                  bind:value={newFieldType}
-                >
-                  <option value="text">{ft("tables.type.text")}</option>
-                  <option value="url">{ft("tables.type.url")}</option>
-                  <option value="email">{ft("tables.type.email")}</option>
-                  <option value="phone">{ft("tables.type.phone")}</option>
-                  <option value="integer">{ft("tables.type.integer")}</option>
-                  <option value="decimal">{ft("tables.type.decimal")}</option>
-                  <option value="currency">{ft("tables.type.currency")}</option>
-                  <option value="percent">{ft("tables.type.percent")}</option>
-                  <option value="date">{ft("tables.type.date")}</option>
-                  <option value="datetime">{ft("tables.type.datetime")}</option>
-                  <option value="duration">{ft("tables.type.duration")}</option>
-                  <option value="status">{ft("tables.type.status")}</option>
-                  <option value="single_select">{ft("tables.type.single_select")}</option>
-                  <option value="multi_select">{ft("tables.type.multi_select")}</option>
-                  <option value="checkbox">{ft("tables.type.checkbox")}</option>
-                  <option value="member">{ft("tables.type.member")}</option>
-                  <option value="agent">{ft("tables.type.agent")}</option>
-                  <option value="task">{ft("tables.type.task")}</option>
-                  <option value="document">{ft("tables.type.document")}</option>
-                  <option value="attachment">{ft("tables.type.attachment")}</option>
-                  <option value="auto_number">{ft("tables.type.auto_number")}</option>
-                  <option value="created_at">{ft("tables.type.created_at")}</option>
-                  <option value="created_by">{ft("tables.type.created_by")}</option>
-                  <option value="updated_at">{ft("tables.type.updated_at")}</option>
-                  <option value="updated_by">{ft("tables.type.updated_by")}</option>
-                  <option value="formula">{ft("tables.type.formula")}</option>
-                  <option value="ai_fill">{t("ai.autofill.field_type_label")}</option>
-                </select>
-                {#if newFieldType === "text"}
-                  <label class="nk-row" style="gap: 0.25rem;">
-                    <input
-                      type="checkbox"
-                      data-testid="field-cfg-multiline"
-                      bind:checked={newFieldMultiline}
-                    />
-                    <span>{ft("tables.field.cfg.multiline")}</span>
-                  </label>
-                {/if}
-                {#if newFieldType === "decimal" || newFieldType === "currency" || newFieldType === "percent"}
-                  <input
-                    class="nk-input"
-                    style="max-width: 5.5rem;"
-                    type="number"
-                    min="0"
-                    max="12"
-                    aria-label={ft("tables.field.cfg.scale")}
-                    placeholder={ft("tables.field.cfg.scale")}
-                    data-testid="field-cfg-scale"
-                    bind:value={newFieldScale}
-                  />
-                  <select
-                    class="nk-input"
-                    style="max-width: 8.5rem;"
-                    aria-label={ft("tables.field.cfg.rounding")}
-                    data-testid="field-cfg-rounding"
-                    bind:value={newFieldRounding}
-                  >
-                    {#each ROUNDING_MODES as mode (mode)}
-                      <option value={mode}>{ft(`tables.field.rounding.${mode}`)}</option>
-                    {/each}
-                  </select>
-                {/if}
-                {#if newFieldType === "currency"}
-                  <select
-                    class="nk-input"
-                    style="max-width: 6rem;"
-                    aria-label={ft("tables.field.cfg.currency")}
-                    data-testid="field-cfg-currency"
-                    bind:value={newFieldDefaultCurrency}
-                  >
-                    {#each CURRENCY_CODES as code (code)}
-                      <option value={code}>{code}</option>
-                    {/each}
-                  </select>
-                {/if}
-                {#if isSelectFieldType(newFieldType)}
-                  <input
-                    class="nk-input"
-                    style="max-width: 14rem;"
-                    type="text"
-                    aria-label={ft("tables.field.cfg.options_placeholder")}
-                    placeholder={ft("tables.field.cfg.options_placeholder")}
-                    data-testid="field-cfg-options"
-                    bind:value={newFieldOptionsInput}
-                  />
-                {/if}
-                {#if newFieldType === "auto_number"}
-                  <input
-                    class="nk-input"
-                    style="max-width: 11rem;"
-                    type="text"
-                    aria-label={ft("tables.field.auto_prefix")}
-                    placeholder={ft("tables.field.auto_prefix")}
-                    data-testid="field-cfg-auto-prefix"
-                    bind:value={newFieldAutoPrefix}
-                  />
-                {/if}
+          {/snippet}
+          {#snippet children({ close })}
+            <div class="nk-tbl-create-pop">
+              <div class="nk-pill-tabs" role="tablist" aria-label={ft("tables.new_modal_title")}>
                 <button
-                  type="submit"
-                  class="nk-button"
-                  disabled={busy || !newFieldName.trim()}
-                  data-testid="add-field-btn"
+                  type="button"
+                  role="tab"
+                  aria-selected={createMode === "table"}
+                  class="nk-pill-tab"
+                  class:is-active={createMode === "table"}
+                  onclick={() => (createMode = "table")}
                 >
-                  {ft("tables.field_add_btn")}
+                  {ft("tables.new_table_tab")}
                 </button>
-              </form>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy || tables.length === 0}
-                aria-expanded={relationFormOpen}
-                data-testid="table-add-relation-btn"
-                onclick={toggleRelationForm}
-              >
-                {relationFormOpen ? ft("tables.relation.close_btn") : ft("tables.relation.add_btn")}
-              </button>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                aria-expanded={derivedFormOpen}
-                data-testid="table-add-derived-btn"
-                onclick={toggleDerivedForm}
-              >
-                {derivedFormOpen ? ft("tables.derived.close_btn") : ft("tables.derived.add_btn")}
-              </button>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                aria-expanded={formulaFormOpen}
-                data-testid="table-add-formula-btn"
-                onclick={toggleFormulaForm}
-              >
-                {formulaFormOpen
-                  ? ft("tables.formula.close_form_btn")
-                  : ft("tables.formula.add_btn")}
-              </button>
-            </div>
-          {/if}
-        </div>
-
-        {#if canWrite && relationFormOpen}
-          <form
-            class="nk-card"
-            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
-            onsubmit={handleCreateRelation}
-            data-testid="relation-create-form"
-          >
-            <div style="font-weight: 600; font-size: 0.92rem;">{ft("tables.relation.heading")}</div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem;">
-              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                <span>{ft("tables.relation.name_label")}</span>
-                <input
-                  class="nk-input"
-                  type="text"
-                  placeholder={ft("tables.relation.name_placeholder")}
-                  data-testid="relation-name-input"
-                  bind:value={relationName}
-                />
-              </label>
-              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                <span>{ft("tables.relation.target_table_label")}</span>
-                <select
-                  class="nk-input"
-                  data-testid="relation-target-table-select"
-                  bind:value={relationTargetTableUid}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={createMode === "workbook"}
+                  class="nk-pill-tab"
+                  class:is-active={createMode === "workbook"}
+                  onclick={() => (createMode = "workbook")}
                 >
-                  <option value="">{ft("tables.relation.target_table_placeholder")}</option>
-                  {#each tables as targetTbl (targetTbl.table_uid)}
-                    <option value={targetTbl.table_uid}>{targetTbl.name}</option>
-                  {/each}
-                </select>
-              </label>
-              <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                <span>{ft("tables.relation.cardinality_label")}</span>
-                <select
-                  class="nk-input"
-                  data-testid="relation-cardinality-select"
-                  bind:value={relationCardinality}
-                >
-                  {#each RELATION_CARDINALITIES as card (card)}
-                    <option value={card}>{ft(`tables.relation.cardinality.${card}`)}</option>
-                  {/each}
-                </select>
-              </label>
-            </div>
-            <div class="nk-row" style="flex-wrap: wrap; gap: 0.65rem; align-items: center;">
-              <label class="nk-row" style="gap: 0.35rem; align-items: center;">
-                <input
-                  type="checkbox"
-                  data-testid="relation-bidirectional-checkbox"
-                  bind:checked={relationBidirectional}
-                />
-                <span>{ft("tables.relation.bidirectional_label")}</span>
-              </label>
-              {#if relationBidirectional}
-                <label class="nk-row" style="gap: 0.35rem; align-items: center;">
-                  <span>{ft("tables.relation.reverse_name_label")}</span>
-                  <input
-                    class="nk-input"
-                    style="max-width: 14rem;"
-                    type="text"
-                    placeholder={ft("tables.relation.reverse_name_placeholder")}
-                    data-testid="relation-reverse-name-input"
-                    bind:value={relationReverseName}
-                  />
-                </label>
-              {/if}
-            </div>
-            <div class="nk-row" style="gap: 0.45rem;">
-              <button
-                type="submit"
-                class="nk-button nk-button-primary"
-                disabled={busy || !relationName.trim() || !relationTargetTableUid}
-                data-testid="relation-create-submit-btn"
-              >
-                {ft("tables.relation.submit_btn")}
-              </button>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                onclick={toggleRelationForm}
-              >
-                {ft("tables.field_cancel_btn")}
-              </button>
-            </div>
-          </form>
-        {/if}
+                  {ft("tables.new_workbook_tab")}
+                </button>
+              </div>
 
-        {#if canWrite && derivedFormOpen}
-          <form
-            class="nk-card"
-            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
-            onsubmit={handleCreateDerivedField}
-            data-testid="derived-field-form"
-          >
-            <div style="font-weight: 600; font-size: 0.92rem;">{ft("tables.derived.heading")}</div>
-            {#if activeRelationFields.length === 0}
-              <p class="nk-muted" style="margin: 0;" data-testid="derived-no-relations-hint">
-                {ft("tables.derived.no_relations_hint")}
-              </p>
-            {:else}
-              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem;">
-                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                  <span>{ft("tables.derived.kind_label")}</span>
-                  <select
-                    class="nk-input"
-                    data-testid="derived-kind-select"
-                    bind:value={derivedKind}
-                  >
-                    <option value="lookup">{ft("tables.derived.kind.lookup")}</option>
-                    <option value="rollup">{ft("tables.derived.kind.rollup")}</option>
-                  </select>
-                </label>
-                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                  <span>{ft("tables.derived.name_label")}</span>
+              {#if createMode === "table"}
+                <form
+                  class="nk-tbl-create-form"
+                  onsubmit={async (ev) => {
+                    await handleCreateTable(ev);
+                    if (!errorMsg) close();
+                  }}
+                  data-testid="create-table-form"
+                >
                   <input
                     class="nk-input"
                     type="text"
-                    placeholder={ft("tables.derived.name_placeholder")}
-                    data-testid="derived-name-input"
-                    bind:value={derivedName}
+                    aria-label={ft("tables.create_placeholder")}
+                    placeholder={ft("tables.create_placeholder")}
+                    data-testid="new-table-name-input"
+                    bind:value={newTableName}
                   />
-                </label>
-                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                  <span>{ft("tables.derived.relation_label")}</span>
-                  <select
-                    class="nk-input"
-                    data-testid="derived-relation-select"
-                    value={derivedRelationFieldUid}
-                    onchange={handleDerivedRelationChange}
+                  <button
+                    type="submit"
+                    class="nk-button nk-button-primary"
+                    disabled={busy || !newTableName.trim()}
+                    data-testid="create-table-btn"
                   >
-                    <option value="">{ft("tables.derived.relation_placeholder")}</option>
-                    {#each activeRelationFields as relField (relField.field_uid)}
-                      <option value={relField.field_uid}>{relField.name}</option>
-                    {/each}
-                  </select>
-                </label>
-                <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                  <span>{ft("tables.derived.target_field_label")}</span>
-                  <select
+                    {ft("tables.create_btn")}
+                  </button>
+                </form>
+              {:else}
+                <form
+                  class="nk-tbl-create-form"
+                  onsubmit={async (ev) => {
+                    await handleCreateWorkbook(ev);
+                    if (!errorMsg) close();
+                  }}
+                  data-testid="create-workbook-form"
+                >
+                  <input
                     class="nk-input"
-                    disabled={derivedTargetLoading || !derivedRelationFieldUid}
-                    data-testid="derived-target-field-select"
-                    bind:value={derivedTargetFieldUid}
+                    type="text"
+                    aria-label={ft("tables.workbook.create_placeholder")}
+                    placeholder={ft("tables.workbook.create_placeholder")}
+                    data-testid="new-workbook-name-input"
+                    bind:value={newWorkbookName}
+                  />
+                  <button
+                    type="submit"
+                    class="nk-button nk-button-primary"
+                    disabled={busy || !newWorkbookName.trim()}
+                    data-testid="create-workbook-btn"
                   >
-                    <option value="">
-                      {derivedTargetLoading
-                        ? ft("tables.derived.target_fields_loading")
-                        : ft("tables.derived.target_field_placeholder")}
-                    </option>
-                    {#each derivedTargetFields as tgtField (tgtField.field_uid)}
-                      <option value={tgtField.field_uid}>{tgtField.name}</option>
-                    {/each}
-                  </select>
-                </label>
-                {#if derivedKind === "rollup"}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{ft("tables.derived.rollup_op_label")}</span>
-                    <select
-                      class="nk-input"
-                      data-testid="derived-rollup-op-select"
-                      bind:value={derivedRollupOp}
-                    >
-                      {#each ROLLUP_OPS as op (op)}
-                        <option value={op}>{ft(`tables.derived.op.${op}`)}</option>
-                      {/each}
-                    </select>
-                  </label>
-                {/if}
-              </div>
-            {/if}
-            <div class="nk-row" style="gap: 0.45rem;">
-              <button
-                type="submit"
-                class="nk-button nk-button-primary"
-                disabled={busy || derivedTargetLoading || !derivedName.trim() || !derivedRelationFieldUid || !derivedTargetFieldUid}
-                data-testid="derived-create-submit-btn"
-              >
-                {ft("tables.derived.submit_btn")}
-              </button>
+                    {ft("tables.workbook.create_btn")}
+                  </button>
+                </form>
+              {/if}
+
+              <div class="nk-tbl-pop-divider"></div>
               <button
                 type="button"
-                class="nk-button"
-                disabled={busy}
-                onclick={toggleDerivedForm}
+                class="nk-btn-ghost nk-tbl-ai-create-btn"
+                data-testid="ai-table-builder-open-btn"
+                onclick={() => {
+                  close();
+                  toggleAiBlueprint();
+                }}
               >
-                {ft("tables.field_cancel_btn")}
+                <Icon name="sparkles" size={14} />
+                <span>{t("ai.table_bp.open_btn")}</span>
               </button>
             </div>
-          </form>
-        {/if}
+          {/snippet}
+        </Popover>
+      {/if}
+    </div>
 
-        {#if canWrite && formulaFormOpen}
-          <form
-            class="nk-card"
-            style="margin-bottom: 0.65rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.55rem;"
-            onsubmit={handleCreateFormulaField}
-            data-testid="formula-create-form"
+    <div class="nk-toolbar-right nk-tbl-topbar-actions" data-testid="active-table-header">
+      {#if activeTable}
+        <span class="nk-sr-only" data-testid="active-table-name">{activeTable.name}</span>
+        <span class="nk-sr-only" data-testid="active-table-schema-ver">
+          {ft("tables.schema_version", { version: activeTable.schema_version })}
+        </span>
+        <span class="nk-sr-only" data-testid="active-table-record-count">
+          {ft("tables.record_count", { count: activeTable.record_count })}
+        </span>
+
+        {#if canWrite && ((schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid) || (schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid))}
+          <button
+            type="button"
+            class={`nk-badge ${schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid ? "nk-badge--accent" : "nk-badge--warn"} nk-tbl-lock-chip`}
+            onclick={() => (lockDrawerOpen = true)}
+            data-testid="schema-lock-status-chip"
           >
-            <div style="font-weight: 600; font-size: 0.92rem;">
-              {ft("tables.formula.create_heading")}
-            </div>
-            <label style="display: flex; flex-direction: column; gap: 0.25rem; max-width: 20rem;">
-              <span>{ft("tables.formula.create_name_label")}</span>
-              <input
-                class="nk-input"
-                type="text"
-                placeholder={ft("tables.formula.create_name_placeholder")}
-                data-testid="formula-create-name-input"
-                bind:value={formulaNewFieldName}
-              />
-            </label>
-            <div class="nk-row" style="gap: 0.45rem;">
-              <button
-                type="submit"
-                class="nk-button nk-button-primary"
-                disabled={busy || !formulaNewFieldName.trim()}
-                data-testid="formula-create-submit-btn"
-              >
-                {ft("tables.formula.create_submit_btn")}
-              </button>
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                onclick={toggleFormulaForm}
-              >
-                {ft("tables.field_cancel_btn")}
-              </button>
-            </div>
-          </form>
+            <Icon name="lock" size={12} />
+            <span>
+              {schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid
+                ? ft("tables.lease.schema_held_self")
+                : ft("tables.lease.schema_held_other", { holder: schemaLeaseSnapshot?.holder_uid ?? "" })}
+            </span>
+          </button>
         {/if}
 
-        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.35rem;" data-testid="field-list">
-          {#each activeTable.fields as field, idx (field.field_uid)}
-            <li
-              style="display: flex; flex-direction: column; gap: 0.45rem; padding: 0.35rem 0.5rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px;"
-              data-testid={`field-row-${field.field_uid}`}
-            >
-              <div class="nk-row" style="justify-content: space-between; width: 100%; flex-wrap: wrap; gap: 0.4rem;">
-                <div class="nk-row">
-                  {#if renamingFieldUid === field.field_uid}
-                    <input
-                      class="nk-input"
-                      style="max-width: 12rem;"
-                      type="text"
-                      aria-label={ft("tables.field_rename_btn")}
-                      data-testid={`rename-field-input-${field.field_uid}`}
-                      bind:value={renameFieldDraft}
-                    />
-                    <button
-                      type="button"
-                      class="nk-button nk-button-primary"
-                      disabled={busy}
-                      data-testid={`save-rename-field-${field.field_uid}`}
-                      onclick={() => void saveRenameField(field.field_uid)}
-                    >
-                      {ft("tables.field_save_btn")}
-                    </button>
-                    <button
-                      type="button"
-                      class="nk-button"
-                      onclick={() => (renamingFieldUid = null)}
-                    >
-                      {ft("tables.field_cancel_btn")}
-                    </button>
-                  {:else}
-                    <strong data-testid={`field-name-${field.field_uid}`}>{field.name}</strong>
-                    <span class="nk-muted">({fieldTypeLabel(field.field_type)})</span>
-                    {#if field.is_primary}
-                      <span
-                        class="nk-muted"
-                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                        data-testid={`field-list-primary-badge-${field.field_uid}`}
-                      >
-                        {ft("tables.field.primary_badge")}
-                      </span>
-                    {/if}
-                    {#if field.is_required}
-                      <span
-                        class="nk-muted"
-                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                      >
-                        {ft("tables.field.required")}
-                      </span>
-                    {/if}
-                    {#if field.is_unique}
-                      <span
-                        class="nk-muted"
-                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                      >
-                        {ft("tables.field.unique")}
-                      </span>
-                    {/if}
-                    {#if isSensitiveField(field)}
-                      <span
-                        class="nk-muted"
-                        style="font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                        data-testid={`field-list-sensitive-badge-${field.field_uid}`}
-                      >
-                        {ft("tables.sensitive.badge")}
-                      </span>
-                    {/if}
-                    {#if field.description}
-                      <span class="nk-muted" style="font-size: 0.82rem;">— {field.description}</span>
-                    {/if}
-                  {/if}
-                </div>
-                {#if canWrite && renamingFieldUid !== field.field_uid}
-                  <div class="nk-row" style="flex-wrap: wrap;">
-                    {#if field.field_type === "formula"}
-                      <button
-                        type="button"
-                        class="nk-button nk-button-primary"
-                        disabled={busy}
-                        data-testid={`field-edit-formula-${field.field_uid}`}
-                        onclick={() => openFormulaEditor(field)}
-                      >
-                        {ft("tables.formula.edit_btn")}
-                      </button>
-                    {/if}
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy}
-                      data-testid={`field-settings-btn-${field.field_uid}`}
-                      onclick={() => toggleFieldSettings(field)}
-                    >
-                      {settingsFieldUid === field.field_uid
-                        ? ft("tables.field.settings_close_btn")
-                        : ft("tables.field.settings_btn")}
-                    </button>
-                    {#if isSelectFieldType(field.field_type)}
-                      <button
-                        type="button"
-                        class="nk-button"
-                        disabled={busy}
-                        data-testid={`manage-options-btn-${field.field_uid}`}
-                        onclick={() => toggleOptionManager(field.field_uid)}
-                      >
-                        {managingOptionsFieldUid === field.field_uid
-                          ? ft("tables.options.close_btn")
-                          : ft("tables.options.manage_btn")}
-                      </button>
-                    {/if}
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy}
-                      data-testid={`rename-field-btn-${field.field_uid}`}
-                      onclick={() => startRenameField(field)}
-                    >
-                      {ft("tables.field_rename_btn")}
-                    </button>
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy || idx === 0}
-                      data-testid={`move-left-field-${field.field_uid}`}
-                      onclick={() => void moveField(idx, -1)}
-                    >
-                      {ft("tables.field_move_left")}
-                    </button>
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy || idx === activeTable.fields.length - 1}
-                      data-testid={`move-right-field-${field.field_uid}`}
-                      onclick={() => void moveField(idx, 1)}
-                    >
-                      {ft("tables.field_move_right")}
-                    </button>
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy}
-                      data-testid={`toggle-index-field-${field.field_uid}`}
-                      onclick={() => void toggleFieldIndex(field)}
-                    >
-                      {field.is_indexed ? ft("tables.field_indexed_on") : ft("tables.field_indexed_off")}
-                    </button>
-                  </div>
-                {/if}
-              </div>
+        {#if canWrite}
+          <button
+            type="button"
+            class="nk-button nk-button-primary nk-tbl-primary-cta"
+            disabled={busy}
+            data-testid="new-record-btn"
+            onclick={startNewRecord}
+          >
+            <Icon name="plus" size={15} />
+            <span>{ft("tables.record_new_btn")}</span>
+          </button>
+        {/if}
 
-              {#if canWrite && settingsFieldUid === field.field_uid}
-                <div
-                  style="padding: 0.65rem; border-top: 1px dashed var(--nk-border, #d9dce3); display: flex; flex-direction: column; gap: 0.65rem;"
-                  data-testid={`field-settings-panel-${field.field_uid}`}
-                >
-                  <div style="font-weight: 600; font-size: 0.9rem;">{ft("tables.field.settings_heading")}</div>
-                  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem;">
-                    <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                      <span>{ft("tables.field.description")}</span>
-                      <input
-                        class="nk-input"
-                        type="text"
-                        placeholder={ft("tables.field.description_placeholder")}
-                        data-testid={`field-desc-input-${field.field_uid}`}
-                        bind:value={settingsDescDraft}
-                      />
-                    </label>
-                    <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                      <span>{ft("tables.field.default_value")}</span>
-                      <input
-                        class="nk-input"
-                        type="text"
-                        placeholder={ft("tables.field.default_value_placeholder")}
-                        data-testid={`field-default-input-${field.field_uid}`}
-                        bind:value={settingsDefaultDraft}
-                      />
-                    </label>
-                  </div>
+        <ActionMenu
+          items={aiMenuItems}
+          label={ft("tables.ai_menu_btn")}
+          triggerText={ft("tables.ai_menu_btn")}
+          triggerIcon="sparkles"
+          align="right"
+          compact={true}
+          testid="tables-ai-menu-btn"
+          menuTestid="tables-ai-menu"
+        />
 
-                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.75rem;">
-                    <label class="nk-row" style="gap: 0.3rem;">
-                      <input
-                        type="checkbox"
-                        data-testid={`field-required-toggle-${field.field_uid}`}
-                        bind:checked={settingsRequiredDraft}
-                      />
-                      <span>{ft("tables.field.required")}</span>
-                    </label>
-                    <label class="nk-row" style="gap: 0.3rem;">
-                      <input
-                        type="checkbox"
-                        data-testid={`field-unique-toggle-${field.field_uid}`}
-                        bind:checked={settingsUniqueDraft}
-                      />
-                      <span>{ft("tables.field.unique")}</span>
-                    </label>
-                  </div>
-
-                  {#if isProjectAdmin}
-                    <div
-                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.4rem;"
-                      data-testid={`field-sensitive-section-${field.field_uid}`}
-                    >
-                      <div style="font-weight: 600; font-size: 0.88rem;">{ft("tables.sensitive.heading")}</div>
-                      <label class="nk-row" style="gap: 0.35rem;">
-                        <input
-                          type="checkbox"
-                          data-testid={`field-sensitive-toggle-${field.field_uid}`}
-                          bind:checked={settingsSensitiveEnabled}
-                        />
-                        <span>{ft("tables.sensitive.enable_toggle")}</span>
-                      </label>
-                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.75rem;">
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-editor-view-${field.field_uid}`}
-                            bind:checked={settingsAllowEditorView}
-                          />
-                          <span>{ft("tables.sensitive.allow_editor_view")}</span>
-                        </label>
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-viewer-view-${field.field_uid}`}
-                            bind:checked={settingsAllowViewerView}
-                          />
-                          <span>{ft("tables.sensitive.allow_viewer_view")}</span>
-                        </label>
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-editor-edit-${field.field_uid}`}
-                            bind:checked={settingsAllowEditorEdit}
-                          />
-                          <span>{ft("tables.sensitive.allow_editor_edit")}</span>
-                        </label>
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-outbound-${field.field_uid}`}
-                            bind:checked={settingsAllowOutbound}
-                          />
-                          <span>{ft("tables.sensitive.allow_outbound")}</span>
-                        </label>
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-model-${field.field_uid}`}
-                            bind:checked={settingsAllowModel}
-                          />
-                          <span>{ft("tables.sensitive.allow_model")}</span>
-                        </label>
-                        <label class="nk-row" style="gap: 0.3rem;">
-                          <input
-                            type="checkbox"
-                            disabled={!settingsSensitiveEnabled}
-                            data-testid={`field-sensitive-agent-${field.field_uid}`}
-                            bind:checked={settingsAllowAgent}
-                          />
-                          <span>{ft("tables.sensitive.allow_agent")}</span>
-                        </label>
-                      </div>
-                    </div>
-                  {/if}
-
-                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem;">
-                    <button
-                      type="button"
-                      class="nk-button nk-button-primary"
-                      disabled={busy}
-                      data-testid={`field-save-settings-btn-${field.field_uid}`}
-                      onclick={() => void saveFieldSettings(field)}
-                    >
-                      {ft("tables.field.save_settings_btn")}
-                    </button>
-                    {#if !field.is_primary}
-                      <button
-                        type="button"
-                        class="nk-button"
-                        disabled={busy}
-                        data-testid={`field-set-primary-btn-${field.field_uid}`}
-                        onclick={() => void handleSetPrimaryField(field.field_uid)}
-                      >
-                        {ft("tables.field.set_primary_btn")}
-                      </button>
-                    {/if}
-                  </div>
-
-                  {#if !isSystemReadonlyField(field.field_type) && field.field_type !== "relation" && !isDerivedField(field.field_type)}
-                    <div
-                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
-                    >
-                      <div style="font-weight: 600; font-size: 0.88rem;">{ft("tables.field.convert_heading")}</div>
-                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem; align-items: center;">
-                        <label class="nk-row" style="gap: 0.35rem; align-items: center;">
-                          <span>{ft("tables.field.convert_target_label")}</span>
-                          <select
-                            class="nk-input"
-                            style="max-width: 10rem;"
-                            data-testid={`field-convert-type-${field.field_uid}`}
-                            bind:value={convertTargetType}
-                            onchange={() => {
-                              convertPreview = null;
-                              convertPreviewFieldUid = null;
-                            }}
-                          >
-                            {#each CONVERTIBLE_FIELD_TYPES as ftype (ftype)}
-                              <option value={ftype}>{fieldTypeLabel(ftype)}</option>
-                            {/each}
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          class="nk-button"
-                          disabled={busy}
-                          data-testid={`field-convert-preview-btn-${field.field_uid}`}
-                          onclick={() => void handlePreviewConvertField(field)}
-                        >
-                          {ft("tables.field.convert_preview_btn")}
-                        </button>
-                      </div>
-
-                      {#if convertPreview && convertPreviewFieldUid === field.field_uid}
-                        {@const previewOk = convertPreview.ok_count ?? convertPreview.success_count ?? 0}
-                        <div
-                          role="region"
-                          aria-label={ft("tables.field.convert_heading")}
-                          style="padding: 0.5rem; border: 1px dashed var(--nk-border, #d9dce3); border-radius: 4px; display: flex; flex-direction: column; gap: 0.4rem;"
-                        >
-                          <div data-testid="field-convert-preview-summary">
-                            {ft("tables.field.convert_summary", {
-                              ok: previewOk,
-                              lossy: convertPreview.lossy_count ?? 0,
-                              failed: convertPreview.failed_count ?? 0,
-                            })}
-                          </div>
-                          {#if convertPreview.samples && convertPreview.samples.length > 0}
-                            <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem;">
-                              {#each convertPreview.samples as samp (samp.record_uid)}
-                                <li>
-                                  <span>{editCellValue(samp.old_value)}</span>
-                                  <span> → </span>
-                                  <span>{samp.new_value !== undefined && samp.new_value !== null ? editCellValue(samp.new_value) : editCellValue(samp.old_value)}</span>
-                                  <span class="nk-muted"> ({convertSampleStatusLabel(samp.status)})</span>
-                                </li>
-                              {/each}
-                            </ul>
-                          {/if}
-                          <div class="nk-row" style="gap: 0.4rem;">
-                            <button
-                              type="button"
-                              class="nk-button nk-button-primary"
-                              disabled={busy}
-                              data-testid={`field-convert-confirm-btn-${field.field_uid}`}
-                              onclick={() => void handleConfirmConvertField(field)}
-                            >
-                              {ft("tables.field.convert_confirm_btn")}
-                            </button>
-                            <button
-                              type="button"
-                              class="nk-button"
-                              disabled={busy}
-                              onclick={() => {
-                                convertPreview = null;
-                                convertPreviewFieldUid = null;
-                              }}
-                            >
-                              {ft("tables.field_cancel_btn")}
-                            </button>
-                          </div>
-                        </div>
-                      {/if}
-                    </div>
-                  {/if}
-
-                  {#if !field.is_primary}
-                    <div
-                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
-                    >
-                      <div class="nk-row" style="gap: 0.45rem;">
-                        <button
-                          type="button"
-                          class="nk-button nk-button-danger"
-                          disabled={busy}
-                          data-testid={`field-delete-btn-${field.field_uid}`}
-                          onclick={() => void handleStartDeleteField(field)}
-                        >
-                          {ft("tables.field.delete_btn")}
-                        </button>
-                      </div>
-
-                      {#if pendingDeleteField && pendingDeleteField.field_uid === field.field_uid}
-                        {@const replaceCandidates = getDeleteReplacementCandidates(
-                          pendingDeleteField,
-                          activeTable.fields,
-                        )}
-                        {@const requiresReplacement =
-                          pendingDeleteField.dependencies.length > 0 ||
-                          pendingDeleteField.can_delete_directly === false}
-                        <div
-                          role="region"
-                          aria-label={ft("tables.field.delete_preview_title")}
-                          style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
-                          data-testid="field-delete-preview-panel"
-                        >
-                          <div style="font-weight: 600;">{ft("tables.field.delete_preview_title")}</div>
-                          <div data-testid="field-delete-impact-records">
-                            {ft("tables.field.delete_impact_records", {
-                              count: pendingDeleteField.non_empty_record_count,
-                            })}
-                          </div>
-                          <div data-testid="field-delete-impact-deps">
-                            {ft("tables.field.delete_impact_deps", {
-                              count: pendingDeleteField.dependencies.length,
-                            })}
-                          </div>
-                          {#if pendingDeleteField.dependencies.length > 0}
-                            <ul
-                              style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.25rem;"
-                              data-testid="field-delete-deps-list"
-                            >
-                              {#each pendingDeleteField.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
-                                <li
-                                  data-dep-kind={dep.consumer_kind}
-                                  data-dep-uid={dep.consumer_uid}
-                                  data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}
-                                >
-                                  <span class="nk-tbl-dep-chip">
-                                    {formatDepConsumerKind(dep.consumer_kind)}
-                                  </span>
-                                  <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
-                                  {#if dep.detail}
-                                    <span class="nk-muted"> ({dep.detail})</span>
-                                  {/if}
-                                </li>
-                              {/each}
-                            </ul>
-                          {/if}
-                          {#if requiresReplacement && !deleteReplacementFieldUid}
-                            <div
-                              class="nk-tbl-warn-hint"
-                              data-testid="field-delete-replace-hint"
-                            >
-                              {ft("tables.field.delete_replace_required_hint")}
-                            </div>
-                          {/if}
-                          <label class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; align-items: center;">
-                            <span>{ft("tables.field.delete_replace_label")}</span>
-                            <select
-                              class="nk-input"
-                              style="max-width: 16rem;"
-                              data-testid="field-delete-replacement-select"
-                              bind:value={deleteReplacementFieldUid}
-                            >
-                              <option value="">{ft("tables.field.delete_replace_none")}</option>
-                              {#each replaceCandidates as cand (cand.field_uid)}
-                                <option value={cand.field_uid}>{cand.name}</option>
-                              {/each}
-                            </select>
-                          </label>
-                          <div class="nk-row" style="gap: 0.4rem;">
-                            <button
-                              type="button"
-                              class="nk-button nk-button-danger"
-                              disabled={busy || (requiresReplacement && !deleteReplacementFieldUid)}
-                              data-testid="field-delete-confirm-btn"
-                              onclick={() => void handleConfirmDeleteField()}
-                            >
-                              {requiresReplacement
-                                ? ft("tables.field.delete_replace_confirm_btn")
-                                : ft("tables.field.delete_confirm_btn")}
-                            </button>
-                            <button
-                              type="button"
-                              class="nk-button"
-                              disabled={busy}
-                              data-testid="field-delete-cancel-btn"
-                              onclick={cancelDeleteField}
-                            >
-                              {ft("tables.field_cancel_btn")}
-                            </button>
-                          </div>
-                        </div>
-                      {/if}
-                    </div>
-                  {/if}
-                </div>
-              {/if}
-
-              {#if canWrite && managingOptionsFieldUid === field.field_uid && isSelectFieldType(field.field_type)}
-                {@const fieldOpts = getFieldOptions(field)}
-                <div
-                  style="padding: 0.55rem; border-top: 1px dashed var(--nk-border, #d9dce3); display: flex; flex-direction: column; gap: 0.45rem;"
-                  data-testid={`field-options-panel-${field.field_uid}`}
-                >
-                  <div style="font-weight: 600; font-size: 0.9rem;">{ft("tables.options.heading")}</div>
-                  {#if fieldOpts.length === 0}
-                    <div class="nk-muted">{ft("tables.options.empty")}</div>
-                  {:else}
-                    <div style="display: flex; flex-direction: column; gap: 0.35rem;">
-                      {#each fieldOpts as opt (opt.id)}
-                        <div
-                          class="nk-row"
-                          style="justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0.45rem; border: 1px solid var(--nk-border); border-radius: 4px;"
-                          data-testid={`option-row-${opt.id}`}
-                        >
-                          {#if renamingOptionKey === `${field.field_uid}:${opt.id}`}
-                            <div class="nk-row" style="gap: 0.35rem;">
-                              <input
-                                class="nk-input"
-                                style="max-width: 12rem;"
-                                type="text"
-                                aria-label={ft("tables.options.rename_btn")}
-                                data-testid={`rename-option-input-${opt.id}`}
-                                bind:value={renameOptionDraft}
-                              />
-                              <button
-                                type="button"
-                                class="nk-button nk-button-primary"
-                                disabled={busy || !renameOptionDraft.trim()}
-                                data-testid={`save-rename-option-${opt.id}`}
-                                onclick={() => void saveRenameOption(field.field_uid, opt.id)}
-                              >
-                                {ft("tables.field_save_btn")}
-                              </button>
-                              <button
-                                type="button"
-                                class="nk-button"
-                                onclick={() => (renamingOptionKey = null)}
-                              >
-                                {ft("tables.field_cancel_btn")}
-                              </button>
-                            </div>
-                          {:else}
-                            <div class="nk-row" style="gap: 0.4rem; align-items: center;">
-                              <span
-                                aria-hidden="true"
-                                style={`display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: ${opt.color || "#2563eb"};`}
-                              ></span>
-                              <span data-testid={`option-label-${opt.id}`}>{opt.label}</span>
-                            </div>
-                            <div class="nk-row" style="gap: 0.35rem;">
-                              <button
-                                type="button"
-                                class="nk-button"
-                                disabled={busy}
-                                data-testid={`rename-option-btn-${opt.id}`}
-                                onclick={() => startRenameOption(field.field_uid, opt)}
-                              >
-                                {ft("tables.options.rename_btn")}
-                              </button>
-                              <button
-                                type="button"
-                                class="nk-button nk-button-danger"
-                                disabled={busy}
-                                data-testid={`delete-option-btn-${opt.id}`}
-                                onclick={() => void startDeleteOptionImpact(field.field_uid, opt)}
-                              >
-                                {ft("tables.options.delete_merge_btn")}
-                              </button>
-                            </div>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  {/if}
-
-                  <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
-                    <input
-                      class="nk-input"
-                      style="max-width: 12rem;"
-                      type="text"
-                      aria-label={ft("tables.options.add_placeholder")}
-                      placeholder={ft("tables.options.add_placeholder")}
-                      data-testid={`add-option-input-${field.field_uid}`}
-                      bind:value={newOptionLabel}
-                    />
-                    <button
-                      type="button"
-                      class="nk-button"
-                      disabled={busy || !newOptionLabel.trim()}
-                      data-testid={`add-option-btn-${field.field_uid}`}
-                      onclick={() => void handleAddOption(field)}
-                    >
-                      {ft("tables.options.add_btn")}
-                    </button>
-                  </div>
-
-                  {#if pendingDeleteOption && pendingDeleteOption.field_uid === field.field_uid}
-                    {@const mergeCandidates = fieldOpts.filter((o) => o.id !== pendingDeleteOption!.option_id)}
-                    <div
-                      role="region"
-                      aria-label={ft("tables.options.delete_merge_btn")}
-                      style="padding: 0.55rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; display: flex; flex-direction: column; gap: 0.45rem;"
-                      data-testid="option-impact-panel"
-                    >
-                      <div>
-                        {ft("tables.options.impact_notice", {
-                          count: pendingDeleteOption.affected_record_count,
-                        })}
-                        <span style="margin-left: 0.5rem;">
-                          {ft("tables.options.impact_count_label")}:
-                          <strong data-testid="option-impact-count">{pendingDeleteOption.affected_record_count}</strong>
-                        </span>
-                      </div>
-                      <label class="nk-row" style="gap: 0.4rem; flex-wrap: wrap; align-items: center;">
-                        <span>{ft("tables.options.merge_into")}</span>
-                        <select
-                          class="nk-input"
-                          style="max-width: 16rem;"
-                          data-testid="option-merge-target-select"
-                          bind:value={mergeTargetOptionId}
-                        >
-                          <option value="">{ft("tables.options.merge_clear")}</option>
-                          {#each mergeCandidates as target (target.id)}
-                            <option value={target.id}>{target.label}</option>
-                          {/each}
-                        </select>
-                      </label>
-                      <div class="nk-row" style="gap: 0.4rem;">
-                        <button
-                          type="button"
-                          class="nk-button nk-button-danger"
-                          disabled={busy}
-                          data-testid="confirm-delete-option-btn"
-                          onclick={() => void confirmDeleteOrMergeOption()}
-                        >
-                          {ft("tables.options.confirm_delete_btn")}
-                        </button>
-                        <button
-                          type="button"
-                          class="nk-button"
-                          disabled={busy}
-                          data-testid="cancel-delete-option-btn"
-                          onclick={() => {
-                            pendingDeleteOption = null;
-                            mergeTargetOptionId = "";
-                          }}
-                        >
-                          {ft("tables.field_cancel_btn")}
-                        </button>
-                      </div>
-                    </div>
-                  {/if}
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
-
-      {#if canWrite && formulaEditorField}
-        <FormulaEditorModal
-          open={true}
-          {ft}
-          {locale}
-          {projectUid}
-          tableUid={activeTable.table_uid}
-          field={formulaEditorField}
-          fields={activeTable.fields}
-          onSaved={handleFormulaSaved}
-          onClose={closeFormulaEditor}
+        <ActionMenu
+          items={tableMoreMenuItems}
+          label={ft("tables.more_menu_btn")}
+          triggerIcon="more-horizontal"
+          align="right"
+          compact={true}
+          testid="tables-more-menu-btn"
+          menuTestid="table-export-toolbar"
         />
       {/if}
+    </div>
+  </header>
 
-      <section class="nk-card" data-testid="table-records-panel">
-        <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
-          <h3 style="margin: 0; font-size: 1rem;">{ft("tables.records_heading")}</h3>
-          <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
-            <div class="nk-row" role="group" aria-label={ft("tables.records_heading")} style="gap: 0.25rem;">
-              <button
-                type="button"
-                class={`nk-button ${recordsViewMode === "grid" ? "nk-button-primary" : ""}`}
-                aria-pressed={recordsViewMode === "grid"}
-                data-testid="records-view-grid-btn"
-                onclick={() => (recordsViewMode = "grid")}
-              >
-                {ft("tables.view.grid")}
-              </button>
-              <button
-                type="button"
-                class={`nk-button ${recordsViewMode === "classic" ? "nk-button-primary" : ""}`}
-                aria-pressed={recordsViewMode === "classic"}
-                data-testid="records-view-classic-btn"
-                onclick={() => (recordsViewMode = "classic")}
-              >
-                {ft("tables.view.classic")}
-              </button>
-              <button
-                type="button"
-                class={`nk-button ${recordsViewMode === "kanban" ? "nk-button-primary" : ""}`}
-                aria-pressed={recordsViewMode === "kanban"}
-                data-testid="records-view-kanban-btn"
-                onclick={() => (recordsViewMode = "kanban")}
-              >
-                {ft("tables.view.kanban")}
-              </button>
-              <button
-                type="button"
-                class={`nk-button ${recordsViewMode === "calendar" ? "nk-button-primary" : ""}`}
-                aria-pressed={recordsViewMode === "calendar"}
-                data-testid="records-view-calendar-btn"
-                onclick={() => (recordsViewMode = "calendar")}
-              >
-                {ft("tables.view.calendar")}
-              </button>
-              <button
-                type="button"
-                class={`nk-button ${recordsViewMode === "gallery" ? "nk-button-primary" : ""}`}
-                aria-pressed={recordsViewMode === "gallery"}
-                data-testid="records-view-gallery-btn"
-                onclick={() => (recordsViewMode = "gallery")}
-              >
-                {ft("tables.view.gallery")}
-              </button>
-            </div>
-            {#if canWrite}
-              <button
-                type="button"
-                class="nk-button"
-                disabled={busy}
-                data-testid="table-batch-update-btn"
-                onclick={openBatchUpdateModal}
-              >
-                {ft("tables.batch.open_btn")}
-              </button>
-              <button
-                type="button"
-                class="nk-button nk-button-primary"
-                disabled={busy}
-                data-testid="new-record-btn"
-                onclick={startNewRecord}
-              >
-                {ft("tables.record_new_btn")}
-              </button>
-            {/if}
-          </div>
+  <!-- ROW 2: Slim View Switcher + Saved Views | Filter / Sort / Group + Fields Drawer + Grid Tools -->
+  {#if activeTable && !loading}
+    <div class="nk-subtoolbar nk-tbl-viewbar">
+      <div class="nk-toolbar-left nk-tbl-viewbar-left">
+        <div
+          class="nk-pill-tabs"
+          role="group"
+          aria-label={ft("tables.view_switcher_label")}
+        >
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={recordsViewMode === "grid" || recordsViewMode === "classic"}
+            aria-pressed={recordsViewMode === "grid"}
+            data-testid="records-view-grid-btn"
+            onclick={() => (recordsViewMode = "grid")}
+          >
+            <Icon name="table" size={13} />
+            <span>{ft("tables.view.table_short")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={recordsViewMode === "kanban"}
+            aria-pressed={recordsViewMode === "kanban"}
+            data-testid="records-view-kanban-btn"
+            onclick={() => (recordsViewMode = "kanban")}
+          >
+            <Icon name="kanban" size={13} />
+            <span>{ft("tables.view.kanban_short")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={recordsViewMode === "calendar"}
+            aria-pressed={recordsViewMode === "calendar"}
+            data-testid="records-view-calendar-btn"
+            onclick={() => (recordsViewMode = "calendar")}
+          >
+            <Icon name="calendar" size={13} />
+            <span>{ft("tables.view.calendar_short")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={recordsViewMode === "gallery"}
+            aria-pressed={recordsViewMode === "gallery"}
+            data-testid="records-view-gallery-btn"
+            onclick={() => (recordsViewMode = "gallery")}
+          >
+            <Icon name="grid" size={13} />
+            <span>{ft("tables.view.gallery_short")}</span>
+          </button>
         </div>
+
+        <span class="nk-tbl-vsep" aria-hidden="true"></span>
 
         <SavedViewsBar
           {ft}
@@ -4977,7 +3939,9 @@
           onSetDefaultView={handleSetDefaultSavedView}
           onDeleteView={handleDeleteSavedView}
         />
+      </div>
 
+      <div class="nk-toolbar-right nk-tbl-viewbar-right">
         {#if recordsViewMode !== "form"}
           <FilterSortGroupBar
             {ft}
@@ -4992,299 +3956,404 @@
           />
         {/if}
 
-        {#if activeGroups.length > 0}
-          {@const grandAggs = queryTotalsResult.filter((a) => hasRenderableAggregate(a))}
-          <section
-            class="nk-card"
-            style="margin-bottom: 0.75rem; padding: 0.6rem 0.75rem;"
-            aria-label={ft("tables.query.group_summary_heading")}
-            data-testid="table-group-summary"
-          >
-            <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.4rem;">
-              <h4 style="margin: 0; font-size: 0.95rem;">{ft("tables.query.group_summary_heading")}</h4>
-              <span class="nk-muted" data-testid="group-summary-matched">
-                {ft("tables.query.matched_count", { count: queryTotalMatched ?? records.length })}
-              </span>
-            </div>
-            {#if queryGroupsResult.length === 0}
-              <p class="nk-muted" style="margin: 0 0 0.5rem 0;">{ft("tables.query.empty_groups")}</p>
-            {:else}
-              <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.6rem;">
-                {#each queryGroupsResult as bucket (bucket.group_key)}
-                  {@render renderGroupBucket(bucket, 0, "")}
-                {/each}
-              </div>
-            {/if}
-            <div
-              class="nk-row"
-              style="flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem; border-top: 2px solid var(--nk-border, #d9dce3); font-variant-numeric: tabular-nums; align-items: center;"
-              data-testid="table-grand-totals"
-            >
-              <strong>{ft("tables.query.grand_totals_label")}</strong>
-              <span
-                class="nk-muted"
-                style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem;"
-                data-testid="grand-totals-count"
-              >
-                {ft("tables.query.group_bucket_count", { count: queryTotalMatched ?? records.length })}
-              </span>
-              {#each grandAggs as agg (agg.field_uid)}
-                {@const aggField = getFieldByUid(agg.field_uid)}
-                {#if aggField && aggField.field_type === "currency"}
-                  {#each sortedCurrencyEntries(agg) as [ccy, amt] (ccy)}
-                    <span
-                      style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem; font-weight: 600;"
-                      data-testid={`grand-total-${agg.field_uid}-${ccy}`}
-                    >
-                      {`${aggField.name} (${ccy}): ${formatAggNumber(amt)}`}
-                    </span>
-                  {/each}
-                {:else if aggField && agg.sum !== null && agg.sum !== undefined}
-                  <span
-                    style="padding: 0.1rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-size: 0.85rem; font-weight: 600;"
-                    data-testid={`grand-total-${agg.field_uid}`}
-                  >
-                    {`${aggField.name}: ${ft("tables.query.agg_sum", { value: formatAggNumber(agg.sum) })}`}
-                  </span>
-                {/if}
-              {/each}
-            </div>
-          </section>
-        {/if}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-tbl-sub-btn"
+          class:is-active={fieldsDrawerOpen}
+          aria-expanded={fieldsDrawerOpen}
+          data-testid="open-fields-drawer-btn"
+          onclick={() => (fieldsDrawerOpen = true)}
+        >
+          <Icon name="columns" size={14} />
+          <span>{ft("tables.fields_drawer_btn")}</span>
+          <span class="nk-tbl-mini-count">{activeTable.fields.length}</span>
+        </button>
 
-        {#if currencyFields.length > 0}
-          <div
-            class="nk-card"
-            style="margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;"
-            data-testid="currency-summary-bar"
+        {#if recordsViewMode === "grid"}
+          <Popover
+            bind:open={toolsPopoverOpen}
+            align="right"
+            width="18.5rem"
+            label={ft("tables.tools_menu_btn")}
+            testid="grid-tools-popover"
           >
-            <div style="font-weight: 600; margin-bottom: 0.35rem;">
-              {ft("tables.currency.summary_heading")}
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 0.4rem;">
-              {#each currencyFields as cField (cField.field_uid)}
-                {@const agg = currencyAggregates[cField.field_uid]}
-                <div
-                  class="nk-row"
-                  style="flex-wrap: wrap; gap: 0.5rem; align-items: center;"
-                  data-testid={`currency-summary-${cField.field_uid}`}
-                >
-                  <strong>{cField.name}</strong>
-                  {#if agg && Object.keys(agg.sums_by_currency).length > 0}
-                    {#each Object.entries(agg.sums_by_currency) as [ccy, sum] (ccy)}
-                      <span
-                        style="padding: 0.15rem 0.45rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px; font-variant-numeric: tabular-nums;"
-                        data-testid={`currency-sum-${cField.field_uid}-${ccy}`}
-                      >
-                        {`${ccy}: ${sum}`}
-                      </span>
-                    {/each}
-                    {#if agg.mixed_currencies && !agg.grand_total}
-                      <span
-                        class="nk-alert-error"
-                        role="status"
-                        style="padding: 0.15rem 0.5rem; margin: 0; font-size: 0.85rem;"
-                        data-testid={`currency-mixed-warning-${cField.field_uid}`}
-                      >
-                        {ft("tables.currency.mixed_forbidden")}
-                      </span>
-                    {/if}
-                  {:else}
-                    <span class="nk-muted">{ft("tables.currency.empty")}</span>
-                  {/if}
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/if}
-
-        {#if creatingRecord || editingRecordUid}
-          <form
-            class="nk-card"
-            style="margin-bottom: 0.75rem;"
-            onsubmit={saveRecordEditor}
-            data-testid="record-editor-form"
-          >
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem;">
-              {#each activeTable.fields as field (field.field_uid)}
-                {#if editingRecordUid && editingRedactedFields[field.field_uid]}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="text"
-                      disabled
-                      readonly
-                      data-testid={`record-redacted-${field.field_uid}`}
-                      value={ft("tables.sensitive.redacted")}
-                    />
-                  </label>
-                {:else if isSystemReadonlyField(field.field_type) || field.field_type === "relation" || isDerivedField(field.field_type)}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="text"
-                      disabled
-                      readonly
-                      placeholder={field.field_type === "relation"
-                        ? ft("tables.relation.detail_hint")
-                        : field.field_type === "formula"
-                          ? ft("tables.formula.readonly_hint")
-                          : isDerivedField(field.field_type)
-                            ? ft("tables.derived.readonly_hint")
-                            : ft("tables.field.system_readonly")}
-                      data-testid={`record-readonly-${field.field_uid}`}
-                      value={field.field_type === "relation" ? "" : (recordDraft[field.field_uid] ?? "")}
-                    />
-                  </label>
-                {:else if isReferenceField(field.field_type)}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <select
-                      class="nk-input"
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    >
-                      <option value="">{ft("tables.ref.none")}</option>
-                      {#each refCandidatesByKind[field.field_type] ?? [] as cand (cand.uid)}
-                        <option value={cand.uid}>{cand.label}</option>
-                      {/each}
-                    </select>
-                  </label>
-                {:else if field.field_type === "currency"}
-                  <div style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <div class="nk-row" style="gap: 0.25rem;">
-                      <input
-                        class="nk-input"
-                        style="flex: 1; min-width: 0;"
-                        type="text"
-                        aria-label={`${field.name} ${ft("tables.currency.amount_label")}`}
-                        data-testid={`record-input-${field.field_uid}-amount`}
-                        bind:value={recordDraft[field.field_uid]}
-                      />
-                      <select
-                        class="nk-input"
-                        style="max-width: 5.5rem;"
-                        aria-label={`${field.name} ${ft("tables.currency.code_label")}`}
-                        data-testid={`record-input-${field.field_uid}-currency`}
-                        bind:value={recordCurrencyDraft[field.field_uid]}
-                      >
-                        {#each CURRENCY_CODES as code (code)}
-                          <option value={code}>{code}</option>
-                        {/each}
-                      </select>
-                    </div>
-                  </div>
-                {:else if field.field_type === "date"}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="date"
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    />
-                  </label>
-                {:else if field.field_type === "datetime"}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="text"
-                      placeholder={ft("tables.datetime.placeholder")}
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    />
-                  </label>
-                {:else if field.field_type === "duration"}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="text"
-                      placeholder={ft("tables.duration.placeholder")}
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    />
-                  </label>
-                {:else if field.field_type === "checkbox"}
-                  <label class="nk-row" style="gap: 0.4rem; align-items: center; padding-top: 1.25rem;">
-                    <input
-                      type="checkbox"
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:checked={recordBoolDraft[field.field_uid]}
-                    />
-                    <span>{field.name}</span>
-                  </label>
-                {:else if field.field_type === "status" || field.field_type === "single_select"}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <select
-                      class="nk-input"
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    >
-                      <option value="">{ft("tables.select.none")}</option>
-                      {#each getFieldOptions(field) as opt (opt.id)}
-                        <option value={opt.id}>{opt.label}</option>
-                      {/each}
-                    </select>
-                  </label>
-                {:else if field.field_type === "multi_select"}
-                  <fieldset style="border: 1px solid var(--nk-border, #d9dce3); border-radius: 6px; padding: 0.35rem 0.5rem; margin: 0;">
-                    <legend style="font-size: 0.9rem; padding: 0 0.25rem;">{field.name}</legend>
-                    <div class="nk-row" style="flex-wrap: wrap; gap: 0.5rem;">
-                      {#each getFieldOptions(field) as opt (opt.id)}
-                        <label class="nk-row" style="gap: 0.25rem;">
-                          <input
-                            type="checkbox"
-                            data-testid={`record-multi-${field.field_uid}-${opt.id}`}
-                            checked={(recordMultiDraft[field.field_uid] ?? []).includes(opt.id)}
-                            onchange={(e) =>
-                              toggleMultiSelectOption(field.field_uid, opt.id, e.currentTarget.checked)}
-                          />
-                          <span>{opt.label}</span>
-                        </label>
-                      {/each}
-                    </div>
-                  </fieldset>
-                {:else}
-                  <label style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <span>{field.name}</span>
-                    <input
-                      class="nk-input"
-                      type="text"
-                      data-testid={`record-input-${field.field_uid}`}
-                      bind:value={recordDraft[field.field_uid]}
-                    />
-                  </label>
-                {/if}
-              {/each}
-            </div>
-            <div class="nk-row">
+            {#snippet trigger({ toggle, open })}
               <button
-                type="submit"
-                class="nk-button nk-button-primary"
-                disabled={busy}
-                data-testid="save-record-btn"
+                type="button"
+                class="nk-btn-ghost nk-tbl-sub-btn"
+                class:is-active={open || gridControls.findPanelOpen || gridControls.columnsMenuOpen || gridControls.condPanelOpen}
+                aria-expanded={open}
+                data-testid="grid-tools-menu-btn"
+                onclick={toggle}
               >
-                {ft("tables.record_save_btn")}
+                <Icon name="sliders" size={14} />
+                <span>{ft("tables.tools_menu_btn")}</span>
+              </button>
+            {/snippet}
+            {#snippet children({ close })}
+              <div class="nk-tbl-tools-pop">
+                {#if canWrite}
+                  <div class="nk-tbl-tools-row">
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-tool-chip"
+                      disabled={busy || !gridControls.canUndo}
+                      data-testid="grid-undo-btn"
+                      onclick={() => gridRef?.triggerUndo()}
+                    >
+                      <Icon name="undo" size={14} />
+                      <span>{ft("tables.grid.undo")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-tool-chip"
+                      disabled={busy || !gridControls.canRedo}
+                      data-testid="grid-redo-btn"
+                      onclick={() => gridRef?.triggerRedo()}
+                    >
+                      <Icon name="redo" size={14} />
+                      <span>{ft("tables.grid.redo")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-tool-chip"
+                      disabled={busy}
+                      data-testid="grid-paste-btn"
+                      onclick={() => {
+                        close();
+                        gridRef?.triggerPaste();
+                      }}
+                    >
+                      <span>{ft("tables.grid.paste")}</span>
+                    </button>
+                  </div>
+                {/if}
+
+                <div class="nk-tbl-tools-list">
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={gridControls.findPanelOpen}
+                    data-testid="grid-find-btn"
+                    onclick={() => {
+                      gridRef?.toggleFindPanel();
+                      close();
+                    }}
+                  >
+                    <Icon name="search" size={14} />
+                    <span>{ft("tables.grid.find_replace")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={gridControls.columnsMenuOpen}
+                    data-testid="grid-columns-menu-btn"
+                    onclick={() => {
+                      gridRef?.toggleColumnsMenu();
+                      close();
+                    }}
+                  >
+                    <Icon name="eye" size={14} />
+                    <span>{ft("tables.grid.columns_menu")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={gridControls.condPanelOpen}
+                    data-testid="grid-cond-format-btn"
+                    onclick={() => {
+                      gridRef?.toggleCondPanel();
+                      close();
+                    }}
+                  >
+                    <Icon name="tag" size={14} />
+                    <span>{ft("tables.grid.cond_format")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={gridControls.wrapText}
+                    data-testid="grid-wrap-toggle-btn"
+                    onclick={() => gridRef?.toggleGridWrap()}
+                  >
+                    <Icon name="list" size={14} />
+                    <span>{gridControls.wrapText ? ft("tables.grid.wrap_on") : ft("tables.grid.wrap_off")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={gridControls.fullscreen}
+                    data-testid="grid-fullscreen-btn"
+                    onclick={() => {
+                      gridRef?.triggerFullscreen();
+                      close();
+                    }}
+                  >
+                    <Icon name={gridControls.fullscreen ? "minimize" : "maximize"} size={14} />
+                    <span>{gridControls.fullscreen ? ft("tables.grid.fullscreen_exit") : ft("tables.grid.fullscreen_enter")}</span>
+                  </button>
+                </div>
+
+                <div class="nk-tbl-pop-divider"></div>
+
+                <label class="nk-tbl-tool-field">
+                  <span>{ft("tables.grid.col_freeze_label")}</span>
+                  <select
+                    class="nk-input nk-tbl-tool-select"
+                    aria-label={ft("tables.grid.col_freeze_label")}
+                    data-testid="grid-freeze-select"
+                    value={String(gridControls.frozenCount)}
+                    onchange={(ev) => gridRef?.setFrozenColumnCount(Number((ev.currentTarget as HTMLSelectElement).value))}
+                  >
+                    <option value="0">{ft("tables.grid.col_freeze_none")}</option>
+                    {#each [1, 2, 3, 4, 5] as n (n)}
+                      {#if n <= gridControls.maxFreezeCount}
+                        <option value={String(n)}>{ft("tables.grid.col_freeze_count", { count: n })}</option>
+                      {/if}
+                    {/each}
+                  </select>
+                </label>
+
+                <label class="nk-tbl-tool-field">
+                  <span>{ft("tables.grid.row_height_label")}</span>
+                  <select
+                    class="nk-input nk-tbl-tool-select"
+                    aria-label={ft("tables.grid.row_height_label")}
+                    data-testid="grid-row-height-select"
+                    value={String(gridControls.rowHeight)}
+                    onchange={(ev) => gridRef?.setGridRowHeight(Number((ev.currentTarget as HTMLSelectElement).value))}
+                  >
+                    <option value="32">{ft("tables.grid.row_height_compact")}</option>
+                    <option value="42">{ft("tables.grid.row_height_normal")}</option>
+                    <option value="64">{ft("tables.grid.row_height_tall")}</option>
+                  </select>
+                </label>
+              </div>
+            {/snippet}
+          </Popover>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  <!-- Dismissible Notices (0px when idle) -->
+  {#if errorMsg}
+    <div class="nk-alert-error nk-tbl-banner" role="alert" data-testid="tables-error">
+      <span>{errorMsg}</span>
+      <button type="button" class="nk-icon-btn nk-icon-btn--sm" aria-label={ft("tables.close_btn")} onclick={() => (errorMsg = null)}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
+  {#if infoMsg}
+    <div class="nk-alert-success nk-tbl-banner" role="status" data-testid="tables-info">
+      <span>{infoMsg}</span>
+      <button type="button" class="nk-icon-btn nk-icon-btn--sm" aria-label={ft("tables.close_btn")} onclick={() => (infoMsg = null)}>
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+  {/if}
+  {#if lastExportResult}
+    <div class="nk-tbl-export-banner" data-testid="table-export-notes-panel">
+      <div class="nk-row" style="justify-content: space-between; width: 100%;">
+        <strong>{ft("tables.export.notes_title")}</strong>
+        <button type="button" class="nk-icon-btn nk-icon-btn--sm" aria-label={ft("tables.close_btn")} onclick={() => (lastExportResult = null)}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      {#if lastExportResult.conversion_notes.length > 0}
+        <ul class="nk-list" style="margin: 0.25rem 0 0 0;">
+          {#each lastExportResult.conversion_notes as note (note)}
+            <li class="nk-list-item">{note}</li>
+          {/each}
+        </ul>
+      {/if}
+      {#if lastExportResult.workbook_uid}
+        <p class="nk-mono" style="margin: 0.25rem 0 0 0;" data-testid="table-export-wb-uid">{lastExportResult.workbook_uid}</p>
+      {/if}
+    </div>
+  {/if}
+
+  <!-- On-Demand AI Panels (only rendered when user clicks AI menu) -->
+  {#if aiBlueprintOpen && canWrite}
+    <div class="nk-tbl-ai-dock">
+      {#if AiBlueprintComp}
+        <AiBlueprintComp
+          {t}
+          {projectUid}
+          onClose={() => (aiBlueprintOpen = false)}
+          onCommitted={(createdUids: string[]) => {
+            void loadTables(createdUids[0]);
+          }}
+        />
+      {:else}
+        <section class="nk-card" data-testid="ai-table-blueprint-modal">
+          <p class="nk-muted">{t("system.status.loading")}</p>
+        </section>
+      {/if}
+    </div>
+  {/if}
+
+  {#if activeTable && aiTableOpsOpen}
+    <div class="nk-tbl-ai-dock">
+      {#if AiTableOpsComp}
+        <AiTableOpsComp
+          {t}
+          {projectUid}
+          tableUid={activeTable.table_uid}
+          tableName={activeTable.name}
+          fields={activeTable.fields}
+          {canWrite}
+          {activeViewUid}
+          {activeFilter}
+          {activeSorts}
+          {activeGroups}
+          {currentPageRecordUids}
+          selectedRecordUids={selectedGridRecordUids}
+          onClose={() => (aiTableOpsOpen = false)}
+          onMutated={() => {
+            void handleBatchJobCompleted();
+          }}
+        />
+      {:else}
+        <section class="nk-card" data-testid="ai-table-ops-panel">
+          <p class="nk-muted">{t("system.status.loading")}</p>
+        </section>
+      {/if}
+    </div>
+  {/if}
+
+  {#if activeTable && aiAutofillOpen}
+    <div class="nk-tbl-ai-dock">
+      {#if AiAutofillComp}
+        <AiAutofillComp
+          {t}
+          {projectUid}
+          tableUid={activeTable.table_uid}
+          tableName={activeTable.name}
+          fields={activeTable.fields}
+          {canWrite}
+          onClose={() => (aiAutofillOpen = false)}
+          onMutated={() => {
+            void handleBatchJobCompleted();
+          }}
+        />
+      {:else}
+        <section class="nk-card" data-testid="ai-autofill-panel">
+          <p class="nk-muted">{t("system.status.loading")}</p>
+        </section>
+      {/if}
+    </div>
+  {/if}
+
+  {#if activeTable && sampleDrawerOpen}
+    <div class="nk-tbl-ai-dock">
+      {#if SampleDrawerComp}
+        <SampleDrawerComp
+          {t}
+          tableUid={activeTable.table_uid}
+          {canWrite}
+          onClose={() => (sampleDrawerOpen = false)}
+          onPromoted={() => {
+            if (activeTable) void openTable(activeTable.table_uid);
+          }}
+        />
+      {:else}
+        <section class="nk-card" data-testid="table-sample-records-drawer">
+          <p class="nk-muted">{t("system.status.loading")}</p>
+        </section>
+      {/if}
+    </div>
+  {/if}
+
+  <!-- MAIN DATA STAGE (80%+ Viewport!) -->
+  <div class="nk-tbl-stage" data-testid="table-records-panel">
+    {#if loading}
+      <div class="nk-tbl-center-state">
+        <ViewStateBanner {t} state="loading" />
+      </div>
+    {:else if tables.length === 0}
+      <div class="nk-tbl-center-state">
+        <div class="nk-empty-state">
+          <Icon name="table" size={32} />
+          <p class="nk-muted" style="margin: 0.65rem 0 1rem 0;">{ft("tables.empty")}</p>
+          {#if canWrite}
+            <div class="nk-row" style="justify-content: center; gap: 0.5rem;">
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                onclick={() => {
+                  createMode = "table";
+                  createPopoverOpen = true;
+                }}
+              >
+                <Icon name="plus" size={15} />
+                <span>{ft("tables.create_btn")}</span>
               </button>
               <button
                 type="button"
                 class="nk-button"
-                data-testid="cancel-record-btn"
-                onclick={cancelRecordEditor}
+                onclick={toggleAiBlueprint}
               >
-                {ft("tables.field_cancel_btn")}
+                <Icon name="sparkles" size={15} />
+                <span>{t("ai.table_bp.open_btn")}</span>
               </button>
             </div>
-          </form>
-        {/if}
+          {/if}
+        </div>
+      </div>
+    {:else if activeTable}
+      {#if activeGroups.length > 0}
+        {@const grandAggs = queryTotalsResult.filter((a) => hasRenderableAggregate(a))}
+        <section
+          class="nk-tbl-group-summary"
+          aria-label={ft("tables.query.group_summary_heading")}
+          data-testid="table-group-summary"
+        >
+          <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.4rem;">
+            <strong style="font-size: 0.86rem;">{ft("tables.query.group_summary_heading")}</strong>
+            <span class="nk-muted" style="font-size: 0.82rem;" data-testid="group-summary-matched">
+              {ft("tables.query.matched_count", { count: queryTotalMatched ?? records.length })}
+            </span>
+          </div>
+          {#if queryGroupsResult.length === 0}
+            <p class="nk-muted" style="margin: 0 0 0.4rem 0; font-size: 0.84rem;">{ft("tables.query.empty_groups")}</p>
+          {:else}
+            <div style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem;">
+              {#each queryGroupsResult as bucket (bucket.group_key)}
+                {@render renderGroupBucket(bucket, 0, "")}
+              {/each}
+            </div>
+          {/if}
+          <div
+            class="nk-row"
+            style="flex-wrap: wrap; gap: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--nk-hairline, var(--nk-border)); font-variant-numeric: tabular-nums; align-items: center;"
+            data-testid="table-grand-totals"
+          >
+            <strong style="font-size: 0.84rem;">{ft("tables.query.grand_totals_label")}</strong>
+            <span class="nk-badge nk-badge--muted" data-testid="grand-totals-count">
+              {ft("tables.query.group_bucket_count", { count: queryTotalMatched ?? records.length })}
+            </span>
+            {#each grandAggs as agg (agg.field_uid)}
+              {@const aggField = getFieldByUid(agg.field_uid)}
+              {#if aggField && aggField.field_type === "currency"}
+                {#each sortedCurrencyEntries(agg) as [ccy, amt] (ccy)}
+                  <span class="nk-badge nk-badge--accent" data-testid={`grand-total-${agg.field_uid}-${ccy}`}>
+                    {`${aggField.name} (${ccy}): ${formatAggNumber(amt)}`}
+                  </span>
+                {/each}
+              {:else if aggField && agg.sum !== null && agg.sum !== undefined}
+                <span class="nk-badge nk-badge--accent" data-testid={`grand-total-${agg.field_uid}`}>
+                  {`${aggField.name}: ${ft("tables.query.agg_sum", { value: formatAggNumber(agg.sum) })}`}
+                </span>
+              {/if}
+            {/each}
+          </div>
+        </section>
+      {/if}
 
-        {#if recordsViewMode === "kanban"}
+      {#if recordsViewMode === "kanban"}
+        <div class="nk-tbl-view-pad">
           <KanbanView
             {ft}
             {projectUid}
@@ -5298,7 +4367,9 @@
             onRecordMoved={handleKanbanRecordMoved}
             onOpenRecordDetail={openRecordDetail}
           />
-        {:else if recordsViewMode === "calendar"}
+        </div>
+      {:else if recordsViewMode === "calendar"}
+        <div class="nk-tbl-view-pad">
           <CalendarView
             {ft}
             {projectUid}
@@ -5314,7 +4385,9 @@
             onRecordRescheduled={handleCalendarRecordRescheduled}
             onOpenRecordDetail={openRecordDetail}
           />
-        {:else if recordsViewMode === "gallery"}
+        </div>
+      {:else if recordsViewMode === "gallery"}
+        <div class="nk-tbl-view-pad">
           <GalleryView
             {ft}
             {projectUid}
@@ -5324,7 +4397,9 @@
             refreshVersion={galleryRefreshSeq}
             onOpenRecordDetail={openRecordDetail}
           />
-        {:else if recordsViewMode === "form" && activeSavedView && activeSavedView.view_type === "form"}
+        </div>
+      {:else if recordsViewMode === "form" && activeSavedView && activeSavedView.view_type === "form"}
+        <div class="nk-tbl-view-pad">
           <FormView
             {ft}
             {projectUid}
@@ -5334,208 +4409,200 @@
             onOpenRecordDetail={openRecordDetail}
             onSubmitted={handleFormSubmitted}
           />
-        {:else if recordsViewMode === "grid"}
-          <VirtualTableGrid
-            {ft}
-            {locale}
-            {userUid}
-            tableUid={activeTable.table_uid}
-            fields={activeTable.fields}
-            {records}
-            totalRecordCount={queryTotalMatched ?? activeTable.record_count}
-            {canWrite}
-            busy={busy || loadingMoreRecords}
-            {hasMore}
-            {recordLeasesByUid}
-            initialLayout={gridLayout}
-            onLayoutChange={handleGridLayoutChange}
-            onBatchRecords={handleGridBatch}
-            onCreateRecord={handleGridCreateRecord}
-            onLoadMore={handleGridLoadMore}
-            onAddField={handleGridAddField}
-            onRenameField={handleGridRenameField}
-            onDeleteField={handleGridDeleteField}
-            onReorderFields={handleGridReorderFields}
-            onReorderRecords={handleGridReorderRecords}
-            onOpenRecordDetail={openRecordDetail}
-            onSelectionChange={handleGridSelectionChange}
-          />
-        {:else if records.length === 0}
+        </div>
+      {:else if recordsViewMode === "grid"}
+        <VirtualTableGrid
+          bind:this={gridRef}
+          {ft}
+          {locale}
+          {userUid}
+          tableUid={activeTable.table_uid}
+          fields={activeTable.fields}
+          {records}
+          totalRecordCount={queryTotalMatched ?? activeTable.record_count}
+          {canWrite}
+          busy={busy || loadingMoreRecords}
+          {hasMore}
+          hideToolbar={true}
+          {recordLeasesByUid}
+          initialLayout={gridLayout}
+          onLayoutChange={handleGridLayoutChange}
+          onBatchRecords={handleGridBatch}
+          onCreateRecord={handleGridCreateRecord}
+          onLoadMore={handleGridLoadMore}
+          onAddField={handleGridAddField}
+          onRenameField={handleGridRenameField}
+          onDeleteField={handleGridDeleteField}
+          onReorderFields={handleGridReorderFields}
+          onReorderRecords={handleGridReorderRecords}
+          onOpenRecordDetail={openRecordDetail}
+          onSelectionChange={handleGridSelectionChange}
+          onOpenFieldsDrawer={() => (fieldsDrawerOpen = true)}
+          onControlsStateChange={(s) => (gridControls = s)}
+        />
+      {:else if records.length === 0}
+        <div class="nk-tbl-center-state">
           <p class="nk-muted" data-testid="records-empty">{ft("tables.record_empty")}</p>
-        {:else}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <div
-            role="region"
-            aria-label={activeTable.name}
-            tabindex="0"
-            style="overflow-x: auto;"
-          >
-            <table style="width: 100%; border-collapse: collapse;" data-testid="basic-records-table">
-              <thead>
-                <tr>
-                  {#each activeTable.fields as field (field.field_uid)}
-                    <th
-                      style="text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #d9dce3);"
-                      data-testid={`col-header-${field.field_uid}`}
-                    >
-                      <span>{field.name}</span>
-                      {#if field.is_primary}
-                        <span
-                          class="nk-muted"
-                          style="margin-left: 0.3rem; font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                          data-testid={`primary-field-badge-${field.field_uid}`}
-                        >
-                          {ft("tables.field.primary_badge")}
-                        </span>
-                      {/if}
-                      {#if isSensitiveField(field)}
-                        <span
-                          class="nk-muted"
-                          style="margin-left: 0.3rem; font-size: 0.78rem; padding: 0.05rem 0.3rem; border: 1px solid var(--nk-border, #d9dce3); border-radius: 4px;"
-                          data-testid={`sensitive-field-badge-${field.field_uid}`}
-                        >
-                          {ft("tables.sensitive.badge")}
-                        </span>
-                      {/if}
-                    </th>
-                  {/each}
-                  <th style="text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #d9dce3);">
-                    {ft("tables.actions_col")}
+        </div>
+      {:else}
+        <!-- Classic Table View -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div
+          role="region"
+          aria-label={activeTable.name}
+          tabindex="0"
+          class="nk-tbl-classic-wrap"
+        >
+          <table class="nk-tbl-classic" data-testid="basic-records-table">
+            <thead>
+              <tr>
+                {#each activeTable.fields as field (field.field_uid)}
+                  <th data-testid={`col-header-${field.field_uid}`}>
+                    <span>{field.name}</span>
+                    {#if field.is_primary}
+                      <span class="nk-badge nk-badge--muted" data-testid={`primary-field-badge-${field.field_uid}`}>
+                        {ft("tables.field.primary_badge")}
+                      </span>
+                    {/if}
+                    {#if isSensitiveField(field)}
+                      <span class="nk-badge nk-badge--muted" data-testid={`sensitive-field-badge-${field.field_uid}`}>
+                        {ft("tables.sensitive.badge")}
+                      </span>
+                    {/if}
                   </th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each records as rec (rec.record_uid)}
-                  {@const recLease = recordLeasesByUid[rec.record_uid]}
-                  <tr data-testid={`record-row-${rec.record_uid}`}>
-                    {#each activeTable.fields as field (field.field_uid)}
-                      {@const cellVal = rec.values[field.field_uid]}
-                      {@const cellMeta = rec.computed_meta?.[field.field_uid]}
-                      {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
-                      {@const cellRedacted =
-                        computedStatus === "redacted" || isRedactedValue(cellVal)}
-                      {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
-                      {@const showLastValid =
-                        !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
-                      <td
-                        style="padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #eceff4);"
-                        data-testid={`cell-${rec.record_uid}-${field.field_uid}`}
-                        data-computed-status={computedStatus ?? undefined}
+                {/each}
+                <th>{ft("tables.actions_col")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each records as rec (rec.record_uid)}
+                {@const recLease = recordLeasesByUid[rec.record_uid]}
+                <tr data-testid={`record-row-${rec.record_uid}`}>
+                  {#each activeTable.fields as field (field.field_uid)}
+                    {@const cellVal = rec.values[field.field_uid]}
+                    {@const cellMeta = rec.computed_meta?.[field.field_uid]}
+                    {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
+                    {@const cellRedacted =
+                      computedStatus === "redacted" || isRedactedValue(cellVal)}
+                    {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
+                    {@const showLastValid =
+                      !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
+                    <td
+                      data-testid={`cell-${rec.record_uid}-${field.field_uid}`}
+                      data-computed-status={computedStatus ?? undefined}
+                    >
+                      {#if cellRedacted}
+                        <span
+                          class="nk-muted"
+                          data-redacted="true"
+                          data-testid={`sensitive-redacted-cell-${rec.record_uid}-${field.field_uid}`}
+                        >
+                          {ft("tables.sensitive.redacted")}
+                        </span>
+                      {:else if cellErr}
+                        <span
+                          class="nk-badge nk-badge--danger"
+                          data-derived-error={cellErr.code}
+                          data-testid={`derived-error-cell-${rec.record_uid}-${field.field_uid}`}
+                          title={cellErr.message ?? cellErr.code}
+                        >
+                          {formatDerivedErrorLabel(ft, cellErr)}
+                        </span>
+                        {#if showLastValid && cellMeta}
+                          {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
+                          {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
+                          <span
+                            class="nk-tbl-valid-chip"
+                            data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
+                            title={lvTime
+                              ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
+                              : ft("tables.computed.last_valid_title", { value: lvText })}
+                          >
+                            {ft("tables.computed.last_valid_chip", { value: lvText })}
+                          </span>
+                        {/if}
+                      {:else if isReferenceField(field.field_type) && isResolvedReferenceValue(cellVal) && cellVal.stale}
+                        <span
+                          class="nk-muted"
+                          data-testid={`stale-ref-badge-${rec.record_uid}-${field.field_uid}`}
+                        >
+                          {`${ft("tables.ref.stale")} (${cellVal.ref_uid})`}
+                        </span>
+                      {:else}
+                        <span>{displayCellValue(cellVal, field)}</span>
+                        {#if computedStatus === "stale"}
+                          <span
+                            class="nk-tbl-stale-chip"
+                            data-computed-status="stale"
+                            data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
+                            title={cellMeta
+                              ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
+                              : ft("tables.computed.stale")}
+                          >
+                            {ft("tables.computed.stale")}
+                          </span>
+                        {/if}
+                      {/if}
+                    </td>
+                  {/each}
+                  <td>
+                    <div class="nk-row" style="flex-wrap: wrap; gap: 0.3rem;">
+                      <button
+                        type="button"
+                        class="nk-btn-ghost nk-tbl-sm-btn"
+                        disabled={busy}
+                        data-testid={`classic-row-detail-${rec.record_uid}`}
+                        onclick={() => openRecordDetail(rec.record_uid)}
                       >
-                        {#if cellRedacted}
-                          <span
-                            class="nk-muted"
-                            data-redacted="true"
-                            data-testid={`sensitive-redacted-cell-${rec.record_uid}-${field.field_uid}`}
-                          >
-                            {ft("tables.sensitive.redacted")}
+                        {ft("tables.detail.open_btn")}
+                      </button>
+                      {#if canWrite}
+                        {#if recLease && recLease.holder_uid !== userUid}
+                          <span class="nk-badge nk-badge--warn" data-testid={`record-locked-badge-${rec.record_uid}`}>
+                            {ft("tables.lease.record_locked_badge", {
+                              holder: recLease.holder_uid,
+                            })}
                           </span>
-                        {:else if cellErr}
-                          <span
-                            class="nk-alert-error"
-                            style="display: inline-block; padding: 0.08rem 0.4rem; margin: 0; font-size: 0.82rem;"
-                            data-derived-error={cellErr.code}
-                            data-testid={`derived-error-cell-${rec.record_uid}-${field.field_uid}`}
-                            title={cellErr.message ?? cellErr.code}
-                          >
-                            {formatDerivedErrorLabel(ft, cellErr)}
-                          </span>
-                          {#if showLastValid && cellMeta}
-                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
-                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
-                            <span
-                              class="nk-tbl-valid-chip"
-                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
-                              title={lvTime
-                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
-                                : ft("tables.computed.last_valid_title", { value: lvText })}
+                          {#if isProjectAdmin}
+                            <button
+                              type="button"
+                              class="nk-button nk-button-danger nk-tbl-sm-btn"
+                              disabled={busy}
+                              data-testid={`takeover-record-lease-${rec.record_uid}`}
+                              onclick={() => void handleTakeoverRecordLease(rec.record_uid)}
                             >
-                              {ft("tables.computed.last_valid_chip", { value: lvText })}
-                            </span>
-                          {/if}
-                        {:else if isReferenceField(field.field_type) && isResolvedReferenceValue(cellVal) && cellVal.stale}
-                          <span
-                            class="nk-muted"
-                            data-testid={`stale-ref-badge-${rec.record_uid}-${field.field_uid}`}
-                          >
-                            {`${ft("tables.ref.stale")} (${cellVal.ref_uid})`}
-                          </span>
-                        {:else}
-                          <span>{displayCellValue(cellVal, field)}</span>
-                          {#if computedStatus === "stale"}
-                            <span
-                              class="nk-tbl-stale-chip"
-                              data-computed-status="stale"
-                              data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
-                              title={cellMeta
-                                ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
-                                : ft("tables.computed.stale")}
-                            >
-                              {ft("tables.computed.stale")}
-                            </span>
+                              {ft("tables.lease.record_takeover_btn")}
+                            </button>
                           {/if}
                         {/if}
-                      </td>
-                    {/each}
-                    <td style="padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--nk-border, #eceff4);">
-                      <div class="nk-row" style="flex-wrap: wrap;">
                         <button
                           type="button"
-                          class="nk-button"
+                          class="nk-btn-ghost nk-tbl-sm-btn"
                           disabled={busy}
-                          data-testid={`classic-row-detail-${rec.record_uid}`}
-                          onclick={() => openRecordDetail(rec.record_uid)}
+                          data-testid={`edit-record-btn-${rec.record_uid}`}
+                          onclick={() => void startEditRecord(rec)}
                         >
-                          {ft("tables.detail.open_btn")}
+                          {ft("tables.record_edit_btn")}
                         </button>
-                        {#if canWrite}
-                          {#if recLease && recLease.holder_uid !== userUid}
-                            <span class="nk-muted" data-testid={`record-locked-badge-${rec.record_uid}`}>
-                              {ft("tables.lease.record_locked_badge", {
-                                holder: recLease.holder_uid,
-                              })}
-                            </span>
-                            {#if isProjectAdmin}
-                              <button
-                                type="button"
-                                class="nk-button nk-button-danger"
-                                disabled={busy}
-                                data-testid={`takeover-record-lease-${rec.record_uid}`}
-                                onclick={() => void handleTakeoverRecordLease(rec.record_uid)}
-                              >
-                                {ft("tables.lease.record_takeover_btn")}
-                              </button>
-                            {/if}
-                          {/if}
-                          <button
-                            type="button"
-                            class="nk-button"
-                            disabled={busy}
-                            data-testid={`edit-record-btn-${rec.record_uid}`}
-                            onclick={() => void startEditRecord(rec)}
-                          >
-                            {ft("tables.record_edit_btn")}
-                          </button>
-                          <button
-                            type="button"
-                            class="nk-button nk-button-danger"
-                            disabled={busy}
-                            data-testid={`delete-record-btn-${rec.record_uid}`}
-                            onclick={() => void handleDeleteRecord(rec.record_uid)}
-                          >
-                            {ft("tables.record_delete_btn")}
-                          </button>
-                        {/if}
-                      </div>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
+                        <button
+                          type="button"
+                          class="nk-btn-ghost nk-tbl-sm-btn nk-tbl-danger-text"
+                          disabled={busy}
+                          data-testid={`delete-record-btn-${rec.record_uid}`}
+                          onclick={() => void handleDeleteRecord(rec.record_uid)}
+                        >
+                          {ft("tables.record_delete_btn")}
+                        </button>
+                      {/if}
+                    </div>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
 
           {#if hasMore && nextCursor}
-            <div style="margin-top: 0.75rem;">
+            <div style="padding: 0.75rem;">
               <button
                 type="button"
                 class="nk-button"
@@ -5547,9 +4614,917 @@
               </button>
             </div>
           {/if}
-        {/if}
-      </section>
+        </div>
+      {/if}
+
+      <!-- Compact Currency Summary Strip (at bottom, zero chrome above table) -->
+      {#if currencyFields.length > 0}
+        <div class="nk-tbl-currency-strip" data-testid="currency-summary-bar">
+          <span class="nk-muted" style="font-weight: 600;">{ft("tables.currency.summary_heading")}:</span>
+          {#each currencyFields as cField (cField.field_uid)}
+            {@const agg = currencyAggregates[cField.field_uid]}
+            <div class="nk-row" style="gap: 0.35rem;" data-testid={`currency-summary-${cField.field_uid}`}>
+              <span>{cField.name}</span>
+              {#if agg && Object.keys(agg.sums_by_currency).length > 0}
+                {#each Object.entries(agg.sums_by_currency) as [ccy, sum] (ccy)}
+                  <span class="nk-badge nk-badge--muted" data-testid={`currency-sum-${cField.field_uid}-${ccy}`}>
+                    {`${ccy}: ${sum}`}
+                  </span>
+                {/each}
+                {#if agg.mixed_currencies && !agg.grand_total}
+                  <span
+                    class="nk-badge nk-badge--danger"
+                    role="status"
+                    data-testid={`currency-mixed-warning-${cField.field_uid}`}
+                  >
+                    {ft("tables.currency.mixed_forbidden")}
+                  </span>
+                {/if}
+              {:else}
+                <span class="nk-muted">{ft("tables.currency.empty")}</span>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
     {/if}
+  </div>
+
+  <!-- SLIDE-OVER DRAWER 1: Field Manager (0px taken above table by default!) -->
+  {#if activeTable}
+    <SlideDrawer
+      bind:open={fieldsDrawerOpen}
+      title={ft("tables.fields_heading")}
+      subtitle={`${activeTable.name} · ${ft("tables.schema_version", { version: activeTable.schema_version })}`}
+      width="35rem"
+      testid="table-fields-panel"
+      closeLabel={ft("tables.close_btn")}
+    >
+      <div class="nk-tbl-drawer-stack">
+        {#if canWrite}
+          <div class="nk-tbl-drawer-card">
+            <form
+              class="nk-tbl-add-field-grid"
+              onsubmit={handleAddField}
+              data-testid="add-field-form"
+            >
+              <input
+                class="nk-input"
+                type="text"
+                aria-label={ft("tables.field_name_placeholder")}
+                placeholder={ft("tables.field_name_placeholder")}
+                data-testid="new-field-name-input"
+                bind:value={newFieldName}
+              />
+              <select
+                class="nk-input"
+                aria-label={ft("tables.fields_heading")}
+                data-testid="new-field-type-select"
+                bind:value={newFieldType}
+              >
+                <option value="text">{ft("tables.type.text")}</option>
+                <option value="url">{ft("tables.type.url")}</option>
+                <option value="email">{ft("tables.type.email")}</option>
+                <option value="phone">{ft("tables.type.phone")}</option>
+                <option value="integer">{ft("tables.type.integer")}</option>
+                <option value="decimal">{ft("tables.type.decimal")}</option>
+                <option value="currency">{ft("tables.type.currency")}</option>
+                <option value="percent">{ft("tables.type.percent")}</option>
+                <option value="date">{ft("tables.type.date")}</option>
+                <option value="datetime">{ft("tables.type.datetime")}</option>
+                <option value="duration">{ft("tables.type.duration")}</option>
+                <option value="status">{ft("tables.type.status")}</option>
+                <option value="single_select">{ft("tables.type.single_select")}</option>
+                <option value="multi_select">{ft("tables.type.multi_select")}</option>
+                <option value="checkbox">{ft("tables.type.checkbox")}</option>
+                <option value="member">{ft("tables.type.member")}</option>
+                <option value="agent">{ft("tables.type.agent")}</option>
+                <option value="task">{ft("tables.type.task")}</option>
+                <option value="document">{ft("tables.type.document")}</option>
+                <option value="attachment">{ft("tables.type.attachment")}</option>
+                <option value="auto_number">{ft("tables.type.auto_number")}</option>
+                <option value="created_at">{ft("tables.type.created_at")}</option>
+                <option value="created_by">{ft("tables.type.created_by")}</option>
+                <option value="updated_at">{ft("tables.type.updated_at")}</option>
+                <option value="updated_by">{ft("tables.type.updated_by")}</option>
+                <option value="formula">{ft("tables.type.formula")}</option>
+                <option value="ai_fill">{t("ai.autofill.field_type_label")}</option>
+              </select>
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || !newFieldName.trim()}
+                data-testid="add-field-btn"
+              >
+                {ft("tables.field_add_btn")}
+              </button>
+
+              {#if newFieldType === "text"}
+                <label class="nk-row nk-tbl-full-span" style="gap: 0.35rem; font-size: 0.84rem;">
+                  <input type="checkbox" data-testid="field-cfg-multiline" bind:checked={newFieldMultiline} />
+                  <span>{ft("tables.field.cfg.multiline")}</span>
+                </label>
+              {/if}
+              {#if newFieldType === "decimal" || newFieldType === "currency" || newFieldType === "percent"}
+                <div class="nk-row nk-tbl-full-span" style="gap: 0.4rem; flex-wrap: wrap;">
+                  <input
+                    class="nk-input"
+                    style="max-width: 6rem;"
+                    type="number"
+                    min="0"
+                    max="12"
+                    aria-label={ft("tables.field.cfg.scale")}
+                    placeholder={ft("tables.field.cfg.scale")}
+                    data-testid="field-cfg-scale"
+                    bind:value={newFieldScale}
+                  />
+                  <select
+                    class="nk-input"
+                    style="max-width: 9rem;"
+                    aria-label={ft("tables.field.cfg.rounding")}
+                    data-testid="field-cfg-rounding"
+                    bind:value={newFieldRounding}
+                  >
+                    {#each ROUNDING_MODES as mode (mode)}
+                      <option value={mode}>{ft(`tables.field.rounding.${mode}`)}</option>
+                    {/each}
+                  </select>
+                  {#if newFieldType === "currency"}
+                    <select
+                      class="nk-input"
+                      style="max-width: 6.5rem;"
+                      aria-label={ft("tables.field.cfg.currency")}
+                      data-testid="field-cfg-currency"
+                      bind:value={newFieldDefaultCurrency}
+                    >
+                      {#each CURRENCY_CODES as code (code)}
+                        <option value={code}>{code}</option>
+                      {/each}
+                    </select>
+                  {/if}
+                </div>
+              {/if}
+              {#if isSelectFieldType(newFieldType)}
+                <input
+                  class="nk-input nk-tbl-full-span"
+                  type="text"
+                  aria-label={ft("tables.field.cfg.options_placeholder")}
+                  placeholder={ft("tables.field.cfg.options_placeholder")}
+                  data-testid="field-cfg-options"
+                  bind:value={newFieldOptionsInput}
+                />
+              {/if}
+              {#if newFieldType === "auto_number"}
+                <input
+                  class="nk-input nk-tbl-full-span"
+                  type="text"
+                  aria-label={ft("tables.field.auto_prefix")}
+                  placeholder={ft("tables.field.auto_prefix")}
+                  data-testid="field-cfg-auto-prefix"
+                  bind:value={newFieldAutoPrefix}
+                />
+              {/if}
+            </form>
+
+            <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; margin-top: 0.65rem; padding-top: 0.6rem; border-top: 1px solid var(--nk-hairline, var(--nk-border));">
+              <button
+                type="button"
+                class="nk-btn-ghost nk-tbl-sm-btn"
+                disabled={busy || tables.length === 0}
+                aria-expanded={relationFormOpen}
+                data-testid="table-add-relation-btn"
+                onclick={toggleRelationForm}
+              >
+                <Icon name="link" size={13} />
+                <span>{relationFormOpen ? ft("tables.relation.close_btn") : ft("tables.relation.add_btn")}</span>
+              </button>
+              <button
+                type="button"
+                class="nk-btn-ghost nk-tbl-sm-btn"
+                disabled={busy}
+                aria-expanded={derivedFormOpen}
+                data-testid="table-add-derived-btn"
+                onclick={toggleDerivedForm}
+              >
+                <Icon name="hash" size={13} />
+                <span>{derivedFormOpen ? ft("tables.derived.close_btn") : ft("tables.derived.add_btn")}</span>
+              </button>
+              <button
+                type="button"
+                class="nk-btn-ghost nk-tbl-sm-btn"
+                disabled={busy}
+                aria-expanded={formulaFormOpen}
+                data-testid="table-add-formula-btn"
+                onclick={toggleFormulaForm}
+              >
+                <Icon name="code" size={13} />
+                <span>{formulaFormOpen ? ft("tables.formula.close_form_btn") : ft("tables.formula.add_btn")}</span>
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        {#if canWrite && relationFormOpen}
+          <form class="nk-tbl-drawer-card" onsubmit={handleCreateRelation} data-testid="relation-create-form">
+            <div class="nk-tbl-drawer-sec-title">{ft("tables.relation.heading")}</div>
+            <div class="nk-tbl-form-grid">
+              <label class="nk-tbl-field">
+                <span>{ft("tables.relation.name_label")}</span>
+                <input class="nk-input" type="text" placeholder={ft("tables.relation.name_placeholder")} data-testid="relation-name-input" bind:value={relationName} />
+              </label>
+              <label class="nk-tbl-field">
+                <span>{ft("tables.relation.target_table_label")}</span>
+                <select class="nk-input" data-testid="relation-target-table-select" bind:value={relationTargetTableUid}>
+                  <option value="">{ft("tables.relation.target_table_placeholder")}</option>
+                  {#each tables as targetTbl (targetTbl.table_uid)}
+                    <option value={targetTbl.table_uid}>{targetTbl.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="nk-tbl-field">
+                <span>{ft("tables.relation.cardinality_label")}</span>
+                <select class="nk-input" data-testid="relation-cardinality-select" bind:value={relationCardinality}>
+                  {#each RELATION_CARDINALITIES as card (card)}
+                    <option value={card}>{ft(`tables.relation.cardinality.${card}`)}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <div class="nk-row" style="flex-wrap: wrap; gap: 0.65rem; margin: 0.5rem 0;">
+              <label class="nk-row" style="gap: 0.35rem; font-size: 0.84rem;">
+                <input type="checkbox" data-testid="relation-bidirectional-checkbox" bind:checked={relationBidirectional} />
+                <span>{ft("tables.relation.bidirectional_label")}</span>
+              </label>
+              {#if relationBidirectional}
+                <input class="nk-input" style="max-width: 14rem;" type="text" aria-label={ft("tables.relation.reverse_name_label")} placeholder={ft("tables.relation.reverse_name_placeholder")} data-testid="relation-reverse-name-input" bind:value={relationReverseName} />
+              {/if}
+            </div>
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button type="submit" class="nk-button nk-button-primary" disabled={busy || !relationName.trim() || !relationTargetTableUid} data-testid="relation-create-submit-btn">
+                {ft("tables.relation.submit_btn")}
+              </button>
+              <button type="button" class="nk-btn-ghost" disabled={busy} onclick={toggleRelationForm}>
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        {#if canWrite && derivedFormOpen}
+          <form class="nk-tbl-drawer-card" onsubmit={handleCreateDerivedField} data-testid="derived-field-form">
+            <div class="nk-tbl-drawer-sec-title">{ft("tables.derived.heading")}</div>
+            {#if activeRelationFields.length === 0}
+              <p class="nk-muted" style="margin: 0 0 0.5rem 0; font-size: 0.84rem;" data-testid="derived-no-relations-hint">
+                {ft("tables.derived.no_relations_hint")}
+              </p>
+            {:else}
+              <div class="nk-tbl-form-grid">
+                <label class="nk-tbl-field">
+                  <span>{ft("tables.derived.kind_label")}</span>
+                  <select class="nk-input" data-testid="derived-kind-select" bind:value={derivedKind}>
+                    <option value="lookup">{ft("tables.derived.kind.lookup")}</option>
+                    <option value="rollup">{ft("tables.derived.kind.rollup")}</option>
+                  </select>
+                </label>
+                <label class="nk-tbl-field">
+                  <span>{ft("tables.derived.name_label")}</span>
+                  <input class="nk-input" type="text" placeholder={ft("tables.derived.name_placeholder")} data-testid="derived-name-input" bind:value={derivedName} />
+                </label>
+                <label class="nk-tbl-field">
+                  <span>{ft("tables.derived.relation_label")}</span>
+                  <select class="nk-input" data-testid="derived-relation-select" value={derivedRelationFieldUid} onchange={handleDerivedRelationChange}>
+                    <option value="">{ft("tables.derived.relation_placeholder")}</option>
+                    {#each activeRelationFields as relField (relField.field_uid)}
+                      <option value={relField.field_uid}>{relField.name}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="nk-tbl-field">
+                  <span>{ft("tables.derived.target_field_label")}</span>
+                  <select class="nk-input" disabled={derivedTargetLoading || !derivedRelationFieldUid} data-testid="derived-target-field-select" bind:value={derivedTargetFieldUid}>
+                    <option value="">
+                      {derivedTargetLoading ? ft("tables.derived.target_fields_loading") : ft("tables.derived.target_field_placeholder")}
+                    </option>
+                    {#each derivedTargetFields as tgtField (tgtField.field_uid)}
+                      <option value={tgtField.field_uid}>{tgtField.name}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if derivedKind === "rollup"}
+                  <label class="nk-tbl-field">
+                    <span>{ft("tables.derived.rollup_op_label")}</span>
+                    <select class="nk-input" data-testid="derived-rollup-op-select" bind:value={derivedRollupOp}>
+                      {#each ROLLUP_OPS as op (op)}
+                        <option value={op}>{ft(`tables.derived.op.${op}`)}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+              </div>
+            {/if}
+            <div class="nk-row" style="gap: 0.45rem; margin-top: 0.55rem;">
+              <button type="submit" class="nk-button nk-button-primary" disabled={busy || derivedTargetLoading || !derivedName.trim() || !derivedRelationFieldUid || !derivedTargetFieldUid} data-testid="derived-create-submit-btn">
+                {ft("tables.derived.submit_btn")}
+              </button>
+              <button type="button" class="nk-btn-ghost" disabled={busy} onclick={toggleDerivedForm}>
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        {#if canWrite && formulaFormOpen}
+          <form class="nk-tbl-drawer-card" onsubmit={handleCreateFormulaField} data-testid="formula-create-form">
+            <div class="nk-tbl-drawer-sec-title">{ft("tables.formula.create_heading")}</div>
+            <label class="nk-tbl-field">
+              <span>{ft("tables.formula.create_name_label")}</span>
+              <input class="nk-input" type="text" placeholder={ft("tables.formula.create_name_placeholder")} data-testid="formula-create-name-input" bind:value={formulaNewFieldName} />
+            </label>
+            <div class="nk-row" style="gap: 0.45rem; margin-top: 0.55rem;">
+              <button type="submit" class="nk-button nk-button-primary" disabled={busy || !formulaNewFieldName.trim()} data-testid="formula-create-submit-btn">
+                {ft("tables.formula.create_submit_btn")}
+              </button>
+              <button type="button" class="nk-btn-ghost" disabled={busy} onclick={toggleFormulaForm}>
+                {ft("tables.field_cancel_btn")}
+              </button>
+            </div>
+          </form>
+        {/if}
+
+        <ul class="nk-tbl-field-list" data-testid="field-list">
+          {#each activeTable.fields as field, idx (field.field_uid)}
+            <li class="nk-tbl-field-item" data-testid={`field-row-${field.field_uid}`}>
+              <div class="nk-tbl-field-item-head">
+                <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap; min-width: 0;">
+                  {#if renamingFieldUid === field.field_uid}
+                    <input
+                      class="nk-input"
+                      style="max-width: 11rem; padding: 0.25rem 0.5rem;"
+                      type="text"
+                      aria-label={ft("tables.field_rename_btn")}
+                      data-testid={`rename-field-input-${field.field_uid}`}
+                      bind:value={renameFieldDraft}
+                    />
+                    <button
+                      type="button"
+                      class="nk-button nk-button-primary nk-tbl-sm-btn"
+                      disabled={busy}
+                      data-testid={`save-rename-field-${field.field_uid}`}
+                      onclick={() => void saveRenameField(field.field_uid)}
+                    >
+                      {ft("tables.field_save_btn")}
+                    </button>
+                    <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" onclick={() => (renamingFieldUid = null)}>
+                      {ft("tables.field_cancel_btn")}
+                    </button>
+                  {:else}
+                    <strong class="nk-tbl-field-name" data-testid={`field-name-${field.field_uid}`}>{field.name}</strong>
+                    <span class="nk-badge nk-badge--muted">{fieldTypeLabel(field.field_type)}</span>
+                    {#if field.is_primary}
+                      <span class="nk-badge nk-badge--accent" data-testid={`field-list-primary-badge-${field.field_uid}`}>
+                        {ft("tables.field.primary_badge")}
+                      </span>
+                    {/if}
+                    {#if field.is_required}
+                      <span class="nk-badge nk-badge--muted">{ft("tables.field.required")}</span>
+                    {/if}
+                    {#if field.is_unique}
+                      <span class="nk-badge nk-badge--muted">{ft("tables.field.unique")}</span>
+                    {/if}
+                    {#if isSensitiveField(field)}
+                      <span class="nk-badge nk-badge--warn" data-testid={`field-list-sensitive-badge-${field.field_uid}`}>
+                        {ft("tables.sensitive.badge")}
+                      </span>
+                    {/if}
+                  {/if}
+                </div>
+
+                {#if canWrite && renamingFieldUid !== field.field_uid}
+                  <div class="nk-row" style="gap: 0.2rem; flex-wrap: wrap;">
+                    {#if field.field_type === "formula"}
+                      <button
+                        type="button"
+                        class="nk-button nk-button-primary nk-tbl-sm-btn"
+                        disabled={busy}
+                        data-testid={`field-edit-formula-${field.field_uid}`}
+                        onclick={() => openFormulaEditor(field)}
+                      >
+                        {ft("tables.formula.edit_btn")}
+                      </button>
+                    {/if}
+                    {#if isSelectFieldType(field.field_type)}
+                      <button
+                        type="button"
+                        class="nk-btn-ghost nk-tbl-sm-btn"
+                        disabled={busy}
+                        data-testid={`manage-options-btn-${field.field_uid}`}
+                        onclick={() => toggleOptionManager(field.field_uid)}
+                      >
+                        {managingOptionsFieldUid === field.field_uid ? ft("tables.options.close_btn") : ft("tables.options.manage_btn")}
+                      </button>
+                    {/if}
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-sm-btn"
+                      disabled={busy}
+                      data-testid={`field-settings-btn-${field.field_uid}`}
+                      onclick={() => toggleFieldSettings(field)}
+                    >
+                      {settingsFieldUid === field.field_uid ? ft("tables.field.settings_close_btn") : ft("tables.field.settings_btn")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-sm-btn"
+                      disabled={busy}
+                      data-testid={`rename-field-btn-${field.field_uid}`}
+                      onclick={() => startRenameField(field)}
+                    >
+                      {ft("tables.field_rename_btn")}
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-icon-btn nk-icon-btn--sm"
+                      disabled={busy || idx === 0}
+                      aria-label={ft("tables.field_move_left")}
+                      title={ft("tables.field_move_left")}
+                      data-testid={`move-left-field-${field.field_uid}`}
+                      onclick={() => void moveField(idx, -1)}
+                    >
+                      <Icon name="chevron-up" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-icon-btn nk-icon-btn--sm"
+                      disabled={busy || idx === activeTable.fields.length - 1}
+                      aria-label={ft("tables.field_move_right")}
+                      title={ft("tables.field_move_right")}
+                      data-testid={`move-right-field-${field.field_uid}`}
+                      onclick={() => void moveField(idx, 1)}
+                    >
+                      <Icon name="chevron-down" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-btn-ghost nk-tbl-sm-btn"
+                      disabled={busy}
+                      data-testid={`toggle-index-field-${field.field_uid}`}
+                      onclick={() => void toggleFieldIndex(field)}
+                    >
+                      {field.is_indexed ? ft("tables.field_indexed_on") : ft("tables.field_indexed_off")}
+                    </button>
+                  </div>
+                {/if}
+              </div>
+
+              {#if canWrite && settingsFieldUid === field.field_uid}
+                <div class="nk-tbl-field-subpanel" data-testid={`field-settings-panel-${field.field_uid}`}>
+                  <div class="nk-tbl-drawer-sec-title">{ft("tables.field.settings_heading")}</div>
+                  <div class="nk-tbl-form-grid">
+                    <label class="nk-tbl-field">
+                      <span>{ft("tables.field.description")}</span>
+                      <input class="nk-input" type="text" placeholder={ft("tables.field.description_placeholder")} data-testid={`field-desc-input-${field.field_uid}`} bind:value={settingsDescDraft} />
+                    </label>
+                    <label class="nk-tbl-field">
+                      <span>{ft("tables.field.default_value")}</span>
+                      <input class="nk-input" type="text" placeholder={ft("tables.field.default_value_placeholder")} data-testid={`field-default-input-${field.field_uid}`} bind:value={settingsDefaultDraft} />
+                    </label>
+                  </div>
+                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.75rem; font-size: 0.84rem;">
+                    <label class="nk-row" style="gap: 0.3rem;">
+                      <input type="checkbox" data-testid={`field-required-toggle-${field.field_uid}`} bind:checked={settingsRequiredDraft} />
+                      <span>{ft("tables.field.required")}</span>
+                    </label>
+                    <label class="nk-row" style="gap: 0.3rem;">
+                      <input type="checkbox" data-testid={`field-unique-toggle-${field.field_uid}`} bind:checked={settingsUniqueDraft} />
+                      <span>{ft("tables.field.unique")}</span>
+                    </label>
+                  </div>
+
+                  {#if isProjectAdmin}
+                    <div class="nk-tbl-subbox" data-testid={`field-sensitive-section-${field.field_uid}`}>
+                      <div class="nk-tbl-drawer-sec-title">{ft("tables.sensitive.heading")}</div>
+                      <label class="nk-row" style="gap: 0.35rem; font-size: 0.84rem;">
+                        <input type="checkbox" data-testid={`field-sensitive-toggle-${field.field_uid}`} bind:checked={settingsSensitiveEnabled} />
+                        <span>{ft("tables.sensitive.enable_toggle")}</span>
+                      </label>
+                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.65rem; font-size: 0.82rem;">
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-editor-view-${field.field_uid}`} bind:checked={settingsAllowEditorView} />
+                          <span>{ft("tables.sensitive.allow_editor_view")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-viewer-view-${field.field_uid}`} bind:checked={settingsAllowViewerView} />
+                          <span>{ft("tables.sensitive.allow_viewer_view")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-editor-edit-${field.field_uid}`} bind:checked={settingsAllowEditorEdit} />
+                          <span>{ft("tables.sensitive.allow_editor_edit")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-outbound-${field.field_uid}`} bind:checked={settingsAllowOutbound} />
+                          <span>{ft("tables.sensitive.allow_outbound")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-model-${field.field_uid}`} bind:checked={settingsAllowModel} />
+                          <span>{ft("tables.sensitive.allow_model")}</span>
+                        </label>
+                        <label class="nk-row" style="gap: 0.25rem;">
+                          <input type="checkbox" disabled={!settingsSensitiveEnabled} data-testid={`field-sensitive-agent-${field.field_uid}`} bind:checked={settingsAllowAgent} />
+                          <span>{ft("tables.sensitive.allow_agent")}</span>
+                        </label>
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem;">
+                    <button type="button" class="nk-button nk-button-primary nk-tbl-sm-btn" disabled={busy} data-testid={`field-save-settings-btn-${field.field_uid}`} onclick={() => void saveFieldSettings(field)}>
+                      {ft("tables.field.save_settings_btn")}
+                    </button>
+                    {#if !field.is_primary}
+                      <button type="button" class="nk-button nk-tbl-sm-btn" disabled={busy} data-testid={`field-set-primary-btn-${field.field_uid}`} onclick={() => void handleSetPrimaryField(field.field_uid)}>
+                        {ft("tables.field.set_primary_btn")}
+                      </button>
+                    {/if}
+                  </div>
+
+                  {#if !isSystemReadonlyField(field.field_type) && field.field_type !== "relation" && !isDerivedField(field.field_type)}
+                    <div class="nk-tbl-subbox">
+                      <div class="nk-tbl-drawer-sec-title">{ft("tables.field.convert_heading")}</div>
+                      <div class="nk-row" style="flex-wrap: wrap; gap: 0.45rem; align-items: center;">
+                        <select
+                          class="nk-input"
+                          style="max-width: 10rem;"
+                          aria-label={ft("tables.field.convert_target_label")}
+                          data-testid={`field-convert-type-${field.field_uid}`}
+                          bind:value={convertTargetType}
+                          onchange={() => {
+                            convertPreview = null;
+                            convertPreviewFieldUid = null;
+                          }}
+                        >
+                          {#each CONVERTIBLE_FIELD_TYPES as ftype (ftype)}
+                            <option value={ftype}>{fieldTypeLabel(ftype)}</option>
+                          {/each}
+                        </select>
+                        <button type="button" class="nk-button nk-tbl-sm-btn" disabled={busy} data-testid={`field-convert-preview-btn-${field.field_uid}`} onclick={() => void handlePreviewConvertField(field)}>
+                          {ft("tables.field.convert_preview_btn")}
+                        </button>
+                      </div>
+
+                      {#if convertPreview && convertPreviewFieldUid === field.field_uid}
+                        {@const previewOk = convertPreview.ok_count ?? convertPreview.success_count ?? 0}
+                        <div class="nk-tbl-subbox" role="region" aria-label={ft("tables.field.convert_heading")}>
+                          <div data-testid="field-convert-preview-summary">
+                            {ft("tables.field.convert_summary", {
+                              ok: previewOk,
+                              lossy: convertPreview.lossy_count ?? 0,
+                              failed: convertPreview.failed_count ?? 0,
+                            })}
+                          </div>
+                          {#if convertPreview.samples && convertPreview.samples.length > 0}
+                            <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.82rem;">
+                              {#each convertPreview.samples as samp (samp.record_uid)}
+                                <li>
+                                  <span>{editCellValue(samp.old_value)}</span>
+                                  <span> → </span>
+                                  <span>{samp.new_value !== undefined && samp.new_value !== null ? editCellValue(samp.new_value) : editCellValue(samp.old_value)}</span>
+                                  <span class="nk-muted"> ({convertSampleStatusLabel(samp.status)})</span>
+                                </li>
+                              {/each}
+                            </ul>
+                          {/if}
+                          <div class="nk-row" style="gap: 0.4rem;">
+                            <button type="button" class="nk-button nk-button-primary nk-tbl-sm-btn" disabled={busy} data-testid={`field-convert-confirm-btn-${field.field_uid}`} onclick={() => void handleConfirmConvertField(field)}>
+                              {ft("tables.field.convert_confirm_btn")}
+                            </button>
+                            <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} onclick={() => { convertPreview = null; convertPreviewFieldUid = null; }}>
+                              {ft("tables.field_cancel_btn")}
+                            </button>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+
+                  {#if !field.is_primary}
+                    <div class="nk-tbl-subbox">
+                      <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled={busy} data-testid={`field-delete-btn-${field.field_uid}`} onclick={() => void handleStartDeleteField(field)}>
+                        {ft("tables.field.delete_btn")}
+                      </button>
+
+                      {#if pendingDeleteField && pendingDeleteField.field_uid === field.field_uid}
+                        {@const replaceCandidates = getDeleteReplacementCandidates(pendingDeleteField, activeTable.fields)}
+                        {@const requiresReplacement = pendingDeleteField.dependencies.length > 0 || pendingDeleteField.can_delete_directly === false}
+                        <div class="nk-tbl-subbox" role="region" aria-label={ft("tables.field.delete_preview_title")} data-testid="field-delete-preview-panel">
+                          <div style="font-weight: 600;">{ft("tables.field.delete_preview_title")}</div>
+                          <div data-testid="field-delete-impact-records">
+                            {ft("tables.field.delete_impact_records", { count: pendingDeleteField.non_empty_record_count })}
+                          </div>
+                          <div data-testid="field-delete-impact-deps">
+                            {ft("tables.field.delete_impact_deps", { count: pendingDeleteField.dependencies.length })}
+                          </div>
+                          {#if pendingDeleteField.dependencies.length > 0}
+                            <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.25rem;" data-testid="field-delete-deps-list">
+                              {#each pendingDeleteField.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
+                                <li data-dep-kind={dep.consumer_kind} data-dep-uid={dep.consumer_uid} data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}>
+                                  <span class="nk-tbl-dep-chip">{formatDepConsumerKind(dep.consumer_kind)}</span>
+                                  <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
+                                  {#if dep.detail}<span class="nk-muted"> ({dep.detail})</span>{/if}
+                                </li>
+                              {/each}
+                            </ul>
+                          {/if}
+                          {#if requiresReplacement && !deleteReplacementFieldUid}
+                            <div class="nk-tbl-warn-hint" data-testid="field-delete-replace-hint">
+                              {ft("tables.field.delete_replace_required_hint")}
+                            </div>
+                          {/if}
+                          <label class="nk-tbl-field">
+                            <span>{ft("tables.field.delete_replace_label")}</span>
+                            <select class="nk-input" data-testid="field-delete-replacement-select" bind:value={deleteReplacementFieldUid}>
+                              <option value="">{ft("tables.field.delete_replace_none")}</option>
+                              {#each replaceCandidates as cand (cand.field_uid)}
+                                <option value={cand.field_uid}>{cand.name}</option>
+                              {/each}
+                            </select>
+                          </label>
+                          <div class="nk-row" style="gap: 0.4rem;">
+                            <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled={busy || (requiresReplacement && !deleteReplacementFieldUid)} data-testid="field-delete-confirm-btn" onclick={() => void handleConfirmDeleteField()}>
+                              {requiresReplacement ? ft("tables.field.delete_replace_confirm_btn") : ft("tables.field.delete_confirm_btn")}
+                            </button>
+                            <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid="field-delete-cancel-btn" onclick={cancelDeleteField}>
+                              {ft("tables.field_cancel_btn")}
+                            </button>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+
+              {#if canWrite && managingOptionsFieldUid === field.field_uid && isSelectFieldType(field.field_type)}
+                {@const fieldOpts = getFieldOptions(field)}
+                <div class="nk-tbl-field-subpanel" data-testid={`field-options-panel-${field.field_uid}`}>
+                  <div class="nk-tbl-drawer-sec-title">{ft("tables.options.heading")}</div>
+                  {#if fieldOpts.length === 0}
+                    <div class="nk-muted" style="font-size: 0.84rem;">{ft("tables.options.empty")}</div>
+                  {:else}
+                    <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+                      {#each fieldOpts as opt (opt.id)}
+                        <div class="nk-row" style="justify-content: space-between; flex-wrap: wrap; gap: 0.35rem; padding: 0.3rem 0.5rem; border: 1px solid var(--nk-hairline, var(--nk-border)); border-radius: 6px;" data-testid={`option-row-${opt.id}`}>
+                          {#if renamingOptionKey === `${field.field_uid}:${opt.id}`}
+                            <div class="nk-row" style="gap: 0.3rem;">
+                              <input class="nk-input" style="max-width: 11rem;" type="text" aria-label={ft("tables.options.rename_btn")} data-testid={`rename-option-input-${opt.id}`} bind:value={renameOptionDraft} />
+                              <button type="button" class="nk-button nk-button-primary nk-tbl-sm-btn" disabled={busy || !renameOptionDraft.trim()} data-testid={`save-rename-option-${opt.id}`} onclick={() => void saveRenameOption(field.field_uid, opt.id)}>
+                                {ft("tables.field_save_btn")}
+                              </button>
+                              <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" onclick={() => (renamingOptionKey = null)}>
+                                {ft("tables.field_cancel_btn")}
+                              </button>
+                            </div>
+                          {:else}
+                            <div class="nk-row" style="gap: 0.4rem;">
+                              <span aria-hidden="true" style={`display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: ${opt.color || "#1d7f70"};`}></span>
+                              <span data-testid={`option-label-${opt.id}`}>{opt.label}</span>
+                            </div>
+                            <div class="nk-row" style="gap: 0.25rem;">
+                              <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid={`rename-option-btn-${opt.id}`} onclick={() => startRenameOption(field.field_uid, opt)}>
+                                {ft("tables.options.rename_btn")}
+                              </button>
+                              <button type="button" class="nk-btn-ghost nk-tbl-sm-btn nk-tbl-danger-text" disabled={busy} data-testid={`delete-option-btn-${opt.id}`} onclick={() => void startDeleteOptionImpact(field.field_uid, opt)}>
+                                {ft("tables.options.delete_merge_btn")}
+                              </button>
+                            </div>
+                          {/if}
+                        </div>
+                      {/each}
+                    </div>
+                  {/if}
+
+                  <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+                    <input class="nk-input" style="flex: 1;" type="text" aria-label={ft("tables.options.add_placeholder")} placeholder={ft("tables.options.add_placeholder")} data-testid={`add-option-input-${field.field_uid}`} bind:value={newOptionLabel} />
+                    <button type="button" class="nk-button nk-tbl-sm-btn" disabled={busy || !newOptionLabel.trim()} data-testid={`add-option-btn-${field.field_uid}`} onclick={() => void handleAddOption(field)}>
+                      {ft("tables.options.add_btn")}
+                    </button>
+                  </div>
+
+                  {#if pendingDeleteOption && pendingDeleteOption.field_uid === field.field_uid}
+                    {@const mergeCandidates = fieldOpts.filter((o) => o.id !== pendingDeleteOption!.option_id)}
+                    <div class="nk-tbl-subbox" role="region" aria-label={ft("tables.options.delete_merge_btn")} data-testid="option-impact-panel">
+                      <div>
+                        {ft("tables.options.impact_notice", { count: pendingDeleteOption.affected_record_count })}
+                        <span style="margin-left: 0.5rem;">
+                          {ft("tables.options.impact_count_label")}:
+                          <strong data-testid="option-impact-count">{pendingDeleteOption.affected_record_count}</strong>
+                        </span>
+                      </div>
+                      <label class="nk-tbl-field">
+                        <span>{ft("tables.options.merge_into")}</span>
+                        <select class="nk-input" data-testid="option-merge-target-select" bind:value={mergeTargetOptionId}>
+                          <option value="">{ft("tables.options.merge_clear")}</option>
+                          {#each mergeCandidates as target (target.id)}
+                            <option value={target.id}>{target.label}</option>
+                          {/each}
+                        </select>
+                      </label>
+                      <div class="nk-row" style="gap: 0.4rem;">
+                        <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled={busy} data-testid="confirm-delete-option-btn" onclick={() => void confirmDeleteOrMergeOption()}>
+                          {ft("tables.options.confirm_delete_btn")}
+                        </button>
+                        <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid="cancel-delete-option-btn" onclick={() => { pendingDeleteOption = null; mergeTargetOptionId = ""; }}>
+                          {ft("tables.field_cancel_btn")}
+                        </button>
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </SlideDrawer>
+  {/if}
+
+  <!-- SLIDE-OVER DRAWER 2: New / Edit Record Form -->
+  {#if activeTable}
+    <SlideDrawer
+      open={Boolean(creatingRecord || editingRecordUid)}
+      title={creatingRecord ? ft("tables.record_modal_title_new") : ft("tables.record_modal_title_edit")}
+      subtitle={activeTable.name}
+      width="30rem"
+      testid="record-editor-drawer"
+      closeLabel={ft("tables.close_btn")}
+      onClose={cancelRecordEditor}
+    >
+      <form class="nk-tbl-record-form" onsubmit={saveRecordEditor} data-testid="record-editor-form">
+        {#each activeTable.fields as field (field.field_uid)}
+          {#if editingRecordUid && editingRedactedFields[field.field_uid]}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input class="nk-input" type="text" disabled readonly data-testid={`record-redacted-${field.field_uid}`} value={ft("tables.sensitive.redacted")} />
+            </label>
+          {:else if isSystemReadonlyField(field.field_type) || field.field_type === "relation" || isDerivedField(field.field_type)}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input
+                class="nk-input"
+                type="text"
+                disabled
+                readonly
+                placeholder={field.field_type === "relation"
+                  ? ft("tables.relation.detail_hint")
+                  : field.field_type === "formula"
+                    ? ft("tables.formula.readonly_hint")
+                    : isDerivedField(field.field_type)
+                      ? ft("tables.derived.readonly_hint")
+                      : ft("tables.field.system_readonly")}
+                data-testid={`record-readonly-${field.field_uid}`}
+                value={field.field_type === "relation" ? "" : (recordDraft[field.field_uid] ?? "")}
+              />
+            </label>
+          {:else if isReferenceField(field.field_type)}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <select class="nk-input" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
+                <option value="">{ft("tables.ref.none")}</option>
+                {#each refCandidatesByKind[field.field_type] ?? [] as cand (cand.uid)}
+                  <option value={cand.uid}>{cand.label}</option>
+                {/each}
+              </select>
+            </label>
+          {:else if field.field_type === "currency"}
+            <div class="nk-tbl-field">
+              <span>{field.name}</span>
+              <div class="nk-row" style="gap: 0.35rem;">
+                <input class="nk-input" style="flex: 1; min-width: 0;" type="text" aria-label={`${field.name} ${ft("tables.currency.amount_label")}`} data-testid={`record-input-${field.field_uid}-amount`} bind:value={recordDraft[field.field_uid]} />
+                <select class="nk-input" style="max-width: 5.5rem;" aria-label={`${field.name} ${ft("tables.currency.code_label")}`} data-testid={`record-input-${field.field_uid}-currency`} bind:value={recordCurrencyDraft[field.field_uid]}>
+                  {#each CURRENCY_CODES as code (code)}
+                    <option value={code}>{code}</option>
+                  {/each}
+                </select>
+              </div>
+            </div>
+          {:else if field.field_type === "date"}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input class="nk-input" type="date" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+            </label>
+          {:else if field.field_type === "datetime"}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input class="nk-input" type="text" placeholder={ft("tables.datetime.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+            </label>
+          {:else if field.field_type === "duration"}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input class="nk-input" type="text" placeholder={ft("tables.duration.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+            </label>
+          {:else if field.field_type === "checkbox"}
+            <label class="nk-row" style="gap: 0.45rem; padding: 0.3rem 0;">
+              <input type="checkbox" data-testid={`record-input-${field.field_uid}`} bind:checked={recordBoolDraft[field.field_uid]} />
+              <span>{field.name}</span>
+            </label>
+          {:else if field.field_type === "status" || field.field_type === "single_select"}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <select class="nk-input" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
+                <option value="">{ft("tables.select.none")}</option>
+                {#each getFieldOptions(field) as opt (opt.id)}
+                  <option value={opt.id}>{opt.label}</option>
+                {/each}
+              </select>
+            </label>
+          {:else if field.field_type === "multi_select"}
+            <fieldset class="nk-tbl-fieldset">
+              <legend>{field.name}</legend>
+              <div class="nk-row" style="flex-wrap: wrap; gap: 0.55rem;">
+                {#each getFieldOptions(field) as opt (opt.id)}
+                  <label class="nk-row" style="gap: 0.25rem;">
+                    <input
+                      type="checkbox"
+                      data-testid={`record-multi-${field.field_uid}-${opt.id}`}
+                      checked={(recordMultiDraft[field.field_uid] ?? []).includes(opt.id)}
+                      onchange={(e) => toggleMultiSelectOption(field.field_uid, opt.id, e.currentTarget.checked)}
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {:else}
+            <label class="nk-tbl-field">
+              <span>{field.name}</span>
+              <input class="nk-input" type="text" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+            </label>
+          {/if}
+        {/each}
+
+        <div class="nk-tbl-drawer-foot">
+          <button type="button" class="nk-btn-ghost" data-testid="cancel-record-btn" onclick={cancelRecordEditor}>
+            {ft("tables.field_cancel_btn")}
+          </button>
+          <button type="submit" class="nk-button nk-button-primary" disabled={busy} data-testid="save-record-btn">
+            {ft("tables.record_save_btn")}
+          </button>
+        </div>
+      </form>
+    </SlideDrawer>
+  {/if}
+
+  <!-- SLIDE-OVER DRAWER 3: Schema Edit Lock (on-demand via "⋯" menu or lock pill) -->
+  {#if activeTable && canWrite}
+    <SlideDrawer
+      bind:open={lockDrawerOpen}
+      title={ft("tables.lock_status_title")}
+      subtitle={`${activeTable.name} · ${ft("tables.schema_version", { version: activeTable.schema_version })}`}
+      width="24rem"
+      testid="schema-lease-bar"
+      closeLabel={ft("tables.close_btn")}
+    >
+      <div class="nk-tbl-drawer-stack">
+        {#if schemaLeaseToken && schemaLeaseTableUid === activeTable.table_uid}
+          <p class="nk-muted" style="margin: 0;" data-testid="schema-lease-self-badge">
+            {ft("tables.lease.schema_held_self")}
+          </p>
+          <button type="button" class="nk-button" disabled={busy} data-testid="release-schema-lease-btn" onclick={() => void releaseSchemaLease()}>
+            {ft("tables.lease.schema_release_btn")}
+          </button>
+        {:else if schemaLeaseSnapshot && schemaLeaseSnapshot.holder_uid !== userUid}
+          <p class="nk-muted" style="margin: 0;" data-testid="schema-lease-other-badge">
+            {ft("tables.lease.schema_held_other", { holder: schemaLeaseSnapshot.holder_uid })}
+          </p>
+          {#if isProjectAdmin}
+            <label class="nk-tbl-field">
+              <span>{ft("tables.lease.takeover_reason_placeholder")}</span>
+              <input class="nk-input" type="text" placeholder={ft("tables.lease.takeover_reason_placeholder")} data-testid="schema-takeover-reason-input" bind:value={takeoverReason} />
+            </label>
+            <button type="button" class="nk-button nk-button-danger" disabled={busy} data-testid="takeover-schema-lease-btn" onclick={() => void handleTakeoverSchemaLease()}>
+              {ft("tables.lease.takeover_btn")}
+            </button>
+          {/if}
+        {:else}
+          <button type="button" class="nk-button nk-button-primary" disabled={busy} data-testid="acquire-schema-lease-btn" onclick={() => void acquireSchemaLease()}>
+            {ft("tables.lease.schema_lock_btn")}
+          </button>
+        {/if}
+      </div>
+    </SlideDrawer>
+  {/if}
+
+  {#if activeTable && canWrite && formulaEditorField}
+    <FormulaEditorModal
+      open={true}
+      {ft}
+      {locale}
+      {projectUid}
+      tableUid={activeTable.table_uid}
+      field={formulaEditorField}
+      fields={activeTable.fields}
+      onSaved={handleFormulaSaved}
+      onClose={closeFormulaEditor}
+    />
   {/if}
 
   {#if activeTable && canWrite}
@@ -5594,6 +5569,502 @@
 {/if}
 
 <style>
+  .nk-tbl-workspace {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 196px);
+    padding: 0;
+    overflow: visible;
+  }
+
+  .nk-tbl-loading-sheet {
+    padding: 2rem;
+  }
+
+  .nk-tbl-topbar {
+    position: relative;
+    z-index: 30;
+    padding: 0.45rem 0.85rem;
+    min-height: 46px;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    gap: 0.5rem;
+  }
+
+  .nk-tbl-switcher-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: nowrap;
+  }
+
+  .nk-tbl-type-pills {
+    flex-shrink: 0;
+  }
+
+  .nk-tbl-tabs-rail {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    overflow-x: auto;
+    min-width: 0;
+    scrollbar-width: none;
+  }
+
+  .nk-tbl-tabs-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nk-tbl-wb-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  .nk-tbl-sheet-tab {
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--nk-text-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-tbl-sheet-tab:hover {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
+  }
+
+  .nk-tbl-sheet-tab.is-active {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+    font-weight: 600;
+  }
+
+  .nk-tbl-sheet-tab-name {
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .nk-tbl-sheet-tab-count {
+    font-size: 0.74rem;
+    opacity: 0.72;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nk-tbl-new-trigger {
+    flex-shrink: 0;
+    padding: 0.28rem 0.55rem;
+    font-size: 0.82rem;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-topbar-actions {
+    flex-shrink: 0;
+    gap: 0.35rem;
+  }
+
+  .nk-tbl-primary-cta {
+    padding: 0.34rem 0.75rem;
+    font-size: 0.83rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .nk-tbl-lock-chip {
+    cursor: pointer;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-viewbar {
+    position: relative;
+    z-index: 20;
+    padding: 0.35rem 0.95rem;
+    min-height: 40px;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+    gap: 0.5rem;
+  }
+
+  .nk-tbl-viewbar-left,
+  .nk-tbl-viewbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-tbl-vsep {
+    width: 1px;
+    height: 16px;
+    background: var(--nk-hairline, var(--nk-border));
+    margin: 0 0.1rem;
+  }
+
+  .nk-tbl-sub-btn {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.82rem;
+    gap: 0.3rem;
+  }
+
+  .nk-tbl-mini-count {
+    font-size: 0.72rem;
+    padding: 0 0.36rem;
+    border-radius: 999px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nk-tbl-create-pop,
+  .nk-tbl-tools-pop {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .nk-tbl-create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .nk-tbl-pop-divider {
+    height: 1px;
+    background: var(--nk-hairline, var(--nk-border));
+    margin: 0.1rem 0;
+  }
+
+  .nk-tbl-ai-create-btn {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.45rem;
+    padding: 0.42rem 0.55rem;
+    font-size: 0.84rem;
+    color: var(--nk-accent);
+  }
+
+  .nk-tbl-tools-row {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-tbl-tool-chip {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-tools-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .nk-tbl-tool-item {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.55rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 0.84rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .nk-tbl-tool-item:hover {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-tbl-tool-item.is-active {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+    font-weight: 550;
+  }
+
+  .nk-tbl-tool-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-tbl-tool-select {
+    width: auto;
+    max-width: 9.5rem;
+    padding: 0.24rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-tbl-banner {
+    margin: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: 0.45rem 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+  }
+
+  .nk-tbl-export-banner {
+    padding: 0.55rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+    font-size: 0.84rem;
+  }
+
+  .nk-tbl-ai-dock {
+    padding: 0.65rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-stage {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    background: transparent;
+  }
+
+  .nk-tbl-center-state {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 1.5rem;
+  }
+
+  .nk-tbl-view-pad {
+    padding: 0.95rem;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .nk-tbl-group-summary {
+    padding: 0.6rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-bucket {
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-bucket--nested {
+    margin-left: 1rem;
+    border-left: 3px solid var(--nk-accent);
+  }
+
+  .nk-tbl-classic-wrap {
+    overflow-x: auto;
+    flex: 1 1 auto;
+  }
+
+  .nk-tbl-classic {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .nk-tbl-classic th {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
+    font-weight: 600;
+    font-size: 0.8rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    white-space: nowrap;
+  }
+
+  .nk-tbl-classic td {
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-tbl-classic tbody tr:hover {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-tbl-currency-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.42rem 0.95rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nk-tbl-drawer-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .nk-tbl-drawer-card {
+    padding: 0.75rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 12px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-drawer-sec-title {
+    font-size: 0.84rem;
+    font-weight: 650;
+    margin-bottom: 0.45rem;
+    color: var(--nk-text);
+  }
+
+  .nk-tbl-add-field-grid {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .nk-tbl-full-span {
+    grid-column: 1 / -1;
+  }
+
+  .nk-tbl-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.55rem;
+  }
+
+  .nk-tbl-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-tbl-field-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .nk-tbl-field-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 12px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-field-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-tbl-field-name {
+    font-size: 0.88rem;
+  }
+
+  .nk-tbl-field-subpanel {
+    padding-top: 0.55rem;
+    border-top: 1px dashed var(--nk-hairline, var(--nk-border));
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .nk-tbl-subbox {
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .nk-tbl-record-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .nk-tbl-fieldset {
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 8px;
+    padding: 0.45rem 0.65rem;
+    margin: 0;
+  }
+
+  .nk-tbl-fieldset legend {
+    font-size: 0.82rem;
+    color: var(--nk-text-muted);
+    padding: 0 0.25rem;
+  }
+
+  .nk-tbl-drawer-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+    margin-top: 0.25rem;
+  }
+
+  .nk-tbl-sm-btn {
+    padding: 0.24rem 0.5rem;
+    font-size: 0.8rem;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-danger-text {
+    color: var(--nk-danger);
+  }
+
   .nk-tbl-dep-chip {
     display: inline-block;
     padding: 0.05rem 0.35rem;
@@ -5637,5 +6108,17 @@
     color: var(--nk-warning);
     font-size: 0.78rem;
     font-weight: 600;
+  }
+
+  .nk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 </style>

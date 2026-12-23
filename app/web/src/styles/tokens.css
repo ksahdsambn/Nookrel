@@ -1,7 +1,8 @@
 /*!
- * Nookrel Design Tokens & Base Styles — Dual-theme Liquid Glass.
- * Maps existing `--nk-*` variables onto `html[data-theme="dark|light"]`
- * so every view inherits the glass aesthetic seamlessly.
+ * Nookrel Design Tokens & Base Styles — Dual-theme iOS 26 Liquid Glass.
+ * Maps `--nk-*` variables onto `html[data-theme="dark|light"]` (Deep Obsidian dark default,
+ * Pearl Frost light) and upgrades shared layout primitives (`.nk-sheet`, `.nk-toolbar`,
+ * `.nk-pill-tabs`, `.nk-popover-card`, `.nk-badge`, etc.) to sweeping Liquid Glass surfaces.
  */
 
 :root {
@@ -11,8 +12,10 @@
   --nk-font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono",
     monospace;
+  --nk-radius-sm: 8px;
   --nk-radius: 12px;
   --nk-radius-lg: 18px;
+  --nk-radius-xl: 22px;
   --nk-radius-pill: 9999px;
   --nk-space-xs: 0.25rem;
   --nk-space-sm: 0.5rem;
@@ -25,12 +28,18 @@
    ───────────────────────────────────────────────────────── */
 :root,
 html[data-theme="dark"] {
+  --nk-canvas: #070b14;
   --nk-bg: #070b14;
+  --nk-sheet: rgba(15, 23, 42, 0.56);
   --nk-surface: rgba(15, 23, 42, 0.56);
   --nk-surface-elevated: rgba(18, 28, 48, 0.72);
   --nk-surface-subtle: rgba(255, 255, 255, 0.06);
-  --nk-surface-hover: rgba(255, 255, 255, 0.1);
+  --nk-surface-hover: rgba(255, 255, 255, 0.11);
+  --nk-paper-warm: rgba(255, 255, 255, 0.055);
+  --nk-paper-warm-border: rgba(255, 255, 255, 0.12);
   --nk-input-bg: rgba(9, 14, 26, 0.58);
+
+  --nk-hairline: rgba(255, 255, 255, 0.1);
   --nk-border: rgba(255, 255, 255, 0.14);
   --nk-border-subtle: rgba(255, 255, 255, 0.1);
   --nk-divider: rgba(255, 255, 255, 0.1);
@@ -38,8 +47,9 @@ html[data-theme="dark"] {
   --nk-text: #f1f5f9;
   --nk-text-muted: #a8b8d0;
 
-  /* Cyan accent tuned for dark-mode WCAG AA (≥ 8:1 on #070b14) */
+  /* Cyan→Teal aurora accent tuned for dark-mode WCAG AA (≥ 8:1 on #070b14) */
   --nk-accent: #38bdf8;
+  --nk-accent-bright: #2dd4bf;
   --nk-accent-hover: #7dd3fc;
   --nk-accent-text: #051322;
   --nk-accent-soft: rgba(56, 189, 248, 0.16);
@@ -61,6 +71,12 @@ html[data-theme="dark"] {
   --nk-warning-bg: rgba(120, 53, 15, 0.46);
   --nk-warning-border: rgba(251, 191, 36, 0.4);
 
+  --nk-shadow-xs: 0 4px 12px rgba(0, 0, 0, 0.24);
+  --nk-shadow-sm: 0 12px 30px rgba(0, 0, 0, 0.34);
+  --nk-shadow-pop: 0 20px 48px rgba(0, 0, 0, 0.62), 0 6px 16px rgba(0, 0, 0, 0.38);
+  --nk-shadow-drawer: -16px 0 48px rgba(0, 0, 0, 0.58);
+  --nk-scrim: rgba(2, 6, 14, 0.62);
+
   --nk-segmented-thumb-bg: rgba(255, 255, 255, 0.16);
   --nk-scrollbar-thumb: rgba(255, 255, 255, 0.18);
   --nk-scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
@@ -71,12 +87,18 @@ html[data-theme="dark"] {
    LIGHT — Pearl Frost
    ───────────────────────────────────────────────────────── */
 html[data-theme="light"] {
+  --nk-canvas: #eef2f9;
   --nk-bg: #eef2f9;
+  --nk-sheet: rgba(255, 255, 255, 0.66);
   --nk-surface: rgba(255, 255, 255, 0.66);
   --nk-surface-elevated: rgba(255, 255, 255, 0.84);
   --nk-surface-subtle: rgba(15, 23, 42, 0.055);
-  --nk-surface-hover: rgba(15, 23, 42, 0.085);
+  --nk-surface-hover: rgba(15, 23, 42, 0.09);
+  --nk-paper-warm: rgba(255, 252, 245, 0.72);
+  --nk-paper-warm-border: rgba(15, 23, 42, 0.1);
   --nk-input-bg: rgba(255, 255, 255, 0.78);
+
+  --nk-hairline: rgba(15, 23, 42, 0.09);
   --nk-border: rgba(15, 23, 42, 0.14);
   --nk-border-subtle: rgba(15, 23, 42, 0.09);
   --nk-divider: rgba(15, 23, 42, 0.1);
@@ -84,8 +106,9 @@ html[data-theme="light"] {
   --nk-text: #0f172a;
   --nk-text-muted: #475569;
 
-  /* Darkened sky-blue accent for light-mode WCAG AA (≥ 5.3:1 on #eef2f9) */
+  /* Sky→Teal aurora accent tuned for light-mode WCAG AA (≥ 5.3:1 on #eef2f9) */
   --nk-accent: #0369a1;
+  --nk-accent-bright: #0d9488;
   --nk-accent-hover: #075985;
   --nk-accent-text: #ffffff;
   --nk-accent-soft: rgba(3, 105, 161, 0.12);
@@ -105,6 +128,12 @@ html[data-theme="light"] {
   --nk-warning: #92400e;
   --nk-warning-bg: rgba(254, 243, 199, 0.86);
   --nk-warning-border: rgba(217, 119, 6, 0.36);
+
+  --nk-shadow-xs: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --nk-shadow-sm: 0 10px 28px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --nk-shadow-pop: 0 16px 40px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --nk-shadow-drawer: -12px 0 40px rgba(15, 23, 42, 0.14);
+  --nk-scrim: rgba(15, 23, 42, 0.36);
 
   --nk-segmented-thumb-bg: rgba(255, 255, 255, 0.92);
   --nk-scrollbar-thumb: rgba(15, 23, 42, 0.18);
@@ -131,6 +160,7 @@ body {
   font-family: var(--nk-font-sans);
   background: var(--nk-bg);
   color: var(--nk-text);
+  font-size: 14px;
   line-height: 1.5;
   letter-spacing: -0.008em;
   font-variant-numeric: tabular-nums;
@@ -210,12 +240,13 @@ pre,
   justify-content: space-between;
   gap: var(--nk-space-md);
   padding: 0.65rem 1rem;
-  background: var(--nk-surface);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
   border: 1px solid var(--glass-border, var(--nk-border));
   border-radius: var(--nk-radius-lg);
   box-shadow:
     var(--glass-shadow, 0 10px 30px rgba(0, 0, 0, 0.2)),
-    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.25));
+    inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.25)),
+    inset 0 0 0 1px var(--glass-rim-hairline, rgba(255, 255, 255, 0.1));
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
   margin-bottom: var(--nk-space-lg);
@@ -225,7 +256,7 @@ pre,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -240,7 +271,7 @@ pre,
   text-decoration: none;
   color: var(--nk-text);
   font-weight: 500;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   white-space: nowrap;
   transition:
     color 180ms var(--ease-spring, ease),
@@ -255,6 +286,339 @@ pre,
   background: var(--nk-accent);
   color: var(--nk-accent-text);
   font-weight: 600;
+}
+
+/* ─────────────────────────────────────────────────────────
+   Sweeping Liquid Glass Primitives (Rule 2 & 3 Enforced)
+   ───────────────────────────────────────────────────────── */
+.nk-sheet {
+  position: relative;
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--nk-radius-xl, 22px);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline),
+    inset 0 -1px 0 var(--glass-rim-bottom);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Rule 3: prevent dead nested boxes when a sheet sits inside another glass surface */
+.nk-sheet .nk-sheet:not(.liquid-glass):not(.liquid-glass-menu),
+.liquid-glass .nk-sheet:not(.liquid-glass):not(.liquid-glass-menu) {
+  background: var(--nk-surface-subtle);
+  border-color: var(--nk-hairline);
+  border-radius: var(--nk-radius);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nk-paper-card {
+  position: relative;
+  border: 1px solid var(--glass-border, var(--nk-paper-warm-border));
+  border-radius: var(--nk-radius-lg);
+  background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline);
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  backdrop-filter: blur(12px) saturate(155%);
+  transition:
+    transform var(--glass-duration, 200ms) var(--ease-spring, ease),
+    box-shadow var(--glass-duration, 200ms) var(--ease-spring, ease),
+    background var(--glass-duration, 200ms) var(--ease-spring, ease),
+    border-color var(--glass-duration, 200ms) var(--ease-spring, ease);
+}
+
+.nk-paper-card:hover {
+  background: linear-gradient(180deg, var(--glass-tint-top-hover), var(--glass-tint-bottom-hover));
+  box-shadow:
+    var(--glass-shadow-hover),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline);
+  transform: translateY(-2px);
+}
+
+.nk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-height: 46px;
+  padding: 0.5rem 1rem;
+  background: transparent;
+  border-bottom: 1px solid var(--nk-hairline);
+}
+
+.nk-subtoolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  min-height: 40px;
+  padding: 0.38rem 1rem;
+  background: transparent;
+  border-bottom: 1px solid var(--nk-hairline);
+}
+
+.nk-toolbar-left,
+.nk-toolbar-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.nk-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--nk-radius-pill);
+  background: transparent;
+  color: var(--nk-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background 160ms var(--ease-spring, ease),
+    color 160ms var(--ease-spring, ease),
+    transform 120ms var(--ease-spring, ease);
+}
+
+.nk-icon-btn--sm {
+  width: 1.78rem;
+  height: 1.78rem;
+}
+
+.nk-icon-btn:hover:not(:disabled) {
+  background: var(--nk-surface-hover);
+  color: var(--nk-text);
+}
+
+.nk-icon-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.nk-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.nk-icon-btn.is-active,
+.nk-icon-btn[aria-pressed="true"] {
+  background: var(--nk-accent-soft);
+  color: var(--nk-accent);
+}
+
+.nk-btn-ghost {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.72rem;
+  border: 1px solid transparent;
+  border-radius: var(--nk-radius-pill);
+  background: transparent;
+  color: var(--nk-text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-spring, ease),
+    color 160ms var(--ease-spring, ease),
+    transform 120ms var(--ease-spring, ease);
+}
+
+.nk-btn-ghost:hover:not(:disabled) {
+  background: var(--nk-surface-hover);
+  color: var(--nk-text);
+}
+
+.nk-btn-ghost:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nk-btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nk-btn-ghost.is-active,
+.nk-btn-ghost[aria-pressed="true"] {
+  background: var(--nk-accent-soft);
+  color: var(--nk-accent);
+  font-weight: 600;
+}
+
+.nk-pill-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nk-pill-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.nk-pill-tab {
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.36rem 0.78rem;
+  border: none;
+  border-radius: var(--nk-radius-pill);
+  background: transparent;
+  color: var(--nk-text-muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease-spring, ease),
+    color 160ms var(--ease-spring, ease);
+}
+
+.nk-pill-tab:hover {
+  color: var(--nk-text);
+  background: var(--nk-surface-hover);
+}
+
+.nk-pill-tab.is-active,
+.nk-pill-tab[aria-selected="true"],
+.nk-pill-tab[aria-current="page"] {
+  background: var(--nk-accent-soft);
+  color: var(--nk-accent);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nk-accent) 32%, transparent);
+}
+
+.nk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.14rem 0.56rem;
+  border: 1px solid var(--glass-border, var(--nk-hairline));
+  border-radius: var(--nk-radius-pill);
+  font-size: 0.74rem;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: var(--nk-surface-subtle);
+  color: var(--nk-text-muted);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.nk-badge--muted {
+  background: var(--nk-surface-subtle);
+  color: var(--nk-text-muted);
+}
+
+.nk-badge--accent {
+  background: var(--nk-accent-soft);
+  border-color: color-mix(in srgb, var(--nk-accent) 35%, transparent);
+  color: var(--nk-accent);
+}
+
+.nk-badge--success {
+  background: var(--nk-success-bg);
+  border-color: var(--nk-success-border);
+  color: var(--nk-success);
+}
+
+.nk-badge--warn {
+  background: var(--nk-warning-bg);
+  border-color: var(--nk-warning-border);
+  color: var(--nk-warning);
+}
+
+.nk-badge--danger {
+  background: var(--nk-danger-bg);
+  border-color: var(--nk-danger-border);
+  color: var(--nk-danger);
+}
+
+.nk-popover-card {
+  background: color-mix(
+    in srgb,
+    var(--glass-menu-surface, #0c1220) var(--glass-menu-alpha, 78%),
+    transparent
+  );
+  border: 1px solid var(--glass-border, var(--nk-border));
+  border-radius: var(--glass-radius, 16px);
+  box-shadow:
+    var(--glass-menu-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    inset 0 0 0 1px var(--glass-rim-hairline);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+  color: var(--nk-text);
+}
+
+.nk-ghost-input {
+  font: inherit;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--nk-radius-sm);
+  background: transparent;
+  color: var(--nk-text);
+  padding: 0.28rem 0.45rem;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.nk-ghost-input:hover:not(:disabled) {
+  background: var(--nk-surface-subtle);
+}
+
+.nk-ghost-input:focus {
+  outline: none;
+  background: var(--nk-input-bg);
+  border-color: var(--nk-accent);
+  box-shadow: 0 0 0 3px var(--nk-accent-soft);
+}
+
+.nk-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.7rem;
+  padding: 3rem 1.5rem;
+  color: var(--nk-text-muted);
+}
+
+.nk-empty-state-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--nk-text);
+}
+
+.nk-empty-state-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  max-width: 24rem;
+  color: var(--nk-text-muted);
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -275,7 +639,6 @@ pre,
   backdrop-filter: blur(14px) saturate(150%);
 }
 
-/* Avoid double-bordering when a card is explicitly paired with .liquid-glass */
 .nk-card.liquid-glass {
   background: linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
 }
@@ -286,7 +649,6 @@ pre,
     linear-gradient(180deg, var(--glass-tint-top), var(--glass-tint-bottom));
 }
 
-/* Prevent nested heavy box chrome inside glass panels (Rule 3) */
 .liquid-glass .nk-card:not(.liquid-glass):not(.liquid-glass-menu) {
   background: var(--nk-surface-subtle);
   border-color: var(--nk-divider);
@@ -312,7 +674,7 @@ pre,
 
 .nk-field label {
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: var(--nk-text);
 }
 
@@ -320,7 +682,7 @@ pre,
 select.nk-input,
 textarea.nk-input {
   font: inherit;
-  padding: 0.56rem 0.82rem;
+  padding: 0.52rem 0.78rem;
   border: 1px solid var(--nk-border);
   border-radius: var(--nk-radius);
   background: var(--nk-input-bg);
@@ -364,10 +726,10 @@ select.nk-input optgroup {
   gap: 0.4rem;
   font: inherit;
   font-weight: 500;
-  font-size: 0.9rem;
-  padding: 0.5rem 0.95rem;
+  font-size: 0.87rem;
+  padding: 0.46rem 0.9rem;
   border: 1px solid var(--nk-border);
-  border-radius: var(--nk-radius);
+  border-radius: var(--nk-radius-pill);
   background: var(--nk-surface-subtle);
   color: var(--nk-text);
   cursor: pointer;
@@ -391,7 +753,7 @@ select.nk-input optgroup {
 }
 
 .nk-button:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
@@ -448,7 +810,7 @@ select.nk-input optgroup {
    Alerts, Lists, Meta & Popovers
    ───────────────────────────────────────────────────────── */
 .nk-alert-error {
-  padding: 0.8rem 1rem;
+  padding: 0.75rem 1rem;
   border-radius: var(--nk-radius);
   background: var(--nk-danger-bg);
   color: var(--nk-danger);
@@ -459,7 +821,7 @@ select.nk-input optgroup {
 }
 
 .nk-alert-success {
-  padding: 0.8rem 1rem;
+  padding: 0.75rem 1rem;
   border-radius: var(--nk-radius);
   background: var(--nk-success-bg);
   color: var(--nk-success);
@@ -471,16 +833,16 @@ select.nk-input optgroup {
 
 .nk-muted {
   color: var(--nk-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .nk-mono {
   font-family: var(--nk-font-mono);
   background: var(--nk-surface-subtle);
-  padding: 0.5rem 0.65rem;
+  padding: 0.48rem 0.65rem;
   border-radius: var(--nk-radius);
   word-break: break-all;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 
 .nk-list {
@@ -498,7 +860,7 @@ select.nk-input optgroup {
   justify-content: space-between;
   align-items: center;
   gap: var(--nk-space-sm);
-  padding: 0.72rem 0.85rem;
+  padding: 0.68rem 0.85rem;
   border: 1px solid var(--nk-divider);
   border-radius: var(--nk-radius);
   background: var(--nk-surface-subtle);
@@ -509,9 +871,9 @@ select.nk-input optgroup {
   background: var(--nk-surface-hover);
 }
 
-/* Rule 3: list items inside glass panels use subtle hairline divider only */
 .liquid-glass .nk-list-item,
-.liquid-glass-menu .nk-list-item {
+.liquid-glass-menu .nk-list-item,
+.nk-sheet .nk-list-item {
   background: transparent;
   border-color: transparent;
   border-bottom-color: var(--nk-divider);
@@ -519,7 +881,8 @@ select.nk-input optgroup {
 }
 
 .liquid-glass .nk-list-item:hover,
-.liquid-glass-menu .nk-list-item:hover {
+.liquid-glass-menu .nk-list-item:hover,
+.nk-sheet .nk-list-item:hover {
   background: var(--nk-surface-subtle);
 }
 
@@ -528,8 +891,8 @@ select.nk-input optgroup {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-  margin-bottom: var(--nk-space-md);
-  font-size: 0.88rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.86rem;
   color: var(--nk-text-muted);
 }
 
@@ -567,13 +930,13 @@ select.nk-input optgroup {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.25rem;
-  height: 2.25rem;
+  min-width: 2.15rem;
+  height: 2.15rem;
   border-radius: 9999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
   color: #ffffff;
   font-weight: 700;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   cursor: pointer;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
   transition: transform 140ms var(--ease-spring, ease);
@@ -603,7 +966,7 @@ select.nk-input optgroup {
 .nk-home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nk-space-md);
+  gap: 1.05rem;
 }
 
 .nk-home-grid .span-full {
@@ -650,23 +1013,43 @@ select.nk-input optgroup {
   .nk-nav-link,
   .nk-input,
   .nk-list-item,
-  .nk-avatar-btn {
+  .nk-avatar-btn,
+  .nk-icon-btn,
+  .nk-btn-ghost,
+  .nk-pill-tab,
+  .nk-paper-card {
     transition-duration: 0.01ms !important;
   }
   .nk-button:active:not(:disabled),
-  .nk-avatar-btn:active {
+  .nk-avatar-btn:active,
+  .nk-icon-btn:active:not(:disabled),
+  .nk-paper-card:hover {
     transform: none;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .nk-header,
+  .nk-sheet,
+  .nk-paper-card,
   .nk-card,
   .nk-ai-panel,
   .nk-popover,
+  .nk-popover-card,
+  .nk-badge,
   .nk-alert-error,
   .nk-alert-success {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+  html[data-theme="dark"] .nk-sheet,
+  html[data-theme="dark"] .nk-paper-card,
+  html[data-theme="dark"] .nk-popover-card {
+    background: #101726;
+  }
+  html[data-theme="light"] .nk-sheet,
+  html[data-theme="light"] .nk-paper-card,
+  html[data-theme="light"] .nk-popover-card {
+    background: #ffffff;
   }
 }

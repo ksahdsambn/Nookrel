@@ -1,11 +1,12 @@
 <!--
-  T071: Reusable Personal & Shared Saved Views Bar.
-  Designed so Grid, Kanban (T072), Calendar (T073), and Gallery/Form (T074)
-  share the exact same view lifecycle UI (create, select, save config, rename,
-  duplicate, per-user favorite, default, delete).
+  T071: Compact Tower-style Saved Views Bar (inline tabs + popover create + active "..." ActionMenu).
+  Designed to sit seamlessly inside the slim View & Query subtoolbar without vertical chrome bloat.
   Zero hardcoded UI strings: every label resolves through `ft(...)`.
 -->
 <script lang="ts">
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import Popover from "../ui/Popover.svelte";
   import type {
     TableViewScope,
     TableViewSummary,
@@ -53,7 +54,7 @@
     onDeleteView: (view: TableViewSummary) => Promise<void>;
   } = $props();
 
-  let showCreateForm = $state(false);
+  let createPopoverOpen = $state(false);
   let newViewName = $state("");
   let newViewType = $state<TableViewType>("grid");
   let newViewScope = $state<TableViewScope>("personal");
@@ -84,21 +85,16 @@
     }
   });
 
-  function toggleCreateForm(): void {
-    if (!showCreateForm) {
+  function openCreatePopover(toggle: () => void): void {
+    if (!createPopoverOpen) {
       newViewName = "";
       newViewType = defaultCreateType;
       newViewScope = "personal";
     }
-    showCreateForm = !showCreateForm;
+    toggle();
   }
 
-  function cancelCreateForm(): void {
-    showCreateForm = false;
-    newViewName = "";
-  }
-
-  async function handleCreateSubmit(ev: SubmitEvent): Promise<void> {
+  async function handleCreateSubmit(ev: SubmitEvent, close: () => void): Promise<void> {
     ev.preventDefault();
     const trimmed = newViewName.trim();
     if (!trimmed || busy) return;
@@ -106,7 +102,7 @@
     const viewType: TableViewType = showViewTypeSelect ? newViewType : defaultCreateType;
     await onCreateView({ name: trimmed, viewType, scope });
     newViewName = "";
-    showCreateForm = false;
+    close();
   }
 
   function handleSelectAll(): void {
@@ -117,17 +113,8 @@
     void onSelectView(viewUid);
   }
 
-  function handleSaveConfig(): void {
-    if (!activeView || !activeView.can_edit || busy) return;
-    void onSaveViewConfig(activeView);
-  }
-
   function handleStartRename(): void {
     if (!activeView || !activeView.can_edit || busy) return;
-    if (renaming) {
-      renaming = false;
-      return;
-    }
     renameDraft = activeView.name;
     renaming = true;
   }
@@ -147,35 +134,75 @@
     renameDraft = "";
   }
 
-  function handleDuplicate(): void {
-    if (!activeView || busy) return;
-    void onDuplicateView(activeView);
-  }
-
-  function handleToggleFavorite(): void {
-    if (!activeView || busy) return;
-    void onToggleFavoriteView(activeView);
-  }
-
-  function handleSetDefault(): void {
-    if (!activeView || busy) return;
-    void onSetDefaultView(activeView);
-  }
-
-  function handleDelete(): void {
-    if (!activeView || !activeView.can_edit || busy) return;
-    void onDeleteView(activeView);
-  }
+  const activeViewMenuItems = $derived.by((): ActionMenuItem[] => {
+    if (!activeView) return [];
+    const view = activeView;
+    return [
+      {
+        id: "save",
+        label: ft("tables.views.save_btn"),
+        icon: "check",
+        disabled: busy || !view.can_edit,
+        testid: "view-save-config-btn",
+        onSelect: () => void onSaveViewConfig(view),
+      },
+      {
+        id: "rename",
+        label: ft("tables.views.rename_btn"),
+        icon: "edit",
+        disabled: busy || !view.can_edit,
+        testid: "view-rename-btn",
+        onSelect: () => handleStartRename(),
+      },
+      {
+        id: "duplicate",
+        label: ft("tables.views.duplicate_btn"),
+        icon: "copy",
+        disabled: busy,
+        testid: "view-duplicate-btn",
+        onSelect: () => void onDuplicateView(view),
+      },
+      {
+        id: "favorite",
+        label: view.is_favorite ? ft("tables.views.unfavorite_btn") : ft("tables.views.favorite_btn"),
+        icon: view.is_favorite ? "star-filled" : "star",
+        active: view.is_favorite,
+        disabled: busy,
+        dividerBefore: true,
+        testid: "view-favorite-btn",
+        onSelect: () => void onToggleFavoriteView(view),
+      },
+      {
+        id: "default",
+        label: ft("tables.views.set_default_btn"),
+        icon: "pin",
+        active: view.is_default,
+        disabled: busy,
+        testid: "view-default-btn",
+        onSelect: () => void onSetDefaultView(view),
+      },
+      {
+        id: "delete",
+        label: ft("tables.views.delete_btn"),
+        icon: "trash",
+        danger: true,
+        disabled: busy || !view.can_edit,
+        dividerBefore: true,
+        testid: "view-delete-btn",
+        onSelect: () => void onDeleteView(view),
+      },
+    ];
+  });
 </script>
 
-<section
-  class="nk-saved-views-bar"
+<div
+  class="nk-sv-inline"
   aria-label={ft("tables.views.section_label")}
   data-testid="saved-views-bar"
 >
-  <div class="nk-saved-views-header">
+  {#if sortedViews.length > 0}
     <div
-      class="nk-saved-views-tabs"
+      class="nk-sv-tabs"
       role="tablist"
       aria-label={ft("tables.views.section_label")}
     >
@@ -183,8 +210,8 @@
         type="button"
         role="tab"
         aria-selected={activeViewUid === null}
-        class="nk-view-tab"
-        class:active={activeViewUid === null}
+        class="nk-sv-tab liquid-glass-chip"
+        class:is-active={activeViewUid === null}
         disabled={busy}
         data-testid="view-tab-all"
         onclick={handleSelectAll}
@@ -197,292 +224,298 @@
           type="button"
           role="tab"
           aria-selected={activeViewUid === v.view_uid}
-          class="nk-view-tab"
-          class:active={activeViewUid === v.view_uid}
+          class="nk-sv-tab liquid-glass-chip"
+          class:is-active={activeViewUid === v.view_uid}
           disabled={busy}
           data-testid={`view-tab-${v.view_uid}`}
           data-is-default={v.is_default ? "true" : "false"}
           data-is-favorite={v.is_favorite ? "true" : "false"}
           data-scope={v.scope}
           data-view-type={v.view_type}
+          title={`${v.name} · ${ft(`tables.views.type.${v.view_type}`)} · ${ft(`tables.views.scope.${v.scope}`)}`}
           onclick={() => handleSelectViewTab(v.view_uid)}
         >
-          <span class="nk-view-tab-name">{v.name}</span>
-          <span class="nk-view-tag">{ft(`tables.views.type.${v.view_type}`)}</span>
-          <span class="nk-view-tag">{ft(`tables.views.scope.${v.scope}`)}</span>
           {#if v.is_favorite}
-            <span class="nk-view-fav-star" aria-hidden="true">★</span>
+            <span class="nk-sv-star" aria-hidden="true">★</span>
             <span class="nk-sr-only">{ft("tables.views.favorited_badge")}</span>
           {/if}
+          <span class="nk-sv-tab-name">{v.name}</span>
           {#if v.is_default}
-            <span class="nk-view-default-tag">{ft("tables.views.default_badge")}</span>
+            <span class="nk-sv-dot" aria-label={ft("tables.views.default_badge")} title={ft("tables.views.default_badge")}></span>
           {/if}
         </button>
       {/each}
     </div>
+  {/if}
 
-    <button
-      type="button"
-      class="nk-button"
-      disabled={busy}
-      aria-expanded={showCreateForm}
-      data-testid="view-create-open-btn"
-      onclick={toggleCreateForm}
-    >
-      {ft("tables.views.new_btn")}
-    </button>
-  </div>
+  {#if activeView}
+    <ActionMenu
+      items={activeViewMenuItems}
+      label={ft("tables.view_actions_menu")}
+      triggerIcon="more-horizontal"
+      align="left"
+      compact={true}
+      testid="view-actions-menu-btn"
+      menuTestid="view-actions-toolbar"
+    />
+    {#if !activeView.can_edit}
+      <span class="nk-badge nk-badge--muted nk-sv-readonly" data-testid="view-readonly-hint">
+        {ft("tables.views.readonly_hint")}
+      </span>
+    {/if}
+  {/if}
 
-  {#if showCreateForm}
+  {#if renaming && activeView && activeView.can_edit}
     <form
-      class="nk-saved-views-form"
-      aria-label={ft("tables.views.create_form_label")}
-      onsubmit={handleCreateSubmit}
-      data-testid="view-create-form"
+      class="nk-sv-rename-inline"
+      aria-label={ft("tables.views.rename_form_label")}
+      onsubmit={handleRenameSubmit}
+      data-testid="view-rename-form"
     >
       <input
-        class="nk-input nk-view-name-input"
+        class="nk-input nk-sv-rename-input"
         type="text"
-        aria-label={ft("tables.views.name_placeholder")}
-        placeholder={ft("tables.views.name_placeholder")}
-        data-testid="view-create-name-input"
-        bind:value={newViewName}
+        aria-label={ft("tables.views.rename_input_label")}
+        data-testid="view-rename-input"
+        bind:value={renameDraft}
       />
-
-      {#if showViewTypeSelect}
-        <select
-          class="nk-input nk-view-select"
-          aria-label={ft("tables.views.type_label")}
-          data-testid="view-create-type-select"
-          bind:value={newViewType}
-        >
-          {#each allowedViewTypes as vt (vt)}
-            <option value={vt}>{ft(`tables.views.type.${vt}`)}</option>
-          {/each}
-        </select>
-      {/if}
-
-      <select
-        class="nk-input nk-view-select"
-        aria-label={ft("tables.views.scope_label")}
-        data-testid="view-create-scope-select"
-        bind:value={newViewScope}
-      >
-        <option value="personal">{ft("tables.views.scope.personal")}</option>
-        {#if isProjectAdmin}
-          <option value="shared">{ft("tables.views.scope.shared")}</option>
-        {/if}
-      </select>
-
       <button
         type="submit"
-        class="nk-button nk-button-primary"
-        disabled={busy || !newViewName.trim()}
-        data-testid="view-create-submit-btn"
+        class="nk-button nk-button-primary nk-sv-sm-btn"
+        disabled={busy || !renameDraft.trim()}
+        data-testid="view-rename-confirm-btn"
       >
-        {ft("tables.views.create_submit")}
+        {ft("tables.field_save_btn")}
       </button>
-
       <button
         type="button"
-        class="nk-button"
+        class="nk-btn-ghost nk-sv-sm-btn"
         disabled={busy}
-        data-testid="view-create-cancel-btn"
-        onclick={cancelCreateForm}
+        data-testid="view-rename-cancel-btn"
+        onclick={cancelRename}
       >
         {ft("tables.field_cancel_btn")}
       </button>
     </form>
   {/if}
 
-  {#if activeView}
-    <div
-      class="nk-saved-views-actions"
-      role="toolbar"
-      aria-label={ft("tables.views.actions_label")}
-      data-testid="view-actions-toolbar"
-    >
+  <Popover
+    bind:open={createPopoverOpen}
+    align="left"
+    width="18.5rem"
+    label={ft("tables.views.create_form_label")}
+    testid="view-create-popover"
+  >
+    {#snippet trigger({ toggle, open })}
       <button
         type="button"
-        class="nk-button nk-button-primary"
-        disabled={busy || !activeView.can_edit}
-        data-testid="view-save-config-btn"
-        onclick={handleSaveConfig}
-      >
-        {ft("tables.views.save_btn")}
-      </button>
-
-      <button
-        type="button"
-        class="nk-button"
-        disabled={busy || !activeView.can_edit}
-        aria-expanded={renaming}
-        data-testid="view-rename-btn"
-        onclick={handleStartRename}
-      >
-        {ft("tables.views.rename_btn")}
-      </button>
-
-      <button
-        type="button"
-        class="nk-button"
+        class="nk-btn-ghost nk-sv-new-btn"
+        class:is-active={open}
         disabled={busy}
-        data-testid="view-duplicate-btn"
-        onclick={handleDuplicate}
+        aria-expanded={open}
+        aria-label={ft("tables.views.new_btn")}
+        title={ft("tables.views.new_btn")}
+        data-testid="view-create-open-btn"
+        onclick={() => openCreatePopover(toggle)}
       >
-        {ft("tables.views.duplicate_btn")}
+        <Icon name="plus" size={14} />
+        <span>{ft("tables.views.new_btn")}</span>
       </button>
-
-      <button
-        type="button"
-        class="nk-button"
-        disabled={busy}
-        aria-pressed={activeView.is_favorite}
-        data-testid="view-favorite-btn"
-        onclick={handleToggleFavorite}
-      >
-        {activeView.is_favorite ? ft("tables.views.unfavorite_btn") : ft("tables.views.favorite_btn")}
-      </button>
-
-      <button
-        type="button"
-        class="nk-button"
-        disabled={busy}
-        aria-pressed={activeView.is_default}
-        data-testid="view-default-btn"
-        onclick={handleSetDefault}
-      >
-        {ft("tables.views.set_default_btn")}
-      </button>
-
-      <button
-        type="button"
-        class="nk-button nk-button-danger"
-        disabled={busy || !activeView.can_edit}
-        data-testid="view-delete-btn"
-        onclick={handleDelete}
-      >
-        {ft("tables.views.delete_btn")}
-      </button>
-
-      {#if !activeView.can_edit}
-        <span class="nk-muted nk-view-readonly-hint" data-testid="view-readonly-hint">
-          {ft("tables.views.readonly_hint")}
-        </span>
-      {/if}
-    </div>
-
-    {#if renaming && activeView.can_edit}
+    {/snippet}
+    {#snippet children({ close })}
       <form
-        class="nk-saved-views-form"
-        aria-label={ft("tables.views.rename_form_label")}
-        onsubmit={handleRenameSubmit}
-        data-testid="view-rename-form"
+        class="nk-sv-create-form"
+        aria-label={ft("tables.views.create_form_label")}
+        onsubmit={(ev) => void handleCreateSubmit(ev, close)}
+        data-testid="view-create-form"
       >
+        <div class="nk-sv-pop-title">{ft("tables.views.create_form_label")}</div>
         <input
-          class="nk-input nk-view-name-input"
+          class="nk-input"
           type="text"
-          aria-label={ft("tables.views.rename_input_label")}
-          data-testid="view-rename-input"
-          bind:value={renameDraft}
+          aria-label={ft("tables.views.name_placeholder")}
+          placeholder={ft("tables.views.name_placeholder")}
+          data-testid="view-create-name-input"
+          bind:value={newViewName}
         />
-        <button
-          type="submit"
-          class="nk-button nk-button-primary"
-          disabled={busy || !renameDraft.trim()}
-          data-testid="view-rename-confirm-btn"
-        >
-          {ft("tables.field_save_btn")}
-        </button>
-        <button
-          type="button"
-          class="nk-button"
-          disabled={busy}
-          data-testid="view-rename-cancel-btn"
-          onclick={cancelRename}
-        >
-          {ft("tables.field_cancel_btn")}
-        </button>
+
+        {#if showViewTypeSelect}
+          <label class="nk-sv-field">
+            <span>{ft("tables.views.type_label")}</span>
+            <select
+              class="nk-input"
+              aria-label={ft("tables.views.type_label")}
+              data-testid="view-create-type-select"
+              bind:value={newViewType}
+            >
+              {#each allowedViewTypes as vt (vt)}
+                <option value={vt}>{ft(`tables.views.type.${vt}`)}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+
+        <label class="nk-sv-field">
+          <span>{ft("tables.views.scope_label")}</span>
+          <select
+            class="nk-input"
+            aria-label={ft("tables.views.scope_label")}
+            data-testid="view-create-scope-select"
+            bind:value={newViewScope}
+          >
+            <option value="personal">{ft("tables.views.scope.personal")}</option>
+            {#if isProjectAdmin}
+              <option value="shared">{ft("tables.views.scope.shared")}</option>
+            {/if}
+          </select>
+        </label>
+
+        <div class="nk-sv-form-foot">
+          <button
+            type="button"
+            class="nk-btn-ghost"
+            disabled={busy}
+            data-testid="view-create-cancel-btn"
+            onclick={close}
+          >
+            {ft("tables.field_cancel_btn")}
+          </button>
+          <button
+            type="submit"
+            class="nk-button nk-button-primary"
+            disabled={busy || !newViewName.trim()}
+            data-testid="view-create-submit-btn"
+          >
+            {ft("tables.views.create_submit")}
+          </button>
+        </div>
       </form>
-    {/if}
-  {/if}
-</section>
+    {/snippet}
+  </Popover>
+</div>
 
 <style>
-  .nk-saved-views-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem 0.75rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 6px;
-    margin-bottom: 0.65rem;
-  }
-  .nk-saved-views-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .nk-saved-views-tabs,
-  .nk-saved-views-actions,
-  .nk-saved-views-form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .nk-view-tab {
+  .nk-sv-inline {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    border: 1px solid var(--nk-border, #d9dce3);
+    gap: 0.25rem;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .nk-sv-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .nk-sv-tab {
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.28rem 0.6rem;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: var(--nk-surface-subtle, #f6f8fa);
-    color: inherit;
+    background: transparent;
+    color: var(--nk-text-muted);
+    font-size: 0.83rem;
+    font-weight: 500;
     cursor: pointer;
-    font-size: 0.9rem;
-  }
-  .nk-view-tab.active {
-    border-color: var(--nk-accent, #1d4ed8);
-    background: var(--nk-surface, #ffffff);
-    font-weight: 600;
-  }
-  .nk-view-tag {
-    font-size: 0.78rem;
-    color: var(--nk-text-muted, #4b5563);
-    padding: 0.05rem 0.3rem;
-    border: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 4px;
-  }
-  .nk-view-default-tag {
-    font-size: 0.78rem;
-    color: var(--nk-accent, #1d4ed8);
-    padding: 0.05rem 0.3rem;
-    border: 1px solid var(--nk-accent, #1d4ed8);
-    border-radius: 4px;
-    font-weight: 600;
-  }
-  .nk-view-fav-star {
-    color: #92400e;
-    font-size: 0.95rem;
-    line-height: 1;
-  }
-  .nk-view-name-input {
-    width: auto;
-    min-width: 12rem;
-    max-width: 18rem;
-  }
-  .nk-view-select {
-    width: auto;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     max-width: 11rem;
   }
-  .nk-view-readonly-hint {
-    font-size: 0.85rem;
+
+  .nk-sv-tab:hover:not(:disabled) {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
   }
+
+  .nk-sv-tab.is-active {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+    font-weight: 600;
+  }
+
+  .nk-sv-tab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-sv-star {
+    color: var(--nk-warning, #d97706);
+    font-size: 0.82rem;
+    line-height: 1;
+  }
+
+  .nk-sv-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--nk-accent);
+    flex-shrink: 0;
+  }
+
+  .nk-sv-new-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.82rem;
+    gap: 0.25rem;
+  }
+
+  .nk-sv-create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .nk-sv-pop-title {
+    font-size: 0.88rem;
+    font-weight: 650;
+    color: var(--nk-text);
+  }
+
+  .nk-sv-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-sv-form-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    margin-top: 0.15rem;
+  }
+
+  .nk-sv-rename-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .nk-sv-rename-input {
+    width: 9.5rem;
+    padding: 0.22rem 0.45rem;
+    font-size: 0.82rem;
+  }
+
+  .nk-sv-sm-btn {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-sv-readonly {
+    margin: 0;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.78rem;
+    color: var(--nk-text-muted);
+  }
+
   .nk-sr-only {
     position: absolute;
     width: 1px;

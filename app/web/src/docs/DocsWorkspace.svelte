@@ -5,7 +5,21 @@
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import type { DocBlockDTO } from "./ProseMirrorEditor.svelte";
-  import DocTableRefsPanel from "./DocTableRefsPanel.svelte";
+  import DocVersionsDrawer, {
+    type DocDiff,
+    type DocVersionEntry,
+  } from "./DocVersionsDrawer.svelte";
+  import DocCollabDrawer, {
+    type CollabTab,
+    type DocBacklinkItem,
+    type DocCommentItem,
+    type DocLinkItem,
+  } from "./DocCollabDrawer.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
+  import Popover from "../ui/Popover.svelte";
+  import SlideDrawer from "../ui/SlideDrawer.svelte";
+  import { liquidGlass, spotlight } from "../ui/liquidGlass";
   import {
     formatDocAiError,
     normalizeFreshnessResponse,
@@ -42,33 +56,6 @@
     plain_text: string;
     blocks: DocBlockDTO[];
     active_lease: DocLeaseView | null;
-  }
-
-  interface DocVersionEntry {
-    version_no: number;
-    save_kind: string;
-    snapshot_name: string | null;
-    has_compressed_snapshot: boolean;
-    uncompressed_bytes: number | null;
-    compressed_bytes: number | null;
-    author_uid: string;
-    created_at_ms: number;
-  }
-
-  interface DocDiffItem {
-    block_uid: string;
-    change: string;
-    before_text: string | null;
-    after_text: string | null;
-  }
-
-  interface DocDiff {
-    from_version: number;
-    to_version: number;
-    title_changed: boolean;
-    from_title: string;
-    to_title: string;
-    items: DocDiffItem[];
   }
 
   let {
@@ -178,36 +165,25 @@
     formatFeatureMessage(locale, docsCatalog, t, id, params),
   );
 
+  // List state
   let docs = $state<DocSummary[]>([]);
   let folders = $state<Array<{ folder_uid: string; name: string }>>([]);
   let newFolderName = $state("");
   let favoriteUids = $state<string[]>([]);
   let loadingList = $state(true);
   let newTitle = $state("");
+  let listViewMode = $state<"grid" | "list">("grid");
+  let activeFilter = $state<string>("all"); // "all" | "favorites" | `folder:${uid}`
+  let createPopoverOpen = $state(false);
+  let folderDrawerOpen = $state(false);
+  let importDrawerOpen = $state(false);
+
+  // Active document state
   let activeDoc = $state<DocDetail | null>(null);
-  let docLinks = $state<
-    Array<{
-      link_uid: string;
-      target_type: string;
-      target_uid: string;
-      ref_mode: string;
-      live_status: string;
-      live_title: string | null;
-      snapshot_title: string;
-      source_updated: boolean;
-    }>
-  >([]);
-  let docBacklinks = $state<Array<{ link_uid: string; source_doc_uid: string; source_doc_title: string }>>([]);
-  let docComments = $state<
-    Array<{
-      comment_uid: string;
-      block_uid: string;
-      anchor_stale: boolean;
-      quote_excerpt: string;
-      body: string;
-      status: string;
-    }>
-  >([]);
+  let docLinks = $state<DocLinkItem[]>([]);
+  let docBacklinks = $state<DocBacklinkItem[]>([]);
+  let docComments = $state<DocCommentItem[]>([]);
+  let tableRefsCount = $state(0);
   let newLinkTarget = $state("");
   let newCommentBody = $state("");
   let importMdText = $state("");
@@ -217,6 +193,7 @@
     issues: Array<{ location: string; kind: string; detail: string }>;
   } | null>(null);
   let exportedMdResult = $state<string | null>(null);
+  let copiedMd = $state(false);
   let exportBlockedMsgId = $state<string | null>(null);
   let paginatedPreview = $state<{
     page_count: number;
@@ -240,11 +217,151 @@
   let activeDiff = $state<DocDiff | null>(null);
   let localDraftFound = $state<string | null>(null);
 
+  let collabOpen = $state(false);
+  let collabTab = $state<CollabTab>("table_refs");
+  let showToc = $state(true);
+
   let EditorComp = $state<Component<any> | null>(null);
+  let editorInstance = $state<any>(null);
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
 
   const canEditActive = $derived(Boolean(activeDoc && canWrite && leaseToken && !leaseTakenOver));
+
+  const isActiveFav = $derived(Boolean(activeDoc && favoriteUids.includes(activeDoc.doc_uid)));
+
+  const totalCollabCount = $derived(tableRefsCount + docComments.length + docLinks.length + docBacklinks.length);
+
+  const filteredDocs = $derived.by(() => {
+    let list = docs;
+    if (activeFilter === "favorites") {
+      list = list.filter((d) => favoriteUids.includes(d.doc_uid));
+    } else if (activeFilter.startsWith("folder:")) {
+      const fuid = activeFilter.slice(7);
+      list = list.filter((d) => d.folder_uid === fuid);
+    }
+    return [...list].sort((a, b) => {
+      if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+      return (b.updated_at_ms ?? 0) - (a.updated_at_ms ?? 0);
+    });
+  });
+
+  const listMoreItems = $derived.by<ActionMenuItem[]>(() => {
+    const items: ActionMenuItem[] = [];
+    if (canWrite) {
+      items.push(
+        {
+          id: "new-folder",
+          label: tf("docs.folder_create"),
+          icon: "folder",
+          testid: "doc-open-folder-drawer-btn",
+          onSelect: () => {
+            folderDrawerOpen = true;
+          },
+        },
+        {
+          id: "import-md",
+          label: tf("docs.import_md_menu"),
+          icon: "upload",
+          testid: "doc-open-import-drawer-btn",
+          onSelect: () => {
+            importDrawerOpen = true;
+          },
+        },
+      );
+    }
+    return items;
+  });
+
+  const editorAiItems = $derived<ActionMenuItem[]>([
+    {
+      id: "ai-tools",
+      label: t("ai.doc.tools_open_btn"),
+      icon: "sparkles",
+      active: docAiToolsOpen,
+      testid: "doc-ai-tools-btn",
+      onSelect: () => toggleDocAiTools(),
+    },
+    {
+      id: "doc-to-tasks",
+      label: convertingDocToTasks
+        ? t("ai.planning.doc_to_tasks_busy")
+        : t("ai.planning.doc_to_tasks_btn"),
+      icon: "check-square",
+      disabled: convertingDocToTasks,
+      testid: "doc-to-tasks-btn",
+      onSelect: () => void handleDocToTasks(),
+    },
+  ]);
+
+  const editorMoreItems = $derived.by<ActionMenuItem[]>(() => {
+    if (!activeDoc) return [];
+    const items: ActionMenuItem[] = [
+      {
+        id: "favorite",
+        label: isActiveFav ? tf("docs.unfavorite_btn") : tf("docs.favorite_btn"),
+        icon: "star",
+        active: isActiveFav,
+        testid: "doc-fav-btn",
+        onSelect: () => void toggleFavorite(),
+      },
+    ];
+    if (canWrite) {
+      items.push({
+        id: "pin",
+        label: activeDoc.is_pinned ? tf("docs.unpin_btn") : tf("docs.pin_btn"),
+        icon: "pin",
+        active: activeDoc.is_pinned,
+        testid: "doc-pin-btn",
+        onSelect: () => void togglePin(),
+      });
+    }
+    items.push(
+      {
+        id: "versions",
+        label: tf("docs.versions_toggle"),
+        icon: "history",
+        hint: `v${activeDoc.current_version}`,
+        testid: "doc-versions-btn",
+        onSelect: () => void openVersionsDrawer(),
+      },
+      {
+        id: "export-md",
+        label: tf("docs.export_md_btn"),
+        icon: "download",
+        dividerBefore: true,
+        testid: "doc-export-md-btn",
+        onSelect: () => void exportCurrentMarkdown(),
+      },
+      {
+        id: "preview-pages",
+        label: tf("docs.preview_pages_btn"),
+        icon: "printer",
+        testid: "doc-preview-pages-btn",
+        onSelect: () => void loadPaginatedPreview(),
+      },
+    );
+    if (canWrite) {
+      items.push(
+        {
+          id: "copy",
+          label: tf("docs.copy_btn"),
+          icon: "copy",
+          dividerBefore: true,
+          testid: "doc-copy-btn",
+          onSelect: () => void duplicateActiveDoc(),
+        },
+        {
+          id: "template",
+          label: tf("docs.template_btn"),
+          icon: "layers",
+          testid: "doc-template-btn",
+          onSelect: () => void markAsTemplate(),
+        },
+      );
+    }
+    return items;
+  });
 
   $effect(() => {
     const loc = locale;
@@ -254,6 +371,19 @@
       })
       .catch(() => {});
   });
+
+  function formatShortDate(ms: number): string {
+    if (!ms) return "";
+    try {
+      const d = new Date(ms);
+      return d.toLocaleDateString(locale === "zh-CN" ? "zh-CN" : "en-US", {
+        month: "short",
+        day: "numeric",
+      });
+    } catch {
+      return "";
+    }
+  }
 
   function draftCtrlFor(docUid: string): DraftController {
     return new DraftController(window.localStorage, userUid, `doc:${docUid}`, false);
@@ -303,7 +433,8 @@
       folders = fRes.folders;
       favoriteUids = favRes.doc_uids;
     } catch (e) {
-      errorMsg = e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
+      errorMsg =
+        e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
     } finally {
       loadingList = false;
     }
@@ -312,27 +443,35 @@
   async function createFolder(): Promise<void> {
     const name = newFolderName.trim();
     if (!name || !canWrite) return;
-    await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/doc-folders`, {
-      method: "POST",
-      csrf: true,
-      body: { name },
-    });
-    newFolderName = "";
-    await loadList();
+    errorMsg = null;
+    try {
+      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/doc-folders`, {
+        method: "POST",
+        csrf: true,
+        body: { name },
+      });
+      newFolderName = "";
+      await loadList();
+    } catch (e) {
+      errorMsg =
+        e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
+    }
   }
 
   async function loadDocExtras(docUid: string): Promise<void> {
     try {
-      const [lRes, bRes, cRes] = await Promise.all([
-        apiRequest<{ links: typeof docLinks }>(`/api/v1/docs/${encodeURIComponent(docUid)}/links`),
-        apiRequest<{ backlinks: typeof docBacklinks }>(
+      const [lRes, bRes, cRes, trRes] = await Promise.all([
+        apiRequest<{ links: DocLinkItem[] }>(`/api/v1/docs/${encodeURIComponent(docUid)}/links`),
+        apiRequest<{ backlinks: DocBacklinkItem[] }>(
           `/api/v1/docs/backlinks?target_type=document&target_uid=${encodeURIComponent(docUid)}`,
         ),
-        apiRequest<{ comments: typeof docComments }>(`/api/v1/docs/${encodeURIComponent(docUid)}/comments`),
+        apiRequest<{ comments: DocCommentItem[] }>(`/api/v1/docs/${encodeURIComponent(docUid)}/comments`),
+        apiRequest<{ table_refs: unknown[] }>(`/api/v1/docs/${encodeURIComponent(docUid)}/table-refs`),
       ]);
       docLinks = lRes.links;
       docBacklinks = bRes.backlinks;
       docComments = cRes.comments;
+      tableRefsCount = Array.isArray(trRes.table_refs) ? trRes.table_refs.length : 0;
     } catch {
       // Ignore secondary panel errors.
     }
@@ -380,7 +519,7 @@
       csrf: true,
       body: { is_template: true },
     });
-    infoMsg = tf("docs.template_btn");
+    infoMsg = tf("docs.template_saved");
   }
 
   async function addReferenceLink(): Promise<void> {
@@ -441,18 +580,23 @@
     );
     importMdText = "";
     importPreview = null;
+    importDrawerOpen = false;
     await loadList();
     await openDoc(res.document.doc_uid);
   }
 
-  function clearExportBlockedBanner(): void {
+  function handleTableRefsChanged(nextCount?: number): void {
     exportBlockedMsgId = null;
+    if (typeof nextCount === "number") {
+      tableRefsCount = nextCount;
+    }
   }
 
   async function exportCurrentMarkdown(): Promise<void> {
     if (!activeDoc) return;
     errorMsg = null;
     exportBlockedMsgId = null;
+    copiedMd = false;
     try {
       const res = await apiRequest<{ export: { markdown: string } }>(
         `/api/v1/docs/${encodeURIComponent(activeDoc.doc_uid)}/export/markdown`,
@@ -476,6 +620,32 @@
       }
       errorMsg = tf("docs.table_ref.export_failed");
     }
+  }
+
+  async function copyExportedMarkdown(): Promise<void> {
+    if (!exportedMdResult) return;
+    try {
+      await navigator.clipboard.writeText(exportedMdResult);
+      copiedMd = true;
+      setTimeout(() => {
+        copiedMd = false;
+      }, 2000);
+    } catch {
+      // Ignore clipboard permission denial.
+    }
+  }
+
+  function downloadExportedMarkdown(): void {
+    if (!exportedMdResult || !activeDoc) return;
+    const blob = new Blob([exportedMdResult], { type: "text/markdown;charset=utf-8" });
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = `${activeDoc.title || activeDoc.doc_uid}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
   }
 
   async function handleBinaryExportClick(event: MouseEvent, format: "docx" | "pdf"): Promise<void> {
@@ -522,11 +692,13 @@
     }
   }
 
-  function handleDocxExportClick(event: MouseEvent): void {
+  function handleDocxExportClick(event: MouseEvent, closeMenu?: () => void): void {
+    closeMenu?.();
     void handleBinaryExportClick(event, "docx");
   }
 
-  function handlePdfExportClick(event: MouseEvent): void {
+  function handlePdfExportClick(event: MouseEvent, closeMenu?: () => void): void {
+    closeMenu?.();
     void handleBinaryExportClick(event, "pdf");
   }
 
@@ -548,11 +720,12 @@
     await loadDocExtras(activeDoc.doc_uid);
   }
 
-  async function createDoc(): Promise<void> {
-    const title = newTitle.trim();
-    if (!title || !canWrite) return;
+  async function createDoc(titleOverride?: string): Promise<void> {
+    const title = (titleOverride ?? newTitle).trim() || tf("docs.untitled_doc");
+    if (!canWrite) return;
     errorMsg = null;
     try {
+      const folderUid = activeFilter.startsWith("folder:") ? activeFilter.slice(7) : null;
       const res = await apiRequest<{ document: DocDetail }>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/docs`,
         {
@@ -560,21 +733,24 @@
           csrf: true,
           body: {
             title,
+            ...(folderUid ? { folder_uid: folderUid } : {}),
             blocks: [
               {
                 block_type: "paragraph",
                 attrs: {},
-                content: [{ type: "text", text: title }],
+                content: [],
               },
             ],
           },
         },
       );
       newTitle = "";
+      createPopoverOpen = false;
       await loadList();
       await openDoc(res.document.doc_uid);
     } catch (e) {
-      errorMsg = e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
+      errorMsg =
+        e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
     }
   }
 
@@ -595,8 +771,10 @@
     lockedByOther = null;
     leaseTakenOver = false;
     versionsOpen = false;
+    collabOpen = false;
     activeDiff = null;
     localDraftFound = null;
+    tableRefsCount = 0;
 
     await ensureEditorLoaded();
     try {
@@ -616,7 +794,8 @@
       }
       await loadDocExtras(docUid);
     } catch (e) {
-      errorMsg = e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
+      errorMsg =
+        e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
     }
   }
 
@@ -675,7 +854,8 @@
       takeoverReason = "";
       startRenewLoop(activeDoc.doc_uid);
     } catch (e) {
-      errorMsg = e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
+      errorMsg =
+        e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
     }
   }
 
@@ -740,7 +920,8 @@
         clearTimers();
         errorMsg = tf("docs.lease_taken_over");
       } else {
-        errorMsg = e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("docs.save_status_failed");
+        errorMsg =
+          e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("docs.save_status_failed");
       }
     }
   }
@@ -779,11 +960,14 @@
     versions = res.versions;
   }
 
-  async function toggleVersions(): Promise<void> {
-    versionsOpen = !versionsOpen;
-    if (versionsOpen) {
-      await loadVersions();
-    }
+  async function openVersionsDrawer(): Promise<void> {
+    versionsOpen = true;
+    await loadVersions();
+  }
+
+  function openCollabDrawer(tab: CollabTab): void {
+    collabTab = tab;
+    collabOpen = true;
   }
 
   async function showDiff(fromVer: number): Promise<void> {
@@ -797,18 +981,17 @@
   async function restoreVersion(targetVer: number): Promise<void> {
     if (!activeDoc || !leaseToken) return;
     try {
-      const res = await apiRequest<{ receipt: { version_no: number; title?: string; blocks: DocBlockDTO[]; plain_text: string } }>(
-        `/api/v1/docs/${encodeURIComponent(activeDoc.doc_uid)}/restore`,
-        {
-          method: "POST",
-          csrf: true,
-          body: {
-            lease_token: leaseToken,
-            expected_version: activeDoc.current_version,
-            target_version: targetVer,
-          },
+      const res = await apiRequest<{
+        receipt: { version_no: number; title?: string; blocks: DocBlockDTO[]; plain_text: string };
+      }>(`/api/v1/docs/${encodeURIComponent(activeDoc.doc_uid)}/restore`, {
+        method: "POST",
+        csrf: true,
+        body: {
+          lease_token: leaseToken,
+          expected_version: activeDoc.current_version,
+          target_version: targetVer,
         },
-      );
+      });
       const nextTitle = res.receipt.title || activeDoc.title;
       activeDoc = {
         ...activeDoc,
@@ -843,6 +1026,8 @@
     exportBlockedMsgId = null;
     exportedMdResult = null;
     paginatedPreview = null;
+    versionsOpen = false;
+    collabOpen = false;
     await releaseCurrentLease();
     activeDoc = null;
     docFreshness = null;
@@ -885,94 +1070,173 @@
   });
 </script>
 
-<section class="docs-root" class:docs-fullscreen={fullscreen} data-testid="docs-workspace">
+<section class="docs-root" class:docs-fullscreen={fullscreen} class:liquid-glass-backdrop={fullscreen} data-testid="docs-workspace">
   {#if !activeDoc}
-    <div class="nk-card">
-      <h2 style="margin-top: 0;">{tf("docs.title")}</h2>
-      {#if canWrite}
-        <div class="nk-row" style="margin-bottom: 12px;">
-          <input
-            class="nk-input"
-            type="text"
-            aria-label={tf("docs.new_title_placeholder")}
-            placeholder={tf("docs.new_title_placeholder")}
-            bind:value={newTitle}
-            data-testid="doc-new-title-input"
-          />
-          <button type="button" class="nk-button nk-button-primary" onclick={() => void createDoc()} data-testid="doc-create-btn">
-            {tf("docs.create_btn")}
-          </button>
-          <input
-            class="nk-input"
-            type="text"
-            aria-label={tf("docs.folder_placeholder")}
-            placeholder={tf("docs.folder_placeholder")}
-            bind:value={newFolderName}
-            data-testid="doc-folder-input"
-          />
-          <button type="button" class="nk-button" onclick={() => void createFolder()} data-testid="doc-folder-create-btn">
-            {tf("docs.folder_create")}
-          </button>
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         DOCUMENT LIST VIEW (Sweeping iOS 26 Liquid Glass Panel)
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <div class="docs-list-shell nk-sheet liquid-glass nk-spotlight" use:liquidGlass use:spotlight>
+      <header class="docs-list-topbar">
+        <div class="docs-list-topbar-left">
+          <h2 class="docs-heading">{tf("docs.title")}</h2>
+          <span class="nk-badge nk-badge--muted">{tf("docs.docs_count", { count: filteredDocs.length })}</span>
+        </div>
+
+        <div class="docs-list-topbar-right">
+          <div class="docs-view-switch" role="group" aria-label={tf("docs.view_grid")}>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              class:is-active={listViewMode === "grid"}
+              aria-pressed={listViewMode === "grid"}
+              aria-label={tf("docs.view_grid")}
+              title={tf("docs.view_grid")}
+              onclick={() => (listViewMode = "grid")}
+              data-testid="docs-view-grid-btn"
+            >
+              <Icon name="grid" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              class:is-active={listViewMode === "list"}
+              aria-pressed={listViewMode === "list"}
+              aria-label={tf("docs.view_list")}
+              title={tf("docs.view_list")}
+              onclick={() => (listViewMode = "list")}
+              data-testid="docs-view-list-btn"
+            >
+              <Icon name="list" size={15} />
+            </button>
+          </div>
+
+          {#if canWrite}
+            <button
+              type="button"
+              class="nk-btn-ghost"
+              class:is-active={docAiGenerateOpen}
+              aria-expanded={docAiGenerateOpen}
+              onclick={toggleDocAiGenerate}
+              data-testid="doc-ai-generate-open-btn"
+            >
+              <Icon name="sparkles" size={15} />
+              <span>{t("ai.doc.generate_open_btn")}</span>
+            </button>
+
+            <Popover
+              bind:open={createPopoverOpen}
+              align="right"
+              width="20rem"
+              label={tf("docs.create_popover_title")}
+              testid="doc-create-popover"
+            >
+              {#snippet trigger({ toggle, open })}
+                <button
+                  type="button"
+                  class="nk-button nk-button-primary"
+                  aria-expanded={open}
+                  onclick={toggle}
+                  data-testid="doc-new-popover-btn"
+                >
+                  <Icon name="plus" size={15} />
+                  <span>{tf("docs.create_btn")}</span>
+                </button>
+              {/snippet}
+              {#snippet children({ close })}
+                <form
+                  class="docs-create-form"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    void createDoc();
+                  }}
+                >
+                  <div class="docs-pop-title">{tf("docs.create_popover_title")}</div>
+                  <input
+                    class="nk-input"
+                    type="text"
+                    aria-label={tf("docs.new_title_placeholder")}
+                    placeholder={tf("docs.new_title_placeholder")}
+                    bind:value={newTitle}
+                    data-testid="doc-new-title-input"
+                  />
+                  <div class="docs-pop-actions">
+                    <button
+                      type="button"
+                      class="nk-btn-ghost"
+                      onclick={() => {
+                        close();
+                        void createDoc(tf("docs.untitled_doc"));
+                      }}
+                    >
+                      {tf("docs.create_blank")}
+                    </button>
+                    <button
+                      type="submit"
+                      class="nk-button nk-button-primary"
+                      data-testid="doc-create-btn"
+                    >
+                      {tf("docs.create_confirm")}
+                    </button>
+                  </div>
+                </form>
+              {/snippet}
+            </Popover>
+
+            <ActionMenu
+              items={listMoreItems}
+              label={tf("docs.more_actions")}
+              testid="doc-list-more-btn"
+            />
+          {/if}
+        </div>
+      </header>
+
+      <nav class="docs-filter-tabs nk-pill-tabs" aria-label={tf("docs.title")} data-testid="doc-folders-list">
+        <button
+          type="button"
+          class="nk-pill-tab"
+          class:is-active={activeFilter === "all"}
+          aria-pressed={activeFilter === "all"}
+          onclick={() => (activeFilter = "all")}
+        >
+          {tf("docs.filter_all")}
+        </button>
+        <button
+          type="button"
+          class="nk-pill-tab"
+          class:is-active={activeFilter === "favorites"}
+          aria-pressed={activeFilter === "favorites"}
+          onclick={() => (activeFilter = "favorites")}
+        >
+          <Icon name="star" size={14} />
+          <span>{tf("docs.filter_favorites")}</span>
+          {#if favoriteUids.length > 0}
+            <span class="nk-badge nk-badge--muted">{favoriteUids.length}</span>
+          {/if}
+        </button>
+        {#each folders as f (f.folder_uid)}
           <button
             type="button"
-            class="nk-button"
-            aria-expanded={docAiGenerateOpen}
-            onclick={toggleDocAiGenerate}
-            data-testid="doc-ai-generate-open-btn"
+            class="nk-pill-tab"
+            class:is-active={activeFilter === `folder:${f.folder_uid}`}
+            aria-pressed={activeFilter === `folder:${f.folder_uid}`}
+            onclick={() => (activeFilter = `folder:${f.folder_uid}`)}
           >
-            {t("ai.doc.generate_open_btn")}
+            <Icon name="folder" size={14} />
+            <span>{f.name}</span>
           </button>
-        </div>
-      {/if}
+        {/each}
+      </nav>
 
       {#if docAiGenerateOpen && AiDocToolsComp}
-        <AiDocToolsComp
-          {t}
-          {projectUid}
-          mode="generate"
-          onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
-          onClose={() => (docAiGenerateOpen = false)}
-        />
-      {/if}
-
-      {#if folders.length > 0}
-        <ul class="docs-folders" data-testid="doc-folders-list">
-          {#each folders as f (f.folder_uid)}
-            <li>{f.name}</li>
-          {/each}
-        </ul>
-      {/if}
-
-      {#if canWrite}
-        <div class="docs-import-box" data-testid="doc-import-box">
-          <textarea
-            class="nk-input"
-            rows="3"
-            aria-label={tf("docs.import_md_placeholder")}
-            placeholder={tf("docs.import_md_placeholder")}
-            bind:value={importMdText}
-            data-testid="doc-import-md-input"
-          ></textarea>
-          <div class="nk-row" style="margin-top: 6px;">
-            <button type="button" class="nk-button" onclick={() => void previewMdImport()} data-testid="doc-import-preview-btn">
-              {tf("docs.import_preview_btn")}
-            </button>
-            {#if importPreview}
-              <button type="button" class="nk-button nk-button-primary" onclick={() => void commitMdImport()} data-testid="doc-import-commit-btn">
-                {tf("docs.import_commit_btn")}
-              </button>
-            {/if}
-          </div>
-          {#if importPreview}
-            <div data-testid="doc-import-preview-panel">
-              <strong>{tf("docs.import_issues_title")} ({importPreview.issues.length})</strong>
-              <ul>
-                {#each importPreview.issues as iss (iss.location + iss.detail)}
-                  <li>{iss.location} [{iss.kind}]: {iss.detail}</li>
-                {/each}
-              </ul>
-            </div>
-          {/if}
+        <div class="docs-inline-panel">
+          <AiDocToolsComp
+            {t}
+            {projectUid}
+            mode="generate"
+            onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
+            onClose={() => (docAiGenerateOpen = false)}
+          />
         </div>
       {/if}
 
@@ -981,123 +1245,354 @@
       {/if}
 
       {#if loadingList}
-        <p class="nk-muted">{tf("docs.loading_editor")}</p>
-      {:else if docs.length === 0}
-        <p class="nk-muted" data-testid="docs-empty">{tf("docs.empty")}</p>
+        <div class="nk-empty-state">
+          <p class="nk-muted">{tf("docs.loading_editor")}</p>
+        </div>
+      {:else if filteredDocs.length === 0}
+        <div class="nk-empty-state" data-testid="docs-empty">
+          <Icon name="doc" size={32} />
+          <p class="nk-empty-state-title">{tf("docs.empty_title")}</p>
+          <p class="nk-empty-state-desc">{tf("docs.empty_desc")}</p>
+          {#if canWrite}
+            <button
+              type="button"
+              class="nk-button nk-button-primary"
+              onclick={() => void createDoc(tf("docs.untitled_doc"))}
+            >
+              <Icon name="plus" size={15} />
+              <span>{tf("docs.create_btn")}</span>
+            </button>
+          {/if}
+        </div>
+      {:else if listViewMode === "grid"}
+        <div class="docs-grid" data-testid="docs-list">
+          {#each filteredDocs as item (item.doc_uid)}
+            <button
+              type="button"
+              class="doc-paper-card nk-spotlight"
+              use:spotlight
+              onclick={() => void openDoc(item.doc_uid)}
+              data-testid={`open-doc-${item.doc_uid}`}
+            >
+              <div class="doc-card-head">
+                <span class="doc-card-icon"><Icon name="doc" size={16} /></span>
+                <strong class="doc-card-title">{item.title || tf("docs.untitled_doc")}</strong>
+                {#if item.is_pinned || favoriteUids.includes(item.doc_uid)}
+                  <span class="doc-card-marks">
+                    {#if item.is_pinned}
+                      <Icon name="pin" size={13} />
+                    {/if}
+                    {#if favoriteUids.includes(item.doc_uid)}
+                      <Icon name="star" size={13} filled />
+                    {/if}
+                  </span>
+                {/if}
+              </div>
+
+              <p class="doc-card-excerpt">
+                {item.plain_text_excerpt?.trim() || tf("docs.no_excerpt")}
+              </p>
+
+              <div class="doc-card-foot">
+                <span>v{item.current_version}</span>
+                {#if item.updated_at_ms}
+                  <span>{formatShortDate(item.updated_at_ms)}</span>
+                {/if}
+              </div>
+            </button>
+          {/each}
+        </div>
       {:else}
-        <ul class="docs-list" data-testid="docs-list">
-          {#each docs as item (item.doc_uid)}
-            <li class="docs-list-item">
+        <ul class="docs-list-sheet" data-testid="docs-list">
+          {#each filteredDocs as item (item.doc_uid)}
+            <li class="docs-list-row">
               <button
                 type="button"
-                class="docs-open-btn"
+                class="docs-row-btn"
                 onclick={() => void openDoc(item.doc_uid)}
                 data-testid={`open-doc-${item.doc_uid}`}
               >
-                <strong>{item.title}</strong>
-                <span class="nk-muted">v{item.current_version}</span>
+                <span class="doc-card-icon"><Icon name="doc" size={16} /></span>
+                <span class="docs-row-title">{item.title || tf("docs.untitled_doc")}</span>
+                {#if item.is_pinned}
+                  <span class="docs-row-mark" title={tf("docs.filter_pinned")}><Icon name="pin" size={13} /></span>
+                {/if}
+                {#if favoriteUids.includes(item.doc_uid)}
+                  <span class="docs-row-mark is-star" title={tf("docs.filter_favorites")}><Icon name="star" size={13} filled /></span>
+                {/if}
+                <span class="docs-row-excerpt">{item.plain_text_excerpt?.trim() || ""}</span>
+                <span class="docs-row-meta">
+                  v{item.current_version}
+                  {#if item.updated_at_ms}
+                    · {formatShortDate(item.updated_at_ms)}
+                  {/if}
+                </span>
               </button>
             </li>
           {/each}
         </ul>
       {/if}
     </div>
-  {:else}
-    <div class="nk-card docs-editor-card">
-      <div class="nk-row" style="justify-content: space-between; margin-bottom: 8px; flex-wrap: wrap;">
-        <div class="nk-row">
-          <button type="button" class="nk-button" onclick={() => void backToList()} data-testid="doc-back-btn">
-            {tf("docs.back_list")}
-          </button>
-          <input
-            class="nk-input"
-            type="text"
-            aria-label={tf("docs.new_title_placeholder")}
-            disabled={!canEditActive}
-            bind:value={editTitle}
-            oninput={() => { saveState = "dirty"; }}
-            data-testid="doc-title-input"
-          />
-          <span class="nk-muted" data-testid="doc-version-badge">
-            {tf("docs.version_label", { version: activeDoc.current_version })}
-          </span>
-        </div>
 
+    <!-- Folder creation drawer -->
+    <SlideDrawer
+      bind:open={folderDrawerOpen}
+      title={tf("docs.folder_create_title")}
+      width="24rem"
+      testid="doc-folder-drawer"
+      closeLabel={tf("docs.close_btn")}
+    >
+      <form
+        class="docs-drawer-form"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void createFolder();
+        }}
+      >
+        <input
+          class="nk-input"
+          type="text"
+          aria-label={tf("docs.folder_placeholder")}
+          placeholder={tf("docs.folder_placeholder")}
+          bind:value={newFolderName}
+          data-testid="doc-folder-input"
+        />
+        <button
+          type="submit"
+          class="nk-button nk-button-primary"
+          disabled={!newFolderName.trim()}
+          data-testid="doc-folder-create-btn"
+        >
+          {tf("docs.folder_create")}
+        </button>
+      </form>
+
+      {#if folders.length > 0}
+        <ul class="docs-drawer-folders">
+          {#each folders as f (f.folder_uid)}
+            <li class="docs-drawer-folder-item">
+              <Icon name="folder" size={15} />
+              <span>{f.name}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </SlideDrawer>
+
+    <!-- Markdown import drawer -->
+    <SlideDrawer
+      bind:open={importDrawerOpen}
+      title={tf("docs.import_md_title")}
+      width="34rem"
+      testid="doc-import-box"
+      closeLabel={tf("docs.close_btn")}
+    >
+      <div class="docs-import-stack">
+        <textarea
+          class="nk-input docs-import-textarea"
+          rows="8"
+          aria-label={tf("docs.import_md_placeholder")}
+          placeholder={tf("docs.import_md_placeholder")}
+          bind:value={importMdText}
+          data-testid="doc-import-md-input"
+        ></textarea>
         <div class="nk-row">
-          <span class="nk-muted" data-testid="doc-save-status">
-            {tf(`docs.save_status_${saveState}`)}
-          </span>
-          {#if canEditActive}
+          <button
+            type="button"
+            class="nk-button"
+            disabled={!importMdText.trim()}
+            onclick={() => void previewMdImport()}
+            data-testid="doc-import-preview-btn"
+          >
+            {tf("docs.import_preview_btn")}
+          </button>
+          {#if importPreview}
             <button
               type="button"
               class="nk-button nk-button-primary"
+              onclick={() => void commitMdImport()}
+              data-testid="doc-import-commit-btn"
+            >
+              {tf("docs.import_commit_btn")}
+            </button>
+          {/if}
+        </div>
+        {#if importPreview}
+          <div class="docs-preview-card" data-testid="doc-import-preview-panel">
+            <strong>{tf("docs.import_issues_title")} ({importPreview.issues.length})</strong>
+            {#if importPreview.issues.length > 0}
+              <ul>
+                {#each importPreview.issues as iss (iss.location + iss.detail)}
+                  <li>{iss.location} [{iss.kind}]: {iss.detail}</li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    </SlideDrawer>
+  {:else}
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         DOCUMENT EDITOR VIEW (Calm Tower Writing Sheet)
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <div class="doc-editor-shell">
+      <header class="doc-editor-topbar nk-sheet liquid-glass" use:liquidGlass>
+        <div class="doc-topbar-left">
+          <button
+            type="button"
+            class="nk-btn-ghost doc-back-btn"
+            onclick={() => void backToList()}
+            data-testid="doc-back-btn"
+          >
+            <Icon name="arrow-left" size={16} />
+            <span>{tf("docs.back_list")}</span>
+          </button>
+
+          <span class="doc-topbar-divider" aria-hidden="true"></span>
+
+          <span class={`doc-save-pill is-${saveState}`} data-testid="doc-save-status">
+            <span class="doc-save-dot" aria-hidden="true"></span>
+            <span>{tf(`docs.save_status_${saveState}`)}</span>
+          </span>
+
+          <button
+            type="button"
+            class="doc-ver-pill liquid-glass-chip"
+            onclick={() => void openVersionsDrawer()}
+            data-testid="doc-version-badge"
+          >
+            {tf("docs.version_label", { version: activeDoc.current_version })}
+          </button>
+        </div>
+
+        <div class="doc-topbar-right">
+          {#if canEditActive}
+            <button
+              type="button"
+              class={saveState === "dirty" || saveState === "failed"
+                ? "nk-button nk-button-primary doc-save-cta"
+                : "nk-btn-ghost doc-save-cta"}
+              disabled={saveState === "saving"}
               onclick={() => void persistSave("manual")}
               data-testid="doc-save-btn"
             >
               {tf("docs.save_manual")}
             </button>
           {/if}
+
+          <ActionMenu
+            items={editorAiItems}
+            label={tf("docs.ai_menu_label")}
+            triggerText="AI"
+            triggerIcon="sparkles"
+            compact
+            testid="doc-ai-menu-btn"
+          />
+
           <button
             type="button"
-            class="nk-button"
-            aria-expanded={docAiToolsOpen}
-            onclick={toggleDocAiTools}
-            data-testid="doc-ai-tools-btn"
+            class="nk-btn-ghost doc-collab-btn"
+            class:is-active={collabOpen}
+            aria-expanded={collabOpen}
+            onclick={() => openCollabDrawer(tableRefsCount > 0 ? "table_refs" : "comments")}
+            data-testid="doc-collab-open-btn"
           >
-            {t("ai.doc.tools_open_btn")}
+            <Icon name="panel-right" size={15} />
+            <span class="doc-collab-label">{tf("docs.collab_btn")}</span>
+            {#if totalCollabCount > 0}
+              <span class="nk-badge nk-badge--muted">{totalCollabCount}</span>
+            {/if}
           </button>
-          <button
-            type="button"
-            class="nk-button"
-            disabled={convertingDocToTasks}
-            onclick={() => void handleDocToTasks()}
-            data-testid="doc-to-tasks-btn"
+
+          <ActionMenu
+            items={editorMoreItems}
+            label={tf("docs.more_actions")}
+            testid="doc-more-menu-btn"
+            menuTestid="doc-more-menu"
           >
-            {convertingDocToTasks
-              ? t("ai.planning.doc_to_tasks_busy")
-              : t("ai.planning.doc_to_tasks_btn")}
-          </button>
-          <button type="button" class="nk-button" onclick={() => void toggleVersions()} data-testid="doc-versions-btn">
-            {tf("docs.versions_toggle")}
-          </button>
-          <button type="button" class="nk-button" onclick={() => void exportCurrentMarkdown()} data-testid="doc-export-md-btn">
-            {tf("docs.export_md_btn")}
-          </button>
-          <a
-            class="nk-button"
-            href={`/api/v1/docs/${encodeURIComponent(activeDoc.doc_uid)}/export/docx`}
-            onclick={handleDocxExportClick}
-            data-testid="doc-export-docx-link"
-          >
-            {tf("docs.export_docx_btn")}
-          </a>
-          <button type="button" class="nk-button" onclick={() => void loadPaginatedPreview()} data-testid="doc-preview-pages-btn">
-            {tf("docs.preview_pages_btn")}
-          </button>
-          <a
-            class="nk-button"
-            href={`/api/v1/docs/${encodeURIComponent(activeDoc.doc_uid)}/export/pdf`}
-            onclick={handlePdfExportClick}
-            data-testid="doc-export-pdf-link"
-          >
-            {tf("docs.export_pdf_btn")}
-          </a>
-          <button type="button" class="nk-button" onclick={() => void toggleFavorite()} data-testid="doc-fav-btn">
-            {favoriteUids.includes(activeDoc.doc_uid) ? tf("docs.unfavorite_btn") : tf("docs.favorite_btn")}
-          </button>
-          {#if canWrite}
-            <button type="button" class="nk-button" onclick={() => void togglePin()} data-testid="doc-pin-btn">
-              {activeDoc.is_pinned ? tf("docs.unpin_btn") : tf("docs.pin_btn")}
+            {#snippet children({ close })}
+              <div class="doc-menu-section">
+                <div class="doc-menu-section-label">{tf("docs.export_section_label")}</div>
+                <a
+                  class="doc-menu-link"
+                  href={`/api/v1/docs/${encodeURIComponent(activeDoc!.doc_uid)}/export/docx`}
+                  onclick={(e) => handleDocxExportClick(e, close)}
+                  data-testid="doc-export-docx-link"
+                >
+                  <Icon name="download" size={14} />
+                  <span>{tf("docs.export_docx_btn")}</span>
+                </a>
+                <a
+                  class="doc-menu-link"
+                  href={`/api/v1/docs/${encodeURIComponent(activeDoc!.doc_uid)}/export/pdf`}
+                  onclick={(e) => handlePdfExportClick(e, close)}
+                  data-testid="doc-export-pdf-link"
+                >
+                  <Icon name="download" size={14} />
+                  <span>{tf("docs.export_pdf_btn")}</span>
+                </a>
+              </div>
+              <div class="doc-menu-lock-meta" data-testid="doc-lease-status">
+                <Icon name={canEditActive ? "lock" : "eye"} size={13} />
+                <span>{canEditActive ? tf("docs.lease_holding") : tf("docs.lease_readonly")}</span>
+              </div>
+            {/snippet}
+          </ActionMenu>
+        </div>
+      </header>
+
+      <!-- Contextual alerts (only rendered when triggered) -->
+      {#if leaseTakenOver}
+        <div class="nk-alert-error doc-banner" role="alert" data-testid="doc-takeover-banner">
+          <span>{tf("docs.lease_taken_over")}</span>
+          <div class="nk-row">
+            <button type="button" class="nk-button" onclick={saveAsLocalDraft} data-testid="doc-save-local-draft-btn">
+              {tf("docs.save_draft_local")}
             </button>
-            <button type="button" class="nk-button" onclick={() => void duplicateActiveDoc()} data-testid="doc-copy-btn">
-              {tf("docs.copy_btn")}
+            <button
+              type="button"
+              class="nk-button nk-button-primary"
+              onclick={() => void openDoc(activeDoc!.doc_uid)}
+              data-testid="doc-reload-latest-btn"
+            >
+              {tf("docs.reload_latest")}
             </button>
-            <button type="button" class="nk-button" onclick={() => void markAsTemplate()} data-testid="doc-template-btn">
-              {tf("docs.template_btn")}
-            </button>
+          </div>
+        </div>
+      {:else if lockedByOther}
+        <div class="nk-alert-error doc-banner" role="status" data-testid="doc-locked-banner">
+          <span>{tf("docs.lease_locked_by", { holder: lockedByOther })}</span>
+          {#if isProjectAdmin}
+            <div class="nk-row">
+              <input
+                class="nk-input doc-takeover-input"
+                type="text"
+                aria-label={tf("docs.lease_takeover_reason")}
+                placeholder={tf("docs.lease_takeover_reason")}
+                bind:value={takeoverReason}
+                data-testid="doc-takeover-reason-input"
+              />
+              <button type="button" class="nk-button" onclick={() => void adminTakeover()} data-testid="doc-takeover-btn">
+                {tf("docs.lease_takeover_btn")}
+              </button>
+            </div>
           {/if}
         </div>
-      </div>
+      {/if}
+
+      {#if localDraftFound}
+        <div class="nk-alert-success doc-banner" role="status" data-testid="doc-draft-banner">
+          <span>{tf("docs.draft_found")}</span>
+          <div class="nk-row">
+            <button type="button" class="nk-button nk-button-primary" onclick={restoreLocalDraft} data-testid="doc-draft-restore-btn">
+              {tf("docs.draft_restore")}
+            </button>
+            <button type="button" class="nk-btn-ghost" onclick={discardLocalDraft} data-testid="doc-draft-discard-btn">
+              {tf("docs.draft_discard")}
+            </button>
+          </div>
+        </div>
+      {/if}
 
       {#if docFreshness?.source_updated}
         <section
@@ -1118,11 +1613,9 @@
               {refreshingReport ? t("ai.doc.refreshing_report") : t("ai.doc.refresh_report_btn")}
             </button>
           </div>
-          <p style="margin: 0.3rem 0 0 0; font-size: 0.85rem;">
-            {t("ai.doc.source_updated_desc")}
-          </p>
+          <p class="doc-banner-desc">{t("ai.doc.source_updated_desc")}</p>
           {#if docFreshness.stale_sources.length > 0}
-            <ul style="margin: 0.3rem 0 0 0; padding-left: 1.1rem; font-size: 0.83rem;">
+            <ul class="doc-banner-list">
               {#each docFreshness.stale_sources as st, idx (`${idx}:${st.resource_uid}`)}
                 <li>
                   {t("ai.doc.source_stale_item", {
@@ -1145,10 +1638,10 @@
           data-testid="doc-unconfirmed-inferences"
         >
           <strong>{t("ai.doc.inferences_title")}</strong>
-          <ul style="margin: 0.25rem 0 0 0; padding-left: 1.1rem; font-size: 0.84rem;">
+          <ul class="doc-banner-list">
             {#each docFreshness.unconfirmed_inferences as inf, idx (`${idx}:${inf}`)}
               <li>
-                <span class="nk-doc-inf-pill">{t("ai.doc.inference_badge")}</span>
+                <span class="nk-badge nk-badge--warn">{t("ai.doc.inference_badge")}</span>
                 {inf}
               </li>
             {/each}
@@ -1156,339 +1649,875 @@
         </section>
       {/if}
 
-      {#if docAiToolsOpen && AiDocToolsComp}
-        <AiDocToolsComp
-          {t}
-          {projectUid}
-          mode="doc"
-          docUid={activeDoc.doc_uid}
-          blocks={editBlocks}
-          onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
-          onClose={() => (docAiToolsOpen = false)}
-        />
-      {/if}
-
-      <div class="docs-lease-bar" data-testid="doc-lease-status">
-        {#if leaseTakenOver}
-          <div class="nk-alert-error" role="alert" data-testid="doc-takeover-banner">
-            <span>{tf("docs.lease_taken_over")}</span>
-            <button type="button" class="nk-button" onclick={saveAsLocalDraft} data-testid="doc-save-local-draft-btn">
-              {tf("docs.save_draft_local")}
-            </button>
-            <button type="button" class="nk-button" onclick={() => void openDoc(activeDoc!.doc_uid)} data-testid="doc-reload-latest-btn">
-              {tf("docs.reload_latest")}
-            </button>
-          </div>
-        {:else if lockedByOther}
-          <div class="nk-alert-error" role="status" data-testid="doc-locked-banner">
-            <span>{tf("docs.lease_locked_by", { holder: lockedByOther })}</span>
-            {#if isProjectAdmin}
-              <input
-                class="nk-input"
-                type="text"
-                aria-label={tf("docs.lease_takeover_reason")}
-                placeholder={tf("docs.lease_takeover_reason")}
-                bind:value={takeoverReason}
-                data-testid="doc-takeover-reason-input"
-              />
-              <button type="button" class="nk-button" onclick={() => void adminTakeover()} data-testid="doc-takeover-btn">
-                {tf("docs.lease_takeover_btn")}
-              </button>
-            {/if}
-          </div>
-        {:else if canEditActive}
-          <span class="nk-muted">{tf("docs.lease_holding")}</span>
-        {:else}
-          <span class="nk-muted">{tf("docs.lease_readonly")}</span>
-        {/if}
-      </div>
-
-      {#if localDraftFound}
-        <div class="nk-alert-success" role="status" data-testid="doc-draft-banner">
-          <span>{tf("docs.draft_found")}</span>
-          <button type="button" class="nk-button" onclick={restoreLocalDraft} data-testid="doc-draft-restore-btn">
-            {tf("docs.draft_restore")}
-          </button>
-          <button type="button" class="nk-button" onclick={discardLocalDraft} data-testid="doc-draft-discard-btn">
-            {tf("docs.draft_discard")}
-          </button>
-        </div>
-      {/if}
-
       {#if errorMsg && !leaseTakenOver}
-        <div class="nk-alert-error" role="alert">{errorMsg}</div>
-      {/if}
-      {#if infoMsg}
-        <div class="nk-alert-success" role="status" data-testid="doc-info-banner">{infoMsg}</div>
-      {/if}
-      {#if exportBlockedMsgId}
-        <div class="nk-alert-error" role="alert" data-testid="doc-export-blocked-banner">
-          {tf(exportBlockedMsgId)}
-        </div>
-      {/if}
-      {#if exportedMdResult}
-        <pre class="docs-diff-box" data-testid="doc-exported-md">{exportedMdResult}</pre>
-      {/if}
-      {#if paginatedPreview}
-        <section class="docs-diff-box" data-testid="doc-paginated-preview">
-          <h2>{tf("docs.preview_pages_title", { count: paginatedPreview.page_count })}</h2>
-          {#each paginatedPreview.pages as pg (pg.page_no)}
-            <div data-testid={`doc-preview-page-${pg.page_no}`}>
-              <strong>#{pg.page_no}</strong>
-              {#each pg.lines as ln, li (li)}
-                <p style="margin: 2px 0;">{ln.text}</p>
-              {/each}
-            </div>
-          {/each}
-        </section>
-      {/if}
-
-      {#if canEditActive}
-        <div class="nk-row" style="margin: 8px 0;">
-          <input
-            class="nk-input"
-            type="text"
-            aria-label={tf("docs.snapshot_name_placeholder")}
-            placeholder={tf("docs.snapshot_name_placeholder")}
-            bind:value={snapshotName}
-            data-testid="doc-snapshot-name-input"
-          />
+        <div class="nk-alert-error doc-banner" role="alert">
+          <span>{errorMsg}</span>
           <button
             type="button"
-            class="nk-button"
-            disabled={!snapshotName.trim()}
-            onclick={() => void persistSave("named")}
-            data-testid="doc-snapshot-save-btn"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={tf("docs.close_btn")}
+            onclick={() => (errorMsg = null)}
           >
-            {tf("docs.snapshot_save_btn")}
+            <Icon name="close" size={14} />
           </button>
         </div>
       {/if}
 
+      {#if infoMsg}
+        <div class="nk-alert-success doc-banner" role="status" data-testid="doc-info-banner">
+          <span>{infoMsg}</span>
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={tf("docs.close_btn")}
+            onclick={() => (infoMsg = null)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      {/if}
+
+      {#if exportBlockedMsgId}
+        <div class="nk-alert-error doc-banner" role="alert" data-testid="doc-export-blocked-banner">
+          <span>{tf(exportBlockedMsgId)}</span>
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={tf("docs.close_btn")}
+            onclick={() => (exportBlockedMsgId = null)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      {/if}
+
+      {#if docAiToolsOpen && AiDocToolsComp}
+        <div class="docs-inline-panel">
+          <AiDocToolsComp
+            {t}
+            {projectUid}
+            mode="doc"
+            docUid={activeDoc.doc_uid}
+            blocks={editBlocks}
+            onOpenPlan={(planUid: string) => void openPlanFromDoc(planUid)}
+            onClose={() => (docAiToolsOpen = false)}
+          />
+        </div>
+      {/if}
+
+      <!-- Centered Tower Writing Sheet + Slim Icon Toolbar -->
       {#if EditorComp}
         <EditorComp
+          bind:this={editorInstance}
           {tf}
           {projectUid}
           blocks={editBlocks}
           editable={canEditActive}
           {fullscreen}
+          bind:showToc
           onToggleFullscreen={toggleFullscreen}
           onChange={handleBlocksChanged}
-        />
+        >
+          {#snippet sheetHeader()}
+            <div class="doc-sheet-title-wrap">
+              {#if activeDoc!.is_pinned || isActiveFav}
+                <div class="doc-sheet-flags">
+                  {#if activeDoc!.is_pinned}
+                    <span class="nk-badge nk-badge--muted">
+                      <Icon name="pin" size={11} />
+                      <span>{tf("docs.filter_pinned")}</span>
+                    </span>
+                  {/if}
+                  {#if isActiveFav}
+                    <span class="nk-badge nk-badge--accent">
+                      <Icon name="star" size={11} filled />
+                      <span>{tf("docs.filter_favorites")}</span>
+                    </span>
+                  {/if}
+                </div>
+              {/if}
+              <input
+                class="doc-sheet-title"
+                type="text"
+                aria-label={tf("docs.new_title_placeholder")}
+                placeholder={tf("docs.title_placeholder")}
+                disabled={!canEditActive}
+                bind:value={editTitle}
+                oninput={() => {
+                  saveState = "dirty";
+                }}
+                onkeydown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    editorInstance?.focusEditor?.();
+                  }
+                }}
+                data-testid="doc-title-input"
+              />
+            </div>
+          {/snippet}
+
+          {#snippet sheetFooter()}
+            <div class="doc-sheet-footer-bar">
+              <button
+                type="button"
+                class="doc-footer-pill liquid-glass-chip"
+                onclick={() => openCollabDrawer("table_refs")}
+                data-testid="doc-footer-refs-btn"
+              >
+                <Icon name="table" size={14} />
+                <span>
+                  {tableRefsCount > 0
+                    ? tf("docs.table_refs_pill", { count: tableRefsCount })
+                    : tf("docs.table_refs_add_pill")}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="doc-footer-pill liquid-glass-chip"
+                onclick={() => openCollabDrawer("comments")}
+                data-testid="doc-footer-comments-btn"
+              >
+                <Icon name="message-square" size={14} />
+                <span>
+                  {tf("docs.tab_comments")}{docComments.length > 0 ? ` (${docComments.length})` : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="doc-footer-pill liquid-glass-chip"
+                onclick={() => openCollabDrawer("links")}
+                data-testid="doc-footer-links-btn"
+              >
+                <Icon name="link" size={14} />
+                <span>
+                  {tf("docs.tab_links")}{docLinks.length + docBacklinks.length > 0
+                    ? ` (${docLinks.length + docBacklinks.length})`
+                    : ""}
+                </span>
+              </button>
+            </div>
+          {/snippet}
+        </EditorComp>
       {/if}
 
-      <DocTableRefsPanel
+      <!-- On-demand Drawers -->
+      <DocVersionsDrawer
+        bind:open={versionsOpen}
+        {tf}
+        currentVersion={activeDoc.current_version}
+        canEdit={canEditActive}
+        {versions}
+        bind:snapshotName
+        {activeDiff}
+        onSaveNamed={() => void persistSave("named")}
+        onShowDiff={(ver) => void showDiff(ver)}
+        onClearDiff={() => (activeDiff = null)}
+        onRestore={(ver) => void restoreVersion(ver)}
+      />
+
+      <DocCollabDrawer
+        bind:open={collabOpen}
+        bind:activeTab={collabTab}
         {tf}
         {projectUid}
         docUid={activeDoc.doc_uid}
         {canWrite}
         defaultBlockUid={editBlocks[0]?.block_uid ?? ""}
-        onRefsChanged={clearExportBlockedBanner}
+        {tableRefsCount}
+        {docLinks}
+        {docBacklinks}
+        {docComments}
+        bind:newLinkTarget
+        bind:newCommentBody
+        onAddLink={() => void addReferenceLink()}
+        onAddComment={() => void addParagraphComment()}
+        onToggleCommentResolved={(cid, resolved) => void toggleCommentResolved(cid, resolved)}
+        onTableRefsChanged={handleTableRefsChanged}
       />
 
-      <section class="docs-extras-grid">
-        <div class="docs-extra-box" data-testid="doc-links-panel">
-          <h2>{tf("docs.links_title")}</h2>
-          {#if canWrite}
-            <div class="nk-row">
-              <input
-                class="nk-input"
-                type="text"
-                aria-label={tf("docs.link_target_placeholder")}
-                placeholder={tf("docs.link_target_placeholder")}
-                bind:value={newLinkTarget}
-                data-testid="doc-link-target-input"
-              />
-              <button type="button" class="nk-button" onclick={() => void addReferenceLink()} data-testid="doc-link-add-btn">
-                {tf("docs.link_add_btn")}
-              </button>
-            </div>
-          {/if}
-          <ul data-testid="doc-links-list">
-            {#each docLinks as lnk (lnk.link_uid)}
-              <li>{lnk.target_type}: {lnk.live_title ?? lnk.snapshot_title} ({lnk.live_status})</li>
-            {/each}
-          </ul>
-          <h3>{tf("docs.backlinks_title")}</h3>
-          <ul data-testid="doc-backlinks-list">
-            {#each docBacklinks as bl (bl.link_uid)}
-              <li>{bl.source_doc_title}</li>
-            {/each}
-          </ul>
-        </div>
+      <!-- Markdown export preview drawer -->
+      <SlideDrawer
+        open={exportedMdResult !== null}
+        onClose={() => (exportedMdResult = null)}
+        title={tf("docs.export_md_modal_title")}
+        width="36rem"
+        testid="doc-export-md-drawer"
+        closeLabel={tf("docs.close_btn")}
+      >
+        {#snippet headerActions()}
+          <button type="button" class="nk-btn-ghost" onclick={() => void copyExportedMarkdown()}>
+            <Icon name="copy" size={14} />
+            <span>{copiedMd ? tf("docs.copied_markdown") : tf("docs.copy_markdown")}</span>
+          </button>
+          <button type="button" class="nk-button nk-button-primary" onclick={downloadExportedMarkdown}>
+            <Icon name="download" size={14} />
+            <span>{tf("docs.download_markdown")}</span>
+          </button>
+        {/snippet}
+        <pre class="docs-export-pre" data-testid="doc-exported-md">{exportedMdResult ?? ""}</pre>
+      </SlideDrawer>
 
-        <div class="docs-extra-box" data-testid="doc-comments-panel">
-          <h2>{tf("docs.comments_title")}</h2>
-          {#if canWrite}
-            <div class="nk-row">
-              <input
-                class="nk-input"
-                type="text"
-                aria-label={tf("docs.comment_placeholder")}
-                placeholder={tf("docs.comment_placeholder")}
-                bind:value={newCommentBody}
-                data-testid="doc-comment-input"
-              />
-              <button type="button" class="nk-button" onclick={() => void addParagraphComment()} data-testid="doc-comment-add-btn">
-                {tf("docs.comment_add_btn")}
-              </button>
-            </div>
-          {/if}
-          <ul data-testid="doc-comments-list">
-            {#each docComments as cm (cm.comment_uid)}
-              <li data-testid={`doc-cmt-${cm.comment_uid}`}>
-                <span>{cm.body}</span>
-                {#if cm.anchor_stale}
-                  <span class="nk-muted">{tf("docs.comment_anchor_stale")}</span>
-                {/if}
-                {#if canWrite}
-                  <button
-                    type="button"
-                    class="nk-button"
-                    onclick={() => void toggleCommentResolved(cm.comment_uid, cm.status === "resolved")}
-                    data-testid={`doc-cmt-toggle-${cm.comment_uid}`}
-                  >
-                    {cm.status === "resolved" ? tf("docs.comment_reopen") : tf("docs.comment_resolve")}
-                  </button>
-                {/if}
-              </li>
+      <!-- Paginated print preview drawer -->
+      <SlideDrawer
+        open={paginatedPreview !== null}
+        onClose={() => (paginatedPreview = null)}
+        title={tf("docs.preview_pages_title", { count: paginatedPreview?.page_count ?? 0 })}
+        width="44rem"
+        testid="doc-paginated-preview"
+        closeLabel={tf("docs.close_btn")}
+      >
+        {#snippet headerActions()}
+          <a
+            class="nk-button nk-button-primary"
+            href={`/api/v1/docs/${encodeURIComponent(activeDoc!.doc_uid)}/export/pdf`}
+            onclick={(e) => handlePdfExportClick(e)}
+          >
+            <Icon name="download" size={14} />
+            <span>{tf("docs.export_pdf_btn")}</span>
+          </a>
+        {/snippet}
+        {#if paginatedPreview}
+          <div class="docs-pages-stack">
+            {#each paginatedPreview.pages as pg (pg.page_no)}
+              <div class="docs-preview-page" data-testid={`doc-preview-page-${pg.page_no}`}>
+                <div class="docs-preview-page-no">#{pg.page_no}</div>
+                {#each pg.lines as ln, li (li)}
+                  <p class="docs-preview-line">{ln.text}</p>
+                {/each}
+              </div>
             {/each}
-          </ul>
-        </div>
-      </section>
-
-      {#if versionsOpen}
-        <section class="docs-versions-panel" data-testid="doc-versions-panel">
-          <h2>{tf("docs.versions_title")}</h2>
-          <ul>
-            {#each versions as v (v.version_no)}
-              <li data-testid={`doc-ver-${v.version_no}`}>
-                <span>v{v.version_no} ({v.save_kind})</span>
-                {#if v.snapshot_name}
-                  <strong>[{v.snapshot_name}]</strong>
-                {/if}
-                {#if v.has_compressed_snapshot}
-                  <span class="nk-muted">{tf("docs.version_snapshot_badge")}</span>
-                {/if}
-                <button type="button" class="nk-button" onclick={() => void showDiff(v.version_no)} data-testid={`doc-diff-${v.version_no}`}>
-                  {tf("docs.version_diff_btn")}
-                </button>
-                {#if canEditActive && v.version_no !== activeDoc.current_version}
-                  <button type="button" class="nk-button" onclick={() => void restoreVersion(v.version_no)} data-testid={`doc-restore-${v.version_no}`}>
-                    {tf("docs.version_restore_btn")}
-                  </button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-
-          {#if activeDiff}
-            <div class="docs-diff-box" data-testid="doc-diff-box">
-              <h3>{tf("docs.diff_title", { from: activeDiff.from_version, to: activeDiff.to_version })}</h3>
-              {#if activeDiff.items.length === 0}
-                <p class="nk-muted">{tf("docs.diff_empty")}</p>
-              {:else}
-                <ul>
-                  {#each activeDiff.items as item (item.block_uid + item.change)}
-                    <li>
-                      <code>{item.block_uid}</code> ({item.change}): {item.before_text ?? ""} → {item.after_text ?? ""}
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/if}
-        </section>
-      {/if}
+          </div>
+        {/if}
+      </SlideDrawer>
     </div>
   {/if}
 </section>
 
 <style>
+  .docs-root {
+    width: 100%;
+    min-width: 0;
+  }
+
   .docs-fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 900;
-    background: var(--nk-bg);
+    z-index: 90;
+    background: var(--glass-page-bg, var(--nk-bg));
     color: var(--nk-text);
-    overflow: auto;
-    padding: 16px;
+    overflow-y: auto;
+    padding: 1rem 1.5rem 2.5rem;
   }
-  .docs-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
+
+  /* ── Document List View (Sweeping Liquid Glass Panel) ──────────────────── */
+  .docs-list-shell,
+  .docs-list-shell.nk-spotlight {
+    overflow: visible;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1.25rem 1.5rem 1.65rem;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 1rem;
   }
-  .docs-open-btn {
-    width: 100%;
+
+  @media (max-width: 720px) {
+    .docs-list-shell {
+      padding: 1rem 1rem 1.25rem;
+    }
+  }
+
+  .docs-list-shell > .docs-list-topbar {
+    position: relative;
+    z-index: 25;
     display: flex;
-    justify-content: space-between;
-    padding: 10px 12px;
-    border: 1px solid var(--nk-border);
-    border-radius: 6px;
-    background: var(--nk-surface);
-    color: var(--nk-text);
-    cursor: pointer;
-    text-align: left;
-  }
-  .docs-lease-bar {
-    margin: 6px 0 10px;
-    font-size: 0.9rem;
-  }
-  .docs-versions-panel {
-    margin-top: 14px;
-    padding-top: 10px;
-    border-top: 1px solid var(--nk-border-subtle, var(--nk-border));
-  }
-  .docs-versions-panel ul {
-    list-style: none;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .docs-versions-panel li {
-    display: flex;
-    gap: 8px;
     align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--nk-hairline);
+  }
+
+  .docs-list-topbar-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .docs-heading {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+    color: var(--nk-text);
+  }
+
+  .docs-list-topbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
     flex-wrap: wrap;
   }
-  .docs-diff-box {
-    margin-top: 10px;
-    padding: 10px;
-    border: 1px solid var(--nk-border);
-    border-radius: 6px;
+
+  .docs-view-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.16rem;
+    border-radius: var(--nk-radius);
     background: var(--nk-surface-subtle);
-    color: var(--nk-text);
+    border: 1px solid var(--nk-hairline);
   }
-  .nk-doc-freshness-banner {
-    margin: 0.5rem 0;
-    padding: 0.65rem 0.75rem;
-    border-radius: 6px;
-    background: var(--nk-warning-bg);
-    color: var(--nk-warning);
-    border: 1px solid var(--nk-warning-border);
+
+  .docs-filter-tabs {
+    padding-bottom: 0.25rem;
   }
-  .nk-doc-inferences-box {
-    margin: 0.5rem 0;
-    padding: 0.55rem 0.7rem;
-    border-radius: 6px;
-    background: var(--nk-surface-subtle);
-    color: var(--nk-text);
-    border: 1px solid var(--nk-border);
+
+  .docs-create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
   }
-  .nk-doc-inf-pill {
-    display: inline-block;
-    padding: 0.1rem 0.4rem;
-    border-radius: 999px;
-    background: var(--nk-warning-bg);
-    color: var(--nk-warning);
-    border: 1px solid var(--nk-warning-border);
-    font-size: 0.76rem;
+
+  .docs-pop-title {
+    font-size: 0.88rem;
     font-weight: 600;
-    margin-right: 0.35rem;
+    color: var(--nk-text);
+  }
+
+  .docs-pop-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .docs-inline-panel {
+    margin-bottom: 0.25rem;
+  }
+
+  .docs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+    gap: 1rem;
+  }
+
+  .doc-paper-card {
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.7rem;
+    min-height: 10.5rem;
+    padding: 1.1rem 1.15rem 0.9rem;
+    text-align: left;
+    border: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius-lg);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    box-shadow: inset 0 1px 0 var(--glass-rim-hairline, rgba(255, 255, 255, 0.1));
+    cursor: pointer;
+    transition:
+      transform var(--glass-duration, 200ms) var(--ease-spring, ease),
+      box-shadow var(--glass-duration, 200ms) var(--ease-spring, ease),
+      background var(--glass-duration, 200ms) var(--ease-spring, ease),
+      border-color var(--glass-duration, 200ms) var(--ease-spring, ease);
+  }
+
+  .doc-paper-card:hover {
+    transform: translateY(-2px);
+    background: var(--nk-surface-hover);
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, 0.14),
+      inset 0 1px 0 var(--glass-rim-top, rgba(255, 255, 255, 0.28));
+    border-color: color-mix(in srgb, var(--nk-accent) 48%, var(--nk-hairline));
+  }
+
+  .doc-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.48rem;
+    min-width: 0;
+  }
+
+  .doc-card-icon {
+    color: var(--nk-accent);
+    margin-top: 0.12rem;
+    flex-shrink: 0;
+  }
+
+  .doc-card-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.96rem;
+    font-weight: 620;
+    line-height: 1.38;
+    color: var(--nk-text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+
+  .doc-card-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: var(--nk-accent);
+    flex-shrink: 0;
+    margin-top: 0.14rem;
+  }
+
+  .doc-card-excerpt {
+    margin: 0;
+    flex: 1 1 auto;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--nk-text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+
+  .doc-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--nk-hairline);
+    font-size: 0.76rem;
+    color: var(--nk-text-muted);
+    font-family: var(--nk-font-mono);
+  }
+
+  .docs-list-sheet {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--nk-hairline);
+  }
+
+  .docs-list-row {
+    border-bottom: 1px solid var(--nk-hairline);
+  }
+
+  .docs-list-row:last-child {
+    border-bottom: none;
+  }
+
+  .docs-row-btn {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.78rem 1rem;
+    border: none;
+    background: transparent;
+    color: var(--nk-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+
+  .docs-row-btn:hover {
+    background: var(--nk-surface-subtle);
+  }
+
+  .docs-row-title {
+    font-size: 0.92rem;
+    font-weight: 560;
+    color: var(--nk-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 24rem;
+  }
+
+  .docs-row-mark {
+    color: var(--nk-text-muted);
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .docs-row-mark.is-star {
+    color: var(--nk-accent);
+  }
+
+  .docs-row-excerpt {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.83rem;
+    color: var(--nk-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .docs-row-meta {
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    color: var(--nk-text-muted);
+    font-family: var(--nk-font-mono);
+  }
+
+  .docs-drawer-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+
+  .docs-drawer-form .nk-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .docs-drawer-folders {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .docs-drawer-folder-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--nk-radius);
+    border: 1px solid var(--nk-hairline);
+    background: var(--nk-surface-subtle);
+    font-size: 0.88rem;
+  }
+
+  .docs-import-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .docs-import-textarea {
+    font-family: var(--nk-font-mono);
+    font-size: 0.84rem;
+    resize: vertical;
+  }
+
+  .docs-preview-card {
+    padding: 0.85rem;
+    border-radius: var(--nk-radius);
+    border: 1px solid var(--nk-hairline);
+    background: var(--nk-surface-subtle);
+    font-size: 0.84rem;
+  }
+
+  .docs-preview-card ul {
+    margin: 0.45rem 0 0;
+    padding-left: 1.2rem;
+  }
+
+  /* ── Document Editor View ───────────────────────────────────────────────── */
+  .doc-editor-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .doc-editor-topbar {
+    position: relative;
+    z-index: 20;
+    overflow: visible;
+    max-width: 72rem;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding: 0.48rem 0.85rem;
+    border-radius: var(--nk-radius-lg);
+  }
+
+  .doc-topbar-left,
+  .doc-topbar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .doc-back-btn {
+    padding: 0.32rem 0.55rem;
+    color: var(--nk-text);
+  }
+
+  .doc-topbar-divider {
+    width: 1px;
+    height: 1rem;
+    background: var(--nk-hairline);
+  }
+
+  .doc-save-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-size: 0.8rem;
+    color: var(--nk-text-muted);
+    padding: 0 0.35rem;
+  }
+
+  .doc-save-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--nk-accent);
+  }
+
+  .doc-save-pill.is-dirty .doc-save-dot {
+    background: var(--nk-warning);
+  }
+
+  .doc-save-pill.is-failed .doc-save-dot {
+    background: var(--nk-danger);
+  }
+
+  .doc-save-pill.is-saving .doc-save-dot {
+    opacity: 0.55;
+  }
+
+  .doc-ver-pill {
+    font: inherit;
+    font-family: var(--nk-font-mono);
+    font-size: 0.76rem;
+    padding: 0.16rem 0.55rem;
+    color: var(--nk-text-muted);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .doc-ver-pill:hover {
+    color: var(--nk-text);
+    border-color: color-mix(in srgb, var(--nk-accent) 45%, var(--glass-border));
+  }
+
+  .doc-save-cta {
+    padding: 0.32rem 0.75rem;
+    font-size: 0.84rem;
+  }
+
+  .doc-collab-btn {
+    padding: 0.32rem 0.58rem;
+    font-size: 0.84rem;
+  }
+
+  @media (max-width: 640px) {
+    .doc-collab-label {
+      display: none;
+    }
+  }
+
+  .doc-menu-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .doc-menu-section-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--nk-text-muted);
+    padding: 0.15rem 0.35rem 0.25rem;
+  }
+
+  .doc-menu-link {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.45rem;
+    border-radius: var(--nk-radius-sm);
+    color: var(--nk-text);
+    text-decoration: none;
+    font-size: 0.84rem;
+    transition: background 120ms ease;
+  }
+
+  .doc-menu-link:hover {
+    background: var(--nk-surface-hover);
+  }
+
+  .doc-menu-lock-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.45rem 0.1rem;
+    border-top: 1px solid var(--nk-hairline);
+    font-size: 0.75rem;
+    color: var(--nk-text-muted);
+  }
+
+  .doc-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0;
+  }
+
+  .doc-takeover-input {
+    width: auto;
+    min-width: 14rem;
+  }
+
+  .doc-banner-desc {
+    margin: 0.3rem 0 0;
+    font-size: 0.84rem;
+  }
+
+  .doc-banner-list {
+    margin: 0.3rem 0 0;
+    padding-left: 1.15rem;
+    font-size: 0.82rem;
+  }
+
+  .nk-doc-freshness-banner {
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-warning-bg);
+    color: var(--nk-warning);
+    border: 1px solid var(--nk-warning-border);
+  }
+
+  .nk-doc-inferences-box {
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    border: 1px solid var(--nk-hairline);
+  }
+
+  /* ── Borderless Title inside Paper Sheet ────────────────────────────────── */
+  .doc-sheet-title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--nk-hairline);
+  }
+
+  .doc-sheet-flags {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .doc-sheet-title {
+    font: inherit;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 1.85rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.28;
+    padding: 0.15rem 0;
+  }
+
+  .doc-sheet-title:focus {
+    outline: none;
+  }
+
+  .doc-sheet-title:focus-visible {
+    outline: none;
+    box-shadow: 0 2px 0 0 var(--nk-accent);
+  }
+
+  .doc-sheet-title::placeholder {
+    color: var(--nk-text-muted);
+    opacity: 0.55;
+  }
+
+  .doc-sheet-title:disabled {
+    cursor: default;
+  }
+
+  .doc-sheet-footer-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .doc-footer-pill {
+    font: inherit;
+    font-size: 0.8rem;
+    padding: 0.3rem 0.72rem;
+    color: var(--nk-text-muted);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+
+  .doc-footer-pill:hover {
+    color: var(--nk-text);
+    border-color: color-mix(in srgb, var(--nk-accent) 45%, var(--glass-border));
+  }
+
+  /* ── Export & Page Preview Drawers ─────────────────────────────────────── */
+  .docs-export-pre {
+    margin: 0;
+    padding: 1rem;
+    border-radius: var(--nk-radius);
+    border: 1px solid var(--nk-hairline);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    font-family: var(--nk-font-mono);
+    font-size: 0.83rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .docs-pages-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .docs-preview-page {
+    padding: 1.5rem 1.75rem;
+    border-radius: var(--nk-radius);
+    border: 1px solid var(--nk-hairline);
+    background: var(--nk-surface-subtle);
+  }
+
+  .docs-preview-page-no {
+    font-size: 0.74rem;
+    font-family: var(--nk-font-mono);
+    color: var(--nk-text-muted);
+    margin-bottom: 0.65rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--nk-hairline);
+  }
+
+  .docs-preview-line {
+    margin: 0.2rem 0;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--nk-text);
   }
 </style>

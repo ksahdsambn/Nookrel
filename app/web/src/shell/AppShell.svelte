@@ -63,7 +63,6 @@
     return raw.length > 0 ? raw : null;
   }
 
-  // Utility panels
   const initialQueryPlanUid = readPlanUidFromSearch();
   const initialQueryRunUid = readRunUidFromSearch();
   let activeUtility = $state<"none" | "search" | "quick_create" | "notifications" | "avatar">("none");
@@ -77,9 +76,6 @@
   let isOffline = $state(typeof navigator !== "undefined" ? !navigator.onLine : false);
   let theme = $state<ThemeMode>(getTheme());
   let headerWrapEl = $state<HTMLElement | null>(null);
-  let navListEl = $state<HTMLUListElement | null>(null);
-  let navLinkEls = $state<Array<HTMLAnchorElement | null>>([null, null, null, null]);
-  let indicatorStyle = $state({ left: 0, top: 0, width: 0, height: 0, visible: false });
   let reducedMotion = $state(
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -90,7 +86,6 @@
   let cachedResourceTitle = $state<string | null>("Cached Sample Resource");
   const prefSubmitter = new IdempotentSubmitter("pref");
 
-  // Per-section filter state preserved across deep navigation + Back
   let sectionFilters = $state<Record<string, string>>({
     projects: "",
     progress: "",
@@ -114,29 +109,6 @@
     theme === "dark" ? t("app.theme.toggle_to_light") : t("app.theme.toggle_to_dark"),
   );
 
-  const activeNavIndex = $derived(primaryNav.findIndex((item) => item.id === activeSection));
-
-  function updateNavIndicator(): void {
-    if (!navListEl || activeNavIndex < 0) {
-      indicatorStyle = { ...indicatorStyle, visible: false };
-      return;
-    }
-    const el = navLinkEls[activeNavIndex];
-    if (!el) {
-      indicatorStyle = { ...indicatorStyle, visible: false };
-      return;
-    }
-    const navRect = navListEl.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    indicatorStyle = {
-      left: elRect.left - navRect.left - navListEl.clientLeft,
-      top: elRect.top - navRect.top - navListEl.clientTop,
-      width: elRect.width,
-      height: elRect.height,
-      visible: elRect.width > 0,
-    };
-  }
-
   function pickContrastInk(hex: string): string {
     const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
     if (!m) return "#ffffff";
@@ -157,21 +129,6 @@
 
   const avatarInk = $derived(pickContrastInk(prefs.avatar_color));
 
-  $effect(() => {
-    void activeNavIndex;
-    void locale;
-    void routePath;
-    void tick().then(() => updateNavIndicator());
-  });
-
-  const viewKey = $derived.by(() => {
-    if (activeSection === "admin" && detailViewState === "forbidden") return "admin-forbidden";
-    if (activeSection === "settings") return "settings";
-    if (activeProjectUid) return `project:${activeProjectUid}`;
-    if (routePath.includes("/detail/")) return `detail:${routePath}`;
-    return `section:${activeSection}`;
-  });
-
   const activeSection = $derived.by(() => {
     if (routePath.startsWith("/progress")) return "progress";
     if (routePath.startsWith("/activity")) return "activity";
@@ -180,6 +137,11 @@
     if (routePath.startsWith("/settings")) return "settings";
     if (routePath.startsWith("/admin")) return "admin";
     return "projects";
+  });
+
+  const activeProjectUid = $derived.by(() => {
+    const m = /^\/projects\/(prj-[a-zA-Z0-9_-]+)/.exec(routePath);
+    return m ? m[1] : null;
   });
 
   const detailViewState = $derived.by((): UnifiedViewState => {
@@ -201,6 +163,14 @@
       filteredCount: 0,
       hasFilter: filter.trim().length > 0,
     });
+  });
+
+  const viewKey = $derived.by(() => {
+    if (activeSection === "admin" && detailViewState === "forbidden") return "admin-forbidden";
+    if (activeSection === "settings") return "settings";
+    if (activeProjectUid) return `project:${activeProjectUid}`;
+    if (routePath.includes("/detail/")) return `detail:${routePath}`;
+    return `section:${activeSection}`;
   });
 
   let SettingsComp = $state<Component<any> | null>(null);
@@ -299,7 +269,6 @@
     void ensureSearchPanelLoaded();
   }
 
-  // T044 SSE shared stream & notifications state
   interface NotificationItem {
     notif_uid: string;
     kind: string;
@@ -369,11 +338,6 @@
     }
   }
 
-  const activeProjectUid = $derived.by(() => {
-    const m = /^\/projects\/(prj-[a-zA-Z0-9_-]+)/.exec(routePath);
-    return m ? m[1] : null;
-  });
-
   const breadcrumbs = $derived.by(() => {
     const items: Array<{ label: string; path: string }> = [];
     if (activeSection === "projects") items.push({ label: t("app.nav.projects"), path: "/projects" });
@@ -389,6 +353,10 @@
     }
     return items;
   });
+
+  const showBreadcrumbs = $derived(
+    returnSearchAvailable || routePath.includes("/detail/"),
+  );
 
   const initials = $derived(
     prefs.avatar_initials.trim() || user.username.slice(0, 2).toUpperCase(),
@@ -594,16 +562,6 @@
     };
     mq.addEventListener("change", onMotionChange);
 
-    let navObserver: ResizeObserver | null = null;
-    if (navListEl && typeof ResizeObserver !== "undefined") {
-      navObserver = new ResizeObserver(() => updateNavIndicator());
-      navObserver.observe(navListEl);
-    }
-    void tick().then(() => updateNavIndicator());
-    if (typeof document !== "undefined" && document.fonts?.ready) {
-      void document.fonts.ready.then(() => updateNavIndicator());
-    }
-
     const onPointerDownOutside = (ev: PointerEvent) => {
       if (activeUtility === "none") return;
       const target = ev.target as Node | null;
@@ -680,7 +638,6 @@
     const onOffline = () => {
       isOffline = true;
     };
-    const onResize = () => updateNavIndicator();
     window.addEventListener("pointerdown", onPointerDownOutside, true);
     window.addEventListener("compositionstart", onCompositionStart, true);
     window.addEventListener("compositionend", onCompositionEnd, true);
@@ -688,11 +645,9 @@
     window.addEventListener("popstate", onPopState);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
-    window.addEventListener("resize", onResize);
     return () => {
       unsubTheme();
       mq.removeEventListener("change", onMotionChange);
-      navObserver?.disconnect();
       sseStream?.close();
       sseStream = null;
       window.removeEventListener("pointerdown", onPointerDownOutside, true);
@@ -702,7 +657,6 @@
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
-      window.removeEventListener("resize", onResize);
     };
   });
 </script>
@@ -710,7 +664,7 @@
 <div class="nk-shell nk-app-shell">
   <div class="nk-topbar-sticky" bind:this={headerWrapEl}>
     <header class="nk-header nk-pill-header liquid-glass" use:liquidGlass>
-      <div class="nk-header-brand">
+      <div class="nk-topbar-left">
         <a
           href={prefs.default_home === "mine" ? "/mine" : "/projects"}
           class="nk-brand-link"
@@ -720,37 +674,32 @@
             onNavigate(prefs.default_home === "mine" ? "/mine" : "/projects");
           }}
         >
-          <BrandMark size={30} />
+          <BrandMark size={28} />
           <strong class="nk-brand-wordmark">{t("app.shell.title")}</strong>
         </a>
-      </div>
 
-      <nav aria-label={t("app.nav.primary_label")} data-testid="primary-nav" class="nk-primary-nav">
-        <ul class={`nk-nav nk-pill-nav ${indicatorStyle.visible ? "has-indicator" : ""}`} bind:this={navListEl}>
-          <span
-            class="nk-nav-indicator"
-            aria-hidden="true"
-            style={`transform: translate3d(${indicatorStyle.left}px, ${indicatorStyle.top}px, 0); width: ${indicatorStyle.width}px; height: ${indicatorStyle.height}px; opacity: ${indicatorStyle.visible ? 1 : 0};`}
-          ></span>
-          {#each primaryNav as item, idx (item.id)}
-            <li class="nk-pill-nav-item">
-              <a
-                bind:this={navLinkEls[idx]}
-                href={item.path}
-                class="nk-nav-link nk-pill-nav-link"
-                aria-current={activeSection === item.id ? "page" : undefined}
-                onclick={(e) => {
-                  e.preventDefault();
-                  activeUtility = "none";
-                  onNavigate(item.path);
-                }}
-              >
-                <Icon name={item.icon} size={15} strokeWidth={1.85} class="nk-nav-icon" />{t(item.labelKey)}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      </nav>
+        <nav aria-label={t("app.nav.primary_label")} data-testid="primary-nav" class="nk-primary-nav">
+          <ul class="nk-nav nk-pill-nav">
+            {#each primaryNav as item (item.id)}
+              <li class="nk-pill-nav-item">
+                <a
+                  href={item.path}
+                  class="nk-pill-nav-link"
+                  aria-current={activeSection === item.id ? "page" : undefined}
+                  onclick={(e) => {
+                    e.preventDefault();
+                    activeUtility = "none";
+                    onNavigate(item.path);
+                  }}
+                >
+                  <Icon name={item.icon} size={15} strokeWidth={1.85} class="nk-nav-icon" />
+                  <span>{t(item.labelKey)}</span>
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </nav>
+      </div>
 
       <div class="nk-utility-bar" role="toolbar" aria-label={t("app.tools.label")} data-testid="utility-bar">
         <button
@@ -762,14 +711,14 @@
           data-testid="tool-search"
           onclick={() => toggleUtility("search")}
         >
-          <Icon name="search" size={16} />
+          <Icon name="search" size={15} />
           <span class="nk-tool-text">{t("app.tools.search")}</span>
           <kbd class="nk-tool-kbd liquid-glass-chip" aria-hidden="true">⌘K</kbd>
         </button>
 
         <button
           type="button"
-          class={`nk-tool-btn nk-tool-icon-btn ${activeUtility === "quick_create" ? "is-active" : ""}`}
+          class={`nk-icon-btn ${activeUtility === "quick_create" ? "is-active" : ""}`}
           aria-expanded={activeUtility === "quick_create"}
           aria-label={t("app.tools.quick_create")}
           title={t("app.tools.quick_create")}
@@ -788,20 +737,20 @@
           data-testid="topbar-ai-btn"
           onclick={() => void toggleAi()}
         >
-          <Icon name="sparkles" size={16} />
+          <Icon name="sparkles" size={15} />
           <span class="nk-tool-text-ai">{t("app.tools.ai")}</span>
         </button>
 
         <button
           type="button"
-          class={`nk-tool-btn nk-tool-icon-btn nk-notif-btn ${activeUtility === "notifications" ? "is-active" : ""}`}
+          class={`nk-icon-btn nk-notif-btn ${activeUtility === "notifications" ? "is-active" : ""}`}
           aria-expanded={activeUtility === "notifications"}
           aria-label={notifInbox.unread_count > 0 ? `${t("app.tools.notifications")} ${notifInbox.unread_count}` : t("app.tools.notifications")}
           title={t("app.tools.notifications")}
           data-testid="tool-notifications"
           onclick={() => toggleUtility("notifications")}
         >
-          <Icon name="bell" size={17} />
+          <Icon name="bell" size={16} />
           {#if notifInbox.unread_count > 0}
             <span class="nk-notif-badge" data-testid="notif-unread-badge">{notifInbox.unread_count}</span>
           {/if}
@@ -809,13 +758,13 @@
 
         <button
           type="button"
-          class="nk-tool-btn nk-tool-icon-btn"
+          class="nk-icon-btn"
           aria-label={themeToggleLabel}
           title={themeToggleLabel}
           data-testid="theme-toggle"
           onclick={() => toggleTheme()}
         >
-          <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
+          <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
         </button>
 
         <button
@@ -861,7 +810,7 @@
               onClose={() => (activeUtility = "none")}
             />
           {:else}
-            <section class="nk-popover nk-overlay-panel liquid-glass-menu nk-materialize" aria-label={t("app.tools.search")} data-testid="panel-search">
+            <section class="liquid-glass-menu nk-popover-card nk-overlay-panel nk-materialize" aria-label={t("app.tools.search")} data-testid="panel-search">
               <div class="nk-overlay-loading">
                 <span class="nk-pulse-dot" aria-hidden="true"></span>
                 <p class="nk-muted" style="margin: 0;">{t("search.state.loading")}</p>
@@ -877,7 +826,7 @@
               onClose={() => (activeUtility = "none")}
             />
           {:else}
-            <section class="nk-popover nk-overlay-panel liquid-glass-menu nk-materialize" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
+            <section class="liquid-glass-menu nk-popover-card nk-overlay-panel nk-materialize" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
               <div class="nk-overlay-loading">
                 <span class="nk-pulse-dot" aria-hidden="true"></span>
                 <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
@@ -885,29 +834,29 @@
             </section>
           {/if}
         {:else if activeUtility === "notifications"}
-          <section class="nk-popover nk-overlay-panel nk-notif-panel liquid-glass-menu nk-materialize" aria-label={t("notif.drawer.title")} data-testid="panel-notifications">
+          <section class="liquid-glass-menu nk-popover-card nk-overlay-panel nk-notif-panel nk-materialize" aria-label={t("notif.drawer.title")} data-testid="panel-notifications">
             <div class="nk-overlay-head">
               <div class="nk-overlay-title-wrap">
-                <Icon name="bell" size={16} />
+                <Icon name="bell" size={15} />
                 <strong>{t("notif.drawer.title")}</strong>
                 {#if notifInbox.unread_count > 0}
-                  <span class="liquid-glass-chip nk-notif-count-chip">{notifInbox.unread_count}</span>
+                  <span class="nk-badge nk-badge--accent">{notifInbox.unread_count}</span>
                 {/if}
               </div>
               <div class="nk-overlay-head-actions">
                 {#if notifInbox.unread_count > 0}
-                  <button type="button" class="nk-button nk-compact-btn" data-testid="notif-mark-all-btn" onclick={() => void markAllNotifsRead()}>
+                  <button type="button" class="nk-btn-ghost nk-compact-btn" data-testid="notif-mark-all-btn" onclick={() => void markAllNotifsRead()}>
                     {t("notif.drawer.mark_all")}
                   </button>
                 {/if}
                 <button
                   type="button"
-                  class="nk-overlay-close-btn"
+                  class="nk-icon-btn nk-icon-btn--sm"
                   aria-label={t("app.tools.close")}
                   title={t("app.tools.close")}
                   onclick={() => (activeUtility = "none")}
                 >
-                  <Icon name="close" size={16} />
+                  <Icon name="close" size={15} />
                 </button>
               </div>
             </div>
@@ -935,7 +884,7 @@
 
             {#if notifInbox.notifications.length === 0}
               <div class="nk-notif-empty">
-                <Icon name="bell" size={22} />
+                <Icon name="bell" size={20} />
                 <p class="nk-muted" style="margin: 0;">{t("notif.drawer.empty")}</p>
               </div>
             {:else}
@@ -944,7 +893,7 @@
                   <li class={`nk-list-item nk-notif-row ${n.read ? "is-read" : "is-unread"}`} data-testid={`notif-row-${n.notif_uid}`}>
                     <div class="nk-notif-row-body">
                       <div class="nk-notif-row-top">
-                        <span class="liquid-glass-chip nk-notif-kind-chip">{t(`notif.kind.${n.kind}`)}</span>
+                        <span class="nk-badge nk-badge--muted">{t(`notif.kind.${n.kind}`)}</span>
                         {#if n.aggregate_count > 1}
                           <span class="nk-muted nk-notif-agg">×{n.aggregate_count}</span>
                         {/if}
@@ -977,7 +926,7 @@
             {/if}
           </section>
         {:else if activeUtility === "avatar"}
-          <section class="nk-popover nk-overlay-panel nk-avatar-panel liquid-glass-menu nk-materialize" aria-label={t("app.tools.avatar_menu")} data-testid="panel-avatar">
+          <section class="liquid-glass-menu nk-popover-card nk-overlay-panel nk-avatar-panel nk-materialize" aria-label={t("app.tools.avatar_menu")} data-testid="panel-avatar">
             <div class="nk-avatar-profile">
               <span class="nk-avatar-lg" style={`background: ${prefs.avatar_color}; color: ${avatarInk};`} aria-hidden="true">
                 {initials}
@@ -1043,23 +992,6 @@
                 <span>{t("settings.nav.title")}</span>
               </button>
 
-              {#if user.team_role === "root_admin"}
-                {#each adminSettingsLinks as item (item.id)}
-                  <button
-                    type="button"
-                    class="nk-menu-item"
-                    data-testid={item.testId}
-                    onclick={() => {
-                      activeUtility = "none";
-                      onNavigate(item.path);
-                    }}
-                  >
-                    <Icon name={item.icon} size={15} />
-                    <span>{t(item.labelKey)}</span>
-                  </button>
-                {/each}
-              {/if}
-
               <button
                 type="button"
                 class="nk-menu-item"
@@ -1072,6 +1004,31 @@
                 <Icon name="user" size={15} />
                 <span>{t("app.tools.open_account")}</span>
               </button>
+
+              {#if user.team_role === "root_admin"}
+                <details class="nk-admin-details">
+                  <summary class="nk-admin-summary">
+                    <Icon name="shield" size={14} />
+                    <span>{t("settings.members.role_admin")}</span>
+                  </summary>
+                  <div class="nk-admin-grid">
+                    {#each adminSettingsLinks as item (item.id)}
+                      <button
+                        type="button"
+                        class="nk-menu-item nk-menu-item--compact"
+                        data-testid={item.testId}
+                        onclick={() => {
+                          activeUtility = "none";
+                          onNavigate(item.path);
+                        }}
+                      >
+                        <Icon name={item.icon} size={14} />
+                        <span>{t(item.labelKey)}</span>
+                      </button>
+                    {/each}
+                  </div>
+                </details>
+              {/if}
             </div>
 
             <div class="nk-menu-footer">
@@ -1086,41 +1043,43 @@
     {/if}
   </div>
 
-  <nav
-    aria-label={t("app.nav.breadcrumbs")}
-    class={`nk-breadcrumbs nk-crumb-bar ${breadcrumbs.length <= 1 && !returnSearchAvailable ? "is-subtle" : "liquid-glass-chip is-deep"}`}
-    data-testid="breadcrumbs"
-  >
-    {#if returnSearchAvailable}
-      <button
-        type="button"
-        class="nk-button nk-crumb-return"
-        data-testid="return-to-search"
-        onclick={handleReturnToSearch}
-      >
-        <Icon name="arrow-left" size={14} />
-        <span>{t("search.action.return_to_results")}</span>
-      </button>
-    {/if}
-    {#each breadcrumbs as crumb, idx (`${idx}:${crumb.path}`)}
-      {#if idx > 0}
-        <span class="nk-crumb-sep" aria-hidden="true">
-          <Icon name="chevron-right" size={14} />
-        </span>
+  {#if showBreadcrumbs}
+    <nav
+      aria-label={t("app.nav.breadcrumbs")}
+      class="nk-breadcrumbs nk-crumb-bar liquid-glass-chip"
+      data-testid="breadcrumbs"
+    >
+      {#if returnSearchAvailable}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-crumb-return"
+          data-testid="return-to-search"
+          onclick={handleReturnToSearch}
+        >
+          <Icon name="arrow-left" size={14} />
+          <span>{t("search.action.return_to_results")}</span>
+        </button>
       {/if}
-      <a
-        href={crumb.path}
-        class="nk-crumb-link"
-        aria-current={idx === breadcrumbs.length - 1 ? "page" : undefined}
-        onclick={(e) => {
-          e.preventDefault();
-          onNavigate(crumb.path);
-        }}
-      >
-        {crumb.label}
-      </a>
-    {/each}
-  </nav>
+      {#each breadcrumbs as crumb, idx (`${idx}:${crumb.path}`)}
+        {#if idx > 0}
+          <span class="nk-crumb-sep" aria-hidden="true">
+            <Icon name="chevron-right" size={13} />
+          </span>
+        {/if}
+        <a
+          href={crumb.path}
+          class="nk-crumb-link"
+          aria-current={idx === breadcrumbs.length - 1 ? "page" : undefined}
+          onclick={(e) => {
+            e.preventDefault();
+            onNavigate(crumb.path);
+          }}
+        >
+          {crumb.label}
+        </a>
+      {/each}
+    </nav>
+  {/if}
 
   <div class={`nk-workspace-layout ${aiOpen ? "has-ai" : ""}`}>
     <main>
@@ -1130,7 +1089,7 @@
       {#key viewKey}
         <div
           class="nk-route-stage"
-          in:fade={{ duration: reducedMotion ? 0 : 180 }}
+          in:fade={{ duration: reducedMotion ? 0 : 160 }}
         >
           {#if activeSection === "admin" && detailViewState === "forbidden"}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="forbidden-view">
@@ -1176,24 +1135,24 @@
             />
           {:else if activeSection === "progress" && !routePath.includes("/detail/") && ProgressComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-progress">
-              <h1>{t("app.page.progress_title")}</h1>
+              <h1 class="nk-section-h1">{t("app.page.progress_title")}</h1>
               <ProgressComp {t} {onNavigate} />
             </section>
           {:else if activeSection === "activity" && !routePath.includes("/detail/") && ActivityComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-activity">
-              <h1>{t("app.page.activity_title")}</h1>
+              <h1 class="nk-section-h1">{t("app.page.activity_title")}</h1>
               <ActivityComp {t} isRootAdmin={user.team_role === "root_admin"} {onNavigate} />
             </section>
           {:else if activeSection === "mine" && !routePath.includes("/detail/") && MineComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-mine">
-              <h1>{t("app.page.mine_title")}</h1>
+              <h1 class="nk-section-h1">{t("app.page.mine_title")}</h1>
               <MineComp {t} {locale} onSetDefaultHome={setDefaultHome} {onNavigate} onResumeAiSession={openAiSession} />
               <form
                 onsubmit={(e) => {
                   e.preventDefault();
                   void saveTimezonePreference();
                 }}
-                style="margin-top: 1rem; max-width: 24rem;"
+                style="margin-top: 1.25rem; max-width: 22rem;"
                 data-testid="pref-retry-form"
               >
                 <div class="nk-field">
@@ -1231,7 +1190,7 @@
               {#if detailViewState === "forbidden" || detailViewState === "not_found"}
                 <ViewStateBanner {t} state={detailViewState} />
               {:else}
-                <h1>{t("app.page.detail_title")}</h1>
+                <h1 class="nk-section-h1">{t("app.page.detail_title")}</h1>
                 {#if visibleDetailTitle}
                   <p class="nk-muted" data-testid="detail-title">{visibleDetailTitle}</p>
                 {/if}
@@ -1246,7 +1205,7 @@
             </section>
           {:else}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid={`section-${activeSection}`}>
-              <h1>
+              <h1 class="nk-section-h1">
                 {activeSection === "projects"
                   ? t("app.page.projects_title")
                   : activeSection === "progress"
@@ -1337,8 +1296,8 @@
     {#if aiOpen}
       <div
         class="nk-ai-slot"
-        in:fly={{ x: reducedMotion ? 0 : 20, duration: reducedMotion ? 0 : 260, easing: cubicOut }}
-        out:fly={{ x: reducedMotion ? 0 : 18, duration: reducedMotion ? 0 : 180 }}
+        in:fly={{ x: reducedMotion ? 0 : 20, duration: reducedMotion ? 0 : 240, easing: cubicOut }}
+        out:fly={{ x: reducedMotion ? 0 : 18, duration: reducedMotion ? 0 : 160 }}
       >
         {#if AiSidebarComp}
           <AiSidebarComp
@@ -1354,17 +1313,17 @@
           <aside class="nk-ai-panel liquid-glass nk-materialize" use:liquidGlass aria-label={t("ai.sidebar.title")} data-testid="ai-sidebar">
             <div class="nk-overlay-head">
               <div class="nk-overlay-title-wrap">
-                <Icon name="sparkles" size={16} />
+                <Icon name="sparkles" size={15} />
                 <strong style="white-space: nowrap;">{t("ai.sidebar.title")}</strong>
               </div>
               <button
                 type="button"
-                class="nk-overlay-close-btn"
+                class="nk-icon-btn nk-icon-btn--sm"
                 data-testid="ai-close-btn"
                 aria-label={t("ai.sidebar.close")}
                 onclick={() => void closeAi()}
               >
-                <Icon name="close" size={16} />
+                <Icon name="close" size={15} />
               </button>
             </div>
             {#if aiInitialPlanUid}
@@ -1398,7 +1357,7 @@
 
   .nk-topbar-sticky {
     position: sticky;
-    top: 0.75rem;
+    top: 0.7rem;
     z-index: 40;
     margin-bottom: 1rem;
   }
@@ -1409,25 +1368,29 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.45rem 0.55rem 0.45rem 0.85rem;
+    padding: 0.42rem 0.55rem 0.42rem 0.85rem;
     border-radius: 9999px;
     margin-bottom: 0;
   }
 
-  .nk-header-brand {
-    flex-shrink: 0;
+  .nk-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
   }
 
   .nk-brand-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.5rem;
     text-decoration: none;
     color: var(--nk-text);
+    flex-shrink: 0;
   }
 
   .nk-brand-wordmark {
-    font-size: 1rem;
+    font-size: 0.98rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     white-space: nowrap;
@@ -1440,33 +1403,13 @@
   }
 
   .nk-pill-nav {
-    position: relative;
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 0.15rem;
-    padding: 0.22rem;
+    gap: 0.16rem;
+    padding: 0.2rem;
     border-radius: 9999px;
     background: var(--nk-surface-subtle);
-    isolation: isolate;
-  }
-
-  .nk-nav-indicator {
-    position: absolute;
-    top: 0;
-    left: 0;
-    border-radius: 9999px;
-    background: var(--nk-accent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.42),
-      0 4px 14px rgba(56, 189, 248, 0.26);
-    pointer-events: none;
-    z-index: 0;
-    transition:
-      transform 340ms var(--ease-spring),
-      width 340ms var(--ease-spring),
-      height 340ms var(--ease-spring),
-      opacity 180ms ease;
   }
 
   .nk-pill-nav-item {
@@ -1474,20 +1417,18 @@
   }
 
   .nk-pill-nav-link {
-    position: relative;
-    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.38rem;
-    padding: 0.42rem 0.85rem;
+    gap: 0.36rem;
+    padding: 0.38rem 0.82rem;
     border-radius: 9999px;
     text-decoration: none;
     color: var(--nk-text-muted);
-    font-size: 0.89rem;
+    font-size: 0.88rem;
     font-weight: 500;
     white-space: nowrap;
-    transition: color 180ms ease, background 180ms ease, transform 100ms ease-out;
+    transition: color 160ms ease, background 160ms ease, transform 100ms ease-out;
   }
 
   .nk-pill-nav-link:hover {
@@ -1499,14 +1440,13 @@
     transform: scale(0.96);
   }
 
-  .nk-pill-nav.has-indicator .nk-pill-nav-link[aria-current="page"] {
-    background: transparent;
+  .nk-pill-nav-link[aria-current="page"] {
+    background: var(--nk-accent);
     color: var(--nk-accent-text);
     font-weight: 600;
-  }
-
-  .nk-pill-nav.has-indicator .nk-pill-nav-link[aria-current="page"]:hover {
-    background: transparent;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      0 4px 14px color-mix(in srgb, var(--nk-accent) 28%, transparent);
   }
 
   .nk-pill-nav-link :global(.nk-nav-icon) {
@@ -1517,7 +1457,7 @@
   .nk-utility-bar {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.28rem;
     flex-shrink: 0;
   }
 
@@ -1526,14 +1466,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.38rem;
-    height: 2.2rem;
-    padding: 0 0.72rem;
-    border: none;
+    gap: 0.36rem;
+    height: 2.1rem;
+    padding: 0 0.7rem;
+    border: 1px solid transparent;
     border-radius: 9999px;
     background: transparent;
     color: var(--nk-text);
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
@@ -1553,28 +1493,23 @@
     color: var(--nk-accent);
   }
 
-  .nk-tool-icon-btn {
-    width: 2.2rem;
-    padding: 0;
-  }
-
   .nk-tool-search {
     background: var(--nk-surface-subtle);
-    padding: 0 0.55rem 0 0.75rem;
+    padding: 0 0.5rem 0 0.72rem;
   }
 
   .nk-tool-kbd {
     font-family: var(--nk-font-mono);
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     font-weight: 600;
-    padding: 0.1rem 0.38rem;
+    padding: 0.08rem 0.36rem;
     border-radius: 0.42rem;
     color: var(--nk-text-muted);
     line-height: 1.25;
   }
 
   .nk-tool-ai {
-    padding: 0 0.8rem;
+    padding: 0 0.78rem;
     font-weight: 600;
   }
 
@@ -1589,54 +1524,37 @@
     box-shadow: var(--glass-ai-shadow);
   }
 
-  .nk-tool-ai.liquid-glass-ai.is-active:hover {
-    background: var(--glass-ai-bg-hover);
-  }
-
   .nk-notif-btn {
     position: relative;
   }
 
   .nk-notif-badge {
     position: absolute;
-    top: -0.1rem;
-    right: -0.14rem;
-    min-width: 1rem;
-    height: 1rem;
-    padding: 0 0.26rem;
+    top: -0.05rem;
+    right: -0.08rem;
+    min-width: 0.96rem;
+    height: 0.96rem;
+    padding: 0 0.24rem;
     border-radius: 9999px;
-    background: var(--nk-danger-solid, #b91c1c);
-    color: var(--nk-danger-solid-text, #ffffff);
-    font-size: 0.64rem;
+    background: var(--nk-danger-solid);
+    color: #ffffff;
+    font-size: 0.62rem;
     font-weight: 700;
-    line-height: 1rem;
+    line-height: 0.96rem;
     text-align: center;
-    font-variant-numeric: tabular-nums;
     pointer-events: none;
     box-shadow: 0 0 0 2px var(--nk-bg);
-    animation: nk-badge-pop 280ms var(--ease-bounce);
-  }
-
-  @keyframes nk-badge-pop {
-    from {
-      transform: scale(0.5);
-      opacity: 0;
-    }
-    to {
-      transform: scale(1);
-      opacity: 1;
-    }
   }
 
   .nk-shell-avatar {
     position: relative;
-    min-width: 2.2rem;
-    height: 2.2rem;
+    min-width: 2.1rem;
+    height: 2.1rem;
     padding: 0;
-    border: 2px solid rgba(255, 255, 255, 0.55);
+    border: 2px solid rgba(255, 255, 255, 0.5);
     box-shadow:
-      0 0 0 1px rgba(56, 189, 248, 0.35),
-      0 3px 10px rgba(0, 0, 0, 0.25);
+      0 0 0 1px rgba(56, 189, 248, 0.32),
+      0 3px 10px rgba(0, 0, 0, 0.22);
   }
 
   .nk-shell-avatar.is-active {
@@ -1649,8 +1567,8 @@
     position: absolute;
     right: -1px;
     bottom: -1px;
-    width: 0.58rem;
-    height: 0.58rem;
+    width: 0.54rem;
+    height: 0.54rem;
     border-radius: 9999px;
     background: #22c55e;
     box-shadow: 0 0 0 2px var(--nk-bg);
@@ -1659,114 +1577,84 @@
   /* Floating anchored overlays */
   .nk-utility-overlay {
     position: absolute;
-    top: calc(100% + 0.6rem);
+    top: calc(100% + 0.55rem);
     right: 0;
     z-index: 45;
-    width: min(94vw, 28rem);
+    width: min(94vw, 27rem);
     max-width: 100%;
   }
 
   .nk-utility-overlay.is-search {
-    width: min(94vw, 42.5rem);
+    width: min(94vw, 42rem);
   }
 
   .nk-utility-overlay.is-quick_create {
-    width: min(94vw, 29rem);
+    width: min(94vw, 24.5rem);
   }
 
   .nk-utility-overlay.is-notifications {
-    width: min(94vw, 26rem);
+    width: min(94vw, 25rem);
   }
 
   .nk-utility-overlay.is-avatar {
-    width: min(94vw, 21rem);
+    width: min(94vw, 20rem);
   }
 
   .nk-overlay-panel {
     width: 100%;
-    padding: 0.95rem 1.05rem;
-    border-radius: 1.25rem;
-    margin-bottom: 0;
+    padding: 0.9rem 1rem;
   }
 
   .nk-overlay-loading {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.5rem 0.25rem;
+    gap: 0.5rem;
+    padding: 0.45rem 0.2rem;
   }
 
   .nk-overlay-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem;
-    padding-bottom: 0.65rem;
-    margin-bottom: 0.65rem;
-    border-bottom: 1px solid var(--nk-divider);
+    gap: 0.5rem;
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.6rem;
+    border-bottom: 1px solid var(--nk-hairline);
   }
 
   .nk-overlay-title-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
     min-width: 0;
   }
 
   .nk-overlay-head-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
     flex-shrink: 0;
   }
 
   .nk-compact-btn {
     font-size: 0.78rem;
-    padding: 0.28rem 0.6rem;
-    border-radius: 9999px;
-  }
-
-  .nk-overlay-close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    border: none;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--nk-text-muted);
-    cursor: pointer;
-    transition: background 150ms ease, color 150ms ease, transform 100ms ease-out;
-  }
-
-  .nk-overlay-close-btn:hover {
-    background: var(--nk-surface-hover);
-    color: var(--nk-text);
-  }
-
-  .nk-notif-count-chip {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 0.08rem 0.45rem;
-    border-radius: 9999px;
-    font-variant-numeric: tabular-nums;
+    padding: 0.24rem 0.55rem;
   }
 
   .nk-notif-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.9rem;
-    padding-bottom: 0.65rem;
-    margin-bottom: 0.5rem;
-    border-bottom: 1px solid var(--nk-divider);
-    font-size: 0.84rem;
+    gap: 0.85rem;
+    padding-bottom: 0.55rem;
+    margin-bottom: 0.45rem;
+    border-bottom: 1px solid var(--nk-hairline);
+    font-size: 0.82rem;
   }
 
   .nk-notif-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     cursor: pointer;
     color: var(--nk-text-muted);
   }
@@ -1775,24 +1663,23 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     padding: 1.4rem 0.5rem;
     color: var(--nk-text-muted);
     text-align: center;
   }
 
   .nk-notif-list {
-    max-height: 21rem;
+    max-height: 20rem;
     overflow-y: auto;
-    gap: 0;
+    gap: 0.2rem;
   }
 
   .nk-notif-row {
-    padding: 0.65rem 0.35rem;
-    border-radius: 0.65rem;
+    padding: 0.58rem 0.55rem;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.45rem;
+    gap: 0.4rem;
   }
 
   .nk-notif-row.is-unread {
@@ -1802,29 +1689,21 @@
   .nk-notif-row-body {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.2rem;
   }
 
   .nk-notif-row-top {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
-  }
-
-  .nk-notif-kind-chip {
-    font-size: 0.72rem;
-    font-weight: 600;
-    padding: 0.1rem 0.45rem;
-    border-radius: 9999px;
+    gap: 0.4rem;
   }
 
   .nk-notif-agg {
-    font-size: 0.76rem;
-    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
   }
 
   .nk-notif-row-title {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .nk-notif-row-actions {
@@ -1837,22 +1716,21 @@
   .nk-avatar-profile {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
-    padding-bottom: 0.75rem;
-    margin-bottom: 0.65rem;
-    border-bottom: 1px solid var(--nk-divider);
+    gap: 0.65rem;
+    padding-bottom: 0.65rem;
+    margin-bottom: 0.55rem;
+    border-bottom: 1px solid var(--nk-hairline);
   }
 
   .nk-avatar-lg {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.35rem;
+    height: 2.35rem;
     border-radius: 9999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #ffffff;
     font-weight: 700;
-    font-size: 0.94rem;
+    font-size: 0.88rem;
     flex-shrink: 0;
     border: 2px solid rgba(255, 255, 255, 0.45);
   }
@@ -1863,46 +1741,46 @@
 
   .nk-avatar-banner {
     margin: 0;
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     font-weight: 600;
     line-height: 1.35;
     word-break: break-word;
   }
 
   .nk-menu-section {
-    padding: 0.45rem 0;
-    border-bottom: 1px solid var(--nk-divider);
+    padding: 0.42rem 0;
+    border-bottom: 1px solid var(--nk-hairline);
   }
 
   .nk-menu-section-label {
     display: block;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--nk-text-muted);
-    margin-bottom: 0.4rem;
-    padding: 0 0.25rem;
+    margin-bottom: 0.35rem;
+    padding: 0 0.2rem;
   }
 
   .nk-menu-pills {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.3rem;
-    padding: 0.2rem;
+    gap: 0.25rem;
+    padding: 0.18rem;
     border-radius: 0.75rem;
     background: var(--nk-surface-subtle);
   }
 
   .nk-menu-pill {
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 0.79rem;
     font-weight: 600;
-    padding: 0.38rem 0.5rem;
+    padding: 0.36rem 0.48rem;
     border: none;
-    border-radius: 0.58rem;
+    border-radius: 0.56rem;
     background: transparent;
     color: var(--nk-text-muted);
     cursor: pointer;
-    transition: background 150ms ease, color 150ms ease;
+    transition: background 140ms ease, color 140ms ease;
   }
 
   .nk-menu-pill:hover {
@@ -1925,29 +1803,59 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.48rem 0.55rem;
+    gap: 0.5rem;
+    padding: 0.46rem 0.55rem;
     border: none;
     border-radius: 0.65rem;
     background: transparent;
     color: var(--nk-text);
-    font-size: 0.87rem;
+    font-size: 0.86rem;
     font-weight: 500;
     text-align: left;
     cursor: pointer;
-    transition: background 140ms ease, transform 90ms ease-out;
+    transition: background 130ms ease;
   }
 
   .nk-menu-item:hover {
     background: var(--nk-surface-hover);
   }
 
-  .nk-menu-item:active {
-    transform: scale(0.985);
+  .nk-menu-item--compact {
+    padding: 0.36rem 0.45rem;
+    font-size: 0.8rem;
+  }
+
+  .nk-admin-details {
+    margin-top: 0.2rem;
+  }
+
+  .nk-admin-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.55rem;
+    font-size: 0.81rem;
+    font-weight: 550;
+    color: var(--nk-text-muted);
+    border-radius: 0.65rem;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .nk-admin-summary:hover {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
+  }
+
+  .nk-admin-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.12rem;
+    padding-top: 0.2rem;
   }
 
   .nk-menu-footer {
-    padding-top: 0.45rem;
+    padding-top: 0.42rem;
   }
 
   .nk-menu-item-danger {
@@ -1958,50 +1866,41 @@
     background: var(--nk-danger-bg);
   }
 
-  /* Breadcrumbs */
+  .nk-section-h1 {
+    margin: 0 0 0.9rem 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+  }
+
   .nk-crumb-bar {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem;
     margin-bottom: 0.85rem;
-    font-size: 0.84rem;
+    padding: 0.28rem 0.72rem;
+    font-size: 0.83rem;
     color: var(--nk-text-muted);
     max-width: 100%;
   }
 
-  .nk-crumb-bar.is-subtle {
-    opacity: 0.72;
-    padding: 0 0.25rem;
-  }
-
-  .nk-crumb-bar.is-deep {
-    padding: 0.3rem 0.72rem;
-    border-radius: 9999px;
-  }
-
   .nk-crumb-return {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.22rem 0.58rem;
-    border-radius: 9999px;
+    padding: 0.2rem 0.5rem;
     font-size: 0.8rem;
-    margin-right: 0.35rem;
+    margin-right: 0.3rem;
   }
 
   .nk-crumb-sep {
     display: inline-flex;
-    opacity: 0.6;
+    opacity: 0.55;
   }
 
   .nk-crumb-link {
     text-decoration: none;
     color: var(--nk-text-muted);
     font-weight: 500;
-    padding: 0.08rem 0.2rem;
+    padding: 0.06rem 0.2rem;
     border-radius: 0.35rem;
-    transition: color 140ms ease;
   }
 
   .nk-crumb-link:hover {
@@ -2021,7 +1920,6 @@
     min-width: 0;
   }
 
-  /* Responsive */
   @media (max-width: 1080px) {
     .nk-tool-kbd,
     .nk-tool-text {
@@ -2029,8 +1927,9 @@
     }
 
     .nk-tool-search {
-      width: 2.2rem;
+      width: 2.1rem;
       padding: 0;
+      background: transparent;
     }
   }
 
@@ -2040,26 +1939,36 @@
     }
 
     .nk-tool-ai {
-      width: 2.2rem;
+      width: 2.1rem;
       padding: 0;
     }
   }
 
   @media (max-width: 768px) {
     .nk-topbar-sticky {
-      top: 0.5rem;
+      top: 0.45rem;
       margin-bottom: 0.75rem;
     }
 
     .nk-pill-header {
       flex-wrap: wrap;
       border-radius: 1.25rem;
-      padding: 0.5rem 0.6rem;
-      gap: 0.45rem;
+      padding: 0.45rem 0.55rem;
+      gap: 0.4rem;
     }
 
-    .nk-brand-wordmark {
-      font-size: 0.94rem;
+    .nk-topbar-left {
+      display: contents;
+    }
+
+    .nk-brand-link {
+      order: 1;
+    }
+
+    .nk-utility-bar {
+      order: 2;
+      margin-left: auto;
+      gap: 0.16rem;
     }
 
     .nk-primary-nav {
@@ -2075,52 +1984,10 @@
     }
 
     .nk-pill-nav-link {
-      padding: 0.4rem 0.25rem;
+      padding: 0.38rem 0.2rem;
       font-size: 0.8rem;
-      gap: 0.25rem;
+      gap: 0.22rem;
       width: 100%;
-    }
-
-    .nk-utility-bar {
-      gap: 0.2rem;
-      margin-left: auto;
-    }
-
-    .nk-tool-btn,
-    .nk-tool-icon-btn,
-    .nk-tool-search,
-    .nk-tool-ai {
-      width: 2rem;
-      height: 2rem;
-    }
-
-    .nk-shell-avatar {
-      min-width: 2rem;
-      height: 2rem;
-      font-size: 0.76rem;
-    }
-
-    .nk-notif-btn {
-      margin-right: 0.14rem;
-    }
-
-    .nk-notif-badge {
-      top: -0.22rem;
-      right: -0.22rem;
-      min-width: 0.92rem;
-      height: 0.92rem;
-      padding: 0 0.2rem;
-      font-size: 0.58rem;
-      line-height: 0.92rem;
-      box-shadow: 0 0 0 1.5px var(--nk-bg);
-    }
-
-    .nk-avatar-online-dot {
-      right: -2px;
-      bottom: -2px;
-      width: 0.48rem;
-      height: 0.48rem;
-      box-shadow: 0 0 0 1.5px var(--nk-bg);
     }
 
     .nk-utility-overlay,
@@ -2137,16 +2004,6 @@
   @media (max-width: 380px) {
     .nk-brand-wordmark {
       display: none;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .nk-nav-indicator,
-    .nk-pill-nav-link,
-    .nk-tool-btn,
-    .nk-notif-badge {
-      transition-duration: 0.01ms !important;
-      animation-duration: 0.01ms !important;
     }
   }
 </style>

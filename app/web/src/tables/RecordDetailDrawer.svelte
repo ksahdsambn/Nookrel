@@ -6,6 +6,7 @@
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import { liquidGlass } from "../ui/liquidGlass";
   import {
     formatComputedTimestamp,
     formatDerivedCellValue,
@@ -623,7 +624,8 @@
 
 {#if recordUid}
   <div
-    class="nk-record-drawer"
+    class="nk-record-drawer liquid-glass liquid-glass--modal"
+    use:liquidGlass
     role="dialog"
     aria-modal="true"
     aria-label={ft("tables.detail.drawer_label")}
@@ -1154,14 +1156,13 @@
     top: 0;
     right: 0;
     width: min(34rem, 100vw);
-    height: 100vh;
-    background: var(--nk-surface, #ffffff);
-    border-left: 1px solid var(--nk-border, #cbd5e1);
-    box-shadow: -4px 0 20px rgba(15, 23, 42, 0.14);
+    height: 100dvh;
+    border-left: 1px solid var(--glass-border, var(--nk-border));
+    border-radius: var(--nk-radius-xl, 22px) 0 0 var(--nk-radius-xl, 22px);
     display: flex;
     flex-direction: column;
-    z-index: 40;
-    padding: var(--nk-space-md, 1rem);
+    z-index: 86;
+    padding: var(--nk-space-md, 1rem) 1.15rem;
     overflow-y: auto;
   }
   .nk-drawer-header {
@@ -1243,9 +1244,9 @@
     flex-direction: column;
     gap: 0.25rem;
     padding: 0.55rem 0.65rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: var(--nk-surface-subtle);
   }
   .nk-link-row {
     flex-direction: row;
@@ -1314,30 +1315,30 @@
     justify-content: space-between;
     gap: 0.45rem;
     padding: 0.35rem 0.5rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface, #ffffff);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: var(--nk-surface-subtle);
   }
   .nk-relation-chip-label {
     font-size: 0.9rem;
-    color: var(--nk-text, #0f172a);
+    color: var(--nk-text);
     word-break: break-word;
   }
   .nk-badge-stale {
-    background: #fef2f2;
-    border-color: #dc2626;
-    color: #991b1b;
+    background: var(--nk-danger-bg);
+    border-color: var(--nk-danger-border, var(--nk-danger));
+    color: var(--nk-danger);
   }
   .nk-badge-redacted {
-    background: #f1f5f9;
-    border-color: #94a3b8;
-    color: #334155;
+    background: var(--nk-surface-subtle);
+    border-color: var(--nk-hairline, var(--nk-border));
+    color: var(--nk-text-muted);
   }
   .nk-derived-field {
     padding: 0.5rem 0.65rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface-subtle, #f8fafc);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    background: var(--nk-surface-subtle);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1345,7 +1346,7 @@
   }
   .nk-derived-value {
     font-size: 0.92rem;
-    color: var(--nk-text, #0f172a);
+    color: var(--nk-text);
     word-break: break-word;
   }
   .nk-derived-header {
@@ -1356,9 +1357,9 @@
     width: 100%;
   }
   .nk-badge-computed-stale {
-    background: #fef3c7;
-    border-color: #d97706;
-    color: #78350f;
+    background: var(--nk-warning-bg);
+    border-color: var(--nk-warning-border, var(--nk-warning));
+    color: var(--nk-warning);
   }
   .nk-computed-recovery {
     display: flex;
@@ -1366,13 +1367,13 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.3rem 0.5rem;
-    border-radius: 6px;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #1e3a8a;
+    border-radius: 8px;
+    background: var(--nk-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--nk-accent) 40%, transparent);
+    color: var(--nk-accent);
     font-size: 0.82rem;
   }
   .nk-computed-recovery-time {
-    color: #334155;
+    color: var(--nk-text-muted);
   }
 </style>

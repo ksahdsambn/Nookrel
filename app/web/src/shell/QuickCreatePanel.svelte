@@ -65,6 +65,8 @@
       projects = res.projects ?? [];
       if (defaultProjectUid && projects.some((p) => p.project_uid === defaultProjectUid)) {
         selectedProjectUid = defaultProjectUid;
+      } else if (!selectedProjectUid && projects.length === 1 && projects[0]) {
+        selectedProjectUid = projects[0].project_uid;
       }
     } catch {
       projects = [];
@@ -145,23 +147,18 @@
   });
 </script>
 
-<section class="nk-popover nk-qc-panel liquid-glass-menu nk-materialize" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
+<section class="liquid-glass-menu nk-popover-card nk-qc-panel nk-materialize" aria-label={t("app.tools.quick_create")} data-testid="panel-quick-create">
   <div class="nk-qc-head">
-    <div class="nk-qc-title-wrap">
-      <span class="nk-qc-icon-badge" aria-hidden="true">
-        <Icon name="plus" size={16} strokeWidth={2.2} />
-      </span>
-      <strong class="nk-qc-title">{t("app.tools.quick_create")}</strong>
-    </div>
+    <strong class="nk-qc-title">{t("app.tools.quick_create")}</strong>
     <button
       type="button"
-      class="nk-panel-close-btn"
+      class="nk-icon-btn nk-icon-btn--sm"
       data-testid="quick-create-close"
       aria-label={t("app.tools.close")}
       title={t("app.tools.close")}
       onclick={onClose}
     >
-      <Icon name="close" size={16} />
+      <Icon name="close" size={15} />
     </button>
   </div>
 
@@ -171,6 +168,7 @@
         type="button"
         class={`nk-qc-kind-pill ${resourceKind === opt.value ? "is-active" : ""}`}
         aria-pressed={resourceKind === opt.value}
+        data-testid={`qc-kind-${opt.value}`}
         onclick={() => (resourceKind = opt.value)}
       >
         <Icon name={opt.icon} size={15} />
@@ -191,16 +189,6 @@
     </label>
 
     <label class="nk-qc-field">
-      <span>{t("app.quick_create.resource_type")}</span>
-      <select class="nk-input" data-testid="qc-kind-select" bind:value={resourceKind}>
-        <option value="task">{t("search.type.task")}</option>
-        <option value="doc">{t("search.type.doc")}</option>
-        <option value="table">{t("search.type.table")}</option>
-        <option value="workbook">{t("search.type.workbook")}</option>
-      </select>
-    </label>
-
-    <label class="nk-qc-field">
       <span>{t("app.quick_create.title_label")}</span>
       <input
         class="nk-input"
@@ -213,13 +201,13 @@
 
     {#if deniedReason}
       <p class="nk-alert-error nk-qc-alert" role="alert" data-testid="qc-denied-reason">
-        <Icon name="alert" size={16} />
+        <Icon name="alert" size={15} />
         <span>{deniedReason}</span>
       </p>
     {/if}
     {#if errorMsg && errorMsg !== deniedReason}
       <p class="nk-alert-error nk-qc-alert" role="alert" data-testid="qc-error">
-        <Icon name="alert" size={16} />
+        <Icon name="alert" size={15} />
         <span>{errorMsg}</span>
       </p>
     {/if}
@@ -227,11 +215,11 @@
     <div class="nk-qc-actions">
       <button
         type="submit"
-        class="nk-button nk-button-primary liquid-glass-primary nk-qc-submit"
+        class="nk-button nk-button-primary nk-qc-submit"
         data-testid="qc-submit-btn"
         disabled={loading || !!deniedReason}
       >
-        <Icon name="plus" size={15} strokeWidth={2.2} />
+        <Icon name="plus" size={14} strokeWidth={2.2} />
         <span>{t("app.quick_create.submit")}</span>
       </button>
     </div>
@@ -241,79 +229,35 @@
 <style>
   .nk-qc-panel {
     width: 100%;
-    max-width: 29rem;
-    padding: 1rem 1.1rem;
-    border-radius: 1.25rem;
-    margin-bottom: 0;
+    max-width: 24rem;
+    padding: 0.9rem 1rem;
   }
 
   .nk-qc-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding-bottom: 0.75rem;
-    margin-bottom: 0.75rem;
-    border-bottom: 1px solid var(--nk-divider);
-  }
-
-  .nk-qc-title-wrap {
-    display: inline-flex;
-    align-items: center;
     gap: 0.5rem;
-  }
-
-  .nk-qc-icon-badge {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 9999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--nk-surface-subtle);
-    color: var(--nk-accent);
+    margin-bottom: 0.7rem;
   }
 
   .nk-qc-title {
-    font-size: 0.96rem;
-    letter-spacing: -0.01em;
-  }
-
-  .nk-panel-close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    border: none;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--nk-text-muted);
-    cursor: pointer;
-    transition: background 150ms ease, color 150ms ease, transform 100ms ease-out;
-  }
-
-  .nk-panel-close-btn:hover {
-    background: var(--nk-surface-hover);
-    color: var(--nk-text);
-  }
-
-  .nk-panel-close-btn:active {
-    transform: scale(0.94);
+    font-size: 0.92rem;
+    font-weight: 650;
   }
 
   .nk-qc-kinds {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.35rem;
-    margin-bottom: 0.85rem;
+    gap: 0.3rem;
+    margin-bottom: 0.8rem;
   }
 
   .nk-qc-kind-pill {
     font: inherit;
     font-size: 0.78rem;
     font-weight: 600;
-    padding: 0.5rem 0.35rem;
+    padding: 0.48rem 0.25rem;
     border: none;
     border-radius: 0.75rem;
     background: var(--nk-surface-subtle);
@@ -322,9 +266,9 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.28rem;
+    gap: 0.25rem;
     cursor: pointer;
-    transition: background 160ms ease, color 160ms ease, transform 100ms ease-out;
+    transition: background 140ms ease, color 140ms ease, transform 100ms ease;
   }
 
   .nk-qc-kind-pill:hover {
@@ -351,8 +295,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.28rem;
-    font-size: 0.84rem;
-    font-weight: 500;
+    font-size: 0.82rem;
+    font-weight: 550;
     color: var(--nk-text-muted);
   }
 
@@ -361,18 +305,18 @@
     align-items: flex-start;
     gap: 0.45rem;
     margin: 0;
-    font-size: 0.84rem;
+    font-size: 0.82rem;
   }
 
   .nk-qc-actions {
     display: flex;
     justify-content: flex-end;
-    padding-top: 0.25rem;
+    padding-top: 0.15rem;
   }
 
   .nk-qc-submit {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
 </style>

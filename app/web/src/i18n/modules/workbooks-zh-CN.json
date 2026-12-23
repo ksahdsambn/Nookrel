@@ -141,5 +141,18 @@
   "workbooks.jobs.recalc_btn": "后台重算作业",
   "workbooks.jobs.export_xlsx_btn": "后台导出 XLSX",
   "workbooks.jobs.export_pdf_btn": "后台导出 PDF",
-  "workbooks.jobs.download_artifact": "下载后台产物"
+  "workbooks.jobs.download_artifact": "下载后台产物",
+  "workbooks.insert_menu": "插入",
+  "workbooks.io_menu": "导入导出",
+  "workbooks.more_menu": "更多",
+  "workbooks.edit_menu": "编辑",
+  "workbooks.format_menu": "格式与区域",
+  "workbooks.info_drawer_title": "工作簿信息与版本",
+  "workbooks.charts_drawer_title": "图表与图片",
+  "workbooks.pivot_drawer_title": "数据透视表",
+  "workbooks.io_drawer_title": "导入、导出与打印",
+  "workbooks.refs_drawer_title": "命名区域与批注",
+  "workbooks.sheet_actions_label": "工作表操作",
+  "workbooks.find_btn": "查找替换",
+  "workbooks.status_ready": "已就绪"
 }

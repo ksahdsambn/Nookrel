@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
   import type { MessageParams } from "../i18n/index";
+  import Icon from "../ui/Icon.svelte";
 
   type Translator = (id: string, params?: MessageParams) => string;
 
@@ -70,7 +71,7 @@
     docUid: string;
     canWrite: boolean;
     defaultBlockUid?: string;
-    onRefsChanged?: () => void;
+    onRefsChanged?: (count?: number) => void;
   } = $props();
 
   let tableRefs = $state<ResolvedDocTableRef[]>([]);
@@ -218,7 +219,11 @@
     return parts.join(" · ");
   }
 
-  function syncDefaultTargetForKind(kind: "record" | "view", nextRecords: TableRecordOption[], nextViews: TableViewOption[]): void {
+  function syncDefaultTargetForKind(
+    kind: "record" | "view",
+    nextRecords: TableRecordOption[],
+    nextViews: TableViewOption[],
+  ): void {
     if (kind === "record") {
       if (nextRecords.some((r) => r.record_uid === selectedTargetUid)) return;
       selectedTargetUid = nextRecords[0]?.record_uid ?? "";
@@ -240,6 +245,7 @@
       );
       if (seq !== refsSeq) return;
       tableRefs = Array.isArray(res.table_refs) ? res.table_refs : [];
+      onRefsChanged?.(tableRefs.length);
     } catch (e) {
       if (seq !== refsSeq) return;
       errorMsg = formatApiError(e);
@@ -354,7 +360,6 @@
         },
       );
       await loadRefs(docUid);
-      onRefsChanged?.();
     } catch (e) {
       errorMsg = formatApiError(e);
     } finally {
@@ -376,7 +381,7 @@
         },
       );
       tableRefs = tableRefs.map((item) => (item.ref_uid === refUid ? res.table_ref : item));
-      onRefsChanged?.();
+      onRefsChanged?.(tableRefs.length);
     } catch (e) {
       errorMsg = formatApiError(e);
     } finally {
@@ -397,7 +402,7 @@
         },
       );
       tableRefs = tableRefs.filter((item) => item.ref_uid !== refUid);
-      onRefsChanged?.();
+      onRefsChanged?.(tableRefs.length);
     } catch (e) {
       errorMsg = formatApiError(e);
     } finally {
@@ -418,22 +423,23 @@
 
 <section class="tref-panel" data-testid="doc-table-refs-panel">
   <div class="tref-panel-header">
-    <h2 class="tref-panel-title">{tf("docs.table_ref.panel_title")}</h2>
+    <h3 class="tref-panel-title">{tf("docs.table_ref.panel_title")}</h3>
     <button
       type="button"
-      class="nk-button"
+      class="nk-btn-ghost tref-reload-btn"
       disabled={loadingRefs}
       onclick={handleReloadClick}
       data-testid="doc-tref-reload-btn"
     >
-      {tf("docs.table_ref.reload_btn")}
+      <Icon name="refresh" size={14} />
+      <span>{tf("docs.table_ref.reload_btn")}</span>
     </button>
   </div>
 
   {#if canWrite}
     <form class="tref-form" onsubmit={handleInsertSubmit} data-testid="doc-table-ref-form">
       {#if !loadingTables && tables.length === 0}
-        <p class="nk-muted">{tf("docs.table_ref.no_tables")}</p>
+        <p class="nk-muted tref-empty-note">{tf("docs.table_ref.no_tables")}</p>
       {:else}
         <div class="tref-form-grid">
           <div class="tref-field">
@@ -467,7 +473,7 @@
             </select>
           </div>
 
-          <div class="tref-field">
+          <div class="tref-field tref-field--full">
             <label for="tref-target-select">{tf("docs.table_ref.target_label")}</label>
             <select
               id="tref-target-select"
@@ -493,7 +499,7 @@
             </select>
           </div>
 
-          <div class="tref-field">
+          <div class="tref-field tref-field--full">
             <label for="tref-mode-select">{tf("docs.table_ref.mode_label")}</label>
             <select
               id="tref-mode-select"
@@ -515,7 +521,8 @@
             disabled={busy || loadingTargets || !selectedTableUid || !selectedTargetUid}
             data-testid="doc-tref-insert-btn"
           >
-            {tf("docs.table_ref.insert_btn")}
+            <Icon name="plus" size={14} />
+            <span>{tf("docs.table_ref.insert_btn")}</span>
           </button>
         </div>
       {/if}
@@ -528,9 +535,9 @@
 
   <div class="tref-list" data-testid="doc-table-refs-list">
     {#if loadingRefs && tableRefs.length === 0}
-      <p class="nk-muted">{tf("docs.table_ref.loading")}</p>
+      <p class="nk-muted tref-empty-note">{tf("docs.table_ref.loading")}</p>
     {:else if tableRefs.length === 0}
-      <p class="nk-muted">{tf("docs.table_ref.empty")}</p>
+      <p class="nk-muted tref-empty-note">{tf("docs.table_ref.empty")}</p>
     {:else}
       {#each tableRefs as ref (ref.ref_uid)}
         <article
@@ -543,13 +550,13 @@
         >
           <header class="tref-card-header">
             <div class="tref-badges">
-              <span class={ref.ref_mode === "live" ? "tref-badge tref-badge-live" : "tref-badge tref-badge-snapshot"}>
+              <span class={ref.ref_mode === "live" ? "nk-badge nk-badge--accent" : "nk-badge nk-badge--muted"}>
                 {ref.ref_mode === "live" ? tf("docs.table_ref.mode_live") : tf("docs.table_ref.mode_snapshot")}
               </span>
-              <span class="tref-badge tref-badge-kind">
+              <span class="nk-badge nk-badge--muted">
                 {ref.target_kind === "record" ? tf("docs.table_ref.kind_record") : tf("docs.table_ref.kind_view")}
               </span>
-              <span class="tref-badge tref-badge-version">
+              <span class="nk-badge nk-badge--muted tref-ver-badge">
                 {tf("docs.table_ref.version_badge", { version: ref.source_version })}
               </span>
               {#if getRefHeaderTitle(ref)}
@@ -560,7 +567,7 @@
             {#if canWrite}
               <button
                 type="button"
-                class="nk-button"
+                class="nk-btn-ghost tref-delete-btn"
                 disabled={busy}
                 onclick={() => void handleDeleteRef(ref.ref_uid)}
                 data-testid={`doc-tref-delete-${ref.ref_uid}`}
@@ -640,7 +647,7 @@
                 {#if canWrite}
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-button tref-refresh-btn"
                     disabled={busy}
                     onclick={() => void handleRefreshSnapshot(ref.ref_uid)}
                     data-testid={`doc-tref-refresh-${ref.ref_uid}`}
@@ -709,171 +716,208 @@
 
 <style>
   .tref-panel {
-    margin-top: 16px;
-    padding: 14px;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
   }
+
   .tref-panel-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
+    gap: 0.5rem;
   }
+
   .tref-panel-title {
     margin: 0;
-    font-size: 1.05rem;
-    color: #0f172a;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--nk-text);
   }
+
+  .tref-reload-btn {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .tref-empty-note {
+    margin: 0.25rem 0;
+    font-size: 0.85rem;
+  }
+
   .tref-form {
-    padding: 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    background: #ffffff;
-    margin-bottom: 12px;
+    padding: 0.85rem;
+    border: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
   }
+
   .tref-form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
   }
+
   .tref-field {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.28rem;
+    min-width: 0;
   }
+
+  .tref-field--full {
+    grid-column: 1 / -1;
+  }
+
   .tref-field label {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #0f172a;
+    font-size: 0.78rem;
+    font-weight: 550;
+    color: var(--nk-text-muted);
   }
+
   .tref-form-actions {
-    margin-top: 10px;
+    margin-top: 0.75rem;
     display: flex;
     justify-content: flex-end;
   }
+
   .tref-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.65rem;
   }
+
   .tref-card {
-    padding: 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    background: #ffffff;
+    padding: 0.85rem;
+    border: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
   }
+
   .tref-card-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
     flex-wrap: wrap;
-    margin-bottom: 8px;
+    margin-bottom: 0.6rem;
   }
+
   .tref-badges {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.35rem;
     flex-wrap: wrap;
   }
-  .tref-badge {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-  }
-  .tref-badge-live {
-    background: #dbeafe;
-    color: #1e3a8a;
-  }
-  .tref-badge-snapshot {
-    background: #e2e8f0;
-    color: #1e293b;
-  }
-  .tref-badge-kind {
-    background: #ede9fe;
-    color: #4c1d95;
-  }
-  .tref-badge-version {
-    background: #f1f5f9;
-    color: #334155;
+
+  .tref-ver-badge {
     font-family: var(--nk-font-mono);
   }
+
   .tref-card-title {
-    color: #0f172a;
-    font-size: 0.95rem;
+    color: var(--nk-text);
+    font-size: 0.88rem;
+    font-weight: 600;
   }
+
+  .tref-delete-btn {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.78rem;
+    color: var(--nk-danger);
+  }
+
   .tref-status-box {
     margin-bottom: 0;
   }
+
   .tref-stale-banner,
   .tref-warn-banner {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 0.6rem;
     flex-wrap: wrap;
-    padding: 8px 10px;
-    margin-bottom: 8px;
-    border-radius: 6px;
-    background: #fffbeb;
-    border: 1px solid #f59e0b;
-    color: #78350f;
-    font-size: 0.9rem;
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.6rem;
+    border-radius: var(--nk-radius-sm);
+    background: var(--nk-warning-bg);
+    border: 1px solid var(--nk-warning-border);
+    color: var(--nk-warning);
+    font-size: 0.82rem;
   }
+
+  .tref-refresh-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.78rem;
+  }
+
   .tref-kv-list {
     margin: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.45rem;
   }
+
   .tref-kv-row {
-    padding: 6px 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 4px;
-    background: #f8fafc;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius-sm);
+    background: var(--nk-surface-subtle);
   }
+
   .tref-kv-row dt {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #475569;
-    margin-bottom: 2px;
+    font-size: 0.75rem;
+    font-weight: 550;
+    color: var(--nk-text-muted);
+    margin-bottom: 0.12rem;
   }
+
   .tref-kv-row dd {
     margin: 0;
-    color: #0f172a;
+    font-size: 0.86rem;
+    color: var(--nk-text);
     word-break: break-word;
   }
+
   .tref-row-count {
-    margin: 0 0 6px;
+    margin: 0 0 0.4rem;
+    font-size: 0.78rem;
   }
+
   .tref-table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius-sm);
   }
+
   .tref-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: 0.83rem;
   }
+
   .tref-table th,
   .tref-table td {
-    padding: 6px 8px;
-    border: 1px solid #cbd5e1;
+    padding: 0.42rem 0.6rem;
+    border-bottom: 1px solid var(--nk-hairline);
     text-align: left;
-    color: #0f172a;
+    color: var(--nk-text);
   }
+
+  .tref-table tr:last-child td {
+    border-bottom: none;
+  }
+
   .tref-table th {
-    background: #f1f5f9;
+    background: var(--nk-surface-subtle);
     font-weight: 600;
+    color: var(--nk-text-muted);
+    font-size: 0.78rem;
   }
+
   .tref-redacted-note {
-    margin: 8px 0 0;
-    font-size: 0.85rem;
-    color: #475569;
+    margin: 0.5rem 0 0;
+    font-size: 0.78rem;
+    color: var(--nk-text-muted);
   }
 </style>

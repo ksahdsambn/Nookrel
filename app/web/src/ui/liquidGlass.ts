@@ -376,6 +376,8 @@ export function spotlight(node: HTMLElement): { destroy(): void } {
   };
 }
 
+export const pointerSpotlight = spotlight;
+
 /**
  * Bake the shader's refraction field into a displacement map: R/G encode the
  * x/y sample offset around neutral 128, scaled so the extremes span the

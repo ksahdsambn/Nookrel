@@ -986,18 +986,19 @@
   }
   .nk-cal-day {
     min-height: 5.5rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
+    background: transparent;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
     padding: 0.35rem;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
   }
   .nk-cal-day-blank {
-    background: var(--nk-surface-subtle, #f8fafc);
+    background: var(--nk-surface-subtle);
     border-style: dashed;
     min-height: 5.5rem;
+    opacity: 0.5;
   }
   .nk-cal-day.is-drag-over {
     border-color: var(--nk-accent, #1d4ed8);
@@ -1038,11 +1039,17 @@
   .nk-cal-event-title {
     pointer-events: none;
   }
+  .nk-cal-grid-wrap {
+    padding: 0.75rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--glass-border, var(--nk-hairline));
+    border-radius: var(--nk-radius-lg, 18px);
+  }
   .nk-cal-unscheduled {
-    background: var(--nk-surface-subtle, #f8fafc);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 8px;
-    padding: 0.6rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--glass-border, var(--nk-hairline));
+    border-radius: var(--nk-radius-lg, 18px);
+    padding: 0.75rem;
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
@@ -1064,10 +1071,10 @@
     gap: 0.35rem;
   }
   .nk-unscheduled-item {
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    padding: 0.4rem 0.5rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
+    padding: 0.4rem 0.55rem;
     display: flex;
     justify-content: space-between;
     align-items: center;

@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
+  import { spotlight } from "../ui/liquidGlass";
   import type {
     FieldDef,
     FormFieldDescriptor,
@@ -249,7 +250,8 @@
 </script>
 
 <section
-  class="nk-form-wrap nk-card"
+  class="nk-form-wrap nk-spotlight"
+  use:spotlight
   aria-label={ft("tables.view.form")}
   data-testid="table-form-view"
 >
@@ -384,6 +386,10 @@
 <style>
   .nk-form-wrap {
     max-width: 42rem;
+    padding: 1.25rem 1.4rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--glass-border, var(--nk-hairline));
+    border-radius: var(--nk-radius-lg, 18px);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;

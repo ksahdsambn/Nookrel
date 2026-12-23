@@ -1,9 +1,11 @@
 <!--
-  T069: Filter Condition Groups (AND/OR nested, include/exclude, empty, relative dates, $me)
-  + Multi-Level Sort & Nested Group Builder (with optional T071 view switcher props).
+  T069: Compact Tower-style Filter / Sort / Group Controls using anchored Popovers.
+  Sits flat inside the slim View & Query subtoolbar with zero vertical chrome bloat.
   Zero hardcoded UI strings: every label resolves through `ft(...)`.
 -->
 <script lang="ts">
+  import Icon from "../ui/Icon.svelte";
+  import Popover from "../ui/Popover.svelte";
   import type {
     FieldDef,
     FilterCondition,
@@ -14,9 +16,6 @@
     GroupLevelSpec,
     RelativeDatePreset,
     SortSpec,
-    TableViewItem,
-    TableViewScope,
-    TableViewType,
     Translator,
   } from "./types";
 
@@ -34,19 +33,7 @@
     groups,
     totalMatched = null,
     busy = false,
-    views = [],
-    activeView = null,
-    canWrite = false,
-    isProjectAdmin = false,
     onQueryParamsChanged,
-    onSelectView,
-    onCreateView,
-    onSaveViewConfig,
-    onDuplicateView,
-    onRenameView,
-    onSetDefaultView,
-    onToggleFavoriteView,
-    onOpenBatchUpdate,
   }: {
     ft: Translator;
     tableUid?: string;
@@ -56,23 +43,11 @@
     groups: GroupLevelSpec[];
     totalMatched?: number | null;
     busy?: boolean;
-    views?: TableViewItem[];
-    activeView?: TableViewItem | null;
-    canWrite?: boolean;
-    isProjectAdmin?: boolean;
     onQueryParamsChanged: (params: {
       filter: FilterGroup;
       sorts: SortSpec[];
       groups: GroupLevelSpec[];
     }) => void;
-    onSelectView?: (viewUid: string) => void;
-    onCreateView?: (name: string, viewType: TableViewType, scope: TableViewScope) => Promise<void>;
-    onSaveViewConfig?: () => Promise<void>;
-    onDuplicateView?: (viewUid: string, newName: string) => Promise<void>;
-    onRenameView?: (viewUid: string, newName: string) => Promise<void>;
-    onSetDefaultView?: (viewUid: string, sharedDefault: boolean) => Promise<void>;
-    onToggleFavoriteView?: (viewUid: string, nextFav: boolean) => Promise<void>;
-    onOpenBatchUpdate?: () => void;
   } = $props();
 
   const OPERATORS: FilterOperator[] = [
@@ -112,8 +87,6 @@
     "this_month",
   ];
 
-  const VIEW_TYPES: TableViewType[] = ["grid", "kanban", "calendar", "gallery", "form"];
-
   function cloneFilterGroup(group: FilterGroup): FilterGroup {
     return {
       logic: group.logic,
@@ -139,15 +112,9 @@
   let draftGroups = $state<GroupLevelSpec[]>([]);
   let lastSyncedKey = $state<string>("");
 
-  let activePanel = $state<"none" | "filter" | "sort" | "group">("none");
-
-  // Optional T071 view creation / rename draft state
-  let showCreateForm = $state(false);
-  let newViewName = $state("");
-  let newViewType = $state<TableViewType>("grid");
-  let newViewScope = $state<TableViewScope>("personal");
-  let renaming = $state(false);
-  let renameDraft = $state("");
+  let filterOpen = $state(false);
+  let sortOpen = $state(false);
+  let groupOpen = $state(false);
 
   const fieldByUid = $derived.by(() => {
     const map = new Map<string, FieldDef>();
@@ -482,7 +449,7 @@
     draftGroups = draftGroups.map((g, i) => (i === index ? { ...g, direction } : g));
   }
 
-  function handleApplyQuery(): void {
+  function handleApplyQuery(close?: () => void): void {
     const normalizedFilter = normalizeGroupForSubmit(draftFilter);
     const nextSorts = draftSorts.filter((s) => Boolean(s.field_uid)).map((s) => ({ ...s }));
     const nextGroups = draftGroups.filter((g) => Boolean(g.field_uid)).map((g) => ({ ...g }));
@@ -494,9 +461,10 @@
       sorts: nextSorts,
       groups: nextGroups,
     });
+    close?.();
   }
 
-  function handleResetAll(): void {
+  function handleResetAll(close?: () => void): void {
     const emptyFilter: FilterGroup = { logic: "and", nodes: [] };
     draftFilter = cloneFilterGroup(emptyFilter);
     draftSorts = [];
@@ -506,52 +474,24 @@
       sorts: [],
       groups: [],
     });
-  }
-
-  function togglePanel(panel: "filter" | "sort" | "group"): void {
-    activePanel = activePanel === panel ? "none" : panel;
-  }
-
-  async function handleCreateViewSubmit(ev: SubmitEvent): Promise<void> {
-    ev.preventDefault();
-    if (!onCreateView || !newViewName.trim()) return;
-    await onCreateView(newViewName.trim(), newViewType, newViewScope);
-    newViewName = "";
-    showCreateForm = false;
-  }
-
-  async function handleRenameViewSubmit(): Promise<void> {
-    if (!onRenameView || !activeView || !renameDraft.trim()) return;
-    await onRenameView(activeView.view_uid, renameDraft.trim());
-    renaming = false;
-  }
-
-  function startRenameView(): void {
-    if (!activeView) return;
-    renameDraft = activeView.name;
-    renaming = !renaming;
-  }
-
-  function triggerDuplicateView(): void {
-    if (!onDuplicateView || !activeView) return;
-    void onDuplicateView(activeView.view_uid, `${activeView.name}${ft("tables.duplicate_suffix")}`);
+    close?.();
   }
 </script>
 
 {#snippet renderFilterGroup(group: FilterGroup, path: number[], depth: number)}
   {@const key = pathKey(path)}
   <div
-    class={depth > 0 ? "nk-nested-group" : "nk-root-group"}
+    class={depth > 0 ? "nk-q-nested" : "nk-q-root"}
     data-testid={`filter-group-${key}`}
   >
-    <div class="nk-inline-row">
+    <div class="nk-q-row">
       {#if depth > 0}
-        <span class="nk-tag">{ft("tables.query.nested_group_label")}</span>
+        <span class="nk-badge nk-badge--muted">{ft("tables.query.nested_group_label")}</span>
       {/if}
-      <label for={`filter-logic-${key}`}>{ft("tables.query.logic_label")}</label>
+      <label class="nk-q-label" for={`filter-logic-${key}`}>{ft("tables.query.logic_label")}</label>
       <select
         id={`filter-logic-${key}`}
-        class="nk-input nk-compact-select"
+        class="nk-input nk-q-select"
         value={group.logic}
         data-testid={`filter-logic-${key}`}
         onchange={(e) => handleGroupLogicChange(path, e)}
@@ -561,17 +501,18 @@
       </select>
       <button
         type="button"
-        class="nk-button"
+        class="nk-btn-ghost nk-q-sm-btn"
         disabled={busy || fields.length === 0}
         data-testid={`filter-add-cond-${key}`}
         onclick={() => addConditionAt(path)}
       >
-        {ft("tables.query.add_condition")}
+        <Icon name="plus" size={13} />
+        <span>{ft("tables.query.add_condition")}</span>
       </button>
       {#if depth < 2}
         <button
           type="button"
-          class="nk-button"
+          class="nk-btn-ghost nk-q-sm-btn"
           disabled={busy || fields.length === 0}
           data-testid={`filter-add-group-${key}`}
           onclick={() => addNestedGroupAt(path)}
@@ -582,20 +523,21 @@
       {#if depth > 0}
         <button
           type="button"
-          class="nk-button"
+          class="nk-icon-btn nk-icon-btn--sm"
           disabled={busy}
+          aria-label={ft("tables.query.remove_btn")}
           data-testid={`filter-remove-${key}`}
           onclick={() => removeNodeAt(path.slice(0, -1), path[path.length - 1] ?? 0)}
         >
-          {ft("tables.query.remove_btn")}
+          <Icon name="close" size={13} />
         </button>
       {/if}
     </div>
 
     {#if group.nodes.length === 0}
-      <p class="nk-muted nk-hint-text">{ft("tables.query.no_conditions_hint")}</p>
+      <p class="nk-q-hint">{ft("tables.query.no_conditions_hint")}</p>
     {:else}
-      <div class="nk-group-nodes">
+      <div class="nk-q-nodes">
         {#each group.nodes as node, idx (idx)}
           {@const nodePath = [...path, idx]}
           {@const nodeKey = pathKey(nodePath)}
@@ -611,9 +553,9 @@
               Boolean(condField) &&
               condField!.field_type === "checkbox" &&
               (node.operator === "eq" || node.operator === "neq")}
-            <div class="nk-condition-row" data-testid={`filter-cond-${nodeKey}`}>
+            <div class="nk-q-cond-row" data-testid={`filter-cond-${nodeKey}`}>
               <select
-                class="nk-input nk-compact-select"
+                class="nk-input nk-q-select"
                 value={node.field_uid}
                 aria-label={ft("tables.query.field_label")}
                 data-testid={`filter-cond-field-${nodeKey}`}
@@ -625,7 +567,7 @@
               </select>
 
               <select
-                class="nk-input nk-compact-select"
+                class="nk-input nk-q-select"
                 value={node.operator}
                 aria-label={ft("tables.query.operator_label")}
                 data-testid={`filter-cond-op-${nodeKey}`}
@@ -638,7 +580,7 @@
 
               {#if node.operator === "relative_date"}
                 <select
-                  class="nk-input nk-compact-select"
+                  class="nk-input nk-q-select"
                   value={node.relative_date ?? "today"}
                   aria-label={ft("tables.query.relative_date_label")}
                   data-testid={`filter-cond-reldate-${nodeKey}`}
@@ -651,7 +593,7 @@
               {:else if !NO_VALUE_OPERATORS.has(node.operator)}
                 {#if isSelectEq}
                   <select
-                    class="nk-input nk-compact-select"
+                    class="nk-input nk-q-select"
                     value={String(node.value ?? "")}
                     aria-label={ft("tables.query.value_label")}
                     data-testid={`filter-cond-value-${nodeKey}`}
@@ -664,7 +606,7 @@
                   </select>
                 {:else if isBoolEq}
                   <select
-                    class="nk-input nk-compact-select"
+                    class="nk-input nk-q-select"
                     value={node.value === true ? "true" : node.value === false ? "false" : ""}
                     aria-label={ft("tables.query.value_label")}
                     data-testid={`filter-cond-value-${nodeKey}`}
@@ -676,7 +618,7 @@
                   </select>
                 {:else}
                   <input
-                    class="nk-input nk-value-input"
+                    class="nk-input nk-q-val-input"
                     type="text"
                     aria-label={ft("tables.query.value_label")}
                     value={node.operator === "in" || node.operator === "not_in" ? (node.values ?? []).map(String).join(",") : String(node.value ?? "")}
@@ -689,12 +631,13 @@
 
               <button
                 type="button"
-                class="nk-button"
+                class="nk-icon-btn nk-icon-btn--sm"
                 disabled={busy}
+                aria-label={ft("tables.query.remove_btn")}
                 data-testid={`filter-remove-${nodeKey}`}
                 onclick={() => removeNodeAt(path, idx)}
               >
-                {ft("tables.query.remove_btn")}
+                <Icon name="close" size={13} />
               </button>
             </div>
           {:else}
@@ -706,424 +649,375 @@
   </div>
 {/snippet}
 
-<section
-  class="nk-views-bar"
-  aria-label={ft("tables.views.toolbar_label")}
-  data-testid="filter-sort-group-bar"
->
-  {#if views.length > 0 || onCreateView}
-    <div class="nk-views-tabs" role="tablist" aria-label={ft("tables.views.toolbar_label")}>
-      {#each views as view (view.view_uid)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView?.view_uid === view.view_uid}
-          class="nk-view-tab"
-          class:active={activeView?.view_uid === view.view_uid}
-          onclick={() => onSelectView?.(view.view_uid)}
-          data-testid={`view-tab-${view.view_uid}`}
-        >
-          <span>{view.name}</span>
-          <span class="nk-tag">{ft(`tables.views.type.${view.view_type}`)}</span>
-          <span class="nk-tag">{ft(`tables.views.scope.${view.scope}`)}</span>
-          {#if view.is_favorite}
-            <span aria-label={ft("tables.views.favorited_badge")}>★</span>
-          {/if}
-          {#if view.is_default}
-            <span class="nk-tag">{ft("tables.views.default_badge")}</span>
-          {/if}
-        </button>
-      {/each}
-      {#if onCreateView}
-        <button
-          type="button"
-          class="nk-button"
-          onclick={() => (showCreateForm = !showCreateForm)}
-          data-testid="view-create-toggle"
-        >
-          {ft("tables.views.new_btn")}
-        </button>
-      {/if}
-    </div>
-
-    {#if showCreateForm && onCreateView}
-      <form class="nk-view-create-row" onsubmit={handleCreateViewSubmit}>
-        <input
-          class="nk-input nk-value-input"
-          type="text"
-          bind:value={newViewName}
-          aria-label={ft("tables.views.name_placeholder")}
-          placeholder={ft("tables.views.name_placeholder")}
-          data-testid="view-create-name"
-        />
-        <select
-          class="nk-input nk-compact-select"
-          bind:value={newViewType}
-          aria-label={ft("tables.views.type_label")}
-        >
-          {#each VIEW_TYPES as vt (vt)}
-            <option value={vt}>{ft(`tables.views.type.${vt}`)}</option>
-          {/each}
-        </select>
-        <select
-          class="nk-input nk-compact-select"
-          bind:value={newViewScope}
-          aria-label={ft("tables.views.scope_label")}
-        >
-          <option value="personal">{ft("tables.views.scope.personal")}</option>
-          {#if isProjectAdmin}
-            <option value="shared">{ft("tables.views.scope.shared")}</option>
-          {/if}
-        </select>
-        <button type="submit" class="nk-button nk-button-primary" data-testid="view-create-submit">
-          {ft("tables.views.create_submit")}
-        </button>
-      </form>
-    {/if}
-  {/if}
-
-  <div class="nk-query-actions">
-    <button
-      type="button"
-      class={`nk-button ${activePanel === "filter" || filterBadgeCount > 0 ? "nk-button-active" : ""}`}
-      aria-expanded={activePanel === "filter"}
-      onclick={() => togglePanel("filter")}
-      data-testid="toggle-filter-panel"
-    >
-      {ft("tables.query.filter_btn", { count: filterBadgeCount })}
-    </button>
-    <button
-      type="button"
-      class={`nk-button ${activePanel === "sort" || draftSorts.length > 0 ? "nk-button-active" : ""}`}
-      aria-expanded={activePanel === "sort"}
-      onclick={() => togglePanel("sort")}
-      data-testid="toggle-sort-panel"
-    >
-      {ft("tables.query.sort_btn", { count: draftSorts.length })}
-    </button>
-    <button
-      type="button"
-      class={`nk-button ${activePanel === "group" || draftGroups.length > 0 ? "nk-button-active" : ""}`}
-      aria-expanded={activePanel === "group"}
-      onclick={() => togglePanel("group")}
-      data-testid="toggle-group-panel"
-    >
-      {ft("tables.query.group_btn", { count: draftGroups.length })}
-    </button>
-
-    <button
-      type="button"
-      class="nk-button nk-button-primary"
-      disabled={busy}
-      onclick={handleApplyQuery}
-      data-testid="query-apply-btn"
-    >
-      {ft("tables.query.apply_btn")}
-    </button>
-
-    <button
-      type="button"
-      class="nk-button"
-      disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
-      onclick={handleResetAll}
-      data-testid="query-reset-btn"
-    >
-      {ft("tables.query.reset_btn")}
-    </button>
-
-    {#if totalMatched !== null && hasAnyActiveQuery}
-      <span class="nk-muted" data-testid="query-matched-count">
-        {ft("tables.query.matched_count", { count: totalMatched })}
-      </span>
-    {/if}
-
-    {#if canWrite && onOpenBatchUpdate}
+<div class="nk-q-bar" data-testid="filter-sort-group-bar">
+  <!-- Filter Popover -->
+  <Popover
+    bind:open={filterOpen}
+    align="right"
+    width="34rem"
+    label={ft("tables.query.filter_btn", { count: filterBadgeCount })}
+    testid="filter-builder-panel"
+  >
+    {#snippet trigger({ toggle, open })}
       <button
         type="button"
-        class="nk-button"
-        onclick={onOpenBatchUpdate}
-        data-testid="open-batch-update-btn"
+        class="nk-btn-ghost nk-q-trigger"
+        class:is-active={open || filterBadgeCount > 0}
+        aria-expanded={open}
+        data-testid="toggle-filter-panel"
+        onclick={() => {
+          sortOpen = false;
+          groupOpen = false;
+          toggle();
+        }}
       >
-        {ft("tables.batch.open_btn")}
+        <Icon name="filter" size={14} />
+        <span>{ft("tables.query.filter_btn", { count: filterBadgeCount })}</span>
       </button>
-    {/if}
-
-    {#if activeView}
-      {#if onToggleFavoriteView}
-        <button
-          type="button"
-          class="nk-button"
-          onclick={() => void onToggleFavoriteView(activeView.view_uid, !activeView.is_favorite)}
-          data-testid="view-favorite-btn"
-        >
-          {activeView.is_favorite ? ft("tables.views.unfavorite_btn") : ft("tables.views.favorite_btn")}
-        </button>
-      {/if}
-      {#if onSetDefaultView}
-        <button
-          type="button"
-          class="nk-button"
-          onclick={() => void onSetDefaultView(activeView.view_uid, false)}
-          data-testid="view-default-btn"
-        >
-          {ft("tables.views.set_default_btn")}
-        </button>
-      {/if}
-      {#if onDuplicateView}
-        <button
-          type="button"
-          class="nk-button"
-          onclick={triggerDuplicateView}
-          data-testid="view-duplicate-btn"
-        >
-          {ft("tables.views.duplicate_btn")}
-        </button>
-      {/if}
-      {#if activeView.can_edit}
-        {#if onRenameView}
+    {/snippet}
+    {#snippet children({ close })}
+      <div class="nk-q-pop-body">
+        {@render renderFilterGroup(draftFilter, [], 0)}
+        <div class="nk-q-pop-foot">
           <button
             type="button"
-            class="nk-button"
-            onclick={startRenameView}
-            data-testid="view-rename-toggle"
+            class="nk-btn-ghost"
+            disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
+            data-testid="query-reset-btn"
+            onclick={() => handleResetAll(close)}
           >
-            {ft("tables.views.rename_btn")}
+            {ft("tables.query.reset_btn")}
           </button>
-        {/if}
-        {#if onSaveViewConfig}
           <button
             type="button"
             class="nk-button nk-button-primary"
-            onclick={() => void onSaveViewConfig()}
-            data-testid="view-save-btn"
+            disabled={busy}
+            data-testid="query-apply-btn"
+            onclick={() => handleApplyQuery(close)}
           >
-            {ft("tables.views.save_btn")}
+            {ft("tables.query.apply_btn")}
           </button>
-        {/if}
-      {/if}
-    {/if}
-  </div>
+        </div>
+      </div>
+    {/snippet}
+  </Popover>
 
-  {#if renaming && activeView && onRenameView}
-    <div class="nk-view-create-row">
-      <input
-        class="nk-input nk-value-input"
-        type="text"
-        bind:value={renameDraft}
-        aria-label={ft("tables.views.rename_input_label")}
-        data-testid="view-rename-input"
-      />
+  <!-- Sort Popover -->
+  <Popover
+    bind:open={sortOpen}
+    align="right"
+    width="24rem"
+    label={ft("tables.query.sort_btn", { count: draftSorts.length })}
+    testid="sort-builder-panel"
+  >
+    {#snippet trigger({ toggle, open })}
       <button
         type="button"
-        class="nk-button nk-button-primary"
-        onclick={() => void handleRenameViewSubmit()}
-        data-testid="view-rename-save"
+        class="nk-btn-ghost nk-q-trigger"
+        class:is-active={open || draftSorts.length > 0}
+        aria-expanded={open}
+        data-testid="toggle-sort-panel"
+        onclick={() => {
+          filterOpen = false;
+          groupOpen = false;
+          toggle();
+        }}
       >
-        {ft("tables.field_save_btn")}
+        <Icon name="sort-asc" size={14} />
+        <span>{ft("tables.query.sort_btn", { count: draftSorts.length })}</span>
       </button>
-    </div>
-  {/if}
-
-  {#if activePanel === "filter"}
-    <div class="nk-builder-panel" data-testid="filter-builder-panel">
-      {@render renderFilterGroup(draftFilter, [], 0)}
-    </div>
-  {/if}
-
-  {#if activePanel === "sort"}
-    <div class="nk-builder-panel" data-testid="sort-builder-panel">
-      {#if draftSorts.length === 0}
-        <p class="nk-muted nk-hint-text">{ft("tables.query.no_sorts_hint")}</p>
-      {:else}
-        {#each draftSorts as s, idx (idx)}
-          <div class="nk-condition-row" data-testid={`sort-rule-${idx}`}>
-            <select
-              class="nk-input nk-compact-select"
-              value={s.field_uid}
-              aria-label={ft("tables.query.field_label")}
-              data-testid={`sort-field-${idx}`}
-              onchange={(e) => handleSortFieldChange(idx, e)}
-            >
-              {#each fields as f (f.field_uid)}
-                <option value={f.field_uid}>{f.name}</option>
-              {/each}
-            </select>
-            <select
-              class="nk-input nk-compact-select"
-              value={s.direction}
-              aria-label={ft("tables.query.sort_direction_label")}
-              data-testid={`sort-dir-${idx}`}
-              onchange={(e) => handleSortDirChange(idx, e)}
-            >
-              <option value="asc">{ft("tables.query.sort.asc")}</option>
-              <option value="desc">{ft("tables.query.sort.desc")}</option>
-            </select>
+    {/snippet}
+    {#snippet children({ close })}
+      <div class="nk-q-pop-body">
+        {#if draftSorts.length === 0}
+          <p class="nk-q-hint">{ft("tables.query.no_sorts_hint")}</p>
+        {:else}
+          <div class="nk-q-nodes">
+            {#each draftSorts as s, idx (idx)}
+              <div class="nk-q-cond-row" data-testid={`sort-rule-${idx}`}>
+                <select
+                  class="nk-input nk-q-select"
+                  value={s.field_uid}
+                  aria-label={ft("tables.query.field_label")}
+                  data-testid={`sort-field-${idx}`}
+                  onchange={(e) => handleSortFieldChange(idx, e)}
+                >
+                  {#each fields as f (f.field_uid)}
+                    <option value={f.field_uid}>{f.name}</option>
+                  {/each}
+                </select>
+                <select
+                  class="nk-input nk-q-select"
+                  value={s.direction}
+                  aria-label={ft("tables.query.sort_direction_label")}
+                  data-testid={`sort-dir-${idx}`}
+                  onchange={(e) => handleSortDirChange(idx, e)}
+                >
+                  <option value="asc">{ft("tables.query.sort.asc")}</option>
+                  <option value="desc">{ft("tables.query.sort.desc")}</option>
+                </select>
+                <button
+                  type="button"
+                  class="nk-icon-btn nk-icon-btn--sm"
+                  disabled={busy}
+                  aria-label={ft("tables.query.remove_btn")}
+                  data-testid={`sort-remove-${idx}`}
+                  onclick={() => removeSort(idx)}
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <div class="nk-q-pop-foot nk-q-pop-foot--split">
+          <button
+            type="button"
+            class="nk-btn-ghost nk-q-sm-btn"
+            disabled={busy || fields.length === 0}
+            data-testid="add-sort-btn"
+            onclick={addSort}
+          >
+            <Icon name="plus" size={13} />
+            <span>{ft("tables.query.add_sort")}</span>
+          </button>
+          <div class="nk-q-row">
             <button
               type="button"
-              class="nk-button"
-              disabled={busy}
-              data-testid={`sort-remove-${idx}`}
-              onclick={() => removeSort(idx)}
+              class="nk-btn-ghost"
+              disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
+              data-testid="query-reset-btn"
+              onclick={() => handleResetAll(close)}
             >
-              {ft("tables.query.remove_btn")}
+              {ft("tables.query.reset_btn")}
             </button>
-          </div>
-        {/each}
-      {/if}
-      <div class="nk-inline-row">
-        <button
-          type="button"
-          class="nk-button"
-          disabled={busy || fields.length === 0}
-          data-testid="add-sort-btn"
-          onclick={addSort}
-        >
-          {ft("tables.query.add_sort")}
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  {#if activePanel === "group"}
-    <div class="nk-builder-panel" data-testid="group-builder-panel">
-      {#if draftGroups.length === 0}
-        <p class="nk-muted nk-hint-text">{ft("tables.query.no_groups_hint")}</p>
-      {:else}
-        {#each draftGroups as g, idx (idx)}
-          <div class="nk-condition-row" data-testid={`group-level-${idx}`}>
-            <span class="nk-tag">{ft("tables.query.group_level_badge", { level: idx + 1 })}</span>
-            <select
-              class="nk-input nk-compact-select"
-              value={g.field_uid}
-              aria-label={ft("tables.query.field_label")}
-              data-testid={`group-field-${idx}`}
-              onchange={(e) => handleGroupFieldChange(idx, e)}
-            >
-              {#each fields as f (f.field_uid)}
-                <option value={f.field_uid}>{f.name}</option>
-              {/each}
-            </select>
-            <select
-              class="nk-input nk-compact-select"
-              value={g.direction}
-              aria-label={ft("tables.query.sort_direction_label")}
-              data-testid={`group-dir-${idx}`}
-              onchange={(e) => handleGroupDirChange(idx, e)}
-            >
-              <option value="asc">{ft("tables.query.sort.asc")}</option>
-              <option value="desc">{ft("tables.query.sort.desc")}</option>
-            </select>
             <button
               type="button"
-              class="nk-button"
+              class="nk-button nk-button-primary"
               disabled={busy}
-              data-testid={`group-remove-${idx}`}
-              onclick={() => removeGroupLevel(idx)}
+              data-testid="query-apply-btn"
+              onclick={() => handleApplyQuery(close)}
             >
-              {ft("tables.query.remove_btn")}
+              {ft("tables.query.apply_btn")}
             </button>
           </div>
-        {/each}
-      {/if}
-      <div class="nk-inline-row">
-        <button
-          type="button"
-          class="nk-button"
-          disabled={busy || fields.length === 0 || draftGroups.length >= 4}
-          data-testid="add-group-level-btn"
-          onclick={addGroupLevel}
-        >
-          {ft("tables.query.add_group_level")}
-        </button>
+        </div>
       </div>
-    </div>
+    {/snippet}
+  </Popover>
+
+  <!-- Group Popover -->
+  <Popover
+    bind:open={groupOpen}
+    align="right"
+    width="26rem"
+    label={ft("tables.query.group_btn", { count: draftGroups.length })}
+    testid="group-builder-panel"
+  >
+    {#snippet trigger({ toggle, open })}
+      <button
+        type="button"
+        class="nk-btn-ghost nk-q-trigger"
+        class:is-active={open || draftGroups.length > 0}
+        aria-expanded={open}
+        data-testid="toggle-group-panel"
+        onclick={() => {
+          filterOpen = false;
+          sortOpen = false;
+          toggle();
+        }}
+      >
+        <Icon name="group" size={14} />
+        <span>{ft("tables.query.group_btn", { count: draftGroups.length })}</span>
+      </button>
+    {/snippet}
+    {#snippet children({ close })}
+      <div class="nk-q-pop-body">
+        {#if draftGroups.length === 0}
+          <p class="nk-q-hint">{ft("tables.query.no_groups_hint")}</p>
+        {:else}
+          <div class="nk-q-nodes">
+            {#each draftGroups as g, idx (idx)}
+              <div class="nk-q-cond-row" data-testid={`group-level-${idx}`}>
+                <span class="nk-badge nk-badge--muted">{ft("tables.query.group_level_badge", { level: idx + 1 })}</span>
+                <select
+                  class="nk-input nk-q-select"
+                  value={g.field_uid}
+                  aria-label={ft("tables.query.field_label")}
+                  data-testid={`group-field-${idx}`}
+                  onchange={(e) => handleGroupFieldChange(idx, e)}
+                >
+                  {#each fields as f (f.field_uid)}
+                    <option value={f.field_uid}>{f.name}</option>
+                  {/each}
+                </select>
+                <select
+                  class="nk-input nk-q-select"
+                  value={g.direction}
+                  aria-label={ft("tables.query.sort_direction_label")}
+                  data-testid={`group-dir-${idx}`}
+                  onchange={(e) => handleGroupDirChange(idx, e)}
+                >
+                  <option value="asc">{ft("tables.query.sort.asc")}</option>
+                  <option value="desc">{ft("tables.query.sort.desc")}</option>
+                </select>
+                <button
+                  type="button"
+                  class="nk-icon-btn nk-icon-btn--sm"
+                  disabled={busy}
+                  aria-label={ft("tables.query.remove_btn")}
+                  data-testid={`group-remove-${idx}`}
+                  onclick={() => removeGroupLevel(idx)}
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <div class="nk-q-pop-foot nk-q-pop-foot--split">
+          <button
+            type="button"
+            class="nk-btn-ghost nk-q-sm-btn"
+            disabled={busy || fields.length === 0 || draftGroups.length >= 4}
+            data-testid="add-group-level-btn"
+            onclick={addGroupLevel}
+          >
+            <Icon name="plus" size={13} />
+            <span>{ft("tables.query.add_group_level")}</span>
+          </button>
+          <div class="nk-q-row">
+            <button
+              type="button"
+              class="nk-btn-ghost"
+              disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
+              data-testid="query-reset-btn"
+              onclick={() => handleResetAll(close)}
+            >
+              {ft("tables.query.reset_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button nk-button-primary"
+              disabled={busy}
+              data-testid="query-apply-btn"
+              onclick={() => handleApplyQuery(close)}
+            >
+              {ft("tables.query.apply_btn")}
+            </button>
+          </div>
+        </div>
+      </div>
+    {/snippet}
+  </Popover>
+
+  {#if hasAnyActiveQuery}
+    {#if totalMatched !== null}
+      <span class="nk-badge nk-badge--accent" data-testid="query-matched-count">
+        {ft("tables.query.matched_count", { count: totalMatched })}
+      </span>
+    {/if}
+    <button
+      type="button"
+      class="nk-icon-btn nk-icon-btn--sm"
+      disabled={busy}
+      aria-label={ft("tables.query.reset_btn")}
+      title={ft("tables.query.reset_btn")}
+      data-testid="query-quick-reset-btn"
+      onclick={() => handleResetAll()}
+    >
+      <Icon name="close" size={13} />
+    </button>
   {/if}
-</section>
+</div>
 
 <style>
-  .nk-views-bar {
+  .nk-q-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    flex-wrap: wrap;
+  }
+
+  .nk-q-trigger {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.82rem;
+    gap: 0.3rem;
+  }
+
+  .nk-q-pop-body {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem 0.75rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 6px;
-    margin-bottom: 0.75rem;
+    gap: 0.65rem;
   }
-  .nk-views-tabs,
-  .nk-query-actions,
-  .nk-view-create-row,
-  .nk-condition-row,
-  .nk-inline-row {
+
+  .nk-q-root,
+  .nk-q-nodes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .nk-q-nested {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.55rem 0.65rem;
+    margin-left: 0.5rem;
+    border-left: 2px solid var(--nk-accent);
+    background: var(--nk-surface-subtle);
+    border-radius: 8px;
+  }
+
+  .nk-q-row,
+  .nk-q-cond-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
-  .nk-view-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.6rem;
-    border: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 6px;
-    background: var(--nk-surface-subtle, #f6f8fa);
-    color: inherit;
-    cursor: pointer;
-  }
-  .nk-view-tab.active {
-    border-color: var(--nk-accent, #1d4ed8);
-    background: var(--nk-surface, #ffffff);
-    font-weight: 600;
-  }
-  .nk-button-active {
-    border-color: var(--nk-accent, #1d4ed8);
-    font-weight: 600;
-  }
-  .nk-tag {
+
+  .nk-q-label {
     font-size: 0.8rem;
-    color: var(--nk-text-muted, #4b5563);
+    color: var(--nk-text-muted);
   }
-  .nk-builder-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.6rem;
-    background: var(--nk-surface-subtle, #f6f8fa);
-    border: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 6px;
-  }
-  .nk-root-group,
-  .nk-group-nodes {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-  .nk-nested-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.5rem 0.65rem;
-    margin-left: 0.75rem;
-    border-left: 3px solid var(--nk-accent, #1d4ed8);
-    border-top: 1px solid var(--nk-border, #d9dce3);
-    border-right: 1px solid var(--nk-border, #d9dce3);
-    border-bottom: 1px solid var(--nk-border, #d9dce3);
-    border-radius: 4px;
-    background: var(--nk-surface, #ffffff);
-  }
-  .nk-compact-select {
+
+  .nk-q-select {
     width: auto;
-    max-width: 14rem;
+    max-width: 11.5rem;
+    padding: 0.28rem 0.45rem;
+    font-size: 0.82rem;
   }
-  .nk-value-input {
-    width: auto;
-    min-width: 11rem;
-    max-width: 18rem;
+
+  .nk-q-val-input {
+    flex: 1 1 7.5rem;
+    min-width: 6.5rem;
+    padding: 0.28rem 0.5rem;
+    font-size: 0.82rem;
   }
-  .nk-hint-text {
+
+  .nk-q-sm-btn {
+    padding: 0.24rem 0.5rem;
+    font-size: 0.8rem;
+    gap: 0.2rem;
+  }
+
+  .nk-q-hint {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-q-pop-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-q-pop-foot--split {
+    justify-content: space-between;
   }
 </style>

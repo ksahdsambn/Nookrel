@@ -2,8 +2,10 @@
   import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
   import Icon, { type IconName } from "../ui/Icon.svelte";
   import { liquidGlass, spotlight } from "../ui/liquidGlass";
+  import SlideDrawer from "../ui/SlideDrawer.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import HomeModuleBody, { type HomeModuleData } from "./HomeModuleBody.svelte";
 
@@ -45,6 +47,7 @@
   let loading = $state(true);
   let notFound = $state(false);
   let busy = $state(false);
+  let editingLayout = $state(false);
   let previewMode = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
@@ -57,10 +60,12 @@
   let ProjectAiConfigComp = $state<Component<any> | null>(null);
   let aiConfigOpen = $state(false);
 
-  // Add module controls
+  // Add module & template controls (shown only when editingLayout)
   let newModKind = $state<HomeModule["kind"]>("tables");
   let newModLabel = $state("");
   let homeTplName = $state("");
+
+  // Copy project modal
   let copyOpen = $state(false);
   let copyNewName = $state("");
   let copyIncludeHome = $state(true);
@@ -73,101 +78,15 @@
   let copyIncludeAiContext = $state(false);
   let copyIncludeAutomations = $state(false);
 
-  async function saveAsHomeTemplate(): Promise<void> {
-    if (!project) return;
-    const tname = homeTplName.trim();
-    if (!tname) return;
-    busy = true;
-    errorMsg = null;
-    infoMsg = null;
-    try {
-      await apiRequest("/api/v1/home-templates", {
-        method: "POST",
-        csrf: true,
-        body: {
-          source_project_uid: project.project_uid,
-          name: tname,
-          description: project.description,
-        },
-      });
-      homeTplName = "";
-      infoMsg = t("project.template.saved_home");
-    } catch (e) {
-      errorMsg = formatErr(e);
-    } finally {
-      busy = false;
-    }
-  }
-
-  function toggleCopyPanel(): void {
-    copyOpen = !copyOpen;
-    if (copyOpen && !copyNewName && project) {
-      copyNewName = `${project.name} - Copy`;
-    }
-  }
-
-  function toggleAiConfigPanel(): void {
-    aiConfigOpen = !aiConfigOpen;
-    if (aiConfigOpen && !ProjectAiConfigComp) {
-      void import("../ai/ProjectAiConfigPanel.svelte")
-        .then((m) => {
-          ProjectAiConfigComp = m.default;
-        })
-        .catch(() => {});
-    }
-  }
-
-  function closeAiConfigPanel(): void {
-    aiConfigOpen = false;
-  }
-
-  async function submitCopyProject(e: Event): Promise<void> {
-    e.preventDefault();
-    if (!project) return;
-    const n = copyNewName.trim();
-    if (!n) return;
-    busy = true;
-    errorMsg = null;
-    infoMsg = null;
-    try {
-      const res = await apiRequest<{ project_uid: string }>(
-        `/api/v1/projects/${encodeURIComponent(project.project_uid)}/copy`,
-        {
-          method: "POST",
-          csrf: true,
-          body: {
-            new_name: n,
-            include_ai_context: copyIncludeAiContext,
-            include_automations: copyIncludeAutomations,
-            selection: {
-              include_home: copyIncludeHome,
-              include_fields_and_views: copyIncludeStructure,
-              include_task_templates: copyIncludeTasks,
-              include_docs: copyIncludeDocs,
-              include_records: copyIncludeRecords,
-              include_files: copyIncludeFiles,
-              include_members: copyIncludeMembers,
-              include_ai_context: copyIncludeAiContext,
-              include_automations: copyIncludeAutomations,
-            },
-          },
-        },
-      );
-      copyOpen = false;
-      copyNewName = "";
-      onNavigate(`/projects/${encodeURIComponent(res.project_uid)}`);
-    } catch (err) {
-      errorMsg = formatErr(err);
-    } finally {
-      busy = false;
-    }
-  }
-  let dragIndex = $state<number | null>(null);
+  // Delete project modal
+  let deleteModalOpen = $state(false);
   let deleteImpact = $state<{
     member_count: number;
     active_or_paused_jobs: number;
     retention_days: number;
   } | null>(null);
+
+  let dragIndex = $state<number | null>(null);
 
   const subNav: ReadonlyArray<{
     id: "home" | "tasks" | "docs" | "tables" | "files" | "progress" | "activity";
@@ -296,9 +215,82 @@
     }
   });
 
-  const canEditLayout = $derived(
-    project?.my_role === "project_admin" && project?.status === "active" && !previewMode,
+  const isAdminActive = $derived(
+    project?.my_role === "project_admin" && project?.status === "active",
   );
+
+  const canEditLayout = $derived(
+    isAdminActive && editingLayout && !previewMode,
+  );
+
+  const projectMoreItems = $derived.by((): ActionMenuItem[] => {
+    if (!project) return [];
+    const items: ActionMenuItem[] = [
+      {
+        id: "ai-config",
+        label: t("ai.project_config.open_btn"),
+        icon: "sparkles",
+        testid: "open-ai-config-btn",
+        onSelect: () => toggleAiConfigPanel(),
+      },
+      {
+        id: "copy-project",
+        label: t("project.copy.open_btn"),
+        icon: "copy",
+        testid: "open-copy-project-btn",
+        onSelect: () => openCopyModal(),
+      },
+    ];
+
+    if (isAdminActive && activeSubTab === "home") {
+      items.push({
+        id: "customize-home",
+        label: editingLayout ? t("project.home.done_editing") : t("project.home.customize"),
+        icon: "sliders",
+        active: editingLayout,
+        dividerBefore: true,
+        testid: "toggle-home-edit-menu-btn",
+        onSelect: () => {
+          editingLayout = !editingLayout;
+          if (!editingLayout) previewMode = false;
+        },
+      });
+    }
+
+    if (project.my_role === "project_admin") {
+      if (project.status === "active") {
+        items.push({
+          id: "archive",
+          label: t("project.lifecycle.archive_btn"),
+          icon: "archive",
+          disabled: busy,
+          dividerBefore: true,
+          testid: "archive-project-btn",
+          onSelect: () => void archiveProject(),
+        });
+      } else if (project.status === "archived") {
+        items.push({
+          id: "restore",
+          label: t("project.lifecycle.restore_btn"),
+          icon: "refresh",
+          disabled: busy,
+          dividerBefore: true,
+          testid: "restore-project-btn",
+          onSelect: () => void restoreProject(),
+        });
+      }
+      items.push({
+        id: "delete",
+        label: t("project.lifecycle.preview_delete"),
+        icon: "trash",
+        danger: true,
+        disabled: busy,
+        testid: "preview-delete-btn",
+        onSelect: () => void openDeleteModal(),
+      });
+    }
+    return items;
+  });
 
   function formatErr(err: unknown): string {
     if (err && typeof err === "object" && "message_id" in err) {
@@ -309,6 +301,11 @@
 
   function kindTitle(kind: HomeModule["kind"]): string {
     return t(`project.home.mod_${kind}`);
+  }
+
+  function shouldShowCustomLabel(label: string): boolean {
+    const trimmed = label.trim().toLowerCase();
+    return trimmed.length > 0 && trimmed !== "default" && trimmed !== "custom";
   }
 
   async function loadAll(): Promise<void> {
@@ -335,6 +332,96 @@
       }
     } finally {
       loading = false;
+    }
+  }
+
+  async function saveAsHomeTemplate(): Promise<void> {
+    if (!project) return;
+    const tname = homeTplName.trim();
+    if (!tname) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest("/api/v1/home-templates", {
+        method: "POST",
+        csrf: true,
+        body: {
+          source_project_uid: project.project_uid,
+          name: tname,
+          description: project.description,
+        },
+      });
+      homeTplName = "";
+      infoMsg = t("project.template.saved_home");
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function openCopyModal(): void {
+    copyOpen = true;
+    if (!copyNewName && project) {
+      copyNewName = `${project.name} - Copy`;
+    }
+  }
+
+  function toggleAiConfigPanel(): void {
+    aiConfigOpen = !aiConfigOpen;
+    if (aiConfigOpen && !ProjectAiConfigComp) {
+      void import("../ai/ProjectAiConfigPanel.svelte")
+        .then((m) => {
+          ProjectAiConfigComp = m.default;
+        })
+        .catch(() => {});
+    }
+  }
+
+  function closeAiConfigPanel(): void {
+    aiConfigOpen = false;
+  }
+
+  async function submitCopyProject(e: Event): Promise<void> {
+    e.preventDefault();
+    if (!project) return;
+    const n = copyNewName.trim();
+    if (!n) return;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ project_uid: string }>(
+        `/api/v1/projects/${encodeURIComponent(project.project_uid)}/copy`,
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            new_name: n,
+            include_ai_context: copyIncludeAiContext,
+            include_automations: copyIncludeAutomations,
+            selection: {
+              include_home: copyIncludeHome,
+              include_fields_and_views: copyIncludeStructure,
+              include_task_templates: copyIncludeTasks,
+              include_docs: copyIncludeDocs,
+              include_records: copyIncludeRecords,
+              include_files: copyIncludeFiles,
+              include_members: copyIncludeMembers,
+              include_ai_context: copyIncludeAiContext,
+              include_automations: copyIncludeAutomations,
+            },
+          },
+        },
+      );
+      copyOpen = false;
+      copyNewName = "";
+      onNavigate(`/projects/${encodeURIComponent(res.project_uid)}`);
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
     }
   }
 
@@ -393,6 +480,8 @@
         body: { modules },
       });
       infoMsg = t("project.home.saved");
+      editingLayout = false;
+      previewMode = false;
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -444,6 +533,7 @@
         method: "POST",
         csrf: true,
       });
+      editingLayout = false;
       await loadAll();
       infoMsg = t("project.lifecycle.archived_notice");
     } catch (e) {
@@ -471,7 +561,9 @@
     }
   }
 
-  async function loadDeleteImpact(): Promise<void> {
+  async function openDeleteModal(): Promise<void> {
+    deleteModalOpen = true;
+    deleteImpact = null;
     busy = true;
     errorMsg = null;
     try {
@@ -494,6 +586,7 @@
         method: "POST",
         csrf: true,
       });
+      deleteModalOpen = false;
       onNavigate("/projects");
     } catch (e) {
       errorMsg = formatErr(e);
@@ -502,151 +595,68 @@
     }
   }
 
+  function handleWindowKeydown(ev: KeyboardEvent): void {
+    if (ev.key !== "Escape") return;
+    if (deleteModalOpen) {
+      ev.preventDefault();
+      deleteModalOpen = false;
+    } else if (copyOpen) {
+      ev.preventDefault();
+      copyOpen = false;
+    }
+  }
+
   onMount(() => {
     void loadAll();
   });
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 {#if loading}
   <ViewStateBanner {t} state="loading" />
 {:else if notFound || !project}
-  {#if tableRecordRoute}
-    <section class="liquid-glass nk-proj-notfound nk-materialize" use:liquidGlass data-testid="record-deep-link-denied">
-      <h1 style="margin-top: 0;">{t("app.page.projects_title")}</h1>
-      <ViewStateBanner {t} state="not_found" />
-    </section>
-  {:else}
-    <section class="liquid-glass nk-proj-notfound nk-materialize" use:liquidGlass>
-      <h1 style="margin-top: 0;">{t("app.page.projects_title")}</h1>
-      <ViewStateBanner {t} state="not_found" />
-    </section>
-  {/if}
+  <section
+    class="liquid-glass nk-proj-notfound nk-materialize"
+    use:liquidGlass
+    data-testid={tableRecordRoute ? "record-deep-link-denied" : undefined}
+  >
+    <h1 style="margin-top: 0; font-size: 1.2rem;">{t("app.page.projects_title")}</h1>
+    <ViewStateBanner {t} state="not_found" />
+  </section>
 {:else}
-  <div class="nk-proj-shell">
-    <section
-      class="liquid-glass nk-spotlight nk-proj-hero nk-materialize"
+  <div class="nk-proj-shell" data-testid="project-workspace">
+    <!-- Slim Single-Row Sweeping Liquid Glass Project Header -->
+    <header
+      class="liquid-glass nk-spotlight nk-proj-header nk-materialize"
       style={`--proj-accent: ${project.color || "#38bdf8"};`}
       use:liquidGlass
       use:spotlight
-      data-testid="project-workspace"
     >
-      <div class="nk-proj-hero-top">
-        <div class="nk-proj-hero-identity">
-          <div class="nk-proj-hero-badge" aria-hidden="true">
-            <Icon name="folder" size={18} />
-          </div>
-          <div class="nk-proj-hero-titles">
-            <div class="nk-proj-title-row">
-              <h1 data-testid="project-title">{project.name}</h1>
-              {#if project.status === "archived"}
-                <span class="liquid-glass-chip nk-proj-archived-chip" data-testid="archived-badge">
-                  <Icon name="archive" size={12} />
-                  <span>{t("projects.list.archived_badge")}</span>
-                </span>
-              {/if}
-            </div>
-            {#if project.description}
-              <p class="nk-muted nk-proj-desc">{project.description}</p>
-            {/if}
-          </div>
-        </div>
-
-        <div class="nk-proj-hero-actions">
-          {#if onOpenProjectSearch}
-            <button
-              type="button"
-              class="nk-button nk-proj-act-btn"
-              data-testid="project-search-btn"
-              onclick={() => onOpenProjectSearch?.(project!.project_uid)}
-            >
-              <Icon name="search" size={14} />
-              <span>{t("search.action.project_search")}</span>
-            </button>
-          {/if}
-          <button
-            type="button"
-            class={`nk-button nk-proj-act-btn ${aiConfigOpen ? "liquid-glass-ai" : ""}`}
-            aria-expanded={aiConfigOpen}
-            data-testid="open-ai-config-btn"
-            onclick={toggleAiConfigPanel}
-          >
-            <Icon name="sparkles" size={14} />
-            <span>{t("ai.project_config.open_btn")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-button nk-proj-act-btn"
-            data-testid="open-copy-project-btn"
-            onclick={toggleCopyPanel}
-          >
-            <Icon name="copy" size={14} />
-            <span>{t("project.copy.open_btn")}</span>
-          </button>
-        </div>
+      <div class="nk-proj-header-left">
+        <button
+          type="button"
+          class="nk-icon-btn nk-icon-btn--sm"
+          aria-label={t("app.nav.projects")}
+          title={t("app.nav.projects")}
+          onclick={() => onNavigate("/projects")}
+        >
+          <Icon name="arrow-left" size={15} />
+        </button>
+        <span
+          class="nk-proj-dot"
+          style={`background: ${project.color || "#38bdf8"};`}
+          aria-hidden="true"
+        ></span>
+        <h1 class="nk-proj-title" data-testid="project-title" title={project.description || project.name}>
+          {project.name}
+        </h1>
+        {#if project.status === "archived"}
+          <span class="nk-badge nk-badge--warn" data-testid="archived-badge">
+            {t("projects.list.archived_badge")}
+          </span>
+        {/if}
       </div>
-
-      {#if project.status === "archived"}
-        <div class="nk-proj-readonly-wrap">
-          <ViewStateBanner {t} state="readonly" detail={t("project.lifecycle.archived_notice")} />
-        </div>
-      {/if}
-
-      {#if project.my_role === "project_admin"}
-        <div class="nk-proj-lifecycle" data-testid="project-lifecycle-bar">
-          {#if project.status === "active"}
-            <button
-              type="button"
-              class="nk-button nk-proj-mini-btn"
-              disabled={busy}
-              data-testid="archive-project-btn"
-              onclick={() => void archiveProject()}
-            >
-              <Icon name="archive" size={13} />
-              <span>{t("project.lifecycle.archive_btn")}</span>
-            </button>
-          {:else if project.status === "archived"}
-            <button
-              type="button"
-              class="nk-button liquid-glass-primary nk-proj-mini-btn"
-              disabled={busy}
-              data-testid="restore-project-btn"
-              onclick={() => void restoreProject()}
-            >
-              <Icon name="refresh" size={13} />
-              <span>{t("project.lifecycle.restore_btn")}</span>
-            </button>
-          {/if}
-          <button
-            type="button"
-            class="nk-button nk-proj-mini-btn"
-            disabled={busy}
-            data-testid="preview-delete-btn"
-            onclick={() => void loadDeleteImpact()}
-          >
-            <Icon name="trash" size={13} />
-            <span>{t("project.lifecycle.preview_delete")}</span>
-          </button>
-          {#if deleteImpact}
-            <span class="liquid-glass-chip nk-proj-impact-chip" data-testid="delete-impact-summary">
-              {t("project.lifecycle.impact_summary", {
-                members: deleteImpact.member_count,
-                jobs: deleteImpact.active_or_paused_jobs,
-                days: deleteImpact.retention_days,
-              })}
-            </span>
-            <button
-              type="button"
-              class="nk-button nk-button-danger nk-proj-mini-btn"
-              disabled={busy}
-              data-testid="soft-delete-btn"
-              onclick={() => void softDeleteProject()}
-            >
-              <Icon name="trash" size={13} />
-              <span>{t("project.lifecycle.soft_delete")}</span>
-            </button>
-          {/if}
-        </div>
-      {/if}
 
       <nav class="nk-proj-subnav" aria-label={t("project.nav.label")} data-testid="project-subnav">
         <ul class="nk-proj-subnav-list">
@@ -654,7 +664,7 @@
             <li>
               <a
                 href={`/projects/${project.project_uid}${item.suffix}`}
-                class={`nk-proj-subnav-pill ${activeSubTab === item.id ? "is-active" : ""}`}
+                class={`nk-proj-tab ${activeSubTab === item.id ? "is-active" : ""}`}
                 aria-current={activeSubTab === item.id ? "page" : undefined}
                 onclick={(e) => {
                   e.preventDefault();
@@ -668,7 +678,33 @@
           {/each}
         </ul>
       </nav>
-    </section>
+
+      <div class="nk-proj-header-actions">
+        {#if onOpenProjectSearch}
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={t("search.action.project_search")}
+            title={t("search.action.project_search")}
+            data-testid="project-search-btn"
+            onclick={() => onOpenProjectSearch?.(project!.project_uid)}
+          >
+            <Icon name="search" size={15} />
+          </button>
+        {/if}
+
+        <ActionMenu
+          items={projectMoreItems}
+          label={t("project.more.label")}
+          testid="project-more-btn"
+          compact
+        />
+      </div>
+    </header>
+
+    {#if project.status === "archived"}
+      <ViewStateBanner {t} state="readonly" detail={t("project.lifecycle.archived_notice")} />
+    {/if}
 
     {#if errorMsg}
       <div class="nk-alert-error" role="alert">{errorMsg}</div>
@@ -677,117 +713,239 @@
       <div class="nk-alert-success" role="status" data-testid="home-layout-info">{infoMsg}</div>
     {/if}
 
-    {#if aiConfigOpen}
+    <!-- Slide-over Liquid Glass AI Project Config Drawer -->
+    <SlideDrawer
+      bind:open={aiConfigOpen}
+      title={t("ai.project_config.open_btn")}
+      subtitle={project.name}
+      width="34rem"
+      closeLabel={t("app.tools.close")}
+      testid="project-ai-config-drawer"
+      onClose={closeAiConfigPanel}
+    >
       {#if ProjectAiConfigComp}
-        <div class="nk-materialize">
-          <ProjectAiConfigComp
-            {t}
-            {locale}
-            projectUid={project.project_uid}
-            currentUserUid={userUid}
-            canEdit={project.my_role === "project_admin" && project.status === "active"}
-            onClose={closeAiConfigPanel}
-          />
-        </div>
+        <ProjectAiConfigComp
+          {t}
+          {locale}
+          projectUid={project.project_uid}
+          currentUserUid={userUid}
+          canEdit={project.my_role === "project_admin" && project.status === "active"}
+          onClose={closeAiConfigPanel}
+        />
       {:else}
-        <section class="liquid-glass nk-proj-panel nk-materialize" use:liquidGlass data-testid="project-ai-config-panel">
-          <ViewStateBanner {t} state="loading" />
-        </section>
+        <ViewStateBanner {t} state="loading" />
       {/if}
-    {/if}
+    </SlideDrawer>
 
+    <!-- Copy Project Modal -->
     {#if copyOpen}
-      <section class="liquid-glass liquid-glass--modal nk-proj-panel nk-materialize" use:liquidGlass data-testid="copy-project-panel">
-        <div class="nk-proj-panel-head">
-          <Icon name="copy" size={17} />
-          <h2>{t("project.copy.title")}</h2>
-        </div>
-        <p class="nk-muted" style="margin: 0 0 0.75rem 0;" data-testid="copy-excluded-notice">{t("project.copy.excluded_notice")}</p>
-        <form class="nk-proj-copy-form" onsubmit={submitCopyProject}>
-          <input class="nk-input" type="text" data-testid="copy-new-name" aria-label={t("project.copy.new_name")} bind:value={copyNewName} required />
-          <div class="nk-proj-copy-grid">
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeHome} /> <span>{t("project.copy.opt_home")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeStructure} /> <span>{t("project.copy.opt_structure")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeTasks} /> <span>{t("project.copy.opt_tasks")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeDocs} /> <span>{t("project.copy.opt_docs")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeRecords} /> <span>{t("project.copy.opt_records")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeFiles} /> <span>{t("project.copy.opt_files")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeMembers} /> <span>{t("project.copy.opt_members")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" data-testid="copy-include-ai-context" bind:checked={copyIncludeAiContext} /> <span>{t("project.copy.opt_ai_context")}</span></label>
-            <label class="nk-proj-check"><input type="checkbox" data-testid="copy-include-automations" bind:checked={copyIncludeAutomations} /> <span>{t("project.copy.opt_automations")}</span></label>
-          </div>
-          <div class="nk-row" style="gap: 0.5rem;">
-            <button type="submit" class="nk-button liquid-glass-primary" disabled={busy} data-testid="copy-project-submit">
-              {t("project.copy.submit")}
-            </button>
-            <button type="button" class="nk-button" onclick={() => (copyOpen = false)}>
-              {t("app.tools.close")}
-            </button>
-          </div>
-        </form>
-      </section>
-    {/if}
-
-    {#if activeSubTab === "home"}
-      {#if project.my_role === "project_admin" && project.status === "active"}
-        <section class="liquid-glass nk-proj-editor-bar nk-materialize" use:liquidGlass data-testid="home-editor-bar">
-          <div class="nk-proj-editor-group">
-            <select class="nk-input nk-proj-editor-select" aria-label={t("project.home.add_module")} bind:value={newModKind} data-testid="add-mod-kind">
-              <option value="overview">{t("project.home.mod_overview")}</option>
-              <option value="tasks">{t("project.home.mod_tasks")}</option>
-              <option value="docs">{t("project.home.mod_docs")}</option>
-              <option value="tables">{t("project.home.mod_tables")}</option>
-              <option value="files">{t("project.home.mod_files")}</option>
-              <option value="progress_activity">{t("project.home.mod_progress_activity")}</option>
-              <option value="ai_summary">{t("project.home.mod_ai_summary")}</option>
-            </select>
-            <input
-              class="nk-input nk-proj-editor-input"
-              type="text"
-              aria-label={t("project.home.config_label")}
-              placeholder={t("project.home.config_label")}
-              data-testid="add-mod-label"
-              bind:value={newModLabel}
-            />
-            <button type="button" class="nk-button nk-proj-mini-btn" data-testid="add-mod-btn" onclick={addModule}>
-              <Icon name="plus" size={14} />
-              <span>{t("project.home.add_module")}</span>
-            </button>
-          </div>
-          <div class="nk-proj-editor-group">
+      <div
+        class="liquid-glass-scrim nk-proj-modal-scrim"
+        role="presentation"
+        onclick={(ev) => {
+          if (ev.target === ev.currentTarget) copyOpen = false;
+        }}
+      >
+        <div
+          class="liquid-glass liquid-glass--modal nk-proj-modal nk-materialize"
+          use:liquidGlass
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="nk-copy-modal-title"
+          data-testid="copy-project-panel"
+        >
+          <div class="nk-proj-modal-head">
+            <h2 id="nk-copy-modal-title">{t("project.copy.title")}</h2>
             <button
               type="button"
-              class="nk-button nk-proj-mini-btn"
-              aria-pressed={previewMode}
-              data-testid="toggle-preview-btn"
-              onclick={() => (previewMode = !previewMode)}
+              class="nk-icon-btn nk-icon-btn--sm"
+              aria-label={t("app.tools.close")}
+              onclick={() => (copyOpen = false)}
             >
-              {previewMode ? t("project.home.preview_off") : t("project.home.preview_on")}
-            </button>
-            <button type="button" class="nk-button liquid-glass-primary nk-proj-mini-btn" disabled={busy} data-testid="save-layout-btn" onclick={() => void saveLayout()}>
-              <Icon name="check" size={14} />
-              <span>{t("project.home.save_layout")}</span>
-            </button>
-            <button type="button" class="nk-button nk-proj-mini-btn" disabled={busy} data-testid="reset-layout-btn" onclick={() => void resetLayout()}>
-              <Icon name="refresh" size={14} />
-              <span>{t("project.home.reset_layout")}</span>
+              <Icon name="close" size={15} />
             </button>
           </div>
-          <div class="nk-proj-editor-group">
+          <p class="nk-muted" style="margin: 0 0 0.75rem 0;" data-testid="copy-excluded-notice">
+            {t("project.copy.excluded_notice")}
+          </p>
+          <form class="nk-proj-copy-form" onsubmit={submitCopyProject}>
             <input
-              class="nk-input nk-proj-editor-input"
+              class="nk-input"
               type="text"
-              aria-label={t("project.template.home_name")}
-              placeholder={t("project.template.home_name")}
-              data-testid="home-template-name"
-              bind:value={homeTplName}
+              data-testid="copy-new-name"
+              aria-label={t("project.copy.new_name")}
+              bind:value={copyNewName}
+              required
             />
-            <button type="button" class="nk-button nk-proj-mini-btn" disabled={busy || !homeTplName.trim()} data-testid="save-home-template-btn" onclick={() => void saveAsHomeTemplate()}>
-              <Icon name="layers" size={14} />
-              <span>{t("project.template.save_home_btn")}</span>
+            <div class="nk-proj-copy-grid">
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeHome} /> <span>{t("project.copy.opt_home")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeStructure} /> <span>{t("project.copy.opt_structure")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeTasks} /> <span>{t("project.copy.opt_tasks")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeDocs} /> <span>{t("project.copy.opt_docs")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeRecords} /> <span>{t("project.copy.opt_records")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeFiles} /> <span>{t("project.copy.opt_files")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" bind:checked={copyIncludeMembers} /> <span>{t("project.copy.opt_members")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" data-testid="copy-include-ai-context" bind:checked={copyIncludeAiContext} /> <span>{t("project.copy.opt_ai_context")}</span></label>
+              <label class="nk-proj-check"><input type="checkbox" data-testid="copy-include-automations" bind:checked={copyIncludeAutomations} /> <span>{t("project.copy.opt_automations")}</span></label>
+            </div>
+            <div class="nk-proj-modal-footer">
+              <button type="button" class="nk-button" onclick={() => (copyOpen = false)}>
+                {t("app.tools.close")}
+              </button>
+              <button type="submit" class="nk-button nk-button-primary liquid-glass-primary" disabled={busy} data-testid="copy-project-submit">
+                {t("project.copy.submit")}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    {/if}
+
+    <!-- Delete Project Confirmation Modal -->
+    {#if deleteModalOpen}
+      <div
+        class="liquid-glass-scrim nk-proj-modal-scrim"
+        role="presentation"
+        onclick={(ev) => {
+          if (ev.target === ev.currentTarget) deleteModalOpen = false;
+        }}
+      >
+        <div
+          class="liquid-glass liquid-glass--modal nk-proj-modal nk-materialize"
+          use:liquidGlass
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="nk-del-modal-title"
+          data-testid="project-delete-modal"
+        >
+          <div class="nk-proj-modal-head">
+            <h2 id="nk-del-modal-title">{t("project.lifecycle.delete_confirm_title")}</h2>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              aria-label={t("app.tools.close")}
+              onclick={() => (deleteModalOpen = false)}
+            >
+              <Icon name="close" size={15} />
             </button>
           </div>
-        </section>
+          {#if deleteImpact}
+            <p class="nk-muted" style="margin: 0 0 1rem 0;" data-testid="delete-impact-summary">
+              {t("project.lifecycle.impact_summary", {
+                members: deleteImpact.member_count,
+                jobs: deleteImpact.active_or_paused_jobs,
+                days: deleteImpact.retention_days,
+              })}
+            </p>
+          {:else}
+            <p class="nk-muted" style="margin: 0 0 1rem 0;">{t("ui.state.loading")}</p>
+          {/if}
+          <div class="nk-proj-modal-footer">
+            <button type="button" class="nk-button" onclick={() => (deleteModalOpen = false)}>
+              {t("app.tools.close")}
+            </button>
+            <button
+              type="button"
+              class="nk-button nk-button-danger"
+              disabled={busy || !deleteImpact}
+              data-testid="soft-delete-btn"
+              onclick={() => void softDeleteProject()}
+            >
+              <Icon name="trash" size={14} />
+              <span>{t("project.lifecycle.soft_delete")}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    {/if}
+
+    <!-- Sub-tab content -->
+    {#if activeSubTab === "home"}
+      {#if isAdminActive}
+        <div class="nk-home-bar">
+          {#if project.description}
+            <p class="nk-muted nk-home-desc">{project.description}</p>
+          {:else}
+            <span></span>
+          {/if}
+          <button
+            type="button"
+            class={`nk-btn-ghost nk-home-edit-toggle ${editingLayout ? "is-active" : ""}`}
+            data-testid="toggle-home-edit-btn"
+            onclick={() => {
+              editingLayout = !editingLayout;
+              if (!editingLayout) previewMode = false;
+            }}
+          >
+            <Icon name="sliders" size={14} />
+            <span>{editingLayout ? t("project.home.done_editing") : t("project.home.customize")}</span>
+          </button>
+        </div>
+
+        {#if editingLayout}
+          <section class="liquid-glass nk-proj-editor-bar nk-materialize" use:liquidGlass data-testid="home-editor-bar">
+            <div class="nk-proj-editor-group">
+              <select class="nk-input nk-proj-editor-select" aria-label={t("project.home.add_module")} bind:value={newModKind} data-testid="add-mod-kind">
+                <option value="overview">{t("project.home.mod_overview")}</option>
+                <option value="tasks">{t("project.home.mod_tasks")}</option>
+                <option value="docs">{t("project.home.mod_docs")}</option>
+                <option value="tables">{t("project.home.mod_tables")}</option>
+                <option value="files">{t("project.home.mod_files")}</option>
+                <option value="progress_activity">{t("project.home.mod_progress_activity")}</option>
+                <option value="ai_summary">{t("project.home.mod_ai_summary")}</option>
+              </select>
+              <input
+                class="nk-input nk-proj-editor-input"
+                type="text"
+                aria-label={t("project.home.config_label")}
+                placeholder={t("project.home.config_label")}
+                data-testid="add-mod-label"
+                bind:value={newModLabel}
+              />
+              <button type="button" class="nk-button nk-proj-mini-btn" data-testid="add-mod-btn" onclick={addModule}>
+                <Icon name="plus" size={14} />
+                <span>{t("project.home.add_module")}</span>
+              </button>
+            </div>
+
+            <div class="nk-proj-editor-group">
+              <button
+                type="button"
+                class="nk-button nk-proj-mini-btn"
+                aria-pressed={previewMode}
+                data-testid="toggle-preview-btn"
+                onclick={() => (previewMode = !previewMode)}
+              >
+                {previewMode ? t("project.home.preview_off") : t("project.home.preview_on")}
+              </button>
+              <button type="button" class="nk-button nk-button-primary liquid-glass-primary nk-proj-mini-btn" disabled={busy} data-testid="save-layout-btn" onclick={() => void saveLayout()}>
+                <Icon name="check" size={14} />
+                <span>{t("project.home.save_layout")}</span>
+              </button>
+              <button type="button" class="nk-button nk-proj-mini-btn" disabled={busy} data-testid="reset-layout-btn" onclick={() => void resetLayout()}>
+                <Icon name="refresh" size={14} />
+                <span>{t("project.home.reset_layout")}</span>
+              </button>
+            </div>
+
+            <div class="nk-proj-editor-group">
+              <input
+                class="nk-input nk-proj-editor-input"
+                type="text"
+                aria-label={t("project.template.home_name")}
+                placeholder={t("project.template.home_name")}
+                data-testid="home-template-name"
+                bind:value={homeTplName}
+              />
+              <button type="button" class="nk-button nk-proj-mini-btn" disabled={busy || !homeTplName.trim()} data-testid="save-home-template-btn" onclick={() => void saveAsHomeTemplate()}>
+                <Icon name="layers" size={14} />
+                <span>{t("project.template.save_home_btn")}</span>
+              </button>
+            </div>
+          </section>
+        {/if}
+      {:else if project.description}
+        <p class="nk-muted nk-home-desc">{project.description}</p>
       {/if}
 
       <div class="nk-home-grid" data-testid="home-module-grid">
@@ -796,6 +954,7 @@
           <article
             class={`liquid-glass liquid-glass--hover nk-spotlight nk-stagger nk-home-mod ${mod.width === "full" ? "span-full" : ""} ${dragIndex === idx ? "is-dragging" : ""}`}
             style={`--stagger-i: ${Math.min(idx, 8)};`}
+            use:liquidGlass
             use:spotlight
             draggable={canEditLayout}
             ondragstart={() => (dragIndex = idx)}
@@ -808,25 +967,18 @@
             <div class="nk-home-mod-head">
               <div class="nk-home-mod-title">
                 <span class={`nk-home-mod-icon ${mod.kind === "ai_summary" ? "is-ai" : ""}`} aria-hidden="true">
-                  <Icon name={moduleKindIcon(mod.kind)} size={14} />
+                  <Icon name={moduleKindIcon(mod.kind)} size={15} />
                 </span>
                 <strong>{kindTitle(mod.kind)}</strong>
-                <span class="nk-muted nk-home-mod-label">· {mod.config_label}</span>
+                {#if shouldShowCustomLabel(mod.config_label)}
+                  <span class="nk-muted nk-home-mod-label">· {mod.config_label}</span>
+                {/if}
               </div>
               <div class="nk-home-mod-controls">
-                <button
-                  type="button"
-                  class="nk-button nk-proj-mini-btn"
-                  aria-expanded={!collapsed}
-                  data-testid={`collapse-${mod.module_id}`}
-                  onclick={() => void toggleCollapse(mod.module_id)}
-                >
-                  {collapsed ? t("project.home.expand") : t("project.home.collapse")}
-                </button>
                 {#if canEditLayout}
                   <button
                     type="button"
-                    class="nk-button nk-proj-mini-btn"
+                    class="nk-btn-ghost nk-proj-mini-btn"
                     data-testid={`width-${mod.module_id}`}
                     onclick={() => toggleWidth(mod.module_id)}
                   >
@@ -834,35 +986,46 @@
                   </button>
                   <button
                     type="button"
-                    class="nk-button nk-proj-icon-btn"
+                    class="nk-icon-btn nk-icon-btn--sm"
                     disabled={idx === 0}
                     aria-label={t("projects.view.move_up")}
                     title={t("projects.view.move_up")}
                     onclick={() => reorderModule(idx, idx - 1)}
                   >
                     <Icon name="arrow-up" size={13} />
-                    <span class="nk-sr-only">{t("projects.view.move_up")}</span>
                   </button>
                   <button
                     type="button"
-                    class="nk-button nk-proj-icon-btn"
+                    class="nk-icon-btn nk-icon-btn--sm"
                     disabled={idx === modules.length - 1}
                     aria-label={t("projects.view.move_down")}
                     title={t("projects.view.move_down")}
                     onclick={() => reorderModule(idx, idx + 1)}
                   >
                     <Icon name="arrow-down" size={13} />
-                    <span class="nk-sr-only">{t("projects.view.move_down")}</span>
                   </button>
                   <button
                     type="button"
-                    class="nk-button nk-button-danger nk-proj-mini-btn"
+                    class="nk-icon-btn nk-icon-btn--sm nk-mod-remove-btn"
+                    aria-label={t("project.home.remove_module")}
+                    title={t("project.home.remove_module")}
                     data-testid={`remove-${mod.module_id}`}
                     onclick={() => removeModule(mod.module_id)}
                   >
-                    {t("project.home.remove_module")}
+                    <Icon name="trash" size={13} />
                   </button>
                 {/if}
+                <button
+                  type="button"
+                  class="nk-icon-btn nk-icon-btn--sm"
+                  aria-expanded={!collapsed}
+                  aria-label={collapsed ? t("project.home.expand") : t("project.home.collapse")}
+                  title={collapsed ? t("project.home.expand") : t("project.home.collapse")}
+                  data-testid={`collapse-${mod.module_id}`}
+                  onclick={() => void toggleCollapse(mod.module_id)}
+                >
+                  <Icon name={collapsed ? "chevron-down" : "chevron-up"} size={14} />
+                </button>
               </div>
             </div>
             {#if !collapsed}
@@ -970,7 +1133,7 @@
         {/if}
       </section>
     {:else}
-      <section class="liquid-glass nk-proj-panel" use:liquidGlass data-testid={`project-tab-${activeSubTab}`}>
+      <section class="liquid-glass nk-proj-notfound" use:liquidGlass data-testid={`project-tab-${activeSubTab}`}>
         <ViewStateBanner {t} state="empty" detail={t("project.home.module_unconnected")} />
       </section>
     {/if}
@@ -986,179 +1149,72 @@
   }
 
   .nk-proj-notfound {
-    border-radius: 1.25rem;
+    border-radius: 1.35rem;
     padding: 1.5rem;
   }
 
-  .nk-proj-hero {
+  /* Slim Single-Row Liquid Glass Project Header */
+  .nk-proj-header {
     position: relative;
-    border-radius: 1.35rem;
-    padding: 1.2rem 1.3rem 0.9rem;
-    overflow: hidden;
+    z-index: 25;
     display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 52px;
+    padding: 0.35rem 0.85rem;
+    border-radius: 1.35rem;
+    flex-wrap: wrap;
+    overflow: visible;
   }
 
-  .nk-proj-hero::before {
+  .nk-proj-header::before {
     content: "";
     position: absolute;
-    inset: -30% auto auto -10%;
-    width: 24rem;
-    height: 16rem;
-    border-radius: 50%;
-    background: radial-gradient(circle, var(--proj-accent, #38bdf8), transparent 68%);
-    opacity: 0.2;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(20rem 7rem at 6% 50%, color-mix(in srgb, var(--proj-accent, #38bdf8) 18%, transparent), transparent 72%);
     pointer-events: none;
     z-index: 0;
   }
 
-  .nk-proj-hero > * {
+  .nk-proj-header > * {
     position: relative;
     z-index: 1;
   }
 
-  .nk-proj-hero-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.85rem 1.25rem;
-  }
-
-  .nk-proj-hero-identity {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.85rem;
-    min-width: 0;
-    flex: 1 1 16rem;
-  }
-
-  .nk-proj-hero-badge {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 0.8rem;
+  .nk-proj-header-left {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    color: #ffffff;
-    background: linear-gradient(135deg, var(--proj-accent, #38bdf8), rgba(45, 212, 191, 0.85));
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--proj-accent, #38bdf8) 38%, transparent);
-  }
-
-  .nk-proj-hero-titles {
+    gap: 0.45rem;
     min-width: 0;
+    max-width: 18rem;
   }
 
-  .nk-proj-title-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+  .nk-proj-dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 999px;
+    flex-shrink: 0;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--proj-accent, #38bdf8) 55%, transparent);
   }
 
-  .nk-proj-title-row h1 {
+  .nk-proj-title {
     margin: 0;
-    font-size: 1.45rem;
+    font-size: 1rem;
     font-weight: 700;
     letter-spacing: -0.02em;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-  }
-
-  .nk-proj-desc {
-    margin: 0.25rem 0 0 0;
-    font-size: 0.9rem;
-    overflow-wrap: anywhere;
-  }
-
-  .nk-proj-archived-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.14rem 0.55rem;
-    border-radius: 999px;
-    font-size: 0.74rem;
-    font-weight: 600;
-    color: #92400e;
-    background: rgba(251, 191, 36, 0.2);
-  }
-
-  :global(html[data-theme="dark"]) .nk-proj-archived-chip {
-    color: #fcd34d;
-  }
-
-  .nk-proj-hero-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-  }
-
-  .nk-proj-act-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.38rem;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.85rem;
-    border-radius: 0.75rem;
-  }
-
-  .nk-proj-mini-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    padding: 0.32rem 0.68rem;
-    font-size: 0.82rem;
-    border-radius: 0.65rem;
-  }
-
-  .nk-proj-icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.9rem;
-    height: 1.9rem;
-    padding: 0;
-    border-radius: 0.6rem;
-  }
-
-  .nk-proj-readonly-wrap {
-    margin: 0;
-  }
-
-  .nk-proj-lifecycle {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
-    padding-top: 0.65rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
-  }
-
-  .nk-proj-impact-chip {
-    font-size: 0.8rem;
-    padding: 0.18rem 0.6rem;
-    border-radius: 999px;
-    color: #92400e;
-    background: rgba(251, 191, 36, 0.18);
-  }
-
-  :global(html[data-theme="dark"]) .nk-proj-impact-chip {
-    color: #fcd34d;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .nk-proj-subnav {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-top: 0.55rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
-    margin: 0 -0.2rem;
-    padding-left: 0.2rem;
-    padding-right: 0.2rem;
   }
 
   .nk-proj-subnav::-webkit-scrollbar {
@@ -1171,87 +1227,72 @@
     padding: 0;
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.2rem;
     width: max-content;
-    min-width: 100%;
   }
 
-  .nk-proj-subnav-pill {
+  .nk-proj-tab {
     display: inline-flex;
     align-items: center;
-    gap: 0.38rem;
-    padding: 0.42rem 0.82rem;
+    gap: 0.36rem;
+    padding: 0.38rem 0.78rem;
     border-radius: 999px;
     font-size: 0.86rem;
     font-weight: 500;
     text-decoration: none;
     color: var(--nk-text-muted);
     white-space: nowrap;
-    transition:
-      color 160ms ease,
-      background-color 160ms ease,
-      box-shadow 180ms ease;
+    transition: color 150ms ease, background-color 150ms ease, box-shadow 160ms ease;
   }
 
-  .nk-proj-subnav-pill:hover {
+  .nk-proj-tab:hover {
     color: var(--nk-text);
-    background: rgba(148, 163, 184, 0.12);
+    background: var(--nk-surface-hover);
   }
 
-  .nk-proj-subnav-pill.is-active {
+  .nk-proj-tab.is-active {
     color: var(--nk-text);
     font-weight: 650;
     background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(45, 212, 191, 0.14));
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
   }
 
-  .nk-proj-panel {
-    border-radius: 1.25rem;
-    padding: 1.25rem;
-    min-width: 0;
-  }
-
-  .nk-proj-panel-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .nk-proj-panel-head h2 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 650;
-  }
-
-  .nk-proj-copy-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    max-width: 36rem;
-  }
-
-  .nk-proj-copy-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-    gap: 0.45rem 0.75rem;
-  }
-
-  .nk-proj-check {
+  .nk-proj-header-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.88rem;
-    cursor: pointer;
+    gap: 0.25rem;
+    flex-shrink: 0;
   }
 
+  /* Home tab subtle bar */
+  .nk-home-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 0.2rem;
+  }
+
+  .nk-home-desc {
+    margin: 0;
+    font-size: 0.88rem;
+    overflow-wrap: anywhere;
+  }
+
+  .nk-home-edit-toggle {
+    font-size: 0.82rem;
+    padding: 0.32rem 0.68rem;
+    flex-shrink: 0;
+  }
+
+  /* Editor bar (only visible in edit mode) */
   .nk-proj-editor-bar {
-    border-radius: 1.15rem;
+    border-radius: 1.2rem;
     padding: 0.75rem 0.95rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.65rem 1rem;
+    gap: 0.6rem 0.95rem;
     min-width: 0;
   }
 
@@ -1259,24 +1300,30 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.42rem;
     min-width: 0;
   }
 
   .nk-proj-editor-select {
     width: auto;
-    min-width: 9rem;
+    min-width: 8.5rem;
     max-width: 100%;
   }
 
   .nk-proj-editor-input {
-    width: 11rem;
+    width: 10.5rem;
     max-width: 100%;
   }
 
+  .nk-proj-mini-btn {
+    padding: 0.34rem 0.7rem;
+    font-size: 0.82rem;
+  }
+
+  /* Sweeping Large Liquid Glass Module Panels ("大片") */
   .nk-home-mod {
-    border-radius: 1.25rem;
-    padding: 1.05rem 1.15rem;
+    border-radius: 1.35rem;
+    padding: 1.15rem 1.25rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -1291,7 +1338,6 @@
 
   .nk-home-mod-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -1300,53 +1346,50 @@
   .nk-home-mod-title {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.5rem;
     min-width: 0;
-    font-size: 0.95rem;
+    font-size: 0.96rem;
   }
 
   .nk-home-mod-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.65rem;
-    height: 1.65rem;
-    border-radius: 0.5rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 0.55rem;
     flex-shrink: 0;
-    color: #0284c7;
-    background: rgba(56, 189, 248, 0.14);
-  }
-
-  :global(html[data-theme="dark"]) .nk-home-mod-icon {
-    color: #7dd3fc;
+    color: var(--nk-accent);
+    background: var(--nk-accent-soft);
   }
 
   .nk-home-mod-icon.is-ai {
-    color: #4f46e5;
-    background: rgba(129, 140, 248, 0.16);
-  }
-
-  :global(html[data-theme="dark"]) .nk-home-mod-icon.is-ai {
-    color: #c4b5fd;
+    color: var(--nk-indigo);
+    background: color-mix(in srgb, var(--nk-indigo) 16%, transparent);
   }
 
   .nk-home-mod-label {
-    font-size: 0.84rem;
+    font-size: 0.82rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .nk-home-mod-controls {
-    display: flex;
-    flex-wrap: wrap;
+    display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.22rem;
+    flex-shrink: 0;
+  }
+
+  .nk-mod-remove-btn:hover {
+    color: var(--nk-danger);
+    background: var(--nk-danger-bg);
   }
 
   .nk-home-mod-body {
-    padding-top: 0.7rem;
-    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--nk-hairline);
     min-width: 0;
   }
 
@@ -1355,31 +1398,78 @@
     max-width: 100%;
   }
 
-  .nk-sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
+  /* Modals */
+  .nk-proj-modal-scrim {
+    z-index: 90;
   }
 
-  @media (max-width: 640px) {
-    .nk-proj-hero {
-      padding: 1rem 1rem 0.75rem;
-      border-radius: 1.1rem;
+  .nk-proj-modal {
+    width: min(94vw, 33rem);
+    padding: 1.3rem 1.4rem;
+  }
+
+  .nk-proj-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.8rem;
+  }
+
+  .nk-proj-modal-head h2 {
+    margin: 0;
+    font-size: 1.06rem;
+    font-weight: 650;
+  }
+
+  .nk-proj-copy-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .nk-proj-copy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.45rem 0.65rem;
+  }
+
+  .nk-proj-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.86rem;
+    cursor: pointer;
+  }
+
+  .nk-proj-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--nk-hairline);
+  }
+
+  @media (max-width: 768px) {
+    .nk-proj-header {
+      padding: 0.45rem 0.65rem;
+      border-radius: 1.15rem;
     }
 
-    .nk-proj-title-row h1 {
-      font-size: 1.25rem;
+    .nk-proj-header-left {
+      max-width: calc(100% - 5.5rem);
     }
 
-    .nk-home-mod {
-      padding: 0.9rem 0.95rem;
-      border-radius: 1rem;
+    .nk-proj-subnav {
+      order: 3;
+      width: 100%;
+      padding-top: 0.4rem;
+      border-top: 1px solid var(--nk-hairline);
+    }
+
+    .nk-proj-tab {
+      padding: 0.34rem 0.62rem;
+      font-size: 0.82rem;
     }
   }
 </style>

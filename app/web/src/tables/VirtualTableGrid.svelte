@@ -92,12 +92,31 @@
     endFieldUid: string;
   }
 
+  export interface GridControlsState {
+    canUndo: boolean;
+    canRedo: boolean;
+    frozenCount: number;
+    maxFreezeCount: number;
+    rowHeight: number;
+    wrapText: boolean;
+    fullscreen: boolean;
+    findPanelOpen: boolean;
+    columnsMenuOpen: boolean;
+    condPanelOpen: boolean;
+    selectedCellCount: number;
+    selectedRowCount: number;
+    hiddenRowCount: number;
+  }
+
   export { BoundedPageCache } from "./pageCache";
 </script>
 
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte";
   import type { Locale, MessageParams } from "../i18n/index";
+  import Icon from "../ui/Icon.svelte";
+  import { liquidGlass } from "../ui/liquidGlass";
+  import Popover from "../ui/Popover.svelte";
   import {
     formatComputedTimestamp,
     formatDerivedCellValue,
@@ -165,8 +184,9 @@
     "relation",
   ]);
 
-  const ROW_HEADER_WIDTH = 76;
-  const DEFAULT_COL_WIDTH = 160;
+  const ROW_HEADER_WIDTH = 72;
+  const ADD_COL_WIDTH = 44;
+  const DEFAULT_COL_WIDTH = 168;
   const MIN_COL_WIDTH = 80;
   const MAX_COL_WIDTH = 520;
   const ROW_OVERSCAN = 4;
@@ -188,6 +208,7 @@
     canWrite = true,
     busy = false,
     hasMore = false,
+    hideToolbar = false,
     recordLeasesByUid = {},
     initialLayout,
     onBatchRecords,
@@ -201,6 +222,8 @@
     onLayoutChange,
     onOpenRecordDetail,
     onSelectionChange,
+    onOpenFieldsDrawer,
+    onControlsStateChange,
   }: {
     ft: Translator;
     locale?: Locale;
@@ -212,6 +235,7 @@
     canWrite?: boolean;
     busy?: boolean;
     hasMore?: boolean;
+    hideToolbar?: boolean;
     recordLeasesByUid?: Record<string, GridLeaseSnapshot>;
     initialLayout?: Partial<GridLayoutConfig> | null | undefined;
     onBatchRecords: (ops: GridBatchOp[]) => Promise<boolean>;
@@ -225,11 +249,13 @@
     onLayoutChange?: (layout: GridLayoutConfig) => void;
     onOpenRecordDetail?: (recordUid: string) => void;
     onSelectionChange?: (selectedRecordUids: string[]) => void;
+    onOpenFieldsDrawer?: () => void;
+    onControlsStateChange?: (state: GridControlsState) => void;
   } = $props();
 
   // ---- Layout & View State (T067) ----
   let colWidths = $state<Record<string, number>>({});
-  let rowHeight = $state<number>(40);
+  let rowHeight = $state<number>(42);
   let frozenCount = $state<number>(1);
   let hiddenFieldUids = $state<string[]>([]);
   let hiddenRowUids = $state<string[]>([]);
@@ -243,7 +269,7 @@
 
   function applyLayoutConfig(layout?: Partial<GridLayoutConfig> | null): void {
     colWidths = { ...(layout?.colWidths ?? {}) };
-    rowHeight = layout?.rowHeight ?? 40;
+    rowHeight = layout?.rowHeight ?? 42;
     frozenCount = layout?.frozenCount ?? 1;
     hiddenFieldUids = [...(layout?.hiddenFieldUids ?? [])];
     hiddenRowUids = [...(layout?.hiddenRowUids ?? [])];
@@ -2565,6 +2591,88 @@
     }
   }
 
+  // Quick Add Column inline popover state
+  let quickAddColOpen = $state(false);
+  let quickColName = $state("");
+  let quickColType = $state("text");
+
+  async function handleQuickAddColSubmit(ev: SubmitEvent, close: () => void): Promise<void> {
+    ev.preventDefault();
+    const trimmed = quickColName.trim();
+    if (!trimmed || !onAddField || busy) return;
+    await onAddField(trimmed, quickColType);
+    quickColName = "";
+    quickColType = "text";
+    close();
+  }
+
+  // Exported control helpers for parent Row 2 "Tools" menu
+  export function toggleFindPanel(): void {
+    findPanelOpen = !findPanelOpen;
+  }
+  export function toggleColumnsMenu(): void {
+    columnsMenuOpen = !columnsMenuOpen;
+    if (columnsMenuOpen) condPanelOpen = false;
+  }
+  export function toggleCondPanel(): void {
+    condPanelOpen = !condPanelOpen;
+    if (condPanelOpen) columnsMenuOpen = false;
+  }
+  export function triggerFullscreen(): void {
+    toggleFullscreen();
+  }
+  export function triggerUndo(): void {
+    void handleUndo();
+  }
+  export function triggerRedo(): void {
+    void handleRedo();
+  }
+  export function triggerCopy(): void {
+    void handleCopy(false);
+  }
+  export function triggerCut(): void {
+    void handleCopy(true);
+  }
+  export function triggerPaste(): void {
+    void openPasteFromClipboard();
+  }
+  export function triggerClear(): void {
+    void handleBatchClear();
+  }
+  export function setFrozenColumnCount(n: number): void {
+    frozenCount = n;
+    emitLayout();
+  }
+  export function setGridRowHeight(h: number): void {
+    rowHeight = h;
+    emitLayout();
+  }
+  export function toggleGridWrap(): void {
+    wrapText = !wrapText;
+    emitLayout();
+  }
+  export function triggerAddRow(): void {
+    void onCreateRecord?.();
+  }
+
+  $effect(() => {
+    onControlsStateChange?.({
+      canUndo: undoStack.length > 0,
+      canRedo: redoStack.length > 0,
+      frozenCount: clampedFrozenCount,
+      maxFreezeCount: Math.min(5, visibleFields.length),
+      rowHeight,
+      wrapText,
+      fullscreen,
+      findPanelOpen,
+      columnsMenuOpen,
+      condPanelOpen,
+      selectedCellCount,
+      selectedRowCount: selectedDistinctRowUids.length,
+      hiddenRowCount: hiddenRowUids.length,
+    });
+  });
+
   onMount(() => {
     measureViewport();
     if (typeof ResizeObserver !== "undefined" && viewportEl) {
@@ -2583,7 +2691,7 @@
 </script>
 
 <div
-  class={`nk-grid-shell ${fullscreen ? "is-fullscreen" : ""}`}
+  class={`nk-grid-shell ${fullscreen ? "is-fullscreen" : ""} ${hideToolbar ? "is-frameless" : ""}`}
   data-testid="virtual-table-grid"
   data-rendered-rows={renderedRows.length}
   data-rendered-cells={renderedCellCount}
@@ -2592,7 +2700,8 @@
   data-max-cached-pages={MAX_CACHED_PAGES}
   data-fullscreen={fullscreen ? "true" : "false"}
 >
-  <!-- Grid Toolbar -->
+  {#if !hideToolbar}
+  <!-- Full Grid Toolbar (standalone / fullscreen fallback) -->
   <div class="nk-grid-toolbar" role="toolbar" aria-label={ft("tables.grid.aria_label")}>
     <div class="nk-row" style="gap: 0.35rem;">
       {#if canWrite && onCreateRecord}
@@ -2770,7 +2879,7 @@
         }}
       >
         <option value="32">{ft("tables.grid.row_height_compact")}</option>
-        <option value="40">{ft("tables.grid.row_height_normal")}</option>
+        <option value="42">{ft("tables.grid.row_height_normal")}</option>
         <option value="64">{ft("tables.grid.row_height_tall")}</option>
       </select>
 
@@ -2811,6 +2920,127 @@
       </button>
     </div>
   </div>
+  {:else if selectedCellCount > 0 || selectedDistinctRowUids.length > 0 || hiddenRowUids.length > 0 || fullscreen}
+  <!-- Slim Contextual Selection Bar (only appears when user selects cells/rows or is in fullscreen) -->
+  <div class="nk-grid-context-bar" role="toolbar" aria-label={ft("tables.grid.aria_label")} data-testid="grid-selection-bar">
+    <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+      {#if selectedDistinctRowUids.length > 0}
+        <span class="nk-badge nk-badge--accent">
+          {ft("tables.grid.selected_rows_count", { count: selectedDistinctRowUids.length })}
+        </span>
+      {:else if selectedCellCount > 0}
+        <span class="nk-badge nk-badge--accent">
+          {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
+        </span>
+      {/if}
+      {#if onOpenRecordDetail && activeDetailRecordUid}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          data-testid="grid-open-detail-btn"
+          onclick={handleOpenActiveDetail}
+        >
+          <Icon name="panel-right" size={14} />
+          <span>{ft("tables.detail.open_btn")}</span>
+        </button>
+      {/if}
+      {#if selectedCellCount > 0}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          data-testid="grid-copy-btn"
+          onclick={() => void handleCopy(false)}
+        >
+          <Icon name="copy" size={14} />
+          <span>{ft("tables.grid.copy")}</span>
+        </button>
+        {#if canWrite}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-cut-btn"
+            onclick={() => void handleCopy(true)}
+          >
+            <span>{ft("tables.grid.cut")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-paste-btn"
+            onclick={() => void openPasteFromClipboard()}
+          >
+            <span>{ft("tables.grid.paste")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-clear-btn"
+            onclick={() => void handleBatchClear()}
+          >
+            <span>{ft("tables.grid.clear")}</span>
+          </button>
+        {/if}
+      {/if}
+      {#if canWrite && selectedDistinctRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          disabled={busy || localBusy}
+          data-testid="grid-duplicate-rows-btn"
+          onclick={() => void handleDuplicateSelectedRows()}
+        >
+          <span>{ft("tables.grid.duplicate_rows")}</span>
+        </button>
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn nk-grid-ctx-danger"
+          disabled={busy || localBusy}
+          data-testid="grid-delete-rows-btn"
+          onclick={() => void handleDeleteSelectedRows()}
+        >
+          <Icon name="trash" size={14} />
+          <span>{ft("tables.grid.delete_rows")}</span>
+        </button>
+      {/if}
+      {#if selectedDistinctRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          data-testid="grid-hide-rows-btn"
+          onclick={handleHideSelectedRows}
+        >
+          <Icon name="eye-off" size={14} />
+          <span>{ft("tables.grid.hide_rows")}</span>
+        </button>
+      {/if}
+      {#if hiddenRowUids.length > 0}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          data-testid="grid-unhide-rows-btn"
+          onclick={handleUnhideAllRows}
+        >
+          <Icon name="eye" size={14} />
+          <span>{ft("tables.grid.unhide_rows", { count: hiddenRowUids.length })}</span>
+        </button>
+      {/if}
+    </div>
+    {#if fullscreen}
+      <button
+        type="button"
+        class="nk-btn-ghost nk-grid-ctx-btn"
+        data-testid="grid-fullscreen-btn"
+        onclick={toggleFullscreen}
+      >
+        <Icon name="minimize" size={14} />
+        <span>{ft("tables.grid.fullscreen_exit")}</span>
+      </button>
+    {/if}
+  </div>
+  {/if}
 
   {#if noticeMsg}
     <div class="nk-grid-notice" role="status" data-testid="grid-notice">
@@ -3133,13 +3363,13 @@
   <!-- Rectangular Paste Precheck Modal (T066) -->
   {#if pasteModalOpen}
     <div
-      class="nk-grid-modal-backdrop"
+      class="nk-grid-modal-backdrop liquid-glass-scrim"
       role="dialog"
       aria-modal="true"
       aria-label={ft("tables.grid.paste_title")}
       data-testid="grid-paste-modal"
     >
-      <div class="nk-grid-modal">
+      <div class="nk-grid-modal liquid-glass liquid-glass--modal" use:liquidGlass>
         <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
           <h4 style="margin: 0;">{ft("tables.grid.paste_title")}</h4>
           <button
@@ -3232,7 +3462,7 @@
                     {#if row.reasonKey}
                       <td style="padding: 0.3rem; color: var(--nk-danger);">{ft(row.reasonKey)}</td>
                     {:else}
-                      <td style="padding: 0.3rem; color: #14532d; font-weight: 600;">
+                      <td style="padding: 0.3rem; color: var(--nk-success); font-weight: 600;">
                         {ft("tables.grid.paste_issue_resolved")}
                       </td>
                     {/if}
@@ -3294,14 +3524,14 @@
       role="grid"
       tabindex="0"
       aria-label={ft("tables.grid.aria_label")}
-      aria-rowcount={visibleRecords.length + 2}
-      aria-colcount={visibleFields.length + 1}
+      aria-rowcount={visibleRecords.length + (canWrite && onCreateRecord && visibleRecords.length > 0 ? 3 : 2)}
+      aria-colcount={visibleFields.length + (canWrite && onAddField ? 2 : 1)}
       data-testid="grid-viewport"
     >
       <div
         class="nk-grid-canvas"
         role="presentation"
-        style={`width: ${frozenColOffsets.totalWidth + scrollColMetrics.totalWidth}px;`}
+        style={`width: ${frozenColOffsets.totalWidth + scrollColMetrics.totalWidth + (canWrite && onAddField ? ADD_COL_WIDTH : 0)}px;`}
       >
         <!-- Sticky Header Row -->
         <div class="nk-grid-header-row" role="rowgroup">
@@ -3370,7 +3600,7 @@
             <div
               class="nk-grid-scroll-pane"
               role="presentation"
-              style={`width: ${scrollColMetrics.totalWidth}px;`}
+              style={`width: ${scrollColMetrics.totalWidth + (canWrite && onAddField ? ADD_COL_WIDTH : 0)}px;`}
             >
               {#each renderedScrollCols as col (col.field.field_uid)}
                 <div
@@ -3409,6 +3639,93 @@
                   ></button>
                 </div>
               {/each}
+              {#if canWrite && onAddField}
+                <div
+                  class="nk-grid-add-col-header"
+                  style={`left: ${scrollColMetrics.totalWidth}px; width: ${ADD_COL_WIDTH}px;`}
+                  role="columnheader"
+                  aria-colindex={visibleFields.length + 2}
+                >
+                  <Popover
+                    bind:open={quickAddColOpen}
+                    align="right"
+                    width="17.5rem"
+                    label={ft("tables.grid.quick_add_col_title")}
+                    testid="grid-quick-add-col-popover"
+                  >
+                    {#snippet trigger({ toggle, open })}
+                      <button
+                        type="button"
+                        class="nk-grid-add-col-btn"
+                        aria-label={ft("tables.grid.add_col_inline")}
+                        title={ft("tables.grid.add_col_inline")}
+                        aria-expanded={open}
+                        data-testid="grid-add-col-header-btn"
+                        onclick={(ev) => {
+                          ev.stopPropagation();
+                          toggle();
+                        }}
+                      >
+                        <Icon name="plus" size={15} />
+                      </button>
+                    {/snippet}
+                    {#snippet children({ close })}
+                      <form
+                        class="nk-grid-quick-col-form"
+                        onsubmit={(ev) => void handleQuickAddColSubmit(ev, close)}
+                      >
+                        <div class="nk-grid-quick-col-title">{ft("tables.grid.quick_add_col_title")}</div>
+                        <input
+                          class="nk-input"
+                          type="text"
+                          aria-label={ft("tables.grid.col_name_placeholder")}
+                          placeholder={ft("tables.grid.col_name_placeholder")}
+                          data-testid="grid-quick-col-name"
+                          bind:value={quickColName}
+                        />
+                        <select
+                          class="nk-input"
+                          aria-label={ft("tables.fields_heading")}
+                          data-testid="grid-quick-col-type"
+                          bind:value={quickColType}
+                        >
+                          <option value="text">{ft("tables.type.text")}</option>
+                          <option value="integer">{ft("tables.type.integer")}</option>
+                          <option value="decimal">{ft("tables.type.decimal")}</option>
+                          <option value="currency">{ft("tables.type.currency")}</option>
+                          <option value="date">{ft("tables.type.date")}</option>
+                          <option value="single_select">{ft("tables.type.single_select")}</option>
+                          <option value="status">{ft("tables.type.status")}</option>
+                          <option value="checkbox">{ft("tables.type.checkbox")}</option>
+                          <option value="member">{ft("tables.type.member")}</option>
+                        </select>
+                        <div class="nk-grid-quick-col-foot">
+                          {#if onOpenFieldsDrawer}
+                            <button
+                              type="button"
+                              class="nk-btn-ghost"
+                              onclick={() => {
+                                close();
+                                onOpenFieldsDrawer?.();
+                              }}
+                            >
+                              {ft("tables.grid.all_fields_drawer_link")}
+                            </button>
+                          {/if}
+                          <button
+                            type="submit"
+                            class="nk-button nk-button-primary"
+                            disabled={busy || !quickColName.trim()}
+                            data-testid="grid-quick-col-submit"
+                          >
+                            {ft("tables.grid.add_col")}
+                          </button>
+                        </div>
+                      </form>
+                    {/snippet}
+                  </Popover>
+                </div>
+              {/if}
             </div>
           </div>
         </div>
@@ -3416,8 +3733,48 @@
         <!-- Virtualized Body Spacer -->
         {#if visibleRecords.length === 0}
           <div class="nk-grid-empty-body" role="rowgroup" data-testid="grid-empty-rows">
-            <div role="row" aria-rowindex={2}>
-              <div role="gridcell" aria-colindex={1}>{ft("tables.grid.empty_visible_rows")}</div>
+            <div class="nk-grid-empty-inner" role="row" aria-rowindex={2}>
+              <div class="nk-empty-state" role="gridcell" aria-colindex={1}>
+                <div class="nk-grid-empty-icon">
+                  <Icon name="table" size={28} />
+                </div>
+                <div class="nk-grid-empty-title">{ft("tables.grid.empty_title")}</div>
+                <p class="nk-grid-empty-desc">{ft("tables.grid.empty_desc")}</p>
+                {#if canWrite}
+                  <div class="nk-grid-empty-actions">
+                    {#if onCreateRecord}
+                      <button
+                        type="button"
+                        class="nk-button nk-button-primary"
+                        disabled={busy || localBusy}
+                        data-testid="grid-empty-add-row-btn"
+                        onclick={() => void onCreateRecord?.()}
+                      >
+                        <Icon name="plus" size={15} />
+                        <span>{ft("tables.grid.empty_add_first_row")}</span>
+                      </button>
+                    {/if}
+                    {#if onOpenFieldsDrawer || onAddField}
+                      <button
+                        type="button"
+                        class="nk-button"
+                        disabled={busy}
+                        data-testid="grid-empty-add-col-btn"
+                        onclick={() => {
+                          if (onOpenFieldsDrawer) {
+                            onOpenFieldsDrawer();
+                          } else {
+                            quickAddColOpen = true;
+                          }
+                        }}
+                      >
+                        <Icon name="columns" size={15} />
+                        <span>{ft("tables.grid.add_col_inline")}</span>
+                      </button>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
             </div>
           </div>
         {:else}
@@ -3716,9 +4073,32 @@
           </div>
         {/if}
 
+        {#if canWrite && onCreateRecord && visibleRecords.length > 0}
+          <div class="nk-grid-ghost-row-wrap" role="rowgroup">
+            <div role="row" aria-rowindex={visibleRecords.length + 2}>
+              <div role="gridcell" aria-colindex={1} style="width: 100%;">
+                <button
+                  type="button"
+                  class="nk-grid-ghost-add-row"
+                  disabled={busy || localBusy}
+                  data-testid="grid-add-row-inline-btn"
+                  onclick={() => void onCreateRecord?.()}
+                >
+                  <Icon name="plus" size={14} />
+                  <span>{ft("tables.grid.add_row_inline")}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        {/if}
+
         <!-- Sticky Column Summary Footer Row (T067) -->
         <div class="nk-grid-footer-row" role="rowgroup" data-testid="grid-summary-footer">
-          <div class="nk-grid-row nk-grid-footer" role="row" aria-rowindex={visibleRecords.length + 2}>
+          <div
+            class="nk-grid-row nk-grid-footer"
+            role="row"
+            aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord && visibleRecords.length > 0 ? 3 : 2)}
+          >
             <div
               class="nk-grid-sticky-left"
               role="presentation"
@@ -3849,22 +4229,35 @@
   .nk-grid-shell {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    flex: 1 1 auto;
     min-width: 0;
+    min-height: 0;
     max-width: 100%;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
+    background: transparent;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: var(--nk-radius-lg, 16px);
     padding: 0.5rem;
+    gap: 0.4rem;
+  }
+
+  .nk-grid-shell.is-frameless {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    gap: 0;
+    background: transparent;
   }
 
   .nk-grid-shell.is-fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: 80;
     border-radius: 0;
-    background: var(--nk-bg, #f8fafc);
-    padding: 0.75rem;
+    background: var(--nk-surface-elevated);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    padding: 0.5rem 0.75rem;
+    gap: 0.4rem;
   }
 
   .nk-grid-toolbar {
@@ -3873,25 +4266,46 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.4rem;
-    padding-bottom: 0.4rem;
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-grid-context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    background: var(--nk-accent-soft, rgba(29, 127, 112, 0.08));
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-grid-ctx-btn {
+    padding: 0.22rem 0.5rem;
+    font-size: 0.8rem;
+    gap: 0.25rem;
+  }
+
+  .nk-grid-ctx-danger {
+    color: var(--nk-danger);
   }
 
   .nk-grid-btn {
-    padding: 0.3rem 0.6rem;
-    font-size: 0.85rem;
+    padding: 0.28rem 0.55rem;
+    font-size: 0.82rem;
   }
 
   .nk-grid-select {
     width: auto;
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
+    padding: 0.28rem 0.45rem;
+    font-size: 0.82rem;
   }
 
   .nk-grid-compact-input {
     width: 11rem;
-    padding: 0.3rem 0.5rem;
-    font-size: 0.85rem;
+    padding: 0.28rem 0.5rem;
+    font-size: 0.82rem;
   }
 
   .nk-grid-notice {
@@ -3899,18 +4313,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.4rem 0.65rem;
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface-subtle, #f1f5f9);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    font-size: 0.88rem;
+    padding: 0.4rem 0.95rem;
+    background: var(--nk-surface-subtle);
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    font-size: 0.84rem;
   }
 
   .nk-grid-panel {
-    padding: 0.6rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface-subtle, #f1f5f9);
+    padding: 0.65rem 0.95rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
   }
 
   .nk-grid-col-list {
@@ -3927,11 +4339,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem;
-    padding: 0.35rem 0.5rem;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    font-size: 0.88rem;
+    padding: 0.38rem 0.6rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 8px;
+    font-size: 0.84rem;
   }
 
   .nk-grid-viewport {
@@ -3940,11 +4352,15 @@
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    height: 460px;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: 6px;
-    background: var(--nk-surface, #ffffff);
+    flex: 1 1 auto;
+    height: clamp(360px, calc(100dvh - 325px), 840px);
+    background: transparent;
     user-select: none;
+  }
+
+  .nk-grid-shell:not(.is-frameless) .nk-grid-viewport {
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
   }
 
   .nk-grid-shell.is-fullscreen .nk-grid-viewport {
@@ -3962,15 +4378,19 @@
     position: sticky;
     top: 0;
     z-index: 6;
-    background: var(--nk-surface-subtle, #f1f5f9);
+    background: color-mix(in srgb, var(--nk-surface-elevated) 52%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
   }
 
   .nk-grid-footer-row {
     position: sticky;
     bottom: 0;
     z-index: 5;
-    background: var(--nk-surface-subtle, #f1f5f9);
-    border-top: 2px solid var(--nk-border, #cbd5e1);
+    background: color-mix(in srgb, var(--nk-surface-elevated) 52%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-grid-row {
@@ -3980,11 +4400,11 @@
 
   .nk-grid-header {
     height: 38px;
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-grid-footer {
-    height: 40px;
+    height: 34px;
   }
 
   .nk-grid-body {
@@ -3996,12 +4416,17 @@
     top: 0;
     left: 0;
     right: 0;
-    border-bottom: 1px solid var(--nk-border, #e2e8f0);
-    background: var(--nk-surface, #ffffff);
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+    transition: background 90ms ease;
+  }
+
+  .nk-grid-body-row:hover {
+    background: var(--nk-surface-hover);
   }
 
   .nk-grid-body-row.is-row-selected {
-    background: #eff6ff;
+    background: var(--nk-accent-soft);
   }
 
   .nk-grid-sticky-left {
@@ -4010,8 +4435,17 @@
     z-index: 4;
     display: flex;
     flex-shrink: 0;
-    background: inherit;
-    box-shadow: 2px 0 4px rgba(15, 23, 42, 0.06);
+    background: color-mix(in srgb, var(--nk-surface-elevated) 44%, transparent);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: 1px 0 0 var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-grid-header-row .nk-grid-sticky-left,
+  .nk-grid-footer-row .nk-grid-sticky-left {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .nk-grid-scroll-pane {
@@ -4034,21 +4468,26 @@
     height: 100%;
     flex-shrink: 0;
     border: none;
-    border-right: 1px solid var(--nk-border, #cbd5e1);
-    background: var(--nk-surface-subtle, #f1f5f9);
-    color: var(--nk-text-muted, #475569);
-    font-size: 0.8rem;
-    font-weight: 600;
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+    color: var(--nk-text-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
     cursor: pointer;
+  }
+
+  .nk-grid-body-row .nk-grid-row-header {
+    background: transparent;
   }
 
   .nk-grid-row-num {
     padding-right: 18px;
+    font-variant-numeric: tabular-nums;
   }
 
   .nk-grid-row-detail-btn {
     position: absolute;
-    right: 3px;
+    right: 4px;
     top: 50%;
     transform: translateY(-50%);
     width: 20px;
@@ -4057,42 +4496,106 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--nk-border, #94a3b8);
-    border-radius: 4px;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    font-size: 0.72rem;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--nk-text-muted);
+    font-size: 0.75rem;
     line-height: 1;
     cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+  }
+
+  .nk-grid-body-row:hover .nk-grid-row-detail-btn,
+  .nk-grid-row-detail-btn:focus-visible {
+    opacity: 1;
+    border-color: var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
   }
 
   .nk-grid-row-detail-btn:hover {
-    border-color: var(--nk-accent, #1d4ed8);
-    color: var(--nk-accent, #1d4ed8);
+    border-color: var(--nk-accent);
+    color: var(--nk-accent);
   }
 
   .nk-grid-row-header.is-selected {
-    background: #dbeafe;
-    color: var(--nk-accent, #1d4ed8);
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+    font-weight: 600;
   }
 
   .nk-grid-col-header {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0 0.5rem;
-    border-right: 1px solid var(--nk-border, #cbd5e1);
-    background: var(--nk-surface-subtle, #f1f5f9);
+    gap: 0.3rem;
+    padding: 0 0.65rem;
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+    color: var(--nk-text-muted);
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     cursor: pointer;
     overflow: hidden;
   }
 
+  .nk-grid-col-header:hover {
+    color: var(--nk-text);
+  }
+
   .nk-grid-col-header.is-selected {
-    background: #dbeafe;
-    color: var(--nk-accent, #1d4ed8);
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+  }
+
+  .nk-grid-add-col-header {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-grid-add-col-btn {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: var(--nk-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-grid-add-col-btn:hover {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+  }
+
+  .nk-grid-quick-col-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .nk-grid-quick-col-title {
+    font-size: 0.86rem;
+    font-weight: 650;
+    color: var(--nk-text);
+  }
+
+  .nk-grid-quick-col-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-top: 0.15rem;
   }
 
   .nk-grid-col-title {
@@ -4102,11 +4605,11 @@
   }
 
   .nk-grid-ro-tag {
-    font-size: 0.7rem;
-    padding: 0.05rem 0.3rem;
+    font-size: 0.68rem;
+    padding: 0.04rem 0.28rem;
     border-radius: 4px;
-    background: #e2e8f0;
-    color: #334155;
+    background: var(--nk-surface-hover);
+    color: var(--nk-text-muted);
     flex-shrink: 0;
   }
 
@@ -4115,7 +4618,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: 8px;
+    width: 6px;
     z-index: 2;
     padding: 0;
     border: none;
@@ -4124,16 +4627,17 @@
   }
 
   .nk-grid-col-resizer:hover {
-    background: var(--nk-accent, #1d4ed8);
+    background: var(--nk-accent);
   }
 
   .nk-grid-cell {
     position: relative;
     display: flex;
     align-items: center;
-    padding: 0 0.5rem;
-    border-right: 1px solid var(--nk-border, #e2e8f0);
-    font-size: 0.9rem;
+    padding: 0 0.65rem;
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+    font-size: 0.875rem;
+    color: var(--nk-text);
     overflow: hidden;
     cursor: cell;
     background: inherit;
@@ -4154,21 +4658,21 @@
   }
 
   .nk-grid-cell.is-readonly {
-    background: #f8fafc;
-    color: var(--nk-text-muted, #475569);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
   }
 
   .nk-grid-cell.is-selected {
-    background: #dbeafe;
+    background: var(--nk-accent-soft, rgba(29, 127, 112, 0.1));
   }
 
   .nk-grid-cell.is-fill-preview {
-    outline: 1px dashed var(--nk-accent, #1d4ed8);
+    outline: 1px dashed var(--nk-accent);
     outline-offset: -1px;
   }
 
   .nk-grid-cell.is-focused {
-    outline: 2px solid var(--nk-accent, #1d4ed8);
+    outline: 2px solid var(--nk-accent);
     outline-offset: -2px;
     z-index: 2;
   }
@@ -4186,7 +4690,7 @@
     align-items: center;
     padding: 0.08rem 0.42rem;
     border-radius: 4px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
     max-width: 100%;
     overflow: hidden;
@@ -4195,15 +4699,15 @@
   }
 
   .nk-grid-cell-redacted {
-    background: #f1f5f9;
-    border: 1px solid #94a3b8;
-    color: #334155;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    color: var(--nk-text-muted);
   }
 
   .nk-grid-cell-error {
-    background: #fef2f2;
-    border: 1px solid #dc2626;
-    color: #991b1b;
+    background: var(--nk-danger-bg, #fff0f0);
+    border: 1px solid var(--nk-danger-border, #f5c2c2);
+    color: var(--nk-danger, #c83232);
   }
 
   .nk-grid-cell-computed {
@@ -4222,47 +4726,74 @@
   }
 
   .nk-grid-cell-stale {
-    background: #fef3c7;
-    border: 1px solid #d97706;
-    color: #78350f;
+    background: var(--nk-warning-bg, #fef3c7);
+    border: 1px solid var(--nk-warning-border, #fcd34d);
+    color: var(--nk-warning, #92400e);
     flex-shrink: 0;
   }
 
   .nk-grid-cell-last-valid {
-    background: #eff6ff;
-    border: 1px solid #2563eb;
-    color: #1e3a8a;
+    background: var(--nk-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--nk-accent) 40%, transparent);
+    color: var(--nk-accent);
     flex-shrink: 0;
   }
 
   .nk-grid-cell.is-wrap .nk-grid-cell-text {
     white-space: pre-wrap;
     word-break: break-word;
-    line-height: 1.3;
+    line-height: 1.35;
   }
 
   .nk-grid-cell-editor {
     width: 100%;
     height: calc(100% - 4px);
     padding: 0 0.35rem;
-    border: 1px solid var(--nk-accent, #1d4ed8);
-    border-radius: 3px;
+    border: 1px solid var(--nk-accent);
+    border-radius: 5px;
     font: inherit;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
+    background: var(--nk-surface-elevated);
+    color: var(--nk-text);
   }
 
   .nk-grid-fill-handle {
     position: absolute;
     right: -1px;
     bottom: -1px;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     padding: 0;
-    border: 1px solid #ffffff;
-    background: var(--nk-accent, #1d4ed8);
+    border: 1px solid var(--nk-surface-elevated);
+    background: var(--nk-accent);
     cursor: crosshair;
     z-index: 3;
+  }
+
+  .nk-grid-ghost-row-wrap {
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
+  }
+
+  .nk-grid-ghost-add-row {
+    width: 100%;
+    height: 38px;
+    padding: 0 0.85rem;
+    border: none;
+    background: transparent;
+    color: var(--nk-text-muted);
+    font: inherit;
+    font-size: 0.84rem;
+    display: flex;
+    align-items: center;
+    gap: 0.38rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background 110ms ease, color 110ms ease;
+  }
+
+  .nk-grid-ghost-add-row:hover:not(:disabled) {
+    background: var(--nk-surface-hover);
+    color: var(--nk-accent);
   }
 
   .nk-grid-summary-cell {
@@ -4270,62 +4801,117 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.3rem;
-    padding: 0 0.4rem;
-    border-right: 1px solid var(--nk-border, #cbd5e1);
-    font-size: 0.8rem;
-    background: var(--nk-surface-subtle, #f1f5f9);
+    padding: 0 0.5rem;
+    border-right: 1px solid var(--nk-hairline, var(--nk-border));
+    font-size: 0.78rem;
+    background: transparent;
+    color: var(--nk-text-muted);
   }
 
   .nk-grid-summary-select {
     font: inherit;
-    font-size: 0.75rem;
-    padding: 0.1rem 0.25rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
+    font-size: 0.74rem;
+    padding: 0.08rem 0.2rem;
+    border: 1px solid transparent;
     border-radius: 4px;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
+    background: transparent;
+    color: var(--nk-text-muted);
     max-width: 5.5rem;
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+  }
+
+  .nk-grid-summary-cell:hover .nk-grid-summary-select,
+  .nk-grid-summary-select:focus-visible {
+    opacity: 1;
+    border-color: var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-elevated);
+    color: var(--nk-text);
   }
 
   .nk-grid-summary-value {
     font-weight: 600;
+    color: var(--nk-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
-  /* High-contrast accessible conditional formatting tones */
+  /* Accessible translucent conditional formatting tones (dark & light) */
   .nk-cf-success {
-    background: #dcfce7;
-    color: #14532d;
+    background: var(--nk-success-bg, rgba(34, 197, 94, 0.16));
+    color: var(--nk-success, #16a34a);
   }
 
   .nk-cf-warning {
-    background: #fef3c7;
-    color: #78350f;
+    background: var(--nk-warning-bg, rgba(245, 158, 11, 0.16));
+    color: var(--nk-warning, #d97706);
   }
 
   .nk-cf-danger {
-    background: #fee2e2;
-    color: #7f1d1d;
+    background: var(--nk-danger-bg, rgba(239, 68, 68, 0.16));
+    color: var(--nk-danger, #dc2626);
   }
 
   .nk-cf-info {
-    background: #e0f2fe;
-    color: #0c4a6e;
+    background: var(--nk-accent-soft, rgba(56, 189, 248, 0.16));
+    color: var(--nk-accent);
   }
 
   .nk-cf-pill {
     display: inline-block;
     padding: 0.05rem 0.4rem;
-    border-radius: 4px;
-    font-size: 0.8rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
   }
 
   .nk-grid-empty-body {
-    padding: 1.5rem;
+    padding: 3.5rem 1.5rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 280px;
+  }
+
+  .nk-grid-empty-inner {
+    max-width: 24rem;
     text-align: center;
-    color: var(--nk-text-muted, #475569);
+  }
+
+  .nk-grid-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 14px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-accent);
+    margin-bottom: 0.75rem;
+  }
+
+  .nk-grid-empty-title {
+    font-size: 0.96rem;
+    font-weight: 650;
+    color: var(--nk-text);
+    margin-bottom: 0.3rem;
+  }
+
+  .nk-grid-empty-desc {
+    margin: 0 0 1.1rem 0;
+    font-size: 0.84rem;
+    color: var(--nk-text-muted);
+    line-height: 1.5;
+  }
+
+  .nk-grid-empty-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
   }
 
   .nk-grid-statusbar {
@@ -4334,15 +4920,16 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    font-size: 0.85rem;
-    padding-top: 0.25rem;
+    font-size: 0.78rem;
+    padding: 0.4rem 0.95rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+    background: transparent;
   }
 
   .nk-grid-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 80;
-    background: rgba(15, 23, 42, 0.45);
+    z-index: 85;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -4353,16 +4940,14 @@
     width: min(46rem, 100%);
     max-height: 85vh;
     overflow-y: auto;
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    padding: 1rem;
+    border-radius: var(--nk-radius-xl, 22px);
+    padding: 1.1rem 1.25rem;
   }
 
   .nk-grid-paste-issues {
     max-height: 14rem;
     overflow-y: auto;
-    border: 1px solid var(--nk-border, #cbd5e1);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
     border-radius: 6px;
     margin-bottom: 0.5rem;
   }

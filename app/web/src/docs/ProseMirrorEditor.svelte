@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, type Snippet } from "svelte";
   import { apiRequest, getCsrfToken } from "../api/client";
+  import Icon from "../ui/Icon.svelte";
+  import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
+  import { liquidGlass, spotlight } from "../ui/liquidGlass";
 
   export interface DocBlockDTO {
     block_uid: string;
@@ -22,6 +25,9 @@
     blocks,
     editable = true,
     fullscreen = false,
+    showToc = $bindable(true),
+    sheetHeader = undefined,
+    sheetFooter = undefined,
     onToggleFullscreen,
     onChange,
   }: {
@@ -30,11 +36,15 @@
     blocks: DocBlockDTO[];
     editable?: boolean;
     fullscreen?: boolean;
+    showToc?: boolean;
+    sheetHeader?: Snippet;
+    sheetFooter?: Snippet;
     onToggleFullscreen: () => void;
     onChange: (nextBlocks: DocBlockDTO[]) => void;
   } = $props();
 
   let editorHost = $state<HTMLDivElement | null>(null);
+  let slashAnchor = $state<HTMLDivElement | null>(null);
   let loaded = $state(false);
   let isComposing = $state(false);
   let slashOpen = $state(false);
@@ -49,6 +59,10 @@
   let lastEmittedSig = "";
   let cleanupFns: Array<() => void> = [];
 
+  export function focusEditor(): void {
+    pmView?.focus();
+  }
+
   const tocEntries = $derived.by(() =>
     blocks
       .filter((b) => b.block_type === "heading")
@@ -58,6 +72,37 @@
         text: extractInlineText(b.content) || b.plain_text || b.block_uid,
       })),
   );
+
+  const hasToc = $derived(tocEntries.length > 0);
+
+  const blockActionItems = $derived<ActionMenuItem[]>([
+    {
+      id: "move-up",
+      label: tf("docs.block_move_up"),
+      icon: "arrow-up",
+      disabled: !editable,
+      testid: "pm-btn-move-up",
+      onSelect: () => moveCurrentBlock(-1),
+    },
+    {
+      id: "move-down",
+      label: tf("docs.block_move_down"),
+      icon: "arrow-down",
+      disabled: !editable,
+      testid: "pm-btn-move-down",
+      onSelect: () => moveCurrentBlock(1),
+    },
+    {
+      id: "delete-block",
+      label: tf("docs.block_delete"),
+      icon: "trash",
+      danger: true,
+      disabled: !editable,
+      dividerBefore: true,
+      testid: "pm-btn-delete-block",
+      onSelect: () => deleteCurrentBlock(),
+    },
+  ]);
 
   function extractInlineText(content: unknown): string {
     if (!Array.isArray(content)) return "";
@@ -380,6 +425,27 @@
     }
   });
 
+  $effect(() => {
+    if (typeof window === "undefined" || !slashOpen) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (slashAnchor && target && !slashAnchor.contains(target)) {
+        slashOpen = false;
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        slashOpen = false;
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
+
   onMount(() => {
     let cancelled = false;
     void (async () => {
@@ -691,221 +757,688 @@
   });
 </script>
 
-<div class="pm-layout">
-  <aside class="pm-toc" aria-label={tf("docs.toc_title")} data-testid="doc-toc">
-    <strong>{tf("docs.toc_title")}</strong>
-    {#if tocEntries.length === 0}
-      <p class="nk-muted">{tf("docs.toc_empty")}</p>
-    {:else}
-      <ul>
-        {#each tocEntries as entry (entry.block_uid)}
-          <li style={`padding-left: ${(entry.level - 1) * 10}px`}>
-            <button type="button" onclick={() => jumpToHeading(entry.block_uid)} data-testid={`toc-jump-${entry.block_uid}`}>
-              {entry.text}
+<div class="pm-workspace" class:pm-readonly={!editable}>
+  {#if pasteNotice}
+    <div class="pm-notice" role="status" data-testid="pm-paste-notice">{pasteNotice}</div>
+  {/if}
+
+  <div class="pm-stage" class:has-toc={hasToc && showToc}>
+    {#if hasToc && showToc}
+      <aside class="pm-toc nk-sheet liquid-glass" use:liquidGlass aria-label={tf("docs.toc_title")} data-testid="doc-toc">
+        <div class="pm-toc-label">{tf("docs.toc_title")}</div>
+        <ul>
+          {#each tocEntries as entry (entry.block_uid)}
+            <li style={`padding-left: ${(entry.level - 1) * 12}px`}>
+              <button
+                type="button"
+                onclick={() => jumpToHeading(entry.block_uid)}
+                data-testid={`toc-jump-${entry.block_uid}`}
+              >
+                {entry.text}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </aside>
+    {/if}
+
+    <div class="pm-paper-wrap">
+      <div class="pm-paper nk-sheet liquid-glass nk-spotlight" use:liquidGlass use:spotlight>
+        <div class="pm-toolbar" role="toolbar" aria-label={tf("docs.toolbar_label")}>
+          <div class="pm-tb-group">
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_bold")}
+              title={tf("docs.toolbar_bold")}
+              onclick={() => toggleMarkCmd("strong")}
+              data-testid="pm-btn-bold"
+            >
+              <Icon name="bold" size={15} />
             </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </aside>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_italic")}
+              title={tf("docs.toolbar_italic")}
+              onclick={() => toggleMarkCmd("em")}
+              data-testid="pm-btn-italic"
+            >
+              <Icon name="italic" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_strike")}
+              title={tf("docs.toolbar_strike")}
+              onclick={() => toggleMarkCmd("strike")}
+              data-testid="pm-btn-strike"
+            >
+              <Icon name="strikethrough" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_code")}
+              title={tf("docs.toolbar_code")}
+              onclick={() => toggleMarkCmd("code")}
+              data-testid="pm-btn-code"
+            >
+              <Icon name="code" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_link")}
+              title={tf("docs.toolbar_link")}
+              onclick={toggleLinkCmd}
+              data-testid="pm-btn-link"
+            >
+              <Icon name="link" size={15} />
+            </button>
+          </div>
 
-  <div class="pm-shell" class:pm-readonly={!editable}>
-    <div class="pm-toolbar" role="toolbar" aria-label={tf("docs.toolbar_label")}>
-      <button type="button" disabled={!editable} onclick={() => toggleMarkCmd("strong")} data-testid="pm-btn-bold">
-        {tf("docs.toolbar_bold")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => toggleMarkCmd("em")} data-testid="pm-btn-italic">
-        {tf("docs.toolbar_italic")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => toggleMarkCmd("strike")} data-testid="pm-btn-strike">
-        {tf("docs.toolbar_strike")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => toggleMarkCmd("code")} data-testid="pm-btn-code">
-        {tf("docs.toolbar_code")}
-      </button>
-      <button type="button" disabled={!editable} onclick={toggleLinkCmd} data-testid="pm-btn-link">
-        {tf("docs.toolbar_link")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => setBlockCmd("paragraph")} data-testid="pm-btn-p">
-        {tf("docs.toolbar_p")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => setBlockCmd("heading", { level: 1 })} data-testid="pm-btn-h1">
-        {tf("docs.toolbar_h1")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => setBlockCmd("heading", { level: 2 })} data-testid="pm-btn-h2">
-        {tf("docs.toolbar_h2")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => setBlockCmd("heading", { level: 3 })} data-testid="pm-btn-h3">
-        {tf("docs.toolbar_h3")}
-      </button>
-      <button type="button" disabled={!editable} onclick={wrapQuoteCmd} data-testid="pm-btn-quote">
-        {tf("docs.toolbar_quote")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => setBlockCmd("code_block", { language: "rust" })} data-testid="pm-btn-code-block">
-        {tf("docs.toolbar_code_block")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => (slashOpen = !slashOpen)} data-testid="pm-btn-slash">
-        {tf("docs.toolbar_slash")}
-      </button>
-      <button type="button" disabled={!editable} onclick={undoCmd} data-testid="pm-btn-undo">
-        {tf("docs.toolbar_undo")}
-      </button>
-      <button type="button" disabled={!editable} onclick={redoCmd} data-testid="pm-btn-redo">
-        {tf("docs.toolbar_redo")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => moveCurrentBlock(-1)} data-testid="pm-btn-move-up">
-        {tf("docs.block_move_up")}
-      </button>
-      <button type="button" disabled={!editable} onclick={() => moveCurrentBlock(1)} data-testid="pm-btn-move-down">
-        {tf("docs.block_move_down")}
-      </button>
-      <button type="button" disabled={!editable} onclick={deleteCurrentBlock} data-testid="pm-btn-delete-block">
-        {tf("docs.block_delete")}
-      </button>
-      <button type="button" onclick={onToggleFullscreen} data-testid="pm-btn-fullscreen">
-        {fullscreen ? tf("docs.fullscreen_exit") : tf("docs.fullscreen_enter")}
-      </button>
-    </div>
+          <span class="pm-tb-sep" aria-hidden="true"></span>
 
-    {#if slashOpen && editable}
-      <div class="pm-slash-menu" role="menu" aria-label={tf("docs.slash_menu_label")} data-testid="pm-slash-menu">
-        <button type="button" role="menuitem" onclick={insertBulletList} data-testid="slash-bullet">
-          {tf("docs.toolbar_bullet_list")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertOrderedList} data-testid="slash-ordered">
-          {tf("docs.toolbar_ordered_list")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertTaskList} data-testid="slash-task">
-          {tf("docs.toolbar_task_list")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertDivider} data-testid="slash-hr">
-          {tf("docs.toolbar_hr")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertSimpleTable} data-testid="slash-table">
-          {tf("docs.toolbar_table")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertImageBlock} data-testid="slash-image">
-          {tf("docs.toolbar_image")}
-        </button>
-        <button type="button" role="menuitem" onclick={insertAttachmentBlock} data-testid="slash-attachment">
-          {tf("docs.toolbar_attachment")}
-        </button>
+          <div class="pm-tb-group">
+            <button
+              type="button"
+              class="pm-tb-text-btn"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_p")}
+              title={tf("docs.toolbar_p")}
+              onclick={() => setBlockCmd("paragraph")}
+              data-testid="pm-btn-p"
+            >
+              {tf("docs.toolbar_p")}
+            </button>
+            <button
+              type="button"
+              class="pm-tb-text-btn"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_h1")}
+              title={tf("docs.toolbar_h1")}
+              onclick={() => setBlockCmd("heading", { level: 1 })}
+              data-testid="pm-btn-h1"
+            >
+              H1
+            </button>
+            <button
+              type="button"
+              class="pm-tb-text-btn"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_h2")}
+              title={tf("docs.toolbar_h2")}
+              onclick={() => setBlockCmd("heading", { level: 2 })}
+              data-testid="pm-btn-h2"
+            >
+              H2
+            </button>
+            <button
+              type="button"
+              class="pm-tb-text-btn"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_h3")}
+              title={tf("docs.toolbar_h3")}
+              onclick={() => setBlockCmd("heading", { level: 3 })}
+              data-testid="pm-btn-h3"
+            >
+              H3
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_quote")}
+              title={tf("docs.toolbar_quote")}
+              onclick={wrapQuoteCmd}
+              data-testid="pm-btn-quote"
+            >
+              <Icon name="quote" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_code_block")}
+              title={tf("docs.toolbar_code_block")}
+              onclick={() => setBlockCmd("code_block", { language: "rust" })}
+              data-testid="pm-btn-code-block"
+            >
+              <Icon name="hash" size={15} />
+            </button>
+          </div>
+
+          <span class="pm-tb-sep" aria-hidden="true"></span>
+
+          <div class="pm-tb-group pm-slash-anchor" bind:this={slashAnchor}>
+            <button
+              type="button"
+              class="nk-btn-ghost pm-insert-btn"
+              class:is-active={slashOpen}
+              disabled={!editable}
+              aria-expanded={slashOpen}
+              aria-haspopup="menu"
+              onclick={() => (slashOpen = !slashOpen)}
+              data-testid="pm-btn-slash"
+            >
+              <Icon name="plus" size={14} />
+              <span>{tf("docs.toolbar_slash")}</span>
+            </button>
+
+            {#if slashOpen && editable}
+              <div
+                class="pm-slash-menu liquid-glass-menu nk-materialize"
+                role="menu"
+                aria-label={tf("docs.slash_menu_label")}
+                data-testid="pm-slash-menu"
+              >
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertBulletList} data-testid="slash-bullet">
+                  <Icon name="list" size={15} />
+                  <span>{tf("docs.toolbar_bullet_list")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertOrderedList} data-testid="slash-ordered">
+                  <Icon name="list-ordered" size={15} />
+                  <span>{tf("docs.toolbar_ordered_list")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertTaskList} data-testid="slash-task">
+                  <Icon name="list-todo" size={15} />
+                  <span>{tf("docs.toolbar_task_list")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertDivider} data-testid="slash-hr">
+                  <Icon name="sliders" size={15} />
+                  <span>{tf("docs.toolbar_hr")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertSimpleTable} data-testid="slash-table">
+                  <Icon name="table" size={15} />
+                  <span>{tf("docs.toolbar_table")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertImageBlock} data-testid="slash-image">
+                  <Icon name="file" size={15} />
+                  <span>{tf("docs.toolbar_image")}</span>
+                </button>
+                <button type="button" role="menuitem" class="pm-slash-item" onclick={insertAttachmentBlock} data-testid="slash-attachment">
+                  <Icon name="paperclip" size={15} />
+                  <span>{tf("docs.toolbar_attachment")}</span>
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <span class="pm-tb-sep" aria-hidden="true"></span>
+
+          <div class="pm-tb-group">
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_undo")}
+              title={tf("docs.toolbar_undo")}
+              onclick={undoCmd}
+              data-testid="pm-btn-undo"
+            >
+              <Icon name="undo" size={15} />
+            </button>
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              disabled={!editable}
+              aria-label={tf("docs.toolbar_redo")}
+              title={tf("docs.toolbar_redo")}
+              onclick={redoCmd}
+              data-testid="pm-btn-redo"
+            >
+              <Icon name="redo" size={15} />
+            </button>
+          </div>
+
+          <div class="pm-tb-spacer"></div>
+
+          <div class="pm-tb-group">
+            {#if hasToc}
+              <button
+                type="button"
+                class="nk-icon-btn nk-icon-btn--sm"
+                class:is-active={showToc}
+                aria-pressed={showToc}
+                aria-label={tf("docs.toc_toggle")}
+                title={tf("docs.toc_toggle")}
+                onclick={() => (showToc = !showToc)}
+                data-testid="pm-btn-toc-toggle"
+              >
+                <Icon name="list" size={15} />
+              </button>
+            {/if}
+
+            {#if editable}
+              <ActionMenu
+                items={blockActionItems}
+                label={tf("docs.block_actions")}
+                triggerIcon="more-vertical"
+                compact
+                testid="pm-btn-block-actions"
+              />
+            {/if}
+
+            <button
+              type="button"
+              class="nk-icon-btn nk-icon-btn--sm"
+              class:is-active={fullscreen}
+              aria-pressed={fullscreen}
+              aria-label={fullscreen ? tf("docs.fullscreen_exit") : tf("docs.fullscreen_enter")}
+              title={fullscreen ? tf("docs.fullscreen_exit") : tf("docs.fullscreen_enter")}
+              onclick={onToggleFullscreen}
+              data-testid="pm-btn-fullscreen"
+            >
+              <Icon name={fullscreen ? "minimize" : "maximize"} size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div class="pm-paper-body">
+          {#if sheetHeader}
+            <div class="pm-sheet-header">
+              {@render sheetHeader()}
+            </div>
+          {/if}
+
+          {#if !loaded}
+            <p class="pm-loading">{tf("docs.loading_editor")}</p>
+          {/if}
+
+          <div class="pm-host" data-ime-blocked={imeBlockedCount} bind:this={editorHost}></div>
+
+          {#if editable && loaded}
+            <div class="pm-slash-hint" aria-hidden="true">{tf("docs.slash_hint")}</div>
+          {/if}
+
+          {#if sheetFooter}
+            <div class="pm-sheet-footer">
+              {@render sheetFooter()}
+            </div>
+          {/if}
+        </div>
       </div>
-    {/if}
-
-    {#if pasteNotice}
-      <div class="pm-notice" role="status" data-testid="pm-paste-notice">{pasteNotice}</div>
-    {/if}
-
-    {#if !loaded}
-      <p class="pm-loading">{tf("docs.loading_editor")}</p>
-    {/if}
-    <div class="pm-host" data-ime-blocked={imeBlockedCount} bind:this={editorHost}></div>
+    </div>
   </div>
 </div>
 
 <style>
-  .pm-layout {
-    display: grid;
-    grid-template-columns: 180px 1fr;
-    gap: 12px;
+  .pm-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
   }
-  @media (max-width: 720px) {
-    .pm-layout {
-      grid-template-columns: 1fr;
+
+  .pm-paper > .pm-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+    padding: 0.48rem 1rem;
+    background: color-mix(in srgb, var(--glass-menu-surface, transparent) 52%, transparent);
+    border-bottom: 1px solid var(--nk-hairline);
+    border-radius: var(--nk-radius-xl, 22px) var(--nk-radius-xl, 22px) 0 0;
+  }
+
+  .pm-tb-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12rem;
+  }
+
+  .pm-tb-sep {
+    width: 1px;
+    height: 1.1rem;
+    background: var(--nk-hairline);
+    margin: 0 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .pm-tb-spacer {
+    flex: 1 1 auto;
+  }
+
+  .pm-tb-text-btn {
+    font: inherit;
+    height: 1.75rem;
+    padding: 0 0.45rem;
+    border: none;
+    border-radius: var(--nk-radius-sm);
+    background: transparent;
+    color: var(--nk-text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .pm-tb-text-btn:hover:not(:disabled) {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
+  }
+
+  .pm-tb-text-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .pm-insert-btn {
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .pm-slash-anchor {
+    position: relative;
+  }
+
+  .pm-slash-menu {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    z-index: 60;
+    min-width: 11rem;
+    padding: 0.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+  }
+
+  .pm-slash-item {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.44rem 0.6rem;
+    border: none;
+    border-radius: var(--nk-radius-sm);
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 0.84rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+
+  .pm-slash-item:hover {
+    background: var(--nk-surface-hover);
+  }
+
+  .pm-notice {
+    padding: 0.45rem 0.85rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-success-bg);
+    color: var(--nk-success);
+    border: 1px solid var(--nk-success-border);
+    font-size: 0.84rem;
+  }
+
+  .pm-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .pm-stage.has-toc {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+
+  @media (max-width: 960px) {
+    .pm-stage.has-toc {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pm-toc {
+      position: static;
+      border-bottom: 1px solid var(--nk-hairline);
+      padding-bottom: 0.75rem;
     }
   }
+
   .pm-toc {
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px;
-    background: #f8fafc;
-    font-size: 0.85rem;
+    position: sticky;
+    top: 4.5rem;
+    padding: 0.9rem 0.75rem;
+    font-size: 0.82rem;
+    color: var(--nk-text-muted);
+    max-height: calc(100vh - 8rem);
+    overflow-y: auto;
   }
+
+  .pm-toc-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--nk-text-muted);
+    letter-spacing: 0.02em;
+    margin-bottom: 0.45rem;
+    padding-left: 0.35rem;
+  }
+
   .pm-toc ul {
     list-style: none;
     padding: 0;
-    margin: 6px 0 0 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
   }
+
   .pm-toc button {
+    font: inherit;
+    width: 100%;
     background: none;
     border: none;
-    color: #1d4ed8;
+    border-radius: var(--nk-radius-sm);
+    color: var(--nk-text-muted);
     cursor: pointer;
-    padding: 2px 0;
+    padding: 0.25rem 0.4rem;
     text-align: left;
-  }
-  .pm-shell {
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    background: #ffffff;
+    line-height: 1.35;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease;
   }
-  .pm-toolbar {
+
+  .pm-toc button:hover {
+    background: var(--nk-surface-subtle);
+    color: var(--nk-accent);
+  }
+
+  .pm-paper-wrap {
     display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    padding: 8px;
-    border-bottom: 1px solid #e2e8f0;
-    background: #f8fafc;
+    justify-content: center;
+    min-width: 0;
   }
-  .pm-toolbar button,
-  .pm-slash-menu button {
-    font-size: 0.82rem;
-    padding: 4px 7px;
-    border: 1px solid #cbd5e1;
-    border-radius: 4px;
-    background: #ffffff;
-    color: #0f172a;
-    cursor: pointer;
-  }
-  .pm-toolbar button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .pm-slash-menu {
+
+  .pm-paper,
+  .pm-paper.nk-spotlight {
+    overflow: visible;
+    width: 100%;
+    max-width: 58rem;
+    min-height: 68vh;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px;
-    border-bottom: 1px solid #cbd5e1;
-    background: #eff6ff;
+    flex-direction: column;
   }
-  .pm-notice {
-    padding: 6px 12px;
-    background: #ecfdf5;
-    color: #065f46;
-    font-size: 0.85rem;
+
+  .pm-paper > .pm-paper-body {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    padding: 2.25rem 3.25rem 2.25rem;
+    display: flex;
+    flex-direction: column;
   }
+
+  @media (max-width: 720px) {
+    .pm-paper-body {
+      padding: 1.35rem 1.15rem 1.5rem;
+    }
+  }
+
+  .pm-sheet-header {
+    margin-bottom: 1.15rem;
+  }
+
   .pm-loading {
-    padding: 12px;
-    color: #475569;
-    font-size: 0.9rem;
+    padding: 0.75rem 0;
+    color: var(--nk-text-muted);
+    font-size: 0.88rem;
   }
+
   .pm-host {
-    min-height: 220px;
-    padding: 12px 16px;
+    flex: 1 1 auto;
+    min-height: 18rem;
   }
+
   .pm-host :global(.ProseMirror) {
     outline: none;
-    min-height: 200px;
-    line-height: 1.6;
+    min-height: 18rem;
+    font-size: 0.98rem;
+    line-height: 1.78;
+    color: var(--nk-text);
+    word-break: break-word;
   }
+
+  .pm-host :global(.ProseMirror p) {
+    margin: 0 0 0.75em;
+  }
+
+  .pm-host :global(.ProseMirror h1) {
+    font-size: 1.55rem;
+    font-weight: 700;
+    margin: 1.4em 0 0.55em;
+    color: var(--nk-text);
+  }
+
+  .pm-host :global(.ProseMirror h2) {
+    font-size: 1.28rem;
+    font-weight: 650;
+    margin: 1.25em 0 0.5em;
+    color: var(--nk-text);
+  }
+
+  .pm-host :global(.ProseMirror h3) {
+    font-size: 1.08rem;
+    font-weight: 650;
+    margin: 1.1em 0 0.45em;
+    color: var(--nk-text);
+  }
+
+  .pm-host :global(.ProseMirror blockquote) {
+    margin: 0.85em 0;
+    padding: 0.35rem 0 0.35rem 1rem;
+    border-left: 3px solid var(--nk-accent);
+    color: var(--nk-text-muted);
+    background: var(--nk-surface-subtle);
+    border-radius: 0 var(--nk-radius-sm) var(--nk-radius-sm) 0;
+  }
+
+  .pm-host :global(.ProseMirror pre) {
+    margin: 0.85em 0;
+    padding: 0.85rem 1rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline);
+    overflow-x: auto;
+    font-family: var(--nk-font-mono);
+    font-size: 0.86rem;
+    line-height: 1.55;
+  }
+
+  .pm-host :global(.ProseMirror code) {
+    font-family: var(--nk-font-mono);
+    font-size: 0.88em;
+    padding: 0.1rem 0.35rem;
+    border-radius: 4px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .pm-host :global(.ProseMirror pre code) {
+    padding: 0;
+    background: transparent;
+  }
+
+  .pm-host :global(.ProseMirror hr) {
+    border: none;
+    border-top: 1px solid var(--nk-hairline);
+    margin: 1.25em 0;
+  }
+
+  .pm-host :global(.ProseMirror a) {
+    color: var(--nk-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .pm-host :global(.ProseMirror ul),
+  .pm-host :global(.ProseMirror ol) {
+    margin: 0.5em 0 0.85em;
+    padding-left: 1.5rem;
+  }
+
+  .pm-host :global(.ProseMirror li) {
+    margin-bottom: 0.25rem;
+  }
+
+  .pm-host :global(.ProseMirror ul.pm-task-list) {
+    list-style: none;
+    padding-left: 0.25rem;
+  }
+
   .pm-host :global(table.pm-simple-table) {
     border-collapse: collapse;
-    margin: 8px 0;
+    margin: 0.9em 0;
     width: 100%;
+    font-size: 0.9rem;
   }
+
   .pm-host :global(table.pm-simple-table td) {
-    border: 1px solid #cbd5e1;
-    padding: 6px 8px;
+    border: 1px solid var(--nk-hairline);
+    padding: 0.45rem 0.7rem;
   }
+
   .pm-host :global(.pm-image-block),
   .pm-host :global(.pm-attachment-block) {
-    margin: 8px 0;
-    padding: 8px 10px;
-    border: 1px dashed #94a3b8;
-    border-radius: 6px;
-    background: #f8fafc;
+    margin: 0.85em 0;
+    padding: 0.75rem 0.95rem;
+    border: 1px dashed var(--nk-border);
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
+    font-size: 0.88rem;
+  }
+
+  .pm-host :global(.pm-image-el) {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--nk-radius-sm);
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .pm-slash-hint {
+    margin-top: 1rem;
+    font-size: 0.78rem;
+    color: var(--nk-text-muted);
+    opacity: 0.65;
+    user-select: none;
+  }
+
+  .pm-sheet-footer {
+    margin-top: 1.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--nk-hairline);
   }
 </style>

@@ -9,6 +9,7 @@
   import { onDestroy, tick } from "svelte";
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import { liquidGlass } from "../ui/liquidGlass";
   import { formatDerivedValue, getDerivedError, isRedactedCell } from "./derivedFormat";
   import type {
     FieldDef,
@@ -507,8 +508,9 @@
 
 {#if open && field}
   <div
-    class="nk-formula-modal"
+    class="nk-formula-modal liquid-glass liquid-glass--modal"
     class:is-fullscreen={isFullscreen}
+    use:liquidGlass
     role="dialog"
     aria-modal={isFullscreen ? "true" : undefined}
     aria-label={ft("tables.formula.editor_title")}
@@ -808,15 +810,13 @@
 <style>
   .nk-formula-modal {
     width: 100%;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    border: 2px solid var(--nk-accent, #1d4ed8);
-    border-radius: var(--nk-radius, 8px);
+    color: var(--nk-text);
+    border: 1px solid var(--glass-border, var(--nk-accent));
+    border-radius: var(--nk-radius-xl, 22px);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     margin-bottom: var(--nk-space-md, 1rem);
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
   }
 
   .nk-formula-modal.is-fullscreen {
@@ -824,12 +824,11 @@
     inset: 0;
     z-index: 900;
     width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
     margin: 0;
     border: none;
     border-radius: 0;
-    box-shadow: none;
   }
 
   .nk-formula-header,
@@ -840,8 +839,8 @@
     justify-content: space-between;
     gap: var(--nk-space-sm, 0.5rem);
     padding: var(--nk-space-md, 1rem);
-    border-bottom: 1px solid var(--nk-border, #cbd5e1);
-    background: var(--nk-surface-subtle, #f1f5f9);
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
   }
 
   .nk-formula-footer {
@@ -868,9 +867,9 @@
     padding: 0.15rem 0.5rem;
     border-radius: 999px;
     font-size: 0.82rem;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    border: 1px solid var(--nk-border, #cbd5e1);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-formula-header-actions {
@@ -930,13 +929,13 @@
   .nk-formula-textarea {
     width: 100%;
     padding: 0.6rem 0.75rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
     font-family: var(--nk-font-mono, monospace);
     font-size: 0.92rem;
     line-height: 1.5;
-    color: var(--nk-text, #0f172a);
-    background: var(--nk-surface, #ffffff);
+    color: var(--nk-text);
+    background: var(--nk-surface-subtle);
     resize: vertical;
   }
 
@@ -1009,9 +1008,9 @@
     padding: 0.15rem 0.5rem;
     border-radius: 999px;
     font-size: 0.78rem;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    border: 1px solid var(--nk-border, #cbd5e1);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-formula-pos-pill {
@@ -1074,10 +1073,10 @@
 
   .nk-formula-cat-btn {
     padding: 0.2rem 0.55rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
     border-radius: 999px;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
     font-size: 0.78rem;
     font-family: inherit;
     cursor: pointer;
@@ -1106,15 +1105,15 @@
   }
 
   .nk-formula-fn-card {
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 10px;
     padding: 0.45rem 0.55rem;
-    background: var(--nk-surface, #ffffff);
+    background: var(--nk-surface-subtle);
   }
 
   .nk-formula-fn-card.is-selected {
-    border-color: var(--nk-accent, #1d4ed8);
-    background: var(--nk-surface-subtle, #f1f5f9);
+    border-color: var(--nk-accent);
+    background: var(--nk-accent-soft);
   }
 
   .nk-formula-fn-top {
@@ -1151,10 +1150,10 @@
 
   .nk-formula-btn-inline {
     padding: 0.15rem 0.5rem;
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 8px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text);
     font-size: 0.78rem;
     font-family: inherit;
     cursor: pointer;

@@ -73,14 +73,14 @@
   <div
     class={isAlert
       ? "nk-alert-error nk-view-state nk-view-state--alert nk-fade-slide-in"
-      : "nk-card liquid-glass nk-view-state nk-fade-slide-in"}
+      : "nk-sheet liquid-glass nk-view-state nk-fade-slide-in"}
     role={isAlert ? "alert" : "status"}
     data-testid={`view-state-${state}`}
     use:liquidGlass
   >
     <div class="nk-view-state__inner">
       <span class={`nk-view-state__icon ${state === "loading" ? "is-loading" : ""}`}>
-        <Icon name={iconName} size={20} />
+        <Icon name={iconName} size={18} />
       </span>
       <div class="nk-view-state__body">
         <p class="nk-view-state__msg">{t(messageKey)}</p>
@@ -97,7 +97,7 @@
         data-testid="view-state-retry"
         onclick={onRetry}
       >
-        <Icon name="refresh" size={15} />
+        <Icon name="refresh" size={14} />
         <span>{t("ui.state.retry")}</span>
       </button>
     {/if}
@@ -110,14 +110,14 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
-    padding: 1.15rem 1.25rem;
+    gap: 0.75rem;
+    padding: 0.95rem 1.1rem;
   }
 
   .nk-view-state__inner {
     display: flex;
-    align-items: flex-start;
-    gap: 0.85rem;
+    align-items: center;
+    gap: 0.75rem;
     min-width: 0;
     flex: 1 1 14rem;
   }
@@ -126,8 +126,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.35rem;
-    height: 2.35rem;
+    width: 2rem;
+    height: 2rem;
     border-radius: 9999px;
     background: var(--nk-surface-subtle);
     color: var(--nk-accent);
@@ -135,7 +135,7 @@
   }
 
   .nk-view-state--alert .nk-view-state__icon {
-    background: rgba(248, 113, 113, 0.16);
+    background: rgba(200, 50, 50, 0.12);
     color: var(--nk-danger);
   }
 
@@ -147,17 +147,18 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding-top: 0.18rem;
+    gap: 0.15rem;
   }
 
   .nk-view-state__msg {
     margin: 0;
     font-weight: 500;
+    font-size: 0.9rem;
   }
 
   .nk-view-state__detail {
     margin: 0;
+    font-size: 0.84rem;
   }
 
   .nk-view-state--alert .nk-view-state__detail {

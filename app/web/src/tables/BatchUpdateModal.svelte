@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
+  import { liquidGlass } from "../ui/liquidGlass";
   import type {
     BatchJobPayload,
     FieldDef,
@@ -411,9 +412,10 @@
 <svelte:window onkeydown={handleWindowKeyDown} />
 
 {#if open}
-  <div class="nk-modal-backdrop" role="presentation">
+  <div class="nk-modal-backdrop liquid-glass-scrim" role="presentation">
     <div
-      class="nk-modal"
+      class="nk-modal liquid-glass liquid-glass--modal"
+      use:liquidGlass
       role="dialog"
       aria-modal="true"
       aria-labelledby="nk-batch-modal-title"
@@ -732,20 +734,17 @@
   .nk-modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.45);
     display: grid;
     place-items: center;
-    z-index: 50;
+    z-index: 88;
     padding: var(--nk-space-md, 1rem);
   }
   .nk-modal {
     width: min(50rem, 100%);
     max-height: 85vh;
     overflow-y: auto;
-    background: var(--nk-surface, #ffffff);
-    color: var(--nk-text, #0f172a);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
+    color: var(--nk-text);
+    border-radius: var(--nk-radius-xl, 22px);
     padding: var(--nk-space-lg, 1.5rem);
     display: flex;
     flex-direction: column;

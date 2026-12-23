@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
+  import Icon from "../ui/Icon.svelte";
+  import { uiText } from "./types";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -127,6 +129,7 @@
   let dedupeKey = $state("");
   let allowAutoComplete = $state(false);
   let confirmDuplicate = $state(false);
+  let showAdvanced = $state(false);
   let deliveryFeedbackDrafts = $state<Record<string, string>>({});
   let deliveryHistories = $state<Record<string, AgentDeliveryRecord[]>>({});
   let openHistoryTasks = $state<Record<string, boolean>>({});
@@ -229,6 +232,14 @@
     return translated === key ? st : translated;
   }
 
+  function execBadgeClass(st: string): string {
+    if (st === "completed") return "nk-badge--success";
+    if (st === "blocked" || st === "cancelled") return "nk-badge--danger";
+    if (st === "waiting_approval" || st === "pending_review") return "nk-badge--warn";
+    if (st === "running" || st === "claimed") return "nk-badge--accent";
+    return "nk-badge--muted";
+  }
+
   function deliveryStatusLabel(st: string): string {
     const key = `tasks.dispatch.delivery_status_${st}`;
     const translated = t(key);
@@ -311,7 +322,13 @@
     if (assignables.length > 0) return;
     try {
       const res = await apiRequest<{
-        members: Array<{ subject_uid: string; subject_kind: string; display_name?: string; username?: string; role: string }>;
+        members: Array<{
+          subject_uid: string;
+          subject_kind: string;
+          display_name?: string;
+          username?: string;
+          role: string;
+        }>;
       }>(`/api/v1/projects/${encodeURIComponent(projectUid)}/members`);
       fetchedMembers = res.members.map((m) => ({
         subject_uid: m.subject_uid,
@@ -382,13 +399,21 @@
         const apiErr = e as ApiError;
         if (apiErr.code === "AGENT_MISSING_PERMISSIONS") {
           const missing = extractDetailField<string[]>(apiErr, "missing_categories");
-          submitMissingPerms = Array.isArray(missing) && missing.length > 0 ? missing : [...requiredCategories];
+          submitMissingPerms =
+            Array.isArray(missing) && missing.length > 0 ? missing : [...requiredCategories];
         } else if (apiErr.code === "DUPLICATE_AGENT_TASK") {
           const dups = extractDetailField<DuplicateTaskCandidate[]>(apiErr, "duplicate_tasks");
           submitDuplicates =
             Array.isArray(dups) && dups.length > 0
               ? dups
-              : [{ task_uid: "", title: title.trim() || goal.trim(), status: "todo", execution_state: "waiting_pickup" }];
+              : [
+                  {
+                    task_uid: "",
+                    title: title.trim() || goal.trim(),
+                    status: "todo",
+                    execution_state: "waiting_pickup",
+                  },
+                ];
         }
       }
     } finally {
@@ -403,11 +428,7 @@
     try {
       const updated = await apiRequest<AgentDispatchDetail>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/agent-dispatches/${encodeURIComponent(taskUid)}/remind`,
-        {
-          method: "POST",
-          csrf: true,
-          body: {},
-        },
+        { method: "POST", csrf: true, body: {} },
       );
       dispatches = dispatches.map((d) => (d.task_uid === updated.task_uid ? updated : d));
       infoMsg = t("tasks.dispatch.reminded_ok");
@@ -487,11 +508,7 @@
     try {
       const updated = await apiRequest<AgentDispatchDetail>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/agent-dispatches/${encodeURIComponent(taskUid)}/cancel`,
-        {
-          method: "POST",
-          csrf: true,
-          body: { reason: "" },
-        },
+        { method: "POST", csrf: true, body: { reason: "" } },
       );
       dispatches = dispatches.map((d) => (d.task_uid === updated.task_uid ? updated : d));
       infoMsg = t("tasks.dispatch.cancelled_ok");
@@ -534,11 +551,7 @@
       const action = approve ? "approve" : "return";
       const res = await apiRequest<{ dispatch: AgentDispatchDetail; delivery: AgentDeliveryRecord }>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/agent-dispatches/${encodeURIComponent(taskUid)}/deliveries/${encodeURIComponent(deliveryUid)}/${action}`,
-        {
-          method: "POST",
-          csrf: true,
-          body: { feedback },
-        },
+        { method: "POST", csrf: true, body: { feedback } },
       );
       dispatches = dispatches.map((d) => (d.task_uid === res.dispatch.task_uid ? res.dispatch : d));
       deliveryFeedbackDrafts = { ...deliveryFeedbackDrafts, [taskUid]: "" };
@@ -565,20 +578,19 @@
   });
 </script>
 
-<section class="nk-card" style="margin-bottom: 1rem;" data-testid="agent-dispatch-panel">
-  <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
-    <div>
-      <h2 style="margin: 0 0 0.25rem 0;">{t("tasks.dispatch.title")}</h2>
-      <p class="nk-muted" style="margin: 0;">{t("tasks.dispatch.subtitle")}</p>
-    </div>
+<section class="adp-root" data-testid="agent-dispatch-panel">
+  <div class="adp-intro">
+    <p class="nk-muted" style="margin: 0;">{t("tasks.dispatch.subtitle")}</p>
     <button
       type="button"
-      class="nk-button"
+      class="nk-icon-btn nk-icon-btn--sm"
       disabled={busy}
+      aria-label={t("tasks.dispatch.refresh_btn")}
+      title={t("tasks.dispatch.refresh_btn")}
       data-testid="dispatch-refresh-btn"
       onclick={() => void loadDispatches()}
     >
-      {t("tasks.dispatch.refresh_btn")}
+      <Icon name="refresh" size={15} />
     </button>
   </div>
 
@@ -590,14 +602,14 @@
   {/if}
 
   {#if canWrite}
-    <div style="margin-bottom: 1.25rem;">
-      <h3>{t("tasks.dispatch.form_title")}</h3>
+    <div class="adp-form-card">
+      <h3 class="adp-section-title">{t("tasks.dispatch.form_title")}</h3>
       {#if agentOptions.length === 0}
-        <p class="nk-muted">{t("tasks.dispatch.no_agents")}</p>
+        <p class="nk-muted" style="margin: 0;">{t("tasks.dispatch.no_agents")}</p>
       {:else}
-        <form onsubmit={(e) => void handleSubmit(e)} style="max-width: 42rem;" data-testid="agent-dispatch-form">
-          <div class="nk-row" style="gap: 0.75rem;">
-            <div class="nk-field" style="flex: 1; min-width: 12rem;">
+        <form onsubmit={(e) => void handleSubmit(e)} class="adp-form" data-testid="agent-dispatch-form">
+          <div class="adp-grid-2">
+            <div class="nk-field adp-field-compact">
               <label for="nk-disp-agent">{t("tasks.dispatch.agent_label")}</label>
               <select
                 id="nk-disp-agent"
@@ -616,7 +628,7 @@
                 {/each}
               </select>
             </div>
-            <div class="nk-field" style="flex: 1; min-width: 10rem;">
+            <div class="nk-field adp-field-compact">
               <label for="nk-disp-due">{t("tasks.dispatch.due_label")}</label>
               <input
                 id="nk-disp-due"
@@ -628,117 +640,128 @@
             </div>
           </div>
 
-          <div class="nk-field">
+          <div class="nk-field adp-field-compact">
             <label for="nk-disp-title">{t("tasks.dispatch.title_label")}</label>
             <input
               id="nk-disp-title"
               class="nk-input"
               type="text"
               required
+              placeholder={uiText(locale, "简明描述需要完成的任务", "Brief task title")}
               data-testid="dispatch-title-input"
               bind:value={title}
             />
           </div>
 
-          <div class="nk-field">
+          <div class="nk-field adp-field-compact">
             <label for="nk-disp-goal">{t("tasks.dispatch.goal_label")}</label>
             <textarea
               id="nk-disp-goal"
               class="nk-input"
               rows="2"
               required
+              placeholder={uiText(locale, "说明期望目标与验收标准", "Describe expected outcome and criteria")}
               data-testid="dispatch-goal-input"
               bind:value={goal}
             ></textarea>
           </div>
 
-          <div class="nk-field">
-            <label for="nk-disp-resources">{t("tasks.dispatch.resources_label")}</label>
-            <input
-              id="nk-disp-resources"
-              class="nk-input"
-              type="text"
-              data-testid="dispatch-resources-input"
-              bind:value={allowedResourcesInput}
-            />
-          </div>
+          <!-- Progressive Disclosure for Technical Dispatch Settings -->
+          <div class="adp-adv-wrap">
+            <button
+              type="button"
+              class="adp-adv-toggle"
+              aria-expanded={showAdvanced}
+              data-testid="dispatch-advanced-toggle"
+              onclick={() => (showAdvanced = !showAdvanced)}
+            >
+              <Icon name={showAdvanced ? "chevron-down" : "chevron-right"} size={14} />
+              <span>{uiText(locale, "高级设置（权限、资源范围、交付与防重）", "Advanced options (permissions, resources, dedupe)")}</span>
+            </button>
 
-          <div class="nk-field">
-            <span style="font-weight: 600; font-size: 0.92rem;">
-              {t("tasks.dispatch.categories_label")}
-            </span>
-            <div class="nk-row" style="gap: 0.75rem;">
-              {#each REQUIRED_CATEGORIES as cat (cat)}
-                <label class="nk-row" style="gap: 0.35rem;">
+            {#if showAdvanced}
+              <div class="adp-adv-body">
+                <div class="nk-field adp-field-compact">
+                  <span class="adp-sub-label">{t("tasks.dispatch.categories_label")}</span>
+                  <div class="adp-cat-row">
+                    {#each REQUIRED_CATEGORIES as cat (cat)}
+                      <label class="adp-cat-chip">
+                        <input
+                          type="checkbox"
+                          checked={requiredCategories.includes(cat)}
+                          data-testid={`dispatch-cat-${cat}`}
+                          onchange={() => toggleCategory(cat)}
+                        />
+                        <span>{categoryLabel(cat)}</span>
+                      </label>
+                    {/each}
+                  </div>
+                </div>
+
+                <div class="nk-field adp-field-compact">
+                  <label for="nk-disp-resources">{t("tasks.dispatch.resources_label")}</label>
+                  <input
+                    id="nk-disp-resources"
+                    class="nk-input"
+                    type="text"
+                    data-testid="dispatch-resources-input"
+                    bind:value={allowedResourcesInput}
+                  />
+                </div>
+
+                <div class="nk-field adp-field-compact">
+                  <label for="nk-disp-delivery">{t("tasks.dispatch.delivery_label")}</label>
+                  <input
+                    id="nk-disp-delivery"
+                    class="nk-input"
+                    type="text"
+                    data-testid="dispatch-delivery-input"
+                    bind:value={deliveryRequirements}
+                  />
+                </div>
+
+                <div class="nk-field adp-field-compact">
+                  <label for="nk-disp-dedupe">{t("tasks.dispatch.dedupe_label")}</label>
+                  <input
+                    id="nk-disp-dedupe"
+                    class="nk-input"
+                    type="text"
+                    data-testid="dispatch-dedupe-input"
+                    bind:value={dedupeKey}
+                  />
+                </div>
+
+                <label class="adp-check-row">
                   <input
                     type="checkbox"
-                    checked={requiredCategories.includes(cat)}
-                    data-testid={`dispatch-cat-${cat}`}
-                    onchange={() => toggleCategory(cat)}
+                    data-testid="dispatch-allow-auto-complete"
+                    bind:checked={allowAutoComplete}
                   />
-                  <span>{categoryLabel(cat)}</span>
+                  <span>{t("tasks.dispatch.delivery_auto_complete")}</span>
                 </label>
-              {/each}
-            </div>
-          </div>
-
-          <div class="nk-field">
-            <label for="nk-disp-delivery">{t("tasks.dispatch.delivery_label")}</label>
-            <input
-              id="nk-disp-delivery"
-              class="nk-input"
-              type="text"
-              data-testid="dispatch-delivery-input"
-              bind:value={deliveryRequirements}
-            />
-          </div>
-
-          <div class="nk-field">
-            <label for="nk-disp-dedupe">{t("tasks.dispatch.dedupe_label")}</label>
-            <input
-              id="nk-disp-dedupe"
-              class="nk-input"
-              type="text"
-              data-testid="dispatch-dedupe-input"
-              bind:value={dedupeKey}
-            />
-          </div>
-
-          <div class="nk-field">
-            <label class="nk-row" style="gap: 0.4rem;">
-              <input
-                type="checkbox"
-                data-testid="dispatch-allow-auto-complete"
-                bind:checked={allowAutoComplete}
-              />
-              <span>{t("tasks.dispatch.delivery_auto_complete")}</span>
-            </label>
+              </div>
+            {/if}
           </div>
 
           {#if preflight || activeMissingPerms.length > 0 || activeDuplicates.length > 0}
-            <div
-              class="nk-card"
-              style="background: var(--nk-surface-subtle); padding: 0.75rem; margin-bottom: 0.75rem;"
-              data-testid="dispatch-preflight-result"
-            >
-              <h4 style="margin: 0 0 0.5rem 0;">{t("tasks.dispatch.preflight_title")}</h4>
+            <div class="adp-preflight-box" data-testid="dispatch-preflight-result">
+              <strong class="adp-sub-label">{t("tasks.dispatch.preflight_title")}</strong>
 
               {#if activeMissingPerms.length > 0}
-                <div class="nk-alert-error" role="status" data-testid="dispatch-missing-perms">
+                <div class="nk-alert-error adp-mini-alert" role="status" data-testid="dispatch-missing-perms">
                   <strong>{t("tasks.dispatch.perms_missing")}</strong>
                   <span> {activeMissingPerms.join(", ")}</span>
                 </div>
               {:else if preflight}
-                <div class="nk-alert-success" role="status">
+                <div class="nk-alert-success adp-mini-alert" role="status">
                   {t("tasks.dispatch.perms_ok")}
                 </div>
               {/if}
 
               {#if preflight}
                 <div
-                  class={preflight.offline_warning ? "nk-alert-error" : "nk-alert-success"}
+                  class={`${preflight.offline_warning ? "nk-alert-error" : "nk-alert-success"} adp-mini-alert`}
                   role="status"
-                  style="margin-bottom: 0.5rem;"
                   data-testid="dispatch-online-status"
                 >
                   {#if preflight.offline_warning}
@@ -754,15 +777,12 @@
               {/if}
 
               {#if activeDuplicates.length > 0}
-                <div class="nk-alert-error" role="status" data-testid="dispatch-duplicate-warning">
+                <div class="nk-alert-error adp-mini-alert" role="status" data-testid="dispatch-duplicate-warning">
                   <strong>{t("tasks.dispatch.duplicate_title")}</strong>
-                  <ul style="margin: 0.35rem 0 0.5rem 1.2rem; padding: 0;">
+                  <ul class="adp-dup-list">
                     {#each activeDuplicates as dup, idx (`${dup.task_uid}-${idx}`)}
                       <li>
                         {dup.title}
-                        {#if dup.task_uid}
-                          ({dup.task_uid})
-                        {/if}
                         · {baseStatusLabel(dup.status)}
                         {#if dup.execution_state}
                           · {execStatusLabel(dup.execution_state)}
@@ -770,7 +790,7 @@
                       </li>
                     {/each}
                   </ul>
-                  <label class="nk-row" style="gap: 0.35rem;">
+                  <label class="adp-check-row">
                     <input
                       type="checkbox"
                       data-testid="dispatch-confirm-duplicate"
@@ -783,10 +803,10 @@
             </div>
           {/if}
 
-          <div class="nk-row" style="gap: 0.5rem;">
+          <div class="adp-form-actions">
             <button
               type="button"
-              class="nk-button"
+              class="nk-btn-ghost"
               disabled={busy || !selectedAgentUid}
               data-testid="dispatch-preflight-btn"
               onclick={() => void runPreflight()}
@@ -799,6 +819,7 @@
               disabled={busy || !selectedAgentUid || !goal.trim()}
               data-testid="dispatch-submit-btn"
             >
+              <Icon name="send" size={14} />
               {t("tasks.dispatch.submit_btn")}
             </button>
           </div>
@@ -807,84 +828,90 @@
     </div>
   {/if}
 
-  <div>
-    <h3>{t("tasks.dispatch.list_title")}</h3>
+  <div class="adp-list-section">
+    <h3 class="adp-section-title">
+      {t("tasks.dispatch.list_title")}
+      {#if dispatches.length > 0}
+        <span class="nk-badge nk-badge--muted">{dispatches.length}</span>
+      {/if}
+    </h3>
+
     {#if dispatches.length === 0}
-      <p class="nk-muted">{t("tasks.dispatch.list_empty")}</p>
+      <div class="nk-empty-state" style="padding: 1.75rem 1rem;">
+        <Icon name="cpu" size={22} />
+        <p class="nk-empty-state-desc">{t("tasks.dispatch.list_empty")}</p>
+      </div>
     {:else}
       <ul class="nk-list" data-testid="agent-dispatch-list">
         {#each dispatches as d (d.task_uid)}
-          <li
-            class="nk-list-item"
-            style="flex-direction: column; align-items: stretch; gap: 0.45rem;"
-            data-testid={`dispatch-row-${d.task_uid}`}
-          >
-            <div class="nk-row" style="justify-content: space-between;">
-              <div>
+          <li class="nk-list-item adp-dispatch-card" data-testid={`dispatch-row-${d.task_uid}`}>
+            <div class="adp-card-head">
+              <div class="adp-card-title-wrap">
                 <strong>{d.title}</strong>
-                <span class="nk-muted"> · {d.agent_name} ({d.task_uid})</span>
+                <span class="nk-muted adp-agent-tag">
+                  <Icon name="cpu" size={12} />
+                  {d.agent_name}
+                </span>
               </div>
-              <div class="nk-row" style="gap: 0.4rem;">
+              <div class="adp-badges">
                 <span
-                  style="display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.85em; background: var(--nk-surface-subtle); color: var(--nk-text); border: 1px solid var(--nk-border);"
+                  class="nk-badge nk-badge--muted"
                   data-testid={`dispatch-base-status-${d.task_uid}`}
                   data-base-status={d.task_status}
                 >
-                  {t("tasks.dispatch.base_status_label")}: {baseStatusLabel(d.task_status)}
+                  {baseStatusLabel(d.task_status)}
                 </span>
                 <span
-                  style="display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.85em; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"
+                  class={`nk-badge ${execBadgeClass(d.execution_state)}`}
                   data-testid={`dispatch-exec-status-${d.task_uid}`}
                   data-exec-status={d.execution_state}
                 >
-                  {t("tasks.dispatch.exec_status_label")}: {execStatusLabel(d.execution_state)}
+                  {execStatusLabel(d.execution_state)}
                 </span>
               </div>
             </div>
 
-            <div class="nk-muted" style="font-size: 0.9rem;">
-              <div>{t("tasks.dispatch.goal_label")}: {d.goal}</div>
-              <div
-                class="nk-row"
-                style="gap: 0.5rem; margin: 0.25rem 0;"
-                data-testid={`dispatch-progress-${d.task_uid}`}
-              >
-                <span>{t("tasks.dispatch.progress_label")}: {d.progress_percent ?? 0}%</span>
+            <div class="adp-card-meta">
+              <div class="adp-goal-text">{d.goal}</div>
+
+              <div class="adp-progress-row" data-testid={`dispatch-progress-${d.task_uid}`}>
+                <span class="nk-muted">{t("tasks.dispatch.progress_label")} {d.progress_percent ?? 0}%</span>
                 <progress
+                  class="adp-progress-bar"
                   max="100"
                   value={d.progress_percent ?? 0}
                   aria-label={t("tasks.dispatch.progress_label")}
-                  style="width: 10rem; height: 0.7rem;"
                 ></progress>
               </div>
+
               {#if d.last_progress_summary}
-                <div data-testid={`dispatch-summary-${d.task_uid}`}>
+                <div class="nk-muted" data-testid={`dispatch-summary-${d.task_uid}`}>
                   {t("tasks.dispatch.summary_label")}: {d.last_progress_summary}
                 </div>
               {/if}
-              {#if d.delivery_requirements}
-                <div>{t("tasks.dispatch.delivery_label")}: {d.delivery_requirements}</div>
+
+              {#if d.remind_count > 0 || d.lease_generation > 0}
+                <div class="adp-subtle-tech">
+                  <span>
+                    {t("tasks.dispatch.remind_count_label")}:
+                    <strong data-testid={`dispatch-remind-count-${d.task_uid}`}>{d.remind_count}</strong>
+                  </span>
+                  {#if d.lease_generation > 0}
+                    <span>· {t("tasks.dispatch.lease_label")} #{d.lease_generation}</span>
+                  {/if}
+                  {#if d.lease_expires_at_ms}
+                    <span>· {formatTs(d.lease_expires_at_ms)}</span>
+                  {/if}
+                </div>
+              {:else}
+                <span class="nk-sr-only" data-testid={`dispatch-remind-count-${d.task_uid}`}>{d.remind_count}</span>
               {/if}
-              {#if d.allowed_resources.length > 0}
-                <div>{t("tasks.dispatch.resources_label")}: {d.allowed_resources.join(", ")}</div>
-              {/if}
-              <div>
-                {t("tasks.dispatch.remind_count_label")}:
-                <strong data-testid={`dispatch-remind-count-${d.task_uid}`}>{d.remind_count}</strong>
-                {#if d.lease_generation > 0}
-                  · {t("tasks.dispatch.lease_label")}: {d.lease_generation}
-                {/if}
-                {#if d.lease_expires_at_ms}
-                  · {t("tasks.dispatch.lease_expires")}: {formatTs(d.lease_expires_at_ms)}
-                {/if}
-              </div>
             </div>
 
             {#if d.execution_state === "blocked"}
               <div
-                class="nk-alert-error"
+                class="nk-alert-error adp-mini-alert"
                 role="status"
-                style="margin-bottom: 0; padding: 0.5rem 0.75rem;"
                 data-testid={`dispatch-blocked-reason-${d.task_uid}`}
               >
                 <div>
@@ -901,21 +928,15 @@
             {/if}
 
             {#if d.execution_state === "waiting_approval"}
-              <div
-                class="nk-row"
-                style="justify-content: space-between; padding: 0.5rem 0.75rem; border-radius: var(--nk-radius); background: var(--nk-surface-subtle); border: 1px solid var(--nk-border);"
-              >
-                <span data-testid={`dispatch-approval-badge-${d.task_uid}`}>
-                  <strong>{t("tasks.dispatch.waiting_approval_label")}</strong>
-                  {#if d.pending_approval_uid}
-                    · <code>{d.pending_approval_uid}</code>
-                  {/if}
+              <div class="adp-subbox">
+                <span class="adp-sub-label" data-testid={`dispatch-approval-badge-${d.task_uid}`}>
+                  {t("tasks.dispatch.waiting_approval_label")}
                 </span>
                 {#if canWrite && d.pending_approval_uid}
-                  <div class="nk-row" style="gap: 0.4rem;">
+                  <div class="nk-row">
                     <button
                       type="button"
-                      class="nk-button nk-button-primary"
+                      class="nk-button nk-button-primary adp-sm-btn"
                       disabled={busy}
                       data-testid={`dispatch-approve-write-${d.task_uid}`}
                       onclick={() =>
@@ -926,7 +947,7 @@
                     </button>
                     <button
                       type="button"
-                      class="nk-button nk-button-danger"
+                      class="nk-button nk-button-danger adp-sm-btn"
                       disabled={busy}
                       data-testid={`dispatch-reject-write-${d.task_uid}`}
                       onclick={() =>
@@ -942,58 +963,47 @@
 
             {#if d.latest_delivery}
               {@const ld = d.latest_delivery}
-              <div
-                style="padding: 0.6rem 0.75rem; border-radius: var(--nk-radius); background: var(--nk-surface-subtle); border: 1px solid var(--nk-border); display: flex; flex-direction: column; gap: 0.4rem;"
-                data-testid={`dispatch-latest-delivery-${d.task_uid}`}
-              >
-                <div class="nk-row" style="justify-content: space-between;">
+              <div class="adp-subbox adp-delivery-box" data-testid={`dispatch-latest-delivery-${d.task_uid}`}>
+                <div class="adp-card-head">
                   <div>
                     <strong>{t("tasks.dispatch.delivery_latest_title")}</strong>
-                    <span class="nk-muted">
-                      · {`v${ld.revision_no}`} · {ld.channel} · {deliveryStatusLabel(ld.status)}
-                    </span>
+                    <span class="nk-muted"> · v{ld.revision_no} · {deliveryStatusLabel(ld.status)}</span>
                   </div>
-                  <div class="nk-row" style="gap: 0.35rem;">
-                    <span
-                      style={ld.verification_passed
-                        ? "display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"
-                        : "display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: var(--nk-danger-bg); color: var(--nk-danger); border: 1px solid #fecaca;"}
-                    >
+                  <div class="adp-badges">
+                    <span class={`nk-badge ${ld.verification_passed ? "nk-badge--success" : "nk-badge--danger"}`}>
                       {ld.verification_passed
                         ? t("mine.deliveries.verified_badge")
                         : t("mine.deliveries.unverified_badge")}
                     </span>
                     {#if ld.reviewer_takeover}
-                      <span
-                        style="display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
-                      >
+                      <span class="nk-badge nk-badge--warn">
                         {t("mine.deliveries.takeover_badge")}
                       </span>
                     {/if}
                   </div>
                 </div>
-                <div class="nk-muted" style="font-size: 0.9rem;">{ld.change_summary}</div>
+                <div class="nk-muted">{ld.change_summary}</div>
                 {#if ld.deliverable_links.length > 0}
-                  <div class="nk-muted" style="font-size: 0.85rem;">
+                  <div class="nk-muted" style="font-size: 0.8rem;">
                     {t("mine.deliveries.links_label")}:
                     {ld.deliverable_links.map((x) => `${x.label || x.resource_uid} (${x.resource_type})`).join(", ")}
                   </div>
                 {/if}
                 {#if ld.review_feedback}
-                  <div class="nk-muted" style="font-size: 0.88rem;">
+                  <div class="nk-muted" style="font-size: 0.82rem;">
                     <strong>{t("tasks.dispatch.delivery_feedback_label")}:</strong>
                     <span> {ld.review_feedback}</span>
                   </div>
                 {/if}
                 {#if canWrite && d.execution_state === "pending_review" && ld.status === "pending_review"}
-                  <div class="nk-row" style="gap: 0.45rem; align-items: center;">
+                  <div class="nk-row" style="gap: 0.4rem;">
                     <label class="nk-sr-only" for={`disp-del-fb-${d.task_uid}`}>
                       {t("mine.deliveries.feedback_label")}
                     </label>
                     <input
                       id={`disp-del-fb-${d.task_uid}`}
                       class="nk-input"
-                      style="flex: 1; min-width: 10rem;"
+                      style="flex: 1; min-width: 9rem;"
                       type="text"
                       placeholder={t("mine.deliveries.feedback_placeholder")}
                       data-testid={`dispatch-delivery-feedback-${d.task_uid}`}
@@ -1001,7 +1011,7 @@
                     />
                     <button
                       type="button"
-                      class="nk-button nk-button-primary"
+                      class="nk-button nk-button-primary adp-sm-btn"
                       disabled={busy}
                       data-testid={`dispatch-delivery-approve-${d.task_uid}`}
                       onclick={() => void handleDecideDelivery(d.task_uid, ld.delivery_uid, true)}
@@ -1010,7 +1020,7 @@
                     </button>
                     <button
                       type="button"
-                      class="nk-button nk-button-danger"
+                      class="nk-button nk-button-danger adp-sm-btn"
                       disabled={busy}
                       data-testid={`dispatch-delivery-return-${d.task_uid}`}
                       onclick={() => void handleDecideDelivery(d.task_uid, ld.delivery_uid, false)}
@@ -1026,10 +1036,11 @@
               <div>
                 <button
                   type="button"
-                  class="nk-button"
+                  class="nk-btn-ghost adp-sm-btn"
                   data-testid={`dispatch-delivery-history-btn-${d.task_uid}`}
                   onclick={() => void toggleDeliveryHistory(d.task_uid)}
                 >
+                  <Icon name="history" size={13} />
                   {openHistoryTasks[d.task_uid]
                     ? t("tasks.dispatch.delivery_history_hide")
                     : t("tasks.dispatch.delivery_history_btn")}
@@ -1039,19 +1050,18 @@
                 </button>
                 {#if openHistoryTasks[d.task_uid]}
                   {@const hist = deliveryHistories[d.task_uid] ?? []}
-                  <div style="margin-top: 0.45rem;" data-testid={`dispatch-delivery-history-${d.task_uid}`}>
+                  <div style="margin-top: 0.4rem;" data-testid={`dispatch-delivery-history-${d.task_uid}`}>
                     {#if hist.length === 0}
                       <p class="nk-muted">{t("tasks.dispatch.delivery_history_empty")}</p>
                     {:else}
                       <ul class="nk-list">
                         {#each hist as rev (rev.delivery_uid)}
                           <li
-                            class="nk-list-item"
-                            style="flex-direction: column; align-items: stretch; gap: 0.25rem;"
+                            class="nk-list-item adp-rev-item"
                             data-testid={`dispatch-delivery-rev-${rev.delivery_uid}`}
                           >
                             <div>
-                              <strong>{`v${rev.revision_no}`}</strong>
+                              <strong>v{rev.revision_no}</strong>
                               <span class="nk-muted">
                                 · {rev.channel} · {deliveryStatusLabel(rev.status)} ·
                                 {rev.verification_passed
@@ -1059,9 +1069,9 @@
                                   : t("mine.deliveries.unverified_badge")}
                               </span>
                             </div>
-                            <div class="nk-muted" style="font-size: 0.88rem;">{rev.change_summary}</div>
+                            <div class="nk-muted" style="font-size: 0.82rem;">{rev.change_summary}</div>
                             {#if rev.review_feedback}
-                              <div class="nk-muted" style="font-size: 0.85rem;">
+                              <div class="nk-muted" style="font-size: 0.8rem;">
                                 <strong>{t("tasks.dispatch.delivery_feedback_label")}:</strong>
                                 <span> {rev.review_feedback}</span>
                               </div>
@@ -1076,11 +1086,11 @@
             {/if}
 
             {#if canWrite && !d.is_cancelled && !["completed", "cancelled", "reassigned"].includes(d.execution_state)}
-              <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+              <div class="adp-card-actions">
                 {#if d.execution_state === "waiting_pickup"}
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-button adp-sm-btn"
                     disabled={busy}
                     data-testid={`dispatch-remind-${d.task_uid}`}
                     onclick={() => void handleRemind(d.task_uid)}
@@ -1094,8 +1104,7 @@
                   </label>
                   <select
                     id={`reassign-${d.task_uid}`}
-                    class="nk-input"
-                    style="width: auto;"
+                    class="nk-input adp-reassign-select"
                     data-testid={`dispatch-reassign-select-${d.task_uid}`}
                     bind:value={reassignDrafts[d.task_uid]}
                   >
@@ -1105,7 +1114,7 @@
                   </select>
                   <button
                     type="button"
-                    class="nk-button"
+                    class="nk-button adp-sm-btn"
                     disabled={busy || !reassignDrafts[d.task_uid]}
                     data-testid={`dispatch-reassign-btn-${d.task_uid}`}
                     onclick={() => void handleReassign(d.task_uid)}
@@ -1115,7 +1124,7 @@
                 {/if}
                 <button
                   type="button"
-                  class="nk-button nk-button-danger"
+                  class="nk-btn-ghost adp-sm-btn adp-danger-ghost"
                   disabled={busy}
                   data-testid={`dispatch-cancel-btn-${d.task_uid}`}
                   onclick={() => void handleCancelDispatch(d.task_uid)}
@@ -1130,3 +1139,279 @@
     {/if}
   </div>
 </section>
+
+<style>
+  .adp-root {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .adp-intro {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .adp-form-card {
+    padding: 0.9rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .adp-section-title {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--nk-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .adp-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .adp-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .adp-field-compact {
+    margin-bottom: 0;
+  }
+
+  .adp-adv-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .adp-adv-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    align-self: flex-start;
+    border: none;
+    background: transparent;
+    color: var(--nk-text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.2rem 0.35rem;
+    border-radius: var(--nk-radius-sm);
+    cursor: pointer;
+  }
+
+  .adp-adv-toggle:hover {
+    background: var(--nk-surface-hover);
+    color: var(--nk-text);
+  }
+
+  .adp-adv-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.7rem;
+    border-radius: var(--nk-radius);
+    background: transparent;
+    border: 1px solid var(--nk-hairline);
+  }
+
+  .adp-sub-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--nk-text);
+  }
+
+  .adp-cat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .adp-cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: var(--nk-radius-pill);
+    background: var(--nk-surface-subtle);
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .adp-check-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+
+  .adp-preflight-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.7rem;
+    border-radius: var(--nk-radius);
+    background: transparent;
+    border: 1px solid var(--nk-hairline);
+  }
+
+  .adp-mini-alert {
+    margin-bottom: 0;
+    padding: 0.48rem 0.68rem;
+    font-size: 0.82rem;
+  }
+
+  .adp-dup-list {
+    margin: 0.3rem 0 0.45rem 1.1rem;
+    padding: 0;
+  }
+
+  .adp-form-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    padding-top: 0.25rem;
+  }
+
+  .adp-list-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .adp-dispatch-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .adp-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+
+  .adp-card-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .adp-agent-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    font-size: 0.78rem;
+  }
+
+  .adp-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .adp-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.84rem;
+  }
+
+  .adp-goal-text {
+    color: var(--nk-text-muted);
+    line-height: 1.45;
+  }
+
+  .adp-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .adp-progress-bar {
+    width: 8rem;
+    height: 0.45rem;
+    accent-color: var(--nk-accent);
+  }
+
+  .adp-subtle-tech {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    color: var(--nk-text-muted);
+  }
+
+  .adp-subbox {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline);
+  }
+
+  .adp-delivery-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .adp-rev-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2rem;
+  }
+
+  .adp-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid var(--nk-hairline);
+  }
+
+  .adp-reassign-select {
+    width: auto;
+    padding: 0.26rem 0.55rem;
+    font-size: 0.8rem;
+  }
+
+  .adp-sm-btn {
+    padding: 0.28rem 0.6rem;
+    font-size: 0.79rem;
+  }
+
+  .adp-danger-ghost {
+    color: var(--nk-danger);
+    margin-left: auto;
+  }
+
+  @media (max-width: 480px) {
+    .adp-grid-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

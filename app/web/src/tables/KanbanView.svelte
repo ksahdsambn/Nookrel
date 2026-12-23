@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { apiRequest, type ApiError } from "../api/client";
+  import { spotlight } from "../ui/liquidGlass";
   import type {
     FieldDef,
     FilterGroup,
@@ -344,8 +345,9 @@
       {#each board.columns as col (col.key)}
         {@const label = columnLabel(col)}
         <div
-          class="nk-kanban-col"
+          class="nk-kanban-col nk-spotlight"
           class:is-drag-over={dragOverColKey === col.key}
+          use:spotlight
           role="region"
           aria-label={label}
           data-testid={`kanban-col-${col.key}`}
@@ -449,15 +451,15 @@
     align-items: flex-start;
   }
   .nk-kanban-col {
-    flex: 0 0 17.5rem;
-    min-height: 11rem;
-    background: var(--nk-surface-subtle, #f1f5f9);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    padding: var(--nk-space-sm, 0.5rem);
+    flex: 0 0 18.5rem;
+    min-height: 12rem;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--glass-border, var(--nk-hairline));
+    border-radius: var(--nk-radius-lg, 18px);
+    padding: 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: var(--nk-space-sm, 0.5rem);
+    gap: 0.55rem;
   }
   .nk-kanban-col.is-drag-over {
     border-color: var(--nk-accent, #1d4ed8);
@@ -498,13 +500,18 @@
     font-size: 0.85rem;
   }
   .nk-kanban-card {
-    background: var(--nk-surface, #ffffff);
-    border: 1px solid var(--nk-border, #cbd5e1);
-    border-radius: var(--nk-radius, 8px);
-    padding: var(--nk-space-sm, 0.5rem);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 12px;
+    padding: 0.6rem 0.65rem;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .nk-kanban-card:hover {
+    background: var(--nk-surface-hover);
+    border-color: var(--nk-border);
   }
   .nk-kanban-card.is-draggable {
     cursor: grab;
