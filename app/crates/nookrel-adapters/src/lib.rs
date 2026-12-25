@@ -119,41 +119,42 @@ pub fn compress_zstd(input: &[u8], level: i32) -> Result<Vec<u8>, ContractError>
 pub fn adapter_inventory() -> &'static [&'static str] {
     let _ = (
         core::any::type_name::<argon2::Argon2<'static>>(),
-        core::any::type_name::<aws_lc_rs::digest::Digest>(),
         core::any::type_name::<calamine::Data>(),
         core::any::type_name::<csv::ReaderBuilder>(),
+        core::any::type_name::<flate2::Compression>(),
         core::any::type_name::<quick_xml::encoding::EncodingError>(),
         core::any::type_name::<reqwest::ClientBuilder>(),
         core::any::type_name::<ring::rsa::KeyPair>(),
-        core::any::type_name::<rmcp::transport::streamable_http_server::StreamableHttpServerConfig>(
-        ),
         core::any::type_name::<rust_xlsxwriter::Workbook>(),
         core::any::type_name::<rustls::ClientConfig>(),
+        core::any::type_name::<subsetter::GlyphRemapper>(),
         core::any::type_name::<fn(&mut dyn std::io::BufRead)>(),
         core::any::type_name::<tokio::runtime::Runtime>(),
         core::any::type_name::<tracing::Span>(),
         core::any::type_name::<tracing_subscriber::EnvFilter>(),
+        core::any::type_name::<ttf_parser::GlyphId>(),
         core::any::type_name::<zip::CompressionMethod>(),
         blake3_hex(b""),
     );
     let _ = rustls_pemfile::certs;
     &[
         "argon2",
-        "aws-lc-rs",
         "calamine",
         "csv",
+        "flate2",
         "getrandom",
         "quick-xml",
         "reqwest",
         "ring",
-        "rmcp",
         "rusqlite",
         "rust_xlsxwriter",
         "rustls",
         "rustls-pemfile",
+        "subsetter",
         "tokio",
         "tracing",
         "tracing-subscriber",
+        "ttf-parser",
         "zip",
         "zstd",
     ]
@@ -166,6 +167,6 @@ mod tests {
     #[test]
     fn sqlite_version_is_3_55_or_newer() {
         assert!(sqlite_version().starts_with("3."));
-        assert_eq!(adapter_inventory().len(), 18);
+        assert_eq!(adapter_inventory().len(), 19);
     }
 }

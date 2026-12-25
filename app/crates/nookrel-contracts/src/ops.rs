@@ -3,9 +3,8 @@
 //! Ring, Multi-Dimensional Security Audit Query, and Degraded-Compute Protection.
 
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpLatencyMetricsDto {
     pub p50: f64,
     pub p95: f64,
@@ -13,7 +12,7 @@ pub struct HttpLatencyMetricsDto {
     pub sample_count: usize,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ErrorRateMetricsDto {
     pub total_requests: u64,
     pub error_5xx_count: u64,
@@ -21,13 +20,13 @@ pub struct ErrorRateMetricsDto {
     pub rate_pct: f64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SaveConflictsMetricsDto {
     pub count: u64,
     pub last_conflict_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QueueBacklogMetricsDto {
     pub pending_count: i64,
     pub running_count: i64,
@@ -35,7 +34,7 @@ pub struct QueueBacklogMetricsDto {
     pub oldest_pending_age_secs: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelUsageMetricsDto {
     pub total_cost_cents: i64,
     pub call_count: i64,
@@ -43,14 +42,14 @@ pub struct ModelUsageMetricsDto {
     pub last_failure_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ProcessMemoryMetricsDto {
     pub rss_bytes: u64,
     pub rss_mib: f64,
     pub cgroup_limit_bytes: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SqliteLockWaitsMetricsDto {
     pub busy_wait_count: u64,
     pub max_wait_ms: u64,
@@ -58,7 +57,7 @@ pub struct SqliteLockWaitsMetricsDto {
     pub wal_size_mib: f64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StorageBreakdownMetricsDto {
     pub main_db_bytes: u64,
     pub wal_logs_bytes: u64,
@@ -77,14 +76,14 @@ pub struct StorageBreakdownMetricsDto {
     pub heavy_jobs_paused: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RenderDurationMetricsDto {
     pub last_ms: f64,
     pub p95_ms: f64,
     pub count: usize,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BackupFreshnessMetricsDto {
     pub latest_published_id: Option<String>,
     pub latest_published_at_ms: Option<i64>,
@@ -94,7 +93,7 @@ pub struct BackupFreshnessMetricsDto {
     pub healthy: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DegradedComputeStateDto {
     pub active: bool,
     pub reason: Option<String>,
@@ -113,7 +112,7 @@ impl Default for DegradedComputeStateDto {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeAlertDto {
     pub id: String,
     pub code: String,
@@ -126,7 +125,7 @@ pub struct RuntimeAlertDto {
     pub acknowledged: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuntimeStatusResponseDto {
     pub http_latency_ms: HttpLatencyMetricsDto,
     pub error_rate: ErrorRateMetricsDto,
@@ -143,21 +142,21 @@ pub struct RuntimeStatusResponseDto {
     pub collected_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SetDegradedModeRequest {
     pub active: bool,
     #[serde(default)]
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SimulateAnomalyRequest {
     pub kind: String,
     #[serde(default)]
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SimulateAnomalyResponseDto {
     pub ok: bool,
     pub kind: String,
@@ -166,7 +165,7 @@ pub struct SimulateAnomalyResponseDto {
     pub log_seq: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SanitizedLogItemDto {
     pub seq: u64,
     pub timestamp_ms: i64,
@@ -182,13 +181,13 @@ pub struct SanitizedLogItemDto {
     pub sanitized: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SanitizedLogsResponseDto {
     pub items: Vec<SanitizedLogItemDto>,
     pub total: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditQueryItemDto {
     pub id: i64,
     pub action: String,
@@ -203,7 +202,7 @@ pub struct AuditQueryItemDto {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditQueryResponseDto {
     pub items: Vec<AuditQueryItemDto>,
     pub next_cursor: Option<i64>,

@@ -1562,33 +1562,52 @@ impl ProjectExportService {
             })
             .await??;
 
-        // 2. Read original file blobs from FileStore; report missing/unreadable blobs explicitly!
-        let mut missing_items = Vec::new();
-        let mut file_checksums = Vec::new();
-        for job in disk_jobs {
-            match validate_safe_rel_path(&job.rel_path) {
-                Ok(safe_rel) => {
-                    let full_path = file_root.join(safe_rel);
-                    match fs::read(&full_path) {
-                        Ok(bytes) => {
-                            let actual_sha = sha256_hex(&bytes);
-                            if actual_sha != job.expected_sha256 {
-                                missing_items.push(MissingItemRecord {
-                                    resource_type: "file_blob".to_owned(),
-                                    resource_uid: job.file_uid,
-                                    version_no: Some(job.version_no),
-                                    reason: format!(
-                                        "blob checksum mismatch on disk (expected {}, got {})",
-                                        job.expected_sha256, actual_sha
-                                    ),
-                                });
-                            } else {
-                                if let Some(f) = bundle.files.get_mut(job.file_idx)
-                                    && let Some(v) = f.versions.get_mut(job.ver_idx)
-                                {
-                                    v.content_b64 = Some(encode_base64(&bytes));
+        // 2 & 3. Read original file blobs, serialize JSON, Zstd-compress, and write package atomically
+        // on `spawn_blocking` so Tokio worker threads never block on disk I/O or Zstd compression!
+        let exports_dir = self.exports_dir.clone();
+        let actor_for_meta = actor.clone();
+        let (meta, final_path) = tokio::task::spawn_blocking(
+            move || -> Result<(ProjectExportMeta, PathBuf), ProjectExportError> {
+                let mut missing_items = Vec::new();
+                let mut file_checksums = Vec::new();
+                for job in disk_jobs {
+                    match validate_safe_rel_path(&job.rel_path) {
+                        Ok(safe_rel) => {
+                            let full_path = file_root.join(safe_rel);
+                            match fs::read(&full_path) {
+                                Ok(bytes) => {
+                                    let actual_sha = sha256_hex(&bytes);
+                                    if actual_sha != job.expected_sha256 {
+                                        missing_items.push(MissingItemRecord {
+                                            resource_type: "file_blob".to_owned(),
+                                            resource_uid: job.file_uid,
+                                            version_no: Some(job.version_no),
+                                            reason: format!(
+                                                "blob checksum mismatch on disk (expected {}, got {})",
+                                                job.expected_sha256, actual_sha
+                                            ),
+                                        });
+                                    } else {
+                                        if let Some(f) = bundle.files.get_mut(job.file_idx)
+                                            && let Some(v) = f.versions.get_mut(job.ver_idx)
+                                        {
+                                            v.content_b64 = Some(encode_base64(&bytes));
+                                        }
+                                        file_checksums.push((
+                                            job.file_uid,
+                                            job.version_no,
+                                            actual_sha,
+                                        ));
+                                    }
                                 }
-                                file_checksums.push((job.file_uid, job.version_no, actual_sha));
+                                Err(e) => {
+                                    missing_items.push(MissingItemRecord {
+                                        resource_type: "file_blob".to_owned(),
+                                        resource_uid: job.file_uid,
+                                        version_no: Some(job.version_no),
+                                        reason: format!("file original missing or unreadable: {e}"),
+                                    });
+                                }
                             }
                         }
                         Err(e) => {
@@ -1596,62 +1615,56 @@ impl ProjectExportService {
                                 resource_type: "file_blob".to_owned(),
                                 resource_uid: job.file_uid,
                                 version_no: Some(job.version_no),
-                                reason: format!("file original missing or unreadable: {e}"),
+                                reason: format!("unsafe blob rel_path: {e}"),
                             });
                         }
                     }
                 }
-                Err(e) => {
-                    missing_items.push(MissingItemRecord {
-                        resource_type: "file_blob".to_owned(),
-                        resource_uid: job.file_uid,
-                        version_no: Some(job.version_no),
-                        reason: format!("unsafe blob rel_path: {e}"),
-                    });
+                bundle.manifest.missing_items = missing_items.clone();
+                bundle.manifest.file_checksums = file_checksums;
+
+                let manifest_bytes = serde_json::to_vec(&bundle.manifest)
+                    .map_err(|e| ProjectExportError::Io(format!("serialize manifest: {e}")))?;
+                let manifest_sha256 = sha256_hex(&manifest_bytes);
+                bundle.manifest_sha256 = manifest_sha256.clone();
+
+                let bundle_json = serde_json::to_vec(&bundle)
+                    .map_err(|e| ProjectExportError::Io(format!("serialize bundle: {e}")))?;
+                let compressed = zstd::encode_all(Cursor::new(&bundle_json), 3)
+                    .map_err(|e| ProjectExportError::Io(format!("zstd compress failed: {e}")))?;
+                let package_sha256 = sha256_hex(&compressed);
+                let package_size_bytes = compressed.len() as i64;
+
+                fs::create_dir_all(&exports_dir)?;
+                let final_name = format!("{}.nkproj.zst", bundle.manifest.export_uid);
+                let tmp_path = exports_dir.join(format!("{final_name}.tmp"));
+                let final_path = exports_dir.join(&final_name);
+                {
+                    let mut f = File::create(&tmp_path)?;
+                    f.write_all(&compressed)?;
+                    f.sync_all()?;
                 }
-            }
-        }
-        bundle.manifest.missing_items = missing_items.clone();
-        bundle.manifest.file_checksums = file_checksums;
+                fs::rename(&tmp_path, &final_path)?;
 
-        // 3. Compute canonical manifest_sha256, compress with Zstd, write atomically!
-        let manifest_bytes = serde_json::to_vec(&bundle.manifest)
-            .map_err(|e| ProjectExportError::Io(format!("serialize manifest: {e}")))?;
-        let manifest_sha256 = sha256_hex(&manifest_bytes);
-        bundle.manifest_sha256 = manifest_sha256.clone();
-
-        let bundle_json = serde_json::to_vec(&bundle)
-            .map_err(|e| ProjectExportError::Io(format!("serialize bundle: {e}")))?;
-        let compressed = zstd::encode_all(Cursor::new(&bundle_json), 3)
-            .map_err(|e| ProjectExportError::Io(format!("zstd compress failed: {e}")))?;
-        let package_sha256 = sha256_hex(&compressed);
-        let package_size_bytes = compressed.len() as i64;
-
-        fs::create_dir_all(&self.exports_dir)?;
-        let final_name = format!("{}.nkproj.zst", bundle.manifest.export_uid);
-        let tmp_path = self.exports_dir.join(format!("{final_name}.tmp"));
-        let final_path = self.exports_dir.join(&final_name);
-        {
-            let mut f = File::create(&tmp_path)?;
-            f.write_all(&compressed)?;
-            f.sync_all()?;
-        }
-        fs::rename(&tmp_path, &final_path)?;
-
-        let meta = ProjectExportMeta {
-            export_uid: bundle.manifest.export_uid.clone(),
-            project_uid: bundle.manifest.project.project_uid.clone(),
-            project_name: bundle.manifest.project.name.clone(),
-            created_by_uid: actor.clone(),
-            format_version: EXPORT_FORMAT_VERSION.to_owned(),
-            manifest_sha256,
-            package_sha256,
-            package_size_bytes,
-            object_counts: bundle.manifest.object_counts.clone(),
-            excluded_categories: bundle.manifest.excluded_categories.clone(),
-            missing_items,
-            created_at_ms: now_ms,
-        };
+                let meta = ProjectExportMeta {
+                    export_uid: bundle.manifest.export_uid.clone(),
+                    project_uid: bundle.manifest.project.project_uid.clone(),
+                    project_name: bundle.manifest.project.name.clone(),
+                    created_by_uid: actor_for_meta,
+                    format_version: EXPORT_FORMAT_VERSION.to_owned(),
+                    manifest_sha256,
+                    package_sha256,
+                    package_size_bytes,
+                    object_counts: bundle.manifest.object_counts.clone(),
+                    excluded_categories: bundle.manifest.excluded_categories.clone(),
+                    missing_items,
+                    created_at_ms: now_ms,
+                };
+                Ok((meta, final_path))
+            },
+        )
+        .await
+        .map_err(|e| ProjectExportError::Io(format!("export package worker join failed: {e}")))??;
 
         let counts_json =
             serde_json::to_string(&meta.object_counts).unwrap_or_else(|_| "{}".to_owned());
@@ -1929,17 +1942,25 @@ impl ProjectExportService {
         request_id: &str,
         now_ms: i64,
     ) -> Result<ProjectImportBatchRecord, ProjectExportError> {
-        let report = self.verify_package_bytes(package_bytes)?;
-        if !report.ok {
-            return Err(ProjectExportError::ChecksumMismatch(
-                report.checksum_mismatches.join("; "),
-            ));
-        }
-
-        let raw_json = decompress_zstd_bounded(package_bytes)?;
-        let bundle: ExportBundle = serde_json::from_slice(&raw_json).map_err(|e| {
-            ProjectExportError::ChecksumMismatch(format!("corrupt bundle JSON: {e}"))
-        })?;
+        let svc_verify = self.clone();
+        let pkg_owned = package_bytes.to_vec();
+        let bundle =
+            tokio::task::spawn_blocking(move || -> Result<ExportBundle, ProjectExportError> {
+                let report = svc_verify.verify_package_bytes(&pkg_owned)?;
+                if !report.ok {
+                    return Err(ProjectExportError::ChecksumMismatch(
+                        report.checksum_mismatches.join("; "),
+                    ));
+                }
+                let raw_json = decompress_zstd_bounded(&pkg_owned)?;
+                serde_json::from_slice(&raw_json).map_err(|e| {
+                    ProjectExportError::ChecksumMismatch(format!("corrupt bundle JSON: {e}"))
+                })
+            })
+            .await
+            .map_err(|e| {
+                ProjectExportError::Io(format!("import verify worker join failed: {e}"))
+            })??;
 
         let actor = actor_uid.trim().to_owned();
         let rid = request_id.to_owned();

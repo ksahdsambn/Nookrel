@@ -620,16 +620,55 @@ impl WorkbookService {
         }
 
         let wb_uid_clone = workbook_uid.clone();
-        self.pool
-            .write(move |conn| {
-                let tx = conn.transaction()?;
-                let wb_row: Option<(i64, String, i64, String)> = tx
+        let map_db_err = |e: DbError| -> WorkbookError {
+            match e {
+                DbError::InvalidConfig(m) if m == "workbook_not_found" => {
+                    WorkbookError::NotFound("workbook".to_owned())
+                }
+                DbError::InvalidConfig(m) if m == "sheet_not_found" => {
+                    WorkbookError::NotFound("sheet".to_owned())
+                }
+                DbError::InvalidConfig(m) if m.starts_with("version_conflict:") => {
+                    let parts: Vec<&str> = m.split(':').collect();
+                    let expected = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    let current = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    WorkbookError::VersionConflict { expected, current }
+                }
+                DbError::InvalidConfig(m) if m.starts_with("protected_range:") => {
+                    WorkbookError::ProtectedRange(
+                        m.trim_start_matches("protected_range:").to_owned(),
+                    )
+                }
+                DbError::InvalidConfig(m) if m.starts_with("validation_rule:") => {
+                    WorkbookError::Validation(m.trim_start_matches("validation_rule:").to_owned())
+                }
+                other => WorkbookError::Db(other),
+            }
+        };
+
+        struct ReadSnapshot {
+            wb_id: i64,
+            date_system: DateSystem,
+            current_version: i64,
+            meta_raw: String,
+            sheets: Vec<SheetSummary>,
+            calc_named_ranges: Vec<CalcNamedRange>,
+            raw_chunks: Vec<(String, u32, u32, i64, String)>,
+        }
+
+        // Phase 1: Snapshot workbook state on a bounded reader thread (zero writer lock contention!).
+        let puid_read = project_uid.clone();
+        let wbuid_read = workbook_uid.clone();
+        let snap = self
+            .pool
+            .read(move |conn| {
+                let wb_row: Option<(i64, String, i64, String)> = conn
                     .query_row(
                         "SELECT w.id, w.date_system, w.current_version, w.metadata_json
                          FROM wb_workbooks w
                          JOIN projects p ON p.id = w.project_id
                          WHERE p.project_uid = ?1 AND w.workbook_uid = ?2 AND w.deleted_at_ms IS NULL",
-                        params![project_uid, workbook_uid],
+                        params![puid_read, wbuid_read],
                         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                     )
                     .optional()?;
@@ -641,34 +680,26 @@ impl WorkbookService {
                         "version_conflict:{expected_version}:{current_version}"
                     )));
                 }
-
                 let date_system = if ds_str == "1904" {
                     DateSystem::Date1904
                 } else {
                     DateSystem::Date1900
                 };
-                let sheets = load_sheets_sync(&tx, wb_id)?;
+                let sheets = load_sheets_sync(conn, wb_id)?;
                 let sheet_uid_to_name: BTreeMap<String, String> = sheets
                     .iter()
                     .map(|s| (s.sheet_uid.clone(), s.name.clone()))
                     .collect();
-                let sheet_name_to_uid: BTreeMap<String, String> = sheets
-                    .iter()
-                    .map(|s| (s.name.clone(), s.sheet_uid.clone()))
-                    .collect();
-
-                // Load current chunk pointers and cells
-                let mut pointers: BTreeMap<(String, u32, u32), i64> = BTreeMap::new();
-                let mut chunk_maps: BTreeMap<(String, u32, u32), BTreeMap<String, StoredCell>> =
-                    BTreeMap::new();
-                {
-                    let mut stmt = tx.prepare(
-                        "SELECT cp.sheet_uid, cp.chunk_row, cp.chunk_col, cp.chunk_id, c.cells_json
-                         FROM wb_chunk_pointers cp
-                         JOIN wb_chunks c ON c.id = cp.chunk_id
-                         WHERE cp.workbook_id = ?1",
-                    )?;
-                    let rows = stmt.query_map(params![wb_id], |r| {
+                let calc_named_ranges =
+                    load_calc_named_ranges_conn(conn, wb_id, &sheet_uid_to_name)?;
+                let mut stmt = conn.prepare(
+                    "SELECT cp.sheet_uid, cp.chunk_row, cp.chunk_col, cp.chunk_id, c.cells_json
+                     FROM wb_chunk_pointers cp
+                     JOIN wb_chunks c ON c.id = cp.chunk_id
+                     WHERE cp.workbook_id = ?1",
+                )?;
+                let raw_chunks = stmt
+                    .query_map(params![wb_id], |r| {
                         Ok((
                             r.get::<_, String>(0)?,
                             r.get::<_, u32>(1)?,
@@ -676,255 +707,394 @@ impl WorkbookService {
                             r.get::<_, i64>(3)?,
                             r.get::<_, String>(4)?,
                         ))
-                    })?;
-                    for r in rows {
-                        let (suid, cr, cc, cid, json_str) = r?;
-                        pointers.insert((suid.clone(), cr, cc), cid);
-                        let cells: BTreeMap<String, StoredCell> =
-                            serde_json::from_str(&json_str).unwrap_or_default();
-                        chunk_maps.insert((suid, cr, cc), cells);
-                    }
-                }
-
-                // Track chunks dirty from direct edits (enforce protected ranges & data validations!)
-                let sheet_meta_map: BTreeMap<String, serde_json::Value> = sheets
-                    .iter()
-                    .map(|s| (s.sheet_uid.clone(), s.grid_meta.clone()))
-                    .collect();
-                let mut dirty_chunks: BTreeSet<(String, u32, u32)> = BTreeSet::new();
-                for p in &patches {
-                    if !sheet_uid_to_name.contains_key(&p.sheet_uid) {
-                        return Err(DbError::InvalidConfig("sheet_not_found".to_owned()));
-                    }
-                    if let Some(meta) = sheet_meta_map.get(&p.sheet_uid) {
-                        if let Some(reason) = check_protected_range(meta, p.row, p.col, &actor_uid) {
-                            return Err(DbError::InvalidConfig(format!("protected_range:{reason}")));
-                        }
-                        if let Some(raw_in) = p.input.as_deref()
-                            && !raw_in.trim().is_empty()
-                            && !raw_in.trim().starts_with('=')
-                            && let Some(verr) = check_data_validation(meta, p.row, p.col, raw_in.trim())
-                        {
-                            return Err(DbError::InvalidConfig(format!("validation_rule:{verr}")));
-                        }
-                    }
-                    let ckey = (p.sheet_uid.clone(), p.row / CHUNK_ROWS, p.col / CHUNK_COLS);
-                    dirty_chunks.insert(ckey.clone());
-                    let cell_key = format!("{},{}", p.row, p.col);
-                    let map = chunk_maps.entry(ckey).or_default();
-
-                    let trimmed_input = p.input.as_deref().unwrap_or("").trim();
-                    if trimmed_input.is_empty() && p.style.is_none() && p.number_format.is_none() {
-                        map.remove(&cell_key);
-                    } else if let Some(raw_in) = p.input.as_deref() {
-                        let t = raw_in.trim();
-                        if t.is_empty() {
-                            map.remove(&cell_key);
-                        } else if t.starts_with('=') {
-                            let prev = map.get(&cell_key).cloned();
-                            map.insert(
-                                cell_key,
-                                StoredCell {
-                                    raw: Some(raw_in.to_owned()),
-                                    formula: Some(t.to_owned()),
-                                    value: CellValue::Empty,
-                                    display_text: String::new(),
-                                    number_format: p
-                                        .number_format
-                                        .clone()
-                                        .or_else(|| prev.as_ref().and_then(|x| x.number_format.clone())),
-                                    style: p.style.clone().or_else(|| prev.and_then(|x| x.style)),
-                                    spilled_from: None,
-                                },
-                            );
-                        } else {
-                            let prev = map.get(&cell_key).cloned();
-                            map.insert(
-                                cell_key,
-                                StoredCell {
-                                    raw: Some(raw_in.to_owned()),
-                                    formula: None,
-                                    value: CellValue::Empty,
-                                    display_text: String::new(),
-                                    number_format: p
-                                        .number_format
-                                        .clone()
-                                        .or_else(|| prev.as_ref().and_then(|x| x.number_format.clone())),
-                                    style: p.style.clone().or_else(|| prev.and_then(|x| x.style)),
-                                    spilled_from: None,
-                                },
-                            );
-                        }
-                    } else if let Some(existing) = map.get_mut(&cell_key) {
-                        if let Some(nf) = &p.number_format {
-                            existing.number_format = Some(nf.clone());
-                        }
-                        if let Some(st) = &p.style {
-                            existing.style = Some(st.clone());
-                        }
-                    }
-                }
-
-                // Build WorkbookCalcRequest and evaluate via shared native Rust engine
-                let mut calc_sheets: BTreeMap<String, Vec<CalcCellInput>> = BTreeMap::new();
-                for s in &sheets {
-                    calc_sheets.insert(s.name.clone(), Vec::new());
-                }
-                for ((suid, _, _), cells) in &chunk_maps {
-                    if let Some(sname) = sheet_uid_to_name.get(suid) {
-                        let list = calc_sheets.entry(sname.clone()).or_default();
-                        for (coord, cell) in cells {
-                            if cell.spilled_from.is_some() {
-                                continue;
-                            }
-                            if let Some((r, c)) = parse_coord_key(coord) {
-                                list.push(CalcCellInput {
-                                    row: r,
-                                    col: c,
-                                    raw: cell.raw.clone(),
-                                    formula: cell.formula.clone(),
-                                    value: if cell.number_format.as_deref() == Some("@")
-                                        && cell.formula.is_none()
-                                    {
-                                        Some(CellValue::String(
-                                            cell.raw.clone().unwrap_or_default(),
-                                        ))
-                                    } else {
-                                        None
-                                    },
-                                });
-                            }
-                        }
-                    }
-                }
-
-                let sheet_hidden_map: BTreeMap<String, Vec<u32>> = sheets
-                    .iter()
-                    .map(|s| (s.name.clone(), extract_u32_vec(&s.grid_meta, "hidden_rows")))
-                    .collect();
-                let calc_named_ranges = load_calc_named_ranges_tx(&tx, wb_id, &sheet_uid_to_name)?;
-                let calc_tables = extract_calc_tables(&meta_raw);
-                let calc_req = WorkbookCalcRequest {
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(ReadSnapshot {
+                    wb_id,
                     date_system,
-                    fixed_clock_serial: None,
-                    named_ranges: calc_named_ranges,
-                    tables: calc_tables,
-                    sheets: calc_sheets
-                        .into_iter()
-                        .map(|(name, cells)| {
-                            let hidden_rows = sheet_hidden_map.get(&name).cloned().unwrap_or_default();
-                            CalcSheetInput {
-                                name,
-                                cells,
-                                hidden_rows,
-                                filtered_rows: vec![],
-                            }
-                        })
-                        .collect(),
-                };
-                let calc_resp = evaluate_workbook(&calc_req);
+                    current_version,
+                    meta_raw,
+                    sheets,
+                    calc_named_ranges,
+                    raw_chunks,
+                })
+            })
+            .await
+            .map_err(&map_db_err)?;
 
-                // Clear stale spilled cells before applying fresh spills
-                for (ckey, map) in &mut chunk_maps {
-                    let before = map.len();
-                    map.retain(|_, v| v.spilled_from.is_none());
-                    if map.len() != before {
-                        dirty_chunks.insert(ckey.clone());
+        enum PreparedChunkWrite {
+            DeletePointer {
+                ckey: (String, u32, u32),
+            },
+            UpsertChunk {
+                ckey: (String, u32, u32),
+                non_empty_count: i64,
+                cells_json: String,
+                content_hash: String,
+            },
+        }
+
+        struct EvaluatedPatchPlan {
+            wb_id: i64,
+            current_version: i64,
+            next_version: i64,
+            sheets: Vec<SheetSummary>,
+            pointers: BTreeMap<(String, u32, u32), i64>,
+            chunk_writes: Vec<PreparedChunkWrite>,
+            updated_chunks: Vec<(String, u32, u32)>,
+            patches_json: String,
+            updated_chunks_json: String,
+            cycles: Vec<String>,
+            updated_cells: Vec<EvaluatedCellDto>,
+        }
+
+        // Phase 2: Offload chunk JSON deserialization, protected-range/validation checks,
+        // full-workbook `evaluate_workbook` recalculation, and chunk serialization/BLAKE3 hashing
+        // onto `spawn_blocking` completely outside the SQLite writer lock!
+        let actor_for_eval = actor_uid.clone();
+        let plan = tokio::task::spawn_blocking(move || -> Result<EvaluatedPatchPlan, DbError> {
+            let sheet_uid_to_name: BTreeMap<String, String> = snap
+                .sheets
+                .iter()
+                .map(|s| (s.sheet_uid.clone(), s.name.clone()))
+                .collect();
+            let sheet_name_to_uid: BTreeMap<String, String> = snap
+                .sheets
+                .iter()
+                .map(|s| (s.name.clone(), s.sheet_uid.clone()))
+                .collect();
+
+            let mut pointers: BTreeMap<(String, u32, u32), i64> = BTreeMap::new();
+            let mut chunk_maps: BTreeMap<(String, u32, u32), BTreeMap<String, StoredCell>> =
+                BTreeMap::new();
+            for (suid, cr, cc, cid, json_str) in snap.raw_chunks {
+                pointers.insert((suid.clone(), cr, cc), cid);
+                let cells: BTreeMap<String, StoredCell> =
+                    serde_json::from_str(&json_str).unwrap_or_default();
+                chunk_maps.insert((suid, cr, cc), cells);
+            }
+
+            let sheet_meta_map: BTreeMap<String, serde_json::Value> = snap
+                .sheets
+                .iter()
+                .map(|s| (s.sheet_uid.clone(), s.grid_meta.clone()))
+                .collect();
+            let mut dirty_chunks: BTreeSet<(String, u32, u32)> = BTreeSet::new();
+            for p in &patches {
+                if !sheet_uid_to_name.contains_key(&p.sheet_uid) {
+                    return Err(DbError::InvalidConfig("sheet_not_found".to_owned()));
+                }
+                if let Some(meta) = sheet_meta_map.get(&p.sheet_uid) {
+                    if let Some(reason) = check_protected_range(meta, p.row, p.col, &actor_for_eval)
+                    {
+                        return Err(DbError::InvalidConfig(format!("protected_range:{reason}")));
+                    }
+                    if let Some(raw_in) = p.input.as_deref()
+                        && !raw_in.trim().is_empty()
+                        && !raw_in.trim().starts_with('=')
+                        && let Some(verr) = check_data_validation(meta, p.row, p.col, raw_in.trim())
+                    {
+                        return Err(DbError::InvalidConfig(format!("validation_rule:{verr}")));
                     }
                 }
+                let ckey = (p.sheet_uid.clone(), p.row / CHUNK_ROWS, p.col / CHUNK_COLS);
+                dirty_chunks.insert(ckey.clone());
+                let cell_key = format!("{},{}", p.row, p.col);
+                let map = chunk_maps.entry(ckey).or_default();
 
-                // Apply evaluated values & dynamic array spills back; mark any changed chunk as dirty!
-                for out_cell in &calc_resp.cells {
-                    if let Some(suid) = sheet_name_to_uid.get(&out_cell.sheet) {
-                        let ckey = (suid.clone(), out_cell.row / CHUNK_ROWS, out_cell.col / CHUNK_COLS);
-                        let cell_key = format!("{},{}", out_cell.row, out_cell.col);
-                        if out_cell.spilled_from.is_some() {
-                            let map = chunk_maps.entry(ckey.clone()).or_default();
-                            map.insert(
-                                cell_key,
-                                StoredCell {
-                                    raw: None,
-                                    formula: None,
-                                    value: out_cell.value.clone(),
-                                    display_text: out_cell.display_text.clone(),
-                                    number_format: None,
-                                    style: None,
-                                    spilled_from: out_cell.spilled_from.clone(),
+                let trimmed_input = p.input.as_deref().unwrap_or("").trim();
+                if trimmed_input.is_empty() && p.style.is_none() && p.number_format.is_none() {
+                    map.remove(&cell_key);
+                } else if let Some(raw_in) = p.input.as_deref() {
+                    let t = raw_in.trim();
+                    if t.is_empty() {
+                        map.remove(&cell_key);
+                    } else if t.starts_with('=') {
+                        let prev = map.get(&cell_key).cloned();
+                        map.insert(
+                            cell_key,
+                            StoredCell {
+                                raw: Some(raw_in.to_owned()),
+                                formula: Some(t.to_owned()),
+                                value: CellValue::Empty,
+                                display_text: String::new(),
+                                number_format: p.number_format.clone().or_else(|| {
+                                    prev.as_ref().and_then(|x| x.number_format.clone())
+                                }),
+                                style: p.style.clone().or_else(|| prev.and_then(|x| x.style)),
+                                spilled_from: None,
+                            },
+                        );
+                    } else {
+                        let prev = map.get(&cell_key).cloned();
+                        map.insert(
+                            cell_key,
+                            StoredCell {
+                                raw: Some(raw_in.to_owned()),
+                                formula: None,
+                                value: CellValue::Empty,
+                                display_text: String::new(),
+                                number_format: p.number_format.clone().or_else(|| {
+                                    prev.as_ref().and_then(|x| x.number_format.clone())
+                                }),
+                                style: p.style.clone().or_else(|| prev.and_then(|x| x.style)),
+                                spilled_from: None,
+                            },
+                        );
+                    }
+                } else if let Some(existing) = map.get_mut(&cell_key) {
+                    if let Some(nf) = &p.number_format {
+                        existing.number_format = Some(nf.clone());
+                    }
+                    if let Some(st) = &p.style {
+                        existing.style = Some(st.clone());
+                    }
+                }
+            }
+
+            let mut calc_sheets: BTreeMap<String, Vec<CalcCellInput>> = BTreeMap::new();
+            for s in &snap.sheets {
+                calc_sheets.insert(s.name.clone(), Vec::new());
+            }
+            for ((suid, _, _), cells) in &chunk_maps {
+                if let Some(sname) = sheet_uid_to_name.get(suid) {
+                    let list = calc_sheets.entry(sname.clone()).or_default();
+                    for (coord, cell) in cells {
+                        if cell.spilled_from.is_some() {
+                            continue;
+                        }
+                        if let Some((r, c)) = parse_coord_key(coord) {
+                            list.push(CalcCellInput {
+                                row: r,
+                                col: c,
+                                raw: cell.raw.clone(),
+                                formula: cell.formula.clone(),
+                                value: if cell.number_format.as_deref() == Some("@")
+                                    && cell.formula.is_none()
+                                {
+                                    Some(CellValue::String(cell.raw.clone().unwrap_or_default()))
+                                } else {
+                                    None
                                 },
-                            );
-                            dirty_chunks.insert(ckey);
-                        } else if let Some(map) = chunk_maps.get_mut(&ckey)
-                            && let Some(stored) = map.get_mut(&cell_key)
-                            && (stored.value != out_cell.value
-                                || stored.display_text != out_cell.display_text)
-                        {
-                            stored.value = out_cell.value.clone();
-                            stored.display_text = out_cell.display_text.clone();
-                            dirty_chunks.insert(ckey);
+                            });
+                        }
+                    }
+                }
+            }
+
+            let sheet_hidden_map: BTreeMap<String, Vec<u32>> = snap
+                .sheets
+                .iter()
+                .map(|s| (s.name.clone(), extract_u32_vec(&s.grid_meta, "hidden_rows")))
+                .collect();
+            let calc_tables = extract_calc_tables(&snap.meta_raw);
+            let calc_req = WorkbookCalcRequest {
+                date_system: snap.date_system,
+                fixed_clock_serial: None,
+                named_ranges: snap.calc_named_ranges,
+                tables: calc_tables,
+                sheets: calc_sheets
+                    .into_iter()
+                    .map(|(name, cells)| {
+                        let hidden_rows = sheet_hidden_map.get(&name).cloned().unwrap_or_default();
+                        CalcSheetInput {
+                            name,
+                            cells,
+                            hidden_rows,
+                            filtered_rows: vec![],
+                        }
+                    })
+                    .collect(),
+            };
+            let calc_resp = evaluate_workbook(&calc_req);
+
+            for (ckey, map) in &mut chunk_maps {
+                let before = map.len();
+                map.retain(|_, v| v.spilled_from.is_none());
+                if map.len() != before {
+                    dirty_chunks.insert(ckey.clone());
+                }
+            }
+
+            for out_cell in &calc_resp.cells {
+                if let Some(suid) = sheet_name_to_uid.get(&out_cell.sheet) {
+                    let ckey = (
+                        suid.clone(),
+                        out_cell.row / CHUNK_ROWS,
+                        out_cell.col / CHUNK_COLS,
+                    );
+                    let cell_key = format!("{},{}", out_cell.row, out_cell.col);
+                    if out_cell.spilled_from.is_some() {
+                        let map = chunk_maps.entry(ckey.clone()).or_default();
+                        map.insert(
+                            cell_key,
+                            StoredCell {
+                                raw: None,
+                                formula: None,
+                                value: out_cell.value.clone(),
+                                display_text: out_cell.display_text.clone(),
+                                number_format: None,
+                                style: None,
+                                spilled_from: out_cell.spilled_from.clone(),
+                            },
+                        );
+                        dirty_chunks.insert(ckey);
+                    } else if let Some(map) = chunk_maps.get_mut(&ckey)
+                        && let Some(stored) = map.get_mut(&cell_key)
+                        && (stored.value != out_cell.value
+                            || stored.display_text != out_cell.display_text)
+                    {
+                        stored.value = out_cell.value.clone();
+                        stored.display_text = out_cell.display_text.clone();
+                        dirty_chunks.insert(ckey);
+                    }
+                }
+            }
+
+            let next_version = snap.current_version + 1;
+            let mut updated_chunks = Vec::with_capacity(dirty_chunks.len());
+            let mut chunk_writes = Vec::with_capacity(dirty_chunks.len());
+
+            for ckey in &dirty_chunks {
+                let map = chunk_maps.get(ckey).cloned().unwrap_or_default();
+                if map.is_empty() {
+                    chunk_writes.push(PreparedChunkWrite::DeletePointer { ckey: ckey.clone() });
+                } else {
+                    let non_empty_count = map.len() as i64;
+                    let cells_json =
+                        serde_json::to_string(&map).unwrap_or_else(|_| "{}".to_owned());
+                    let content_hash = blake3_hex(cells_json.as_bytes());
+                    chunk_writes.push(PreparedChunkWrite::UpsertChunk {
+                        ckey: ckey.clone(),
+                        non_empty_count,
+                        cells_json,
+                        content_hash,
+                    });
+                }
+                updated_chunks.push(ckey.clone());
+            }
+
+            let mut updated_cells = Vec::with_capacity(patches.len());
+            for p in &patches {
+                let ckey = (p.sheet_uid.clone(), p.row / CHUNK_ROWS, p.col / CHUNK_COLS);
+                let cell_key = format!("{},{}", p.row, p.col);
+                let cell = chunk_maps
+                    .get(&ckey)
+                    .and_then(|m| m.get(&cell_key))
+                    .cloned();
+                updated_cells.push(EvaluatedCellDto {
+                    sheet_uid: p.sheet_uid.clone(),
+                    row: p.row,
+                    col: p.col,
+                    address: format_cell_address(p.row, p.col),
+                    cell,
+                });
+            }
+
+            let patches_json = serde_json::to_string(&patches).unwrap_or_else(|_| "[]".to_owned());
+            let updated_chunks_json =
+                serde_json::to_string(&updated_chunks).unwrap_or_else(|_| "[]".to_owned());
+
+            Ok(EvaluatedPatchPlan {
+                wb_id: snap.wb_id,
+                current_version: snap.current_version,
+                next_version,
+                sheets: snap.sheets,
+                pointers,
+                chunk_writes,
+                updated_chunks,
+                patches_json,
+                updated_chunks_json,
+                cycles: calc_resp.cycles,
+                updated_cells,
+            })
+        })
+        .await
+        .map_err(|e| WorkbookError::Validation(format!("workbook calc worker join failed: {e}")))?
+        .map_err(&map_db_err)?;
+
+        // Phase 3: Commit pre-serialized dirty chunks under optimistic concurrency check on writer thread.
+        self.pool
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                let live_ver: Option<i64> = tx
+                    .query_row(
+                        "SELECT current_version FROM wb_workbooks WHERE id = ?1 AND deleted_at_ms IS NULL",
+                        params![plan.wb_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(live_ver) = live_ver else {
+                    return Err(DbError::InvalidConfig("workbook_not_found".to_owned()));
+                };
+                if live_ver != plan.current_version {
+                    return Err(DbError::InvalidConfig(format!(
+                        "version_conflict:{}:{live_ver}",
+                        plan.current_version
+                    )));
+                }
+
+                let mut pointers = plan.pointers;
+                for cw in plan.chunk_writes {
+                    match cw {
+                        PreparedChunkWrite::DeletePointer { ckey } => {
+                            let (ref suid, cr, cc) = ckey;
+                            tx.execute(
+                                "DELETE FROM wb_chunk_pointers
+                                 WHERE workbook_id = ?1 AND sheet_uid = ?2 AND chunk_row = ?3 AND chunk_col = ?4",
+                                params![plan.wb_id, suid, cr, cc],
+                            )?;
+                            pointers.remove(&ckey);
+                        }
+                        PreparedChunkWrite::UpsertChunk {
+                            ckey,
+                            non_empty_count,
+                            cells_json,
+                            content_hash,
+                        } => {
+                            let (ref suid, cr, cc) = ckey;
+                            tx.execute(
+                                "INSERT INTO wb_chunks
+                                    (workbook_id, sheet_uid, chunk_row, chunk_col, version, cells_json,
+                                     non_empty_count, content_hash, created_at_ms)
+                                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                params![
+                                    plan.wb_id,
+                                    suid,
+                                    cr,
+                                    cc,
+                                    plan.next_version,
+                                    cells_json,
+                                    non_empty_count,
+                                    content_hash,
+                                    now_ms
+                                ],
+                            )?;
+                            let chunk_id = tx.last_insert_rowid();
+                            tx.execute(
+                                "INSERT INTO wb_chunk_pointers (workbook_id, sheet_uid, chunk_row, chunk_col, chunk_id)
+                                 VALUES (?1, ?2, ?3, ?4, ?5)
+                                 ON CONFLICT(workbook_id, sheet_uid, chunk_row, chunk_col)
+                                 DO UPDATE SET chunk_id = excluded.chunk_id",
+                                params![plan.wb_id, suid, cr, cc, chunk_id],
+                            )?;
+                            pointers.insert(ckey, chunk_id);
                         }
                     }
                 }
 
-                let next_version = current_version + 1;
-                let mut updated_chunks = Vec::new();
-
-                // Persist ONLY dirty chunks! Untouched chunks are NOT rewritten.
-                for ckey in &dirty_chunks {
-                    let (suid, cr, cc) = ckey;
-                    let map = chunk_maps.get(ckey).cloned().unwrap_or_default();
-                    if map.is_empty() {
-                        // Remove pointer if chunk became completely empty (no empty cells stored)
-                        tx.execute(
-                            "DELETE FROM wb_chunk_pointers
-                             WHERE workbook_id = ?1 AND sheet_uid = ?2 AND chunk_row = ?3 AND chunk_col = ?4",
-                            params![wb_id, suid, cr, cc],
-                        )?;
-                        pointers.remove(ckey);
-                    } else {
-                        let non_empty_count = map.len() as i64;
-                        let cells_json = serde_json::to_string(&map).unwrap_or_else(|_| "{}".to_owned());
-                        let content_hash = blake3_hex(cells_json.as_bytes());
-                        tx.execute(
-                            "INSERT INTO wb_chunks
-                                (workbook_id, sheet_uid, chunk_row, chunk_col, version, cells_json,
-                                 non_empty_count, content_hash, created_at_ms)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                            params![
-                                wb_id,
-                                suid,
-                                cr,
-                                cc,
-                                next_version,
-                                cells_json,
-                                non_empty_count,
-                                content_hash,
-                                now_ms
-                            ],
-                        )?;
-                        let chunk_id = tx.last_insert_rowid();
-                        tx.execute(
-                            "INSERT INTO wb_chunk_pointers (workbook_id, sheet_uid, chunk_row, chunk_col, chunk_id)
-                             VALUES (?1, ?2, ?3, ?4, ?5)
-                             ON CONFLICT(workbook_id, sheet_uid, chunk_row, chunk_col)
-                             DO UPDATE SET chunk_id = excluded.chunk_id",
-                            params![wb_id, suid, cr, cc, chunk_id],
-                        )?;
-                        pointers.insert(ckey.clone(), chunk_id);
-                    }
-                    updated_chunks.push(ckey.clone());
-                }
-
-                // Write version manifest & dataset hash
                 let manifest = VersionManifest {
-                    sheets: sheets.clone(),
+                    sheets: plan.sheets,
                     pointers: pointers
                         .iter()
                         .map(|((s, r, c), id)| (format!("{s}:{r}:{c}"), *id))
                         .collect(),
                 };
-                let manifest_json = serde_json::to_string(&manifest).unwrap_or_else(|_| "{}".to_owned());
+                let manifest_json =
+                    serde_json::to_string(&manifest).unwrap_or_else(|_| "{}".to_owned());
                 let dataset_hash = blake3_hex(manifest_json.as_bytes());
-                let is_full = label.is_some() || (next_version % FULL_SNAPSHOT_INTERVAL == 0);
+                let is_full =
+                    label.is_some() || (plan.next_version % FULL_SNAPSHOT_INTERVAL == 0);
                 let ver_uid = random_uid("wbv");
                 let op_uid = random_uid("wbo");
 
@@ -935,8 +1105,8 @@ impl WorkbookService {
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     params![
                         ver_uid,
-                        wb_id,
-                        next_version,
+                        plan.wb_id,
+                        plan.next_version,
                         label,
                         manifest_json,
                         dataset_hash,
@@ -952,11 +1122,11 @@ impl WorkbookService {
                      VALUES (?1, ?2, ?3, ?4, 'patch_cells', ?5, ?6, ?7)",
                     params![
                         op_uid,
-                        wb_id,
-                        next_version,
+                        plan.wb_id,
+                        plan.next_version,
                         actor_uid,
-                        serde_json::to_string(&patches).unwrap_or_else(|_| "[]".to_owned()),
-                        serde_json::to_string(&updated_chunks).unwrap_or_else(|_| "[]".to_owned()),
+                        plan.patches_json,
+                        plan.updated_chunks_json,
                         now_ms
                     ],
                 )?;
@@ -965,64 +1135,30 @@ impl WorkbookService {
                     "UPDATE wb_workbooks
                      SET current_version = ?1, updated_by_uid = ?2, updated_at_ms = ?3
                      WHERE id = ?4",
-                    params![next_version, actor_uid, now_ms, wb_id],
+                    params![plan.next_version, actor_uid, now_ms, plan.wb_id],
                 )?;
 
                 let total_chunk_rows: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM wb_chunks WHERE workbook_id = ?1",
-                    params![wb_id],
+                    params![plan.wb_id],
                     |r| r.get(0),
                 )?;
                 let active_chunk_pointers = pointers.len() as i64;
 
-                let mut updated_cells = Vec::new();
-                for p in &patches {
-                    let ckey = (p.sheet_uid.clone(), p.row / CHUNK_ROWS, p.col / CHUNK_COLS);
-                    let cell_key = format!("{},{}", p.row, p.col);
-                    let cell = chunk_maps.get(&ckey).and_then(|m| m.get(&cell_key)).cloned();
-                    updated_cells.push(EvaluatedCellDto {
-                        sheet_uid: p.sheet_uid.clone(),
-                        row: p.row,
-                        col: p.col,
-                        address: format_cell_address(p.row, p.col),
-                        cell,
-                    });
-                }
-
                 tx.commit()?;
                 Ok(PatchCellsResult {
                     workbook_uid: wb_uid_clone,
-                    version: next_version,
+                    version: plan.next_version,
                     dataset_hash,
-                    updated_chunks,
+                    updated_chunks: plan.updated_chunks,
                     total_chunk_rows,
                     active_chunk_pointers,
-                    cycles: calc_resp.cycles,
-                    updated_cells,
+                    cycles: plan.cycles,
+                    updated_cells: plan.updated_cells,
                 })
             })
             .await
-            .map_err(|e| match e {
-                DbError::InvalidConfig(m) if m == "workbook_not_found" => {
-                    WorkbookError::NotFound("workbook".to_owned())
-                }
-                DbError::InvalidConfig(m) if m == "sheet_not_found" => {
-                    WorkbookError::NotFound("sheet".to_owned())
-                }
-                DbError::InvalidConfig(m) if m.starts_with("version_conflict:") => {
-                    let parts: Vec<&str> = m.split(':').collect();
-                    let expected = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-                    let current = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
-                    WorkbookError::VersionConflict { expected, current }
-                }
-                DbError::InvalidConfig(m) if m.starts_with("protected_range:") => {
-                    WorkbookError::ProtectedRange(m.trim_start_matches("protected_range:").to_owned())
-                }
-                DbError::InvalidConfig(m) if m.starts_with("validation_rule:") => {
-                    WorkbookError::Validation(m.trim_start_matches("validation_rule:").to_owned())
-                }
-                other => WorkbookError::Db(other),
-            })
+            .map_err(map_db_err)
     }
 
     pub async fn list_versions(

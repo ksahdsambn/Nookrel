@@ -3,7 +3,7 @@
 //! reserved auth/recovery headroom, and safe read-only failover without partial publishes (T013/T157).
 
 use crate::config::ResourceBudget;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -75,14 +75,25 @@ impl LimitError {
     }
 }
 
-/// Byte-bounded LRU cache enforcing a hard memory cap (PRD 13.3: 8 MiB default).
+#[derive(Debug)]
+struct LruNode {
+    key: String,
+    value: Vec<u8>,
+    prev: Option<usize>,
+    next: Option<usize>,
+}
+
+/// Byte-bounded `O(1)` arena doubly-linked LRU cache enforcing a hard memory cap (PRD 13.3: 8 MiB default).
 #[derive(Debug)]
 pub struct BoundedCache {
     max_bytes: usize,
     current_bytes: usize,
     evictions: u64,
-    order: VecDeque<String>,
-    entries: HashMap<String, Vec<u8>>,
+    nodes: Vec<Option<LruNode>>,
+    free_slots: Vec<usize>,
+    head: Option<usize>,
+    tail: Option<usize>,
+    index: HashMap<String, usize>,
 }
 
 impl BoundedCache {
@@ -91,9 +102,60 @@ impl BoundedCache {
             max_bytes,
             current_bytes: 0,
             evictions: 0,
-            order: VecDeque::new(),
-            entries: HashMap::new(),
+            nodes: Vec::new(),
+            free_slots: Vec::new(),
+            head: None,
+            tail: None,
+            index: HashMap::new(),
         }
+    }
+
+    fn detach(&mut self, idx: usize) {
+        let (prev, next) = match self.nodes.get(idx).and_then(Option::as_ref) {
+            Some(node) => (node.prev, node.next),
+            None => return,
+        };
+        if let Some(p) = prev {
+            if let Some(Some(pnode)) = self.nodes.get_mut(p) {
+                pnode.next = next;
+            }
+        } else {
+            self.head = next;
+        }
+        if let Some(n) = next {
+            if let Some(Some(nnode)) = self.nodes.get_mut(n) {
+                nnode.prev = prev;
+            }
+        } else {
+            self.tail = prev;
+        }
+        if let Some(Some(node)) = self.nodes.get_mut(idx) {
+            node.prev = None;
+            node.next = None;
+        }
+    }
+
+    fn attach_tail(&mut self, idx: usize) {
+        let old_tail = self.tail;
+        if let Some(Some(node)) = self.nodes.get_mut(idx) {
+            node.prev = old_tail;
+            node.next = None;
+        }
+        if let Some(t) = old_tail {
+            if let Some(Some(tnode)) = self.nodes.get_mut(t) {
+                tnode.next = Some(idx);
+            }
+        } else {
+            self.head = Some(idx);
+        }
+        self.tail = Some(idx);
+    }
+
+    fn remove_idx(&mut self, idx: usize) -> Option<LruNode> {
+        self.detach(idx);
+        let removed = self.nodes.get_mut(idx).and_then(Option::take)?;
+        self.free_slots.push(idx);
+        Some(removed)
     }
 
     pub fn insert(&mut self, key: String, value: Vec<u8>) -> Result<(), LimitError> {
@@ -104,31 +166,53 @@ impl BoundedCache {
                 capacity: self.max_bytes,
             });
         }
-        if let Some(old) = self.entries.remove(&key) {
-            self.current_bytes -= key.len() + old.len();
-            self.order.retain(|k| k != &key);
+        if let Some(existing_idx) = self.index.remove(&key)
+            && let Some(old_node) = self.remove_idx(existing_idx)
+        {
+            self.current_bytes -= old_node.key.len() + old_node.value.len();
         }
         while self.current_bytes + entry_len > self.max_bytes {
-            let Some(oldest_key) = self.order.pop_front() else {
+            let Some(oldest_idx) = self.head else {
                 break;
             };
-            if let Some(old_val) = self.entries.remove(&oldest_key) {
-                self.current_bytes -= oldest_key.len() + old_val.len();
+            if let Some(evicted) = self.remove_idx(oldest_idx) {
+                self.index.remove(&evicted.key);
+                self.current_bytes -= evicted.key.len() + evicted.value.len();
                 self.evictions += 1;
+            } else {
+                break;
             }
         }
+        let node = LruNode {
+            key: key.clone(),
+            value,
+            prev: None,
+            next: None,
+        };
+        let slot = if let Some(free) = self.free_slots.pop() {
+            self.nodes[free] = Some(node);
+            free
+        } else {
+            let idx = self.nodes.len();
+            self.nodes.push(Some(node));
+            idx
+        };
+        self.attach_tail(slot);
+        self.index.insert(key, slot);
         self.current_bytes += entry_len;
-        self.order.push_back(key.clone());
-        self.entries.insert(key, value);
         Ok(())
     }
 
     pub fn get(&mut self, key: &str) -> Option<&[u8]> {
-        if self.entries.contains_key(key) {
-            self.order.retain(|k| k != key);
-            self.order.push_back(key.to_owned());
+        let idx = *self.index.get(key)?;
+        if self.tail != Some(idx) {
+            self.detach(idx);
+            self.attach_tail(idx);
         }
-        self.entries.get(key).map(Vec::as_slice)
+        self.nodes
+            .get(idx)
+            .and_then(Option::as_ref)
+            .map(|n| n.value.as_slice())
     }
 
     pub fn current_bytes(&self) -> usize {
@@ -144,20 +228,24 @@ impl BoundedCache {
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.index.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.index.is_empty()
     }
 
     /// Clear all cached entries to reclaim RSS during idle periods.
     pub fn clear(&mut self) -> usize {
         let freed = self.current_bytes;
-        self.entries.clear();
-        self.entries.shrink_to_fit();
-        self.order.clear();
-        self.order.shrink_to_fit();
+        self.index.clear();
+        self.index.shrink_to_fit();
+        self.nodes.clear();
+        self.nodes.shrink_to_fit();
+        self.free_slots.clear();
+        self.free_slots.shrink_to_fit();
+        self.head = None;
+        self.tail = None;
         self.current_bytes = 0;
         freed
     }
@@ -554,6 +642,7 @@ struct GovernorState {
 pub struct ResourceGovernor {
     inner: Arc<Mutex<GovernorState>>,
     heavy_done_notify: Arc<Notify>,
+    storage_refresh_inflight: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// RAII slot guard that automatically releases concurrency/temp/queue reservations on drop.
@@ -615,6 +704,7 @@ impl ResourceGovernor {
                 alerts: Vec::new(),
             })),
             heavy_done_notify: Arc::new(Notify::new()),
+            storage_refresh_inflight: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -681,27 +771,64 @@ impl ResourceGovernor {
     }
 
     /// Refresh live filesystem / volume usage against configured quota or OS disk capacity.
-    /// Never holds the governor lock across disk I/O.
+    /// Never holds the governor lock across disk I/O, and offloads non-forced periodic
+    /// recursive directory walks onto `spawn_blocking` when called inside an async Tokio runtime.
     pub fn refresh_live_storage_usage(&self, force: bool) -> StorageHealth {
-        let cfg_opt = {
+        let (cfg_opt, has_baseline, cached_health) = {
             let st = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let cur_health = Self::compute_health(&st);
             let Some(ref ls) = st.live_storage else {
-                return Self::compute_health(&st);
+                return cur_health;
             };
             if !force
                 && let Some(last) = st.last_storage_refresh
                 && last.elapsed() < ls.refresh_interval
             {
-                return Self::compute_health(&st);
+                return cur_health;
             }
-            Some(ls.clone())
+            (
+                Some(ls.clone()),
+                st.last_storage_refresh.is_some(),
+                cur_health,
+            )
         };
 
         let Some(ls) = cfg_opt else {
-            let st = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            return Self::compute_health(&st);
+            return cached_health;
         };
 
+        // When called on a hot async request path (`!force`, baseline already established,
+        // and explicit quota would require a recursive `dir_size_bytes` walk with interval >= 100ms),
+        // offload the directory walk to `spawn_blocking` so Tokio worker threads never stall!
+        if !force
+            && has_baseline
+            && ls.quota_bytes.is_some()
+            && ls.refresh_interval >= Duration::from_millis(100)
+            && let Ok(rt) = tokio::runtime::Handle::try_current()
+        {
+            if !self
+                .storage_refresh_inflight
+                .swap(true, std::sync::atomic::Ordering::AcqRel)
+            {
+                let gov = self.clone();
+                rt.spawn_blocking(move || {
+                    struct ResetGuard(Arc<std::sync::atomic::AtomicBool>);
+                    impl Drop for ResetGuard {
+                        fn drop(&mut self) {
+                            self.0.store(false, std::sync::atomic::Ordering::Release);
+                        }
+                    }
+                    let _g = ResetGuard(gov.storage_refresh_inflight.clone());
+                    let _ = gov.refresh_live_storage_usage_sync(&ls);
+                });
+            }
+            return cached_health;
+        }
+
+        self.refresh_live_storage_usage_sync(&ls)
+    }
+
+    fn refresh_live_storage_usage_sync(&self, ls: &LiveStorageConfig) -> StorageHealth {
         let measured = if let Some(quota) = ls.quota_bytes {
             let used =
                 measure_volume_used_bytes(&ls.data_dir, &ls.state_dir, ls.backup_dir.as_deref());

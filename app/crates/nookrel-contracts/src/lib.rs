@@ -10,11 +10,10 @@ pub mod ops;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::OffsetDateTime;
-use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// Supported UI and API locales (PRD 2.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Locale {
     #[serde(rename = "zh-CN")]
     ZhCn,
@@ -91,7 +90,7 @@ impl Locale {
 }
 
 /// Stable contract error codes that never vary across languages (PRD 2.3).
-#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Error, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContractError {
     #[error("validation failed: {message_id}")]
     Validation { message_id: String },
@@ -106,7 +105,7 @@ pub enum ContractError {
 }
 
 /// Minimal health contract shared across backend and frontend.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HealthSnapshot {
     pub request_id: Uuid,
     pub status: String,
@@ -128,17 +127,21 @@ impl HealthSnapshot {
     }
 }
 
-/// Format an integer using ICU compiled data for the given locale.
-pub fn format_integer(locale: Locale, value: i64) -> String {
-    let loc = match locale {
-        Locale::ZhCn => icu::locale::locale!("zh-CN"),
-        Locale::En => icu::locale::locale!("en"),
-    };
-    let prefs = icu::decimal::DecimalFormatterPreferences::from(&loc);
-    match icu::decimal::DecimalFormatter::try_new(prefs, Default::default()) {
-        Ok(fmt) => fmt.format_to_string(&icu::decimal::input::Decimal::from(value)),
-        Err(_) => value.to_string(),
+/// Format an integer using standard 3-digit grouping for supported locales (`zh-CN` and `en`).
+pub fn format_integer(_locale: Locale, value: i64) -> String {
+    let abs_digits = i128::from(value).unsigned_abs().to_string();
+    let len = abs_digits.len();
+    let mut out = String::with_capacity(len + len / 3 + 1);
+    if value < 0 {
+        out.push('-');
     }
+    for (idx, ch) in abs_digits.chars().enumerate() {
+        if idx > 0 && (len - idx).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -165,5 +168,12 @@ mod tests {
             Some(Locale::ZhCn)
         );
         assert_eq!(Locale::parse_supported("fr"), None);
+        assert_eq!(format_integer(Locale::En, 0), "0");
+        assert_eq!(format_integer(Locale::ZhCn, 1_234_567), "1,234,567");
+        assert_eq!(format_integer(Locale::En, -98_765), "-98,765");
+        assert_eq!(
+            format_integer(Locale::En, i64::MIN),
+            "-9,223,372,036,854,775,808"
+        );
     }
 }

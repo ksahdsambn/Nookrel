@@ -13,7 +13,6 @@ base64.workspace = true
 nookrel-adapters.workspace = true
 nookrel-contracts.workspace = true
 nookrel-domain.workspace = true
-rmcp.workspace = true
 rustls.workspace = true
 rustls-pemfile.workspace = true
 serde.workspace = true
@@ -27,5 +26,4 @@ tracing.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true
-utoipa.workspace = true
 zip.workspace = true

@@ -4,7 +4,7 @@
 use crate::auth_api::{api_err, now_ms, request_id, require_active_session, require_services};
 use crate::{WebState, with_private_headers};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -28,8 +28,14 @@ pub fn project_export_routes() -> Router<WebState> {
             "/api/v1/projects/{project_uid}/exports/{export_uid}/download",
             get(download_project_export),
         )
-        .route("/api/v1/projects/exports/verify", post(verify_export))
-        .route("/api/v1/projects/exports/import", post(import_export))
+        .route(
+            "/api/v1/projects/exports/verify",
+            post(verify_export).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/projects/exports/import",
+            post(import_export).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
         .route("/api/v1/projects/imports", get(list_import_batches))
         .route(
             "/api/v1/projects/imports/{import_uid}/confirm-permissions",
@@ -164,10 +170,14 @@ async fn resolve_package_bytes(
     svc: &crate::auth_api::AppServices,
     actor_uid: &str,
     export_uid: Option<&str>,
-    package_b64: Option<&str>,
+    package_b64: Option<String>,
 ) -> Result<Vec<u8>, ProjectExportError> {
-    if let Some(b64) = package_b64.map(str::trim).filter(|s| !s.is_empty()) {
-        return decode_base64(b64);
+    if let Some(b64) = package_b64.filter(|s| !s.trim().is_empty()) {
+        return tokio::task::spawn_blocking(move || decode_base64(b64.trim()))
+            .await
+            .map_err(|e| {
+                ProjectExportError::Io(format!("base64 decode worker join failed: {e}"))
+            })?;
     }
     if let Some(euid) = export_uid.map(str::trim).filter(|s| !s.is_empty()) {
         let (_meta, bytes) = svc
@@ -179,6 +189,26 @@ async fn resolve_package_bytes(
     Err(ProjectExportError::InvalidInput(
         "either export_uid or package_b64 is required".to_owned(),
     ))
+}
+
+fn resolve_test_gated_now_ms(
+    state: &WebState,
+    client_now_ms: Option<i64>,
+    rid: &str,
+) -> Result<i64, Response> {
+    if let Some(ts) = client_now_ms {
+        if !state.allow_test_fault_injection {
+            return Err(api_err(
+                StatusCode::FORBIDDEN,
+                "TEST_HOOK_DISABLED",
+                "auth.error.forbidden",
+                "client-supplied now_ms clock override is disabled in production",
+                rid.to_owned(),
+            ));
+        }
+        return Ok(ts);
+    }
+    Ok(now_ms())
 }
 
 async fn create_project_export(
@@ -330,22 +360,28 @@ async fn verify_export(
         &svc,
         &active.user_uid,
         body.export_uid.as_deref(),
-        body.package_b64.as_deref(),
+        body.package_b64,
     )
     .await
     {
         Ok(b) => b,
         Err(e) => return map_export_err(e, rid),
     };
-    match svc.project_export.verify_package_bytes(&bytes) {
-        Ok(report) if report.ok => {
+    let svc_pe = svc.project_export.clone();
+    let verify_res = tokio::task::spawn_blocking(move || svc_pe.verify_package_bytes(&bytes)).await;
+    match verify_res {
+        Ok(Ok(report)) if report.ok => {
             with_private_headers((StatusCode::OK, Json(report)).into_response())
         }
-        Ok(report) => map_export_err(
+        Ok(Ok(report)) => map_export_err(
             ProjectExportError::ChecksumMismatch(report.checksum_mismatches.join("; ")),
             rid,
         ),
-        Err(e) => map_export_err(e, rid),
+        Ok(Err(e)) => map_export_err(e, rid),
+        Err(e) => map_export_err(
+            ProjectExportError::Io(format!("verify package worker join failed: {e}")),
+            rid,
+        ),
     }
 }
 
@@ -372,7 +408,7 @@ async fn import_export(
         &svc,
         &active.user_uid,
         body.export_uid.as_deref(),
-        body.package_b64.as_deref(),
+        body.package_b64,
     )
     .await
     {
@@ -490,7 +526,10 @@ async fn list_recycle_bin(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let ts = q.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_test_gated_now_ms(&state, q.now_ms, &rid) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     match svc
         .project_export
         .list_recycle_bin(
@@ -539,7 +578,10 @@ async fn restore_recycle_item(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let ts = body.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_test_gated_now_ms(&state, body.now_ms, &rid) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     match svc
         .project_export
         .restore_recycle_item(&active.user_uid, &resource_type, &resource_uid, &rid, ts)

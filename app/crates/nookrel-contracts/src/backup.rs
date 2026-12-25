@@ -3,13 +3,13 @@
 //! Retention Policy, and Encrypted Offline Export (PRD 12.2, 13.5, 14.2, 16#4a).
 
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 
 pub const BACKUP_FORMAT_VERSION: &str = "nookrel-backup-chain/1";
 pub const OFFLINE_EXPORT_FORMAT_VERSION: &str = "nookrel-offline-backup/1";
+pub const OFFLINE_EXPORT_FORMAT_VERSION_V2: &str = "nookrel-offline-backup/2";
 pub const DEFAULT_BACKUP_BLOCK_SIZE_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackupKind {
     Full,
@@ -33,7 +33,7 @@ impl BackupKind {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupConfigDto {
     pub backup_dir: String,
     pub replication_target_dir: String,
@@ -47,7 +47,7 @@ pub struct BackupConfigDto {
     pub updated_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateBackupConfigRequest {
     #[serde(default)]
     pub backup_dir: Option<String>,
@@ -65,7 +65,7 @@ pub struct UpdateBackupConfigRequest {
     pub require_replication: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RunBackupRequest {
     #[serde(default)]
     pub kind: Option<String>,
@@ -79,7 +79,7 @@ pub struct RunBackupRequest {
 
 /// Read-only snapshot of T020 independent security state that MUST NOT be rolled back
 /// when restoring business tables (consumed by T149).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupAuthPreservationMeta {
     pub auth_generation: i64,
     pub revocation_log_count: i64,
@@ -90,7 +90,7 @@ pub struct BackupAuthPreservationMeta {
 }
 
 /// SQLite engine & runtime capability metadata captured from the consistent replica (R16#4a).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupSqliteRuntimeInfo {
     pub sqlite_version: String,
     pub journal_mode: String,
@@ -100,7 +100,7 @@ pub struct BackupSqliteRuntimeInfo {
 }
 
 /// Pending asynchronous jobs and compensations captured at the logical commit boundary.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupCompensationState {
     pub pending_jobs: i64,
     pub running_jobs: i64,
@@ -109,7 +109,7 @@ pub struct BackupCompensationState {
     pub pending_upload_sessions: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupBlockEntry {
     pub block_index: usize,
     pub plain_sha256: String,
@@ -121,7 +121,7 @@ pub struct BackupBlockEntry {
     pub key_version: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupBlobEntry {
     pub blake3_hex: String,
     pub sha256_hex: String,
@@ -134,20 +134,20 @@ pub struct BackupBlobEntry {
     pub key_version: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupTombstoneEntry {
     pub object_kind: String,
     pub object_key: String,
     pub previous_backup_id: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupRecoveryInstructions {
     pub zh_cn: String,
     pub en: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupPointManifest {
     pub backup_id: String,
     pub kind: String,
@@ -181,7 +181,7 @@ pub struct BackupPointManifest {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupRecoveryPointDto {
     pub backup_id: String,
     pub kind: String,
@@ -211,7 +211,7 @@ pub struct BackupRecoveryPointDto {
     pub elapsed_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupChainStatusDto {
     pub healthy: bool,
     pub published_count: usize,
@@ -224,14 +224,14 @@ pub struct BackupChainStatusDto {
     pub replication_target_dir: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupListResponse {
     pub points: Vec<BackupRecoveryPointDto>,
     pub chain_status: BackupChainStatusDto,
     pub config: BackupConfigDto,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackupVerifyReportDto {
     pub ok: bool,
     pub backup_id: String,
@@ -245,7 +245,7 @@ pub struct BackupVerifyReportDto {
     pub errors: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OfflineExportRequest {
     #[serde(default)]
     pub offline_export_dir: Option<String>,
@@ -254,7 +254,7 @@ pub struct OfflineExportRequest {
 }
 
 /// Detached plaintext summary manifest written alongside `.nkbak.zst.enc` (ZERO keys or secrets!).
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OfflineExportManifestDto {
     pub export_id: String,
     pub backup_id: String,
@@ -276,7 +276,7 @@ pub struct OfflineExportManifestDto {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OfflineExportSummaryDto {
     pub export_id: String,
     pub backup_id: String,
@@ -294,7 +294,7 @@ pub struct OfflineExportSummaryDto {
     pub created_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OfflineVerifyRequest {
     #[serde(default)]
     pub export_id: Option<String>,
@@ -304,7 +304,7 @@ pub struct OfflineVerifyRequest {
     pub manifest_path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OfflineVerifyReportDto {
     pub ok: bool,
     pub export_id: String,
@@ -319,13 +319,42 @@ pub struct OfflineVerifyReportDto {
     pub errors: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct OfflineImportRequest {
+    #[serde(default)]
+    pub export_id: Option<String>,
+    #[serde(default)]
+    pub archive_path: Option<String>,
+    #[serde(default)]
+    pub manifest_path: Option<String>,
+    #[serde(default)]
+    pub output_dir: Option<String>,
+    #[serde(default)]
+    pub now_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OfflineImportReportDto {
+    pub ok: bool,
+    pub export_id: String,
+    pub backup_id: String,
+    pub baseline_id: String,
+    pub format_version: String,
+    pub key_version: u32,
+    pub archive_sha256: String,
+    pub db_replica_sha256: String,
+    pub db_replica_path: String,
+    pub blobs_dir: String,
+    pub imported_blobs: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PruneBackupsRequest {
     #[serde(default)]
     pub now_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PruneBackupsResponse {
     pub pruned_ids: Vec<String>,
     pub protected_baseline_ids: Vec<String>,
@@ -336,7 +365,7 @@ pub struct PruneBackupsResponse {
 // T149 Isolated Site Restore Drill, Full-Site Restore & Post-Restore Quarantine
 // ============================================================================
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreDrillReportDto {
     pub ok: bool,
     pub restore_id: String,
@@ -353,7 +382,7 @@ pub struct RestoreDrillReportDto {
     pub verified_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RestoreExecuteRequest {
     #[serde(default)]
     pub confirm_phrase: Option<String>,
@@ -361,7 +390,7 @@ pub struct RestoreExecuteRequest {
     pub now_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RestoreInvalidatedSummaryDto {
     pub sessions: usize,
     pub invitations: usize,
@@ -372,7 +401,7 @@ pub struct RestoreInvalidatedSummaryDto {
     pub queued_jobs: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreDisabledAccountDto {
     pub user_id: i64,
     pub user_uid: String,
@@ -381,14 +410,14 @@ pub struct RestoreDisabledAccountDto {
     pub verified: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RestorePausedOutboundCountsDto {
     pub models: usize,
     pub webhooks: usize,
     pub automations: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestorePausedOutboundItemDto {
     pub id: String,
     pub name: String,
@@ -396,14 +425,14 @@ pub struct RestorePausedOutboundItemDto {
     pub confirmed: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RestorePausedOutboundListsDto {
     pub models: Vec<RestorePausedOutboundItemDto>,
     pub webhooks: Vec<RestorePausedOutboundItemDto>,
     pub automations: Vec<RestorePausedOutboundItemDto>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreExecuteResponseDto {
     pub ok: bool,
     pub restore_id: String,
@@ -420,7 +449,7 @@ pub struct RestoreExecuteResponseDto {
     pub fts_rebuilt: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreRunHistoryDto {
     pub restore_id: String,
     pub mode: String,
@@ -432,7 +461,7 @@ pub struct RestoreRunHistoryDto {
     pub finished_at_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreStatusDto {
     pub quarantine_active: bool,
     pub owner_recovered: bool,
@@ -446,7 +475,7 @@ pub struct RestoreStatusDto {
     pub history: Vec<RestoreRunHistoryDto>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OwnerRecoverRequest {
     #[serde(default)]
     pub username_or_email: String,
@@ -456,7 +485,7 @@ pub struct OwnerRecoverRequest {
     pub new_password: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RestoreRecoveredUserDto {
     pub id: i64,
     pub user_uid: String,
@@ -465,7 +494,7 @@ pub struct RestoreRecoveredUserDto {
     pub locale: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OwnerRecoverResponseDto {
     pub ok: bool,
     pub user: RestoreRecoveredUserDto,
@@ -474,14 +503,14 @@ pub struct OwnerRecoverResponseDto {
     pub csrf_token: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VerifyRestoredAccountRequest {
     pub user_id: i64,
     #[serde(default)]
     pub new_temporary_password: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConfirmOutboundRequest {
     #[serde(default)]
     pub kind: String,
@@ -493,7 +522,7 @@ pub struct ConfirmOutboundRequest {
 // T150 Unreferenced Object Garbage Collection & Whole-Volume Migration
 // ============================================================================
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ObjectGcRequest {
     #[serde(default)]
     pub dry_run: bool,
@@ -503,7 +532,7 @@ pub struct ObjectGcRequest {
     pub grace_period_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ObjectGcProtectedByCategoryDto {
     pub business_and_history: usize,
     pub recycle_bin: usize,
@@ -512,7 +541,7 @@ pub struct ObjectGcProtectedByCategoryDto {
     pub backup_manifests: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ObjectGcReportDto {
     pub ok: bool,
     pub dry_run: bool,
@@ -525,7 +554,7 @@ pub struct ObjectGcReportDto {
     pub skipped_errors: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MigrationPrepareRequest {
     #[serde(default)]
     pub reason: Option<String>,
@@ -533,7 +562,7 @@ pub struct MigrationPrepareRequest {
     pub now_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MigrationPrepareResponseDto {
     pub ok: bool,
     pub writes_frozen: bool,
@@ -545,7 +574,7 @@ pub struct MigrationPrepareResponseDto {
     pub prepared_at_ms: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VolumeMigrationReportDto {
     pub ok: bool,
     pub migration_id: String,

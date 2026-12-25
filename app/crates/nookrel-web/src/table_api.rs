@@ -4619,7 +4619,7 @@ async fn query_kanban_view(
         &jar,
         &headers,
         &extensions,
-        false,
+        true,
         false,
         &rid,
     )
@@ -4742,7 +4742,7 @@ async fn query_calendar_view(
         &jar,
         &headers,
         &extensions,
-        false,
+        true,
         false,
         &rid,
     )

@@ -157,7 +157,7 @@ impl JobQueue {
 
         if res.1 {
             // Wake any sleeping scheduler immediately (handles earlier-due insertion).
-            self.notify.notify_one();
+            self.notify.notify_waiters();
         }
         Ok(res)
     }
@@ -522,7 +522,7 @@ impl JobQueue {
                 "job {job_id} is not waiting"
             )));
         }
-        self.notify.notify_one();
+        self.notify.notify_waiters();
         Ok(())
     }
 
@@ -609,7 +609,7 @@ impl JobQueue {
         match next_status {
             Some(st) => {
                 if st == "pending" {
-                    self.notify.notify_one();
+                    self.notify.notify_waiters();
                 }
                 Ok(st)
             }
@@ -642,7 +642,7 @@ impl JobQueue {
                 "job {job_id} is not in dead_letter"
             )));
         }
-        self.notify.notify_one();
+        self.notify.notify_waiters();
         Ok(())
     }
 
@@ -697,7 +697,7 @@ impl JobQueue {
             })
             .await?;
         if recovered > 0 {
-            self.notify.notify_one();
+            self.notify.notify_waiters();
         }
         Ok(recovered)
     }

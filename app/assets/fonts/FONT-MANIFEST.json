@@ -10,7 +10,7 @@
       "notice_file": "OFL-1.1-NOTICE.txt",
       "source": "Debian 13 fonts-unifont-bin / https://unifoundry.com/unifont/",
       "coverage": "Unicode BMP (Simplified Chinese CJK Unified Ideographs + Latin + Punctuation)",
-      "bytes": 5111456,
+      "bytes": 5105304,
       "sha256": "2498B80F9664FEF91E6988D7E082146A2082A7E7BB4A2DEB2FBF9A365AA2970C"
     }
   ]

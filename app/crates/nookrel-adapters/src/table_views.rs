@@ -1505,10 +1505,12 @@ impl TableViewsService {
                     .filter(|s| !s.is_empty())
                     .map(str::to_lowercase);
 
-                let offset = match parse_offset_cursor(input.cursor.as_deref()) {
-                    Ok(o) => o,
+                let parsed_cursor = match parse_query_cursor(input.cursor.as_deref()) {
+                    Ok(c) => c,
                     Err(e) => return Ok(Err(e)),
                 };
+                let offset = parsed_cursor.logical_offset();
+                let keyset_cursor = parsed_cursor.as_keyset();
                 let limit = input
                     .limit
                     .unwrap_or(DEFAULT_QUERY_LIMIT)
@@ -1520,9 +1522,9 @@ impl TableViewsService {
                     .filter(|v| !v.is_empty())
                     .map(|v| v.iter().cloned().collect());
 
-                // 100k-scale SQLite indexed fast path (T156): push indexed filter/sort/LIMIT
-                // straight to `tbl_typed_indexes` + `idx_tbl_records_table_cursor` so large tables
-                // (> 500 rows) never load all rows into Rust memory.
+                // 100k-scale SQLite indexed fast path (T156): push indexed filter/sort/keyset-or-LIMIT
+                // straight to `tbl_typed_indexes` (using NULL-safe `LEFT JOIN` + `(s.col IS NULL)` ordering)
+                // so large tables (> 500 rows) — even with sparse/NULL cells — never load all rows into RAM.
                 if effective_groups.is_empty() && search_needle.is_none() {
                     let is_large_table = conn
                         .query_row(
@@ -1532,13 +1534,14 @@ impl TableViewsService {
                         )
                         .optional()?
                         .is_some();
-                    if is_large_table {
+                    if is_large_table || keyset_cursor.is_some() {
                         let ctx = IndexedQueryCtx {
                             table_id,
                             table_uid: &tuid,
                             schema_version,
                             view_uid: input.view_uid.clone(),
                             offset,
+                            keyset: keyset_cursor,
                             limit,
                             proj_set: &proj_set,
                             all_fields: &all_fields,
@@ -6004,7 +6007,10 @@ fn extract_numeric(v: &Value) -> Option<f64> {
 fn extract_currency_exact(
     v: &Value,
     field_config: &Value,
-) -> Option<(String, Option<crate::table_fields::FixedDecimal>, f64)> {
+) -> Option<(
+    String,
+    Option<nookrel_domain::table_formula_core::Decimal128>,
+)> {
     let default_ccy = field_config
         .get("default_currency")
         .or_else(|| field_config.get("currency"))
@@ -6015,20 +6021,30 @@ fn extract_currency_exact(
     match v {
         Value::Object(m) => {
             let amt_val = m.get("amount")?;
-            let amt_f64 = extract_numeric(amt_val)?;
-            let dec = crate::table_fields::FixedDecimal::from_json_value(amt_val).ok();
+            let dec = nookrel_domain::table_formula_core::Decimal128::from_json_value(amt_val)
+                .or_else(|| {
+                    extract_numeric(amt_val).and_then(|f| {
+                        nookrel_domain::table_formula_core::Decimal128::parse(&f.to_string())
+                    })
+                });
+            dec.as_ref()?;
             let ccy = m
                 .get("currency")
                 .and_then(Value::as_str)
                 .map(|s| s.trim().to_ascii_uppercase())
                 .filter(|s| !s.is_empty())
                 .unwrap_or(default_ccy);
-            Some((ccy, dec, amt_f64))
+            Some((ccy, dec))
         }
         other => {
-            let amt_f64 = extract_numeric(other)?;
-            let dec = crate::table_fields::FixedDecimal::from_json_value(other).ok();
-            Some((default_ccy, dec, amt_f64))
+            let dec = nookrel_domain::table_formula_core::Decimal128::from_json_value(other)
+                .or_else(|| {
+                    extract_numeric(other).and_then(|f| {
+                        nookrel_domain::table_formula_core::Decimal128::parse(&f.to_string())
+                    })
+                });
+            dec.as_ref()?;
+            Some((default_ccy, dec))
         }
     }
 }
@@ -6132,13 +6148,15 @@ fn compute_aggregates(
     rows: &[(i64, RecordItem)],
     visible_fields: &[FieldDef],
 ) -> Vec<FieldAggregateSummary> {
+    use nookrel_domain::table_formula_core::Decimal128;
+
     let mut out = Vec::with_capacity(visible_fields.len());
     for f in visible_fields {
         let mut non_empty = 0usize;
-        let mut nums = Vec::new();
-        let mut currency_exact: BTreeMap<String, crate::table_fields::FixedDecimal> =
-            BTreeMap::new();
-        let mut currency_sums: BTreeMap<String, f64> = BTreeMap::new();
+        let mut dec_nums: Vec<Decimal128> = Vec::new();
+        let mut float_nums: Vec<f64> = Vec::new();
+        let mut use_float_fallback = false;
+        let mut currency_exact: BTreeMap<String, Decimal128> = BTreeMap::new();
 
         for (_, rec) in rows {
             if let Some(v) = rec.values.get(&f.field_uid)
@@ -6146,30 +6164,36 @@ fn compute_aggregates(
             {
                 non_empty += 1;
                 if f.field_type == "currency" {
-                    if let Some((ccy, dec_opt, amt)) = extract_currency_exact(v, &f.config) {
-                        if let Some(dec) = dec_opt {
-                            let entry = currency_exact.entry(ccy.clone()).or_insert_with(|| {
-                                crate::table_fields::FixedDecimal::zero(dec.scale)
-                            });
-                            if let Ok(summed) = entry.checked_add(dec) {
-                                *entry = summed;
-                                continue;
-                            }
+                    if let Some((ccy, Some(dec))) = extract_currency_exact(v, &f.config) {
+                        let entry = currency_exact.entry(ccy).or_insert_with(Decimal128::zero);
+                        if let Some(summed) = entry.add(dec) {
+                            *entry = summed;
                         }
-                        *currency_sums.entry(ccy).or_insert(0.0) += amt;
                     }
                 } else if matches!(
                     f.field_type.as_str(),
                     "integer" | "decimal" | "percent" | "duration"
-                ) && let Some(n) = extract_numeric(v)
-                {
-                    nums.push(n);
+                ) {
+                    if !use_float_fallback && let Some(d) = Decimal128::from_json_value(v) {
+                        dec_nums.push(d);
+                    } else if let Some(n) = extract_numeric(v) {
+                        if !use_float_fallback {
+                            float_nums = dec_nums
+                                .drain(..)
+                                .filter_map(Decimal128::to_f64_canonical)
+                                .collect();
+                            use_float_fallback = true;
+                        }
+                        float_nums.push(n);
+                    }
                 }
             }
         }
+
+        let mut currency_sums: BTreeMap<String, f64> = BTreeMap::new();
         for (ccy, dec) in currency_exact {
-            if let Some(fval) = dec.to_f64_lossy() {
-                *currency_sums.entry(ccy).or_insert(0.0) += fval;
+            if let Some(fval) = dec.to_f64_canonical() {
+                currency_sums.insert(ccy, fval);
             }
         }
 
@@ -6181,11 +6205,58 @@ fn compute_aggregates(
             } else {
                 (None, None, None, None)
             }
-        } else if !nums.is_empty() {
-            let s: f64 = nums.iter().sum();
-            let mn = nums.iter().copied().fold(f64::INFINITY, f64::min);
-            let mx = nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            (Some(s), Some(s / nums.len() as f64), Some(mn), Some(mx))
+        } else if !use_float_fallback && !dec_nums.is_empty() {
+            let mut acc = Decimal128::zero();
+            let mut mn = dec_nums[0];
+            let mut mx = dec_nums[0];
+            let mut overflowed = false;
+            for &d in &dec_nums {
+                if let Some(next) = acc.add(d) {
+                    acc = next;
+                } else {
+                    overflowed = true;
+                    break;
+                }
+                if d.cmp_exact(mn) == Ordering::Less {
+                    mn = d;
+                }
+                if d.cmp_exact(mx) == Ordering::Greater {
+                    mx = d;
+                }
+            }
+            if !overflowed
+                && let (Some(s), Some(mn_f), Some(mx_f)) = (
+                    acc.to_f64_canonical(),
+                    mn.to_f64_canonical(),
+                    mx.to_f64_canonical(),
+                )
+            {
+                let avg_f = acc
+                    .div(Decimal128::from_i64(dec_nums.len() as i64), 8)
+                    .and_then(Decimal128::to_f64_canonical)
+                    .unwrap_or(s / dec_nums.len() as f64);
+                (Some(s), Some(avg_f), Some(mn_f), Some(mx_f))
+            } else {
+                let fs: Vec<f64> = dec_nums
+                    .iter()
+                    .copied()
+                    .filter_map(Decimal128::to_f64_canonical)
+                    .collect();
+                let s: f64 = fs.iter().sum();
+                let mn_f = fs.iter().copied().fold(f64::INFINITY, f64::min);
+                let mx_f = fs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                (Some(s), Some(s / fs.len() as f64), Some(mn_f), Some(mx_f))
+            }
+        } else if !float_nums.is_empty() {
+            let s: f64 = float_nums.iter().sum();
+            let mn = float_nums.iter().copied().fold(f64::INFINITY, f64::min);
+            let mx = float_nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            (
+                Some(s),
+                Some(s / float_nums.len() as f64),
+                Some(mn),
+                Some(mx),
+            )
         } else {
             (None, None, None, None)
         };
@@ -6576,13 +6647,79 @@ fn default_calendar_window(today: Date, mode: &str) -> (Date, Date) {
     }
 }
 
-fn parse_offset_cursor(cursor: Option<&str>) -> Result<usize, TableViewError> {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct KeysetCursorToken {
+    #[serde(rename = "o")]
+    offset: usize,
+    #[serde(rename = "id")]
+    last_id: i64,
+    #[serde(rename = "sf", default, skip_serializing_if = "Option::is_none")]
+    sort_field_id: Option<i64>,
+    #[serde(rename = "sd", default, skip_serializing_if = "Option::is_none")]
+    sort_desc: Option<bool>,
+    #[serde(rename = "nl", default, skip_serializing_if = "Option::is_none")]
+    nulls_last: Option<bool>,
+    #[serde(rename = "sn", default)]
+    sort_is_null: bool,
+    #[serde(rename = "sv", default, skip_serializing_if = "Option::is_none")]
+    sort_val: Option<Value>,
+}
+
+#[derive(Debug, Clone)]
+enum ParsedQueryCursor {
+    Offset(usize),
+    Keyset(KeysetCursorToken),
+}
+
+impl ParsedQueryCursor {
+    fn logical_offset(&self) -> usize {
+        match self {
+            Self::Offset(o) => *o,
+            Self::Keyset(k) => k.offset,
+        }
+    }
+
+    fn as_keyset(&self) -> Option<&KeysetCursorToken> {
+        match self {
+            Self::Offset(_) => None,
+            Self::Keyset(k) => Some(k),
+        }
+    }
+}
+
+fn encode_keyset_cursor(tok: &KeysetCursorToken) -> String {
+    let json_bytes = serde_json::to_vec(tok).unwrap_or_default();
+    let b64 = crate::project_export::encode_base64(&json_bytes)
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_owned();
+    format!("k_{b64}")
+}
+
+fn parse_query_cursor(cursor: Option<&str>) -> Result<ParsedQueryCursor, TableViewError> {
     let Some(c) = cursor.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(0);
+        return Ok(ParsedQueryCursor::Offset(0));
     };
+    if let Some(raw_b64) = c.strip_prefix("k_") {
+        let mut std_b64 = raw_b64.replace('-', "+").replace('_', "/");
+        while !std_b64.len().is_multiple_of(4) {
+            std_b64.push('=');
+        }
+        let bytes = crate::project_export::decode_base64(&std_b64)
+            .map_err(|_| TableViewError::Validation("table.cursor.invalid".to_owned()))?;
+        let tok: KeysetCursorToken = serde_json::from_slice(&bytes)
+            .map_err(|_| TableViewError::Validation("table.cursor.invalid".to_owned()))?;
+        return Ok(ParsedQueryCursor::Keyset(tok));
+    }
     let rest = c.strip_prefix("o_").unwrap_or(c);
     rest.parse::<usize>()
+        .map(ParsedQueryCursor::Offset)
         .map_err(|_| TableViewError::Validation("table.cursor.invalid".to_owned()))
+}
+
+fn parse_offset_cursor(cursor: Option<&str>) -> Result<usize, TableViewError> {
+    parse_query_cursor(cursor).map(|c| c.logical_offset())
 }
 
 fn sanitize_csv_cell(raw: &str) -> String {
@@ -6892,6 +7029,7 @@ struct IndexedQueryCtx<'a> {
     schema_version: i64,
     view_uid: Option<String>,
     offset: usize,
+    keyset: Option<&'a KeysetCursorToken>,
     limit: usize,
     proj_set: &'a Option<HashSet<String>>,
     all_fields: &'a [FieldDef],
@@ -7065,7 +7203,7 @@ fn try_query_records_indexed_sql(
             };
             let col = typed_index_column(&field.field_type);
             match cond.operator {
-                FilterOperator::IsNotEmpty => {
+                FilterOperator::IsEmpty | FilterOperator::IsNotEmpty => {
                     compiled_conds.push(CompiledIdxCond {
                         field_id,
                         col,
@@ -7120,48 +7258,45 @@ fn try_query_records_indexed_sql(
         }
     }
 
-    // Compile optional single indexed sort.
-    // Guard against NULL/missing values in the sorted column: `tbl_typed_indexes` only indexes
-    // non-null values, so only push down the sort when every active row has a non-null index
-    // entry (otherwise fall back to exact in-memory `sort_records` honoring `spec.nulls_last`).
-    let mut cached_total_active: Option<usize> = None;
-    let sort_info: Option<(i64, TypedIdxCol, SortDirection)> = if let Some(spec) =
-        effective_sorts.first()
-    {
-        let Some(&field) = ctx.visible_map.get(&spec.field_uid) else {
-            return Ok(None);
+    // Compile optional single indexed sort using `LEFT JOIN tbl_typed_indexes` + NULL-aware ordering
+    // (`ORDER BY (s.col IS NULL) ASC/DESC, s.col ASC/DESC, r.id ASC`) so sparse/NULL cells never
+    // degrade 100k-row tables back to full in-memory JSON loading!
+    let sort_info: Option<(i64, TypedIdxCol, SortDirection, bool)> =
+        if let Some(spec) = effective_sorts.first() {
+            let Some(&field) = ctx.visible_map.get(&spec.field_uid) else {
+                return Ok(None);
+            };
+            if !is_index_pushdown_field(field) {
+                return Ok(None);
+            }
+            let Some(&field_id) = field_ids.get(&spec.field_uid) else {
+                return Ok(None);
+            };
+            let sort_col = typed_index_column(&field.field_type);
+            Some((field_id, sort_col, spec.direction, spec.nulls_last))
+        } else {
+            None
         };
-        if !is_index_pushdown_field(field) {
-            return Ok(None);
+
+    // Partition positive index-driving predicates vs `IsEmpty` (`NOT EXISTS`) predicates
+    let (positive_conds, empty_conds): (Vec<&CompiledIdxCond>, Vec<&CompiledIdxCond>) =
+        compiled_conds
+            .iter()
+            .partition(|c| c.operator != FilterOperator::IsEmpty);
+
+    let append_empty_predicates = |sql: &mut String, params: &mut Vec<rusqlite::types::Value>| {
+        for ec in &empty_conds {
+            params.push(rusqlite::types::Value::Integer(ec.field_id));
+            let fid_p = params.len();
+            sql.push_str(&format!(
+                    " AND NOT EXISTS (SELECT 1 FROM tbl_typed_indexes fe WHERE fe.table_id = ?1 AND fe.record_id = r.id AND fe.field_id = ?{fid_p} AND fe.{} IS NOT NULL)",
+                    ec.col.col_name()
+                ));
         }
-        let Some(&field_id) = field_ids.get(&spec.field_uid) else {
-            return Ok(None);
-        };
-        let sort_col = typed_index_column(&field.field_type);
-        let total_active: i64 = conn.query_row(
-            "SELECT COUNT(1) FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL",
-            [ctx.table_id],
-            |r| r.get(0),
-        )?;
-        let indexed_sort_rows: i64 = conn.query_row(
-            &format!(
-                "SELECT COUNT(1) FROM tbl_typed_indexes WHERE table_id = ?1 AND field_id = ?2 AND {} IS NOT NULL",
-                sort_col.col_name()
-            ),
-            params![ctx.table_id, field_id],
-            |r| r.get(0),
-        )?;
-        if indexed_sort_rows != total_active {
-            return Ok(None);
-        }
-        cached_total_active = Some(total_active as usize);
-        Some((field_id, sort_col, spec.direction))
-    } else {
-        None
     };
 
-    // Build COUNT query driven from the most selective indexed predicate (or tbl_records if unfiltered)
-    let total_matched: usize = if let Some(first_c) = compiled_conds.first() {
+    // Build COUNT query driven from positive indexed predicate if available, else `tbl_records`
+    let total_matched: usize = if let Some(first_c) = positive_conds.first() {
         let mut count_sql = String::from(
             "SELECT COUNT(1)
              FROM tbl_typed_indexes f0
@@ -7173,7 +7308,7 @@ fn try_query_records_indexed_sql(
             rusqlite::types::Value::Integer(first_c.field_id),
         ];
         append_idx_predicate("f0", first_c, &mut count_sql, &mut count_params);
-        for extra in &compiled_conds[1..] {
+        for extra in &positive_conds[1..] {
             count_params.push(rusqlite::types::Value::Integer(extra.field_id));
             let fid_p = count_params.len();
             count_sql.push_str(&format!(
@@ -7182,56 +7317,139 @@ fn try_query_records_indexed_sql(
             append_idx_predicate("fx", extra, &mut count_sql, &mut count_params);
             count_sql.push(')');
         }
+        append_empty_predicates(&mut count_sql, &mut count_params);
         conn.query_row(&count_sql, rusqlite::params_from_iter(count_params), |r| {
             r.get::<_, i64>(0)
         })? as usize
-    } else if let Some(total) = cached_total_active {
-        total
     } else {
-        conn.query_row(
-            "SELECT COUNT(1) FROM tbl_records WHERE table_id = ?1 AND deleted_at_ms IS NULL",
-            [ctx.table_id],
-            |r| r.get::<_, i64>(0),
-        )? as usize
+        let mut count_sql = String::from(
+            "SELECT COUNT(1) FROM tbl_records r WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL",
+        );
+        let mut count_params: Vec<rusqlite::types::Value> =
+            vec![rusqlite::types::Value::Integer(ctx.table_id)];
+        append_empty_predicates(&mut count_sql, &mut count_params);
+        conn.query_row(&count_sql, rusqlite::params_from_iter(count_params), |r| {
+            r.get::<_, i64>(0)
+        })? as usize
     };
 
-    // Build page SELECT query with LIMIT & OFFSET
-    let mut page_sql = String::from(
+    // Determine whether the incoming keyset cursor matches the active sort signature
+    let active_keyset: Option<&KeysetCursorToken> = ctx.keyset.filter(|ks| match sort_info {
+        None => ks.sort_field_id.is_none(),
+        Some((sfid, _, sdir, nlast)) => {
+            let is_desc = matches!(sdir, SortDirection::Desc);
+            ks.sort_field_id == Some(sfid)
+                && ks.sort_desc == Some(is_desc)
+                && ks.nulls_last == Some(nlast)
+        }
+    });
+
+    // Build page SELECT query (selecting sort value in column 9 when sorted so we can mint next keyset cursor)
+    let sort_select_expr = if let Some((_, sort_col, _, _)) = sort_info {
+        format!("s.{}", sort_col.col_name())
+    } else {
+        "NULL".to_owned()
+    };
+    let mut page_sql = format!(
         "SELECT r.id, r.record_uid, r.version, r.position, r.values_json,
-                r.created_by_uid, r.updated_by_uid, r.created_at_ms, r.updated_at_ms ",
+                r.created_by_uid, r.updated_by_uid, r.created_at_ms, r.updated_at_ms,
+                {sort_select_expr} "
     );
     let mut page_params: Vec<rusqlite::types::Value> =
         vec![rusqlite::types::Value::Integer(ctx.table_id)];
 
-    if let Some((sort_fid, sort_col, sort_dir)) = sort_info {
-        page_params.push(rusqlite::types::Value::Integer(sort_fid));
-        page_sql.push_str(
-            "FROM tbl_typed_indexes s
-             JOIN tbl_records r ON r.id = s.record_id
-             WHERE s.table_id = ?1 AND s.field_id = ?2 AND r.deleted_at_ms IS NULL",
-        );
-        for cond in &compiled_conds {
-            if cond.field_id == sort_fid {
-                append_idx_predicate("s", cond, &mut page_sql, &mut page_params);
-            } else {
-                page_params.push(rusqlite::types::Value::Integer(cond.field_id));
+    if let Some((sort_fid, sort_col, sort_dir, nulls_last)) = sort_info {
+        if let Some(first_c) = positive_conds.first() {
+            page_params.push(rusqlite::types::Value::Integer(first_c.field_id));
+            let f0_p = page_params.len();
+            page_params.push(rusqlite::types::Value::Integer(sort_fid));
+            let sf_p = page_params.len();
+            page_sql.push_str(&format!(
+                "FROM tbl_typed_indexes f0
+                 JOIN tbl_records r ON r.id = f0.record_id
+                 LEFT JOIN tbl_typed_indexes s
+                   ON s.table_id = ?1 AND s.record_id = r.id AND s.field_id = ?{sf_p}
+                 WHERE f0.table_id = ?1 AND f0.field_id = ?{f0_p} AND r.deleted_at_ms IS NULL"
+            ));
+            append_idx_predicate("f0", first_c, &mut page_sql, &mut page_params);
+            for extra in &positive_conds[1..] {
+                page_params.push(rusqlite::types::Value::Integer(extra.field_id));
                 let fid_p = page_params.len();
                 page_sql.push_str(&format!(
                     " AND EXISTS (SELECT 1 FROM tbl_typed_indexes fx WHERE fx.table_id = ?1 AND fx.record_id = r.id AND fx.field_id = ?{fid_p}"
                 ));
-                append_idx_predicate("fx", cond, &mut page_sql, &mut page_params);
+                append_idx_predicate("fx", extra, &mut page_sql, &mut page_params);
                 page_sql.push(')');
             }
+        } else {
+            page_params.push(rusqlite::types::Value::Integer(sort_fid));
+            let sf_p = page_params.len();
+            page_sql.push_str(&format!(
+                "FROM tbl_records r
+                 LEFT JOIN tbl_typed_indexes s
+                   ON s.table_id = ?1 AND s.record_id = r.id AND s.field_id = ?{sf_p}
+                 WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL"
+            ));
         }
+        append_empty_predicates(&mut page_sql, &mut page_params);
+
+        let col_name = sort_col.col_name();
+        let mut used_keyset = false;
+        if let Some(ks) = active_keyset {
+            if ks.sort_is_null {
+                page_params.push(rusqlite::types::Value::Integer(ks.last_id));
+                let lid_p = page_params.len();
+                if nulls_last {
+                    page_sql.push_str(&format!(" AND (s.{col_name} IS NULL AND r.id > ?{lid_p})"));
+                } else {
+                    page_sql.push_str(&format!(
+                        " AND ((s.{col_name} IS NULL AND r.id > ?{lid_p}) OR s.{col_name} IS NOT NULL)"
+                    ));
+                }
+                used_keyset = true;
+            } else if let Some(ref sv_json) = ks.sort_val
+                && let Some(sv_sql) = json_to_sql_index_val(sort_col, sv_json)
+            {
+                let cmp_op = match sort_dir {
+                    SortDirection::Asc => ">",
+                    SortDirection::Desc => "<",
+                };
+                page_params.push(sv_sql);
+                let sv_p = page_params.len();
+                page_params.push(rusqlite::types::Value::Integer(ks.last_id));
+                let lid_p = page_params.len();
+                if nulls_last {
+                    page_sql.push_str(&format!(
+                        " AND ((s.{col_name} IS NOT NULL AND (s.{col_name} {cmp_op} ?{sv_p} OR (s.{col_name} = ?{sv_p} AND r.id > ?{lid_p}))) OR s.{col_name} IS NULL)"
+                    ));
+                } else {
+                    page_sql.push_str(&format!(
+                        " AND (s.{col_name} IS NOT NULL AND (s.{col_name} {cmp_op} ?{sv_p} OR (s.{col_name} = ?{sv_p} AND r.id > ?{lid_p})))"
+                    ));
+                }
+                used_keyset = true;
+            }
+        }
+
+        let null_dir_sql = if nulls_last { "ASC" } else { "DESC" };
         let dir_sql = match sort_dir {
             SortDirection::Asc => "ASC",
             SortDirection::Desc => "DESC",
         };
         page_sql.push_str(&format!(
-            " ORDER BY s.{} {dir_sql}, s.record_id ASC",
-            sort_col.col_name()
+            " ORDER BY (s.{col_name} IS NULL) {null_dir_sql}, s.{col_name} {dir_sql}, r.id ASC"
         ));
-    } else if let Some(first_c) = compiled_conds.first() {
+
+        page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+        let lim_p = page_params.len();
+        if used_keyset {
+            page_sql.push_str(&format!(" LIMIT ?{lim_p}"));
+        } else {
+            page_params.push(rusqlite::types::Value::Integer(ctx.offset as i64));
+            let off_p = page_params.len();
+            page_sql.push_str(&format!(" LIMIT ?{lim_p} OFFSET ?{off_p}"));
+        }
+    } else if let Some(first_c) = positive_conds.first() {
         page_params.push(rusqlite::types::Value::Integer(first_c.field_id));
         page_sql.push_str(
             "FROM tbl_typed_indexes f0
@@ -7239,7 +7457,7 @@ fn try_query_records_indexed_sql(
              WHERE f0.table_id = ?1 AND f0.field_id = ?2 AND r.deleted_at_ms IS NULL",
         );
         append_idx_predicate("f0", first_c, &mut page_sql, &mut page_params);
-        for extra in &compiled_conds[1..] {
+        for extra in &positive_conds[1..] {
             page_params.push(rusqlite::types::Value::Integer(extra.field_id));
             let fid_p = page_params.len();
             page_sql.push_str(&format!(
@@ -7248,26 +7466,63 @@ fn try_query_records_indexed_sql(
             append_idx_predicate("fx", extra, &mut page_sql, &mut page_params);
             page_sql.push(')');
         }
-        page_sql.push_str(" ORDER BY r.id ASC");
+        append_empty_predicates(&mut page_sql, &mut page_params);
+        if let Some(ks) = active_keyset {
+            page_params.push(rusqlite::types::Value::Integer(ks.last_id));
+            let lid_p = page_params.len();
+            page_sql.push_str(&format!(" AND r.id > ?{lid_p} ORDER BY r.id ASC"));
+            page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+            let lim_p = page_params.len();
+            page_sql.push_str(&format!(" LIMIT ?{lim_p}"));
+        } else {
+            page_sql.push_str(" ORDER BY r.id ASC");
+            page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+            let lim_p = page_params.len();
+            page_params.push(rusqlite::types::Value::Integer(ctx.offset as i64));
+            let off_p = page_params.len();
+            page_sql.push_str(&format!(" LIMIT ?{lim_p} OFFSET ?{off_p}"));
+        }
     } else {
         page_sql.push_str(
             "FROM tbl_records r
-             WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL
-             ORDER BY r.id ASC",
+             WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL",
         );
+        append_empty_predicates(&mut page_sql, &mut page_params);
+        if let Some(ks) = active_keyset {
+            page_params.push(rusqlite::types::Value::Integer(ks.last_id));
+            let lid_p = page_params.len();
+            page_sql.push_str(&format!(" AND r.id > ?{lid_p} ORDER BY r.id ASC"));
+            page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+            let lim_p = page_params.len();
+            page_sql.push_str(&format!(" LIMIT ?{lim_p}"));
+        } else {
+            page_sql.push_str(" ORDER BY r.id ASC");
+            page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
+            let lim_p = page_params.len();
+            page_params.push(rusqlite::types::Value::Integer(ctx.offset as i64));
+            let off_p = page_params.len();
+            page_sql.push_str(&format!(" LIMIT ?{lim_p} OFFSET ?{off_p}"));
+        }
     }
 
-    page_params.push(rusqlite::types::Value::Integer(ctx.limit as i64));
-    let lim_p = page_params.len();
-    page_params.push(rusqlite::types::Value::Integer(ctx.offset as i64));
-    let off_p = page_params.len();
-    page_sql.push_str(&format!(" LIMIT ?{lim_p} OFFSET ?{off_p}"));
-
     let mut stmt = conn.prepare(&page_sql)?;
-    let mut page_slice: Vec<RecordItem> = stmt
-        .query_map(rusqlite::params_from_iter(page_params), |r| {
-            let raw_json: String = r.get(4)?;
-            Ok(RecordItem {
+    let mut last_row_cursor_meta: Option<(i64, Option<Value>)> = None;
+    let mut page_slice: Vec<RecordItem> = Vec::with_capacity(ctx.limit);
+    let mapped = stmt.query_map(rusqlite::params_from_iter(page_params), |r| {
+        let row_id: i64 = r.get(0)?;
+        let raw_json: String = r.get(4)?;
+        let sort_sql_val: rusqlite::types::Value = r.get(9)?;
+        let sort_json_opt = match sort_sql_val {
+            rusqlite::types::Value::Null => None,
+            rusqlite::types::Value::Integer(i) => Some(json!(i)),
+            rusqlite::types::Value::Real(f) => Some(json!(f)),
+            rusqlite::types::Value::Text(s) => Some(Value::String(s)),
+            rusqlite::types::Value::Blob(_) => None,
+        };
+        Ok((
+            row_id,
+            sort_json_opt,
+            RecordItem {
                 record_uid: r.get(1)?,
                 table_uid: ctx.table_uid.to_owned(),
                 version: r.get(2)?,
@@ -7278,9 +7533,14 @@ fn try_query_records_indexed_sql(
                 updated_by_uid: r.get(6)?,
                 created_at_ms: r.get(7)?,
                 updated_at_ms: r.get(8)?,
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
+            },
+        ))
+    })?;
+    for item in mapped {
+        let (row_id, sort_val_opt, rec) = item?;
+        last_row_cursor_meta = Some((row_id, sort_val_opt));
+        page_slice.push(rec);
+    }
     drop(stmt);
 
     if !page_slice.is_empty()
@@ -7326,9 +7586,33 @@ fn try_query_records_indexed_sql(
     }
 
     let next_offset = ctx.offset + page_slice.len();
-    let has_more = next_offset < total_matched;
+    let has_more = !page_slice.is_empty() && next_offset < total_matched;
     let next_cursor = if has_more {
-        Some(format!("o_{next_offset}"))
+        if let Some((last_id, sort_val_opt)) = last_row_cursor_meta {
+            let tok = match sort_info {
+                Some((sfid, _, sdir, nlast)) => KeysetCursorToken {
+                    offset: next_offset,
+                    last_id,
+                    sort_field_id: Some(sfid),
+                    sort_desc: Some(matches!(sdir, SortDirection::Desc)),
+                    nulls_last: Some(nlast),
+                    sort_is_null: sort_val_opt.is_none(),
+                    sort_val: sort_val_opt,
+                },
+                None => KeysetCursorToken {
+                    offset: next_offset,
+                    last_id,
+                    sort_field_id: None,
+                    sort_desc: None,
+                    nulls_last: None,
+                    sort_is_null: false,
+                    sort_val: None,
+                },
+            };
+            Some(encode_keyset_cursor(&tok))
+        } else {
+            Some(format!("o_{next_offset}"))
+        }
     } else {
         None
     };
