@@ -461,7 +461,7 @@ test.describe("T066 Grid Clipboard, Paste Precheck, Drag Fill, Batch Clear, Find
     // -------------------------------------------------------------------------
     await expect(page.getByTestId("grid-undo-btn")).toHaveText("撤销");
     await expect(page.getByTestId("grid-redo-btn")).toHaveText("重做");
-    await expect(page.getByTestId("grid-paste-btn")).toHaveText("粘贴");
+    await expect(page.getByTestId("grid-paste-btn").first()).toHaveText("粘贴");
     await expect(page.getByTestId("grid-find-btn")).toHaveText("查找替换");
 
     await page.getByTestId("tool-avatar").click();
@@ -470,7 +470,7 @@ test.describe("T066 Grid Clipboard, Paste Precheck, Drag Fill, Batch Clear, Find
 
     await expect(page.getByTestId("grid-undo-btn")).toHaveText("Undo");
     await expect(page.getByTestId("grid-redo-btn")).toHaveText("Redo");
-    await expect(page.getByTestId("grid-paste-btn")).toHaveText("Paste");
+    await expect(page.getByTestId("grid-paste-btn").first()).toHaveText("Paste");
     await expect(page.getByTestId("grid-clear-btn")).toHaveText("Clear Selection");
     await expect(page.getByTestId("grid-find-btn")).toHaveText("Find & Replace");
     await expect(cell(r0, fName)).toHaveText("Alpha-Fixed");
@@ -479,7 +479,7 @@ test.describe("T066 Grid Clipboard, Paste Precheck, Drag Fill, Batch Clear, Find
     await runAxe(page);
 
     // Open Paste modal in English & run axe-core
-    await page.getByTestId("grid-paste-btn").click();
+    await page.getByTestId("grid-paste-btn").first().click();
     await expect(page.getByTestId("grid-paste-modal")).toBeVisible();
     await expect(page.getByTestId("grid-paste-modal")).toContainText("Rectangular Paste Precheck");
     await runAxe(page);

@@ -140,7 +140,19 @@ const PRESERVED_AUTH_PREFIXES = [
  * Returns true when `pathname` is an authenticated application deep-link that
  * should be preserved across login rather than reset to "/".
  */
-export function isPreservableAuthenticatedRoute(pathname: string): boolean {
+export function isPreservableAuthenticatedRoute(
+  pathname: string,
+  teamRole?: string | null,
+): boolean {
+  if (
+    teamRole &&
+    teamRole !== "root_admin" &&
+    pathname.startsWith("/settings/") &&
+    pathname !== "/settings/profile" &&
+    pathname !== "/settings/security"
+  ) {
+    return false;
+  }
   for (const prefix of PRESERVED_AUTH_PREFIXES) {
     if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
       return true;
@@ -161,7 +173,8 @@ export function clearAccountScopedStorageForUser(
   if (local && userUid) {
     try {
       const encoded = encodeURIComponent(userUid);
-      const draftPrefix = `nookrel:draft:${encoded}:`;
+      const draftPrefixV0 = `nookrel:draft:${encoded}:`;
+      const draftPrefixV1 = `nookrel:draft:v1:${encoded}:`;
       const viewModeExact = `nookrel.projects.viewMode.${userUid}`;
       const viewModeEncoded = `nookrel.projects.viewMode.${encoded}`;
       const toRemove: string[] = [];
@@ -169,7 +182,7 @@ export function clearAccountScopedStorageForUser(
         const key = local.key(i);
         if (!key) continue;
         if (key.startsWith("nookrel:draft:")) {
-          if (key.startsWith(draftPrefix)) {
+          if (key.startsWith(draftPrefixV0) || key.startsWith(draftPrefixV1)) {
             toRemove.push(key);
           }
           continue;

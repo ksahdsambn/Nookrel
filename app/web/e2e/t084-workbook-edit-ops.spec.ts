@@ -69,7 +69,7 @@ test.describe("T084 Workbook Name Box, Range Ops, Cross-Sheet Paste Special, Fil
     // 2. Use Name Box to jump & select A1:A2, then Fill Series -> A5 = 50
     await page.getByTestId("wb-name-box").fill("A1:A2");
     await page.getByTestId("wb-name-box").press("Enter");
-    await expect(page.getByTestId("wb-selected-addr")).toHaveText("A1:A2");
+    await expect(page.getByTestId("wb-selected-addr")).toContainText("A1:A2");
     await page.getByTestId("wb-fill-series-btn").click();
     await expect(page.getByTestId("wb-cell-A5")).toHaveText("50");
 

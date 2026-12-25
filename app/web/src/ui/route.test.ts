@@ -177,7 +177,9 @@ describe("reactive router, deep-link parsing & account-scoped logout cleanup", (
   it("deletes ONLY the logging-out user's drafts and leaves other accounts untouched", () => {
     const local = createMemoryStorage({
       "nookrel:draft:usr-alice:doc%3Adoc-1": '{"content":"alice secret"}',
+      "nookrel:draft:v1:usr-alice:doc:hygiene": '{"content":"alice v1 draft"}',
       "nookrel:draft:usr-bob:doc%3Adoc-1": '{"content":"bob must survive"}',
+      "nookrel:draft:v1:usr-bob:doc:hygiene": '{"content":"bob v1 must survive"}',
       "nookrel.projects.viewMode.usr-alice": "list",
       "nookrel.projects.viewMode.usr-bob": "cards",
       "nookrel.guest.locale": "en",
@@ -187,9 +189,13 @@ describe("reactive router, deep-link parsing & account-scoped logout cleanup", (
     clearAccountScopedStorageForUser(local, session, "usr-alice");
 
     expect(local.map.has("nookrel:draft:usr-alice:doc%3Adoc-1")).toBe(false);
+    expect(local.map.has("nookrel:draft:v1:usr-alice:doc:hygiene")).toBe(false);
     expect(local.map.has("nookrel.projects.viewMode.usr-alice")).toBe(false);
     expect(local.map.get("nookrel:draft:usr-bob:doc%3Adoc-1")).toBe(
       '{"content":"bob must survive"}',
+    );
+    expect(local.map.get("nookrel:draft:v1:usr-bob:doc:hygiene")).toBe(
+      '{"content":"bob v1 must survive"}',
     );
     expect(local.map.get("nookrel.projects.viewMode.usr-bob")).toBe("cards");
     expect(local.map.get("nookrel.guest.locale")).toBe("en");

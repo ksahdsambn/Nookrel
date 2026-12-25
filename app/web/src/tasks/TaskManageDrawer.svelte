@@ -313,6 +313,7 @@
                     type="button"
                     class="nk-btn-ghost tm-act-btn"
                     disabled={busy}
+                    data-testid={`recur-edit-toggle-${s.series_uid}`}
                     onclick={() => {
                       if (editingSeriesUid === s.series_uid) {
                         editingSeriesUid = null;

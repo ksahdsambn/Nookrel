@@ -245,8 +245,8 @@
           : ensureAppShell(),
     ]);
     if (!needPasswordChange && appRoute.pathname !== "/oauth/authorize") {
-      if (!isPreservableAuthenticatedRoute(appRoute.pathname)) {
-        navigate("/");
+      if (!isPreservableAuthenticatedRoute(appRoute.pathname, user.team_role)) {
+        navigate("/projects");
       }
     }
   }

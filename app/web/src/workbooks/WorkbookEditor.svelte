@@ -326,7 +326,10 @@
     cellsMap = {};
   }
 
-  async function loadWorkbook(targetWbUid = currentWorkbookUid): Promise<void> {
+  async function loadWorkbook(
+    targetWbUid = currentWorkbookUid,
+    syncIfCell?: { row: number; col: number },
+  ): Promise<void> {
     errorMsg = "";
     try {
       const res = await apiRequest<{
@@ -351,7 +354,7 @@
       renameDraft = curSheet?.name ?? "";
       lockedByOther = Boolean(res.lease && !res.lease.is_self);
       sheetCellsCache.clear();
-      await loadChunks(activeSheetUid, targetWbUid);
+      await loadChunks(activeSheetUid, targetWbUid, syncIfCell);
     } catch (err) {
       const ae = err as ApiError;
       errorMsg = ae?.message ?? String(err);
@@ -554,10 +557,21 @@
     return merged;
   }
 
-  async function loadChunks(sheetUid: string, targetWbUid = currentWorkbookUid): Promise<void> {
+  async function loadChunks(
+    sheetUid: string,
+    targetWbUid = currentWorkbookUid,
+    syncIfCell?: { row: number; col: number },
+  ): Promise<void> {
     if (!sheetUid) return;
     cellsMap = await fetchSheetCellsMap(sheetUid, targetWbUid);
-    syncFormulaBar(selectedRow, selectedCol);
+    const inputFocused =
+      typeof document !== "undefined" &&
+      document.activeElement?.getAttribute("data-testid") === "wb-formula-input";
+    const cellMatches =
+      !syncIfCell || (selectedRow === syncIfCell.row && selectedCol === syncIfCell.col);
+    if (cellMatches && !inputFocused) {
+      syncFormulaBar(selectedRow, selectedCol);
+    }
   }
 
   function syncFormulaBar(r: number, c: number): void {
@@ -1099,6 +1113,10 @@
   async function applyCellEdit(e: Event): Promise<void> {
     e.preventDefault();
     if (!detail || !activeSheetUid || !canWrite) return;
+    const editRow = selectedRow;
+    const editCol = selectedCol;
+    const editInput = formulaInput;
+    const editSheetUid = activeSheetUid;
     if (!leaseToken) {
       await acquireLease();
       if (!leaseToken) return;
@@ -1107,15 +1125,15 @@
     errorMsg = "";
     infoMsg = "";
     try {
-      const trimmed = formulaInput.trim();
-      const key = `${selectedRow},${selectedCol}`;
+      const trimmed = editInput.trim();
+      const key = `${editRow},${editCol}`;
       // Optimistically run WASM calc in browser worker for immediate feedback
       const previewMap = { ...cellsMap };
       if (!trimmed) {
         delete previewMap[key];
       } else {
         previewMap[key] = {
-          raw: formulaInput,
+          raw: editInput,
           formula: trimmed.startsWith("=") ? trimmed : null,
           display_text: trimmed,
         };
@@ -1135,15 +1153,15 @@
           lease_token: leaseToken,
           patches: [
             {
-              sheet_uid: activeSheetUid,
-              row: selectedRow,
-              col: selectedCol,
-              input: formulaInput,
+              sheet_uid: editSheetUid,
+              row: editRow,
+              col: editCol,
+              input: editInput,
             },
           ],
         },
       });
-      await loadWorkbook();
+      await loadWorkbook(currentWorkbookUid, { row: editRow, col: editCol });
       await loadChartsAndImages();
       await loadPivots();
       infoMsg = ft("workbooks.saved_notice", {
@@ -3283,7 +3301,7 @@
   .nk-wb-fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 90;
+    z-index: 120;
     margin: 0;
     border-radius: 0;
     min-height: 100dvh;
@@ -3617,7 +3635,7 @@
   .nk-wb-modal-scrim {
     position: fixed;
     inset: 0;
-    z-index: 95;
+    z-index: 130;
     display: flex;
     align-items: center;
     justify-content: center;

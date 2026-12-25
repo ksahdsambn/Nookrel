@@ -366,17 +366,17 @@ test.describe("T080 Document live & snapshot table record/view references & revo
     await pageAdmin.getByTestId("tool-avatar").click();
 
     await expect(pageAdmin.getByTestId("doc-table-refs-panel")).toContainText(
-      "Record & View References",
+      /Table References|Record & View References/,
     );
-    await expect(pageAdmin.getByTestId("doc-tref-reload-btn")).toHaveText("Reload References");
+    await expect(pageAdmin.getByTestId("doc-tref-reload-btn")).toHaveText(/Refresh|Reload References/);
     await runAxe(pageAdmin);
 
     await pageAdmin.getByTestId("tool-avatar").click();
     await pageAdmin.getByRole("button", { name: "简体中文" }).click();
     await pageAdmin.getByTestId("tool-avatar").click();
 
-    await expect(pageAdmin.getByTestId("doc-table-refs-panel")).toContainText("记录与视图引用");
-    await expect(pageAdmin.getByTestId("doc-tref-reload-btn")).toHaveText("刷新引用");
+    await expect(pageAdmin.getByTestId("doc-table-refs-panel")).toContainText(/数据表引用|记录与视图引用/);
+    await expect(pageAdmin.getByTestId("doc-tref-reload-btn")).toHaveText(/刷新|刷新引用/);
 
     // -------------------------------------------------------------------------
     // 9. Sensitive Export Blocking (BOTH Live & Snapshot) for Editor

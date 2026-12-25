@@ -121,13 +121,13 @@ test.describe("T085 Workbook Formatting, Merge, Freeze, Hide, Row-Intact Sort, V
     });
     expect(peerLr.status()).toBe(200);
     const peerCsrf = (await peerLr.json()).csrf_token as string;
-    const peerPatch = await peerPage.request.patch(
+    const peerPatch = await peerPage.request.post(
       `${BASE}/api/v1/projects/${projectUid}/workbooks/${wbUid}/cells`,
       {
         headers: { origin, "x-csrf-token": peerCsrf },
         data: {
           expected_version: wbDetail.workbook.current_version,
-          edits: [{ sheet_uid: sheetUid, row: 0, col: 0, raw: "BlockedEdit" }],
+          patches: [{ sheet_uid: sheetUid, row: 0, col: 0, input: "BlockedEdit" }],
         },
       },
     );

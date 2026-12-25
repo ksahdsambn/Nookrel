@@ -76,12 +76,22 @@ test.describe("T055 Full PRD §06 editor controls, slash menu, TOC, simple table
       "slash-task",
       "slash-hr",
       "slash-table",
-      "slash-image",
-      "slash-attachment",
     ]) {
       await page.getByTestId("pm-btn-slash").click();
       await page.getByTestId(testId).click();
     }
+
+    await page.getByTestId("pm-btn-slash").click();
+    await page.getByTestId("slash-image").click();
+    await page.getByTestId("pm-media-url-input").fill("https://example.com/demo.png");
+    await page.getByTestId("pm-media-alt-input").fill("Demo image");
+    await page.getByTestId("pm-media-insert-btn").click();
+
+    await page.getByTestId("pm-btn-slash").click();
+    await page.getByTestId("slash-attachment").click();
+    await page.getByTestId("pm-media-uid-input").fill("fil_demo_01");
+    await page.getByTestId("pm-media-name-input").fill("spec.pdf");
+    await page.getByTestId("pm-media-insert-btn").click();
 
     await expect(surface.locator('[data-block-type="bullet_list"]')).toBeVisible();
     await expect(surface.locator('[data-block-type="ordered_list"]')).toBeVisible();

@@ -1,4 +1,4 @@
-import { test, expect } 
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -41,6 +41,7 @@ test.describe("T037 project archive, readonly enforcement, restore & delete impa
     // Open archived project & restore it
     await page.goto(`/projects/${puid}`);
     await page.getByTestId("restore-project-btn").click();
+    await page.getByTestId("toggle-home-edit-btn").click();
     await expect(page.getByTestId("home-editor-bar")).toBeVisible();
 
     // Preview delete impact & soft-delete to recycle bin

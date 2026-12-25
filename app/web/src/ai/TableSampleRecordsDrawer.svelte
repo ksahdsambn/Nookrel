@@ -126,9 +126,9 @@
   data-testid="table-sample-records-drawer"
 >
   <div class="nk-row" style="justify-content: space-between;">
-    <h3 style="margin: 0; font-size: 1rem;">
+    <h2 style="margin: 0; font-size: 1rem;">
       {t("ai.samples.title")} (<span data-testid="table-samples-count">{samples.length}</span>)
-    </h3>
+    </h2>
     <div class="nk-row">
       {#if canWrite && samples.length > 0}
         <button

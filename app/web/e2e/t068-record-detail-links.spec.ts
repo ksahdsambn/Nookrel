@@ -265,6 +265,7 @@ test.describe("T068 Record Detail Drawer, Attachments, Comments, History, Deep L
     await pageAdmin.getByRole("button", { name: "English" }).click();
     await expect(pageAdmin.locator("html")).toHaveAttribute("lang", "en");
 
+    await pageAdmin.getByTestId(`grid-cell-${ruid}-${fPrimary}`).click();
     await pageAdmin.getByTestId("grid-open-detail-btn").click();
     await expect(pageAdmin.getByTestId("record-detail-drawer")).toContainText("Record Details");
     await runAxe(pageAdmin);

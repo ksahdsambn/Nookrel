@@ -929,7 +929,7 @@
             {#if d.execution_state === "waiting_approval"}
               <div class="adp-subbox">
                 <span class="adp-sub-label" data-testid={`dispatch-approval-badge-${d.task_uid}`}>
-                  {t("tasks.dispatch.waiting_approval_label")}
+                  {t("tasks.dispatch.waiting_approval_label")}{d.pending_approval_uid ? ` (${d.pending_approval_uid})` : ""}
                 </span>
                 {#if canWrite && d.pending_approval_uid}
                   <div class="nk-row">

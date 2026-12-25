@@ -449,8 +449,15 @@ async fn t073_calendar_query_reschedule_rbac_sensitive_and_t071_lifecycle() {
     assert_eq!(cal_default["range_end"].as_str().unwrap().len(), 10);
     assert_eq!(unscheduled_uids(&cal_default), vec![r3.as_str()]);
 
-    let (st, _, cal_empty_body) =
-        send_json(&app, "POST", &cal_query_uri, Some(&own_c), None, None).await;
+    let (st, _, cal_empty_body) = send_json(
+        &app,
+        "POST",
+        &cal_query_uri,
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
     assert_eq!(
         st,
         StatusCode::OK,

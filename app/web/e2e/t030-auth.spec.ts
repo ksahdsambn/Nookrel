@@ -61,6 +61,7 @@ test.describe("T030 full bilingual auth, onboarding, sessions & mail flow", () =
     await expect(pageA.getByTestId("signed-in-banner")).toContainText("owner_admin");
 
     // Verify zero axe-core violations on authenticated page in English
+    await pageA.waitForTimeout(300);
     await pageA.addScriptTag({ content: axeSource });
     const enA11y = await pageA.evaluate(async () => {
       // @ts-expect-error axe injected globally
@@ -71,6 +72,7 @@ test.describe("T030 full bilingual auth, onboarding, sessions & mail flow", () =
     // 3. Switch account locale to zh-CN while logged in -> persisted on account
     await pageA.getByRole("button", { name: "简体中文" }).click();
     await expect(pageA.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await pageA.goto("/account");
     await expect(pageA.getByRole("heading", { name: "账户与安全" })).toBeVisible();
 
     // 4. Device B (fresh browser context, default guest zh-CN -> switches guest to en)

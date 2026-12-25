@@ -1401,7 +1401,7 @@
             >
               <div class="tw-board-col-head">
                 <span class={`tw-status-dot ${statusDotClass(colStatus)}`} aria-hidden="true"></span>
-                <h3 class="tw-board-col-title">{t(`task.status.${colStatus}`)}</h3>
+                <h2 class="tw-board-col-title">{t(`task.status.${colStatus}`)}</h2>
                 <span class="nk-badge nk-badge--muted">{colTasks.length}</span>
               </div>
 
@@ -1565,16 +1565,23 @@
                 <div class={`tw-cal-day-num ${isToday ? "is-today" : ""}`}>{cell.dayNum}</div>
                 <div class="tw-cal-pills">
                   {#each dayTasks as item (item.task_uid)}
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabindex="0"
                       class={`tw-cal-task-pill ${item.status === "done" ? "is-done" : ""} ${item.priority === "urgent" ? "is-urgent" : ""}`}
                       draggable={canWrite}
                       data-testid={`cal-task-${item.task_uid}`}
                       ondragstart={(e) => handleTaskDragStart(e, item.task_uid)}
                       onclick={() => selectTask(item)}
+                      onkeydown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          selectTask(item);
+                        }
+                      }}
                     >
                       {item.title}
-                    </button>
+                    </div>
                   {/each}
                 </div>
               </div>
@@ -1596,16 +1603,23 @@
           </span>
           <div class="tw-cal-unsched-items">
             {#each filteredTopTasks.filter((x) => !x.due_date) as item (item.task_uid)}
-              <button
-                type="button"
+              <div
+                role="button"
+                tabindex="0"
                 class="tw-cal-task-pill"
                 draggable={canWrite}
                 data-testid={`cal-task-${item.task_uid}`}
                 ondragstart={(e) => handleTaskDragStart(e, item.task_uid)}
                 onclick={() => selectTask(item)}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectTask(item);
+                  }
+                }}
               >
                 {item.title}
-              </button>
+              </div>
             {/each}
           </div>
         </div>
@@ -2271,7 +2285,7 @@
 
   /* Rule 3: Transparent calendar cells separated by subtle hairlines */
   .tw-cal-cell {
-    min-height: 5.5rem;
+    min-height: 4.5rem;
     padding: 0.38rem 0.42rem;
     border-radius: var(--nk-radius);
     border: 1px solid var(--nk-hairline);

@@ -112,7 +112,10 @@ test.describe("T104 Global Ctrl+K Search, Project Search, Filters & Return Reten
     await page.getByRole("button", { name: "English" }).click();
     await page.getByTestId("tool-avatar").click();
 
-    await expect(page.getByTestId("project-search-btn")).toContainText("Project search");
+    await expect(page.getByTestId("project-search-btn")).toHaveAttribute(
+      "aria-label",
+      "Project search",
+    );
     await page.getByTestId("project-search-btn").click();
     await expect(page.getByTestId("search-submit-btn")).toContainText("Search");
     await runAxe(page);

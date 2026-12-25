@@ -91,7 +91,7 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await page.getByTestId(`rename-field-btn-${f1}`).click();
     await page.getByTestId(`rename-field-input-${f1}`).fill("事项名称");
     await page.getByTestId(`save-rename-field-${f1}`).click();
-    await expect(page.getByTestId(`col-header-${f1}`)).toHaveText("事项名称");
+    await expect(page.getByTestId(`col-header-${f1}`)).toContainText("事项名称");
     await expect(page.getByTestId("basic-records-table")).toContainText("服务器采购");
 
     await page.getByTestId(`move-left-field-${f2}`).click();

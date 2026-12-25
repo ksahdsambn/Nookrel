@@ -600,11 +600,11 @@
   {#if restoreExecution}
     <section
       class="nk-card"
-      style="border: 2px solid #f59e0b; background: #fffbeb; margin-bottom: 1rem;"
+      style="border: 2px solid #f59e0b; background: var(--nk-surface-elevated); margin-bottom: 1rem;"
       data-testid="restore-executed-panel"
     >
-      <h3 style="margin-top: 0; color: #92400e;">{t("settings.backup.restore_executed_title")}</h3>
-      <div style="font-size: 0.92rem; display: grid; gap: 0.35rem; margin-bottom: 0.85rem; color: #1f2937;">
+      <h3 style="margin-top: 0; color: var(--nk-warning, #f59e0b);">{t("settings.backup.restore_executed_title")}</h3>
+      <div style="font-size: 0.92rem; display: grid; gap: 0.35rem; margin-bottom: 0.85rem; color: var(--nk-text);">
         <div data-testid="restore-pre-backup-id">
           <strong>{t("settings.backup.restore_pre_backup")}:</strong>
           <code>{restoreExecution.pre_restore_backup_id}</code>
@@ -630,7 +630,7 @@
           {t("settings.backup.inv_oauth")}: {restoreExecution.invalidated.oauth_delegations} ·
           {t("settings.backup.inv_jobs")}: {restoreExecution.invalidated.queued_jobs}
         </div>
-        <div style="padding: 0.55rem; background: #ffffff; border: 1px solid #f59e0b; border-radius: var(--nk-radius);">
+        <div style="padding: 0.55rem; background: var(--nk-surface); border: 1px solid #f59e0b; border-radius: var(--nk-radius);">
           <div><strong>{t("settings.backup.recovery_code_label")}</strong></div>
           <code
             style="display: block; margin-top: 0.25rem; word-break: break-all; font-size: 0.95rem;"
@@ -643,10 +643,10 @@
 
       <form
         onsubmit={(e) => void handleOwnerRecover(e)}
-        style="padding: 0.75rem; background: #ffffff; border: 1px solid var(--nk-border); border-radius: var(--nk-radius); max-width: 30rem;"
+        style="padding: 0.75rem; background: var(--nk-surface); border: 1px solid var(--nk-border); border-radius: var(--nk-radius); max-width: 30rem;"
         data-testid="owner-recovery-form"
       >
-        <h4 style="margin-top: 0;">{t("settings.backup.owner_recover_title")}</h4>
+        <h3 style="margin-top: 0; font-size: 1rem;">{t("settings.backup.owner_recover_title")}</h3>
         <p class="nk-muted" style="margin-top: 0; font-size: 0.88rem;">
           {t("settings.backup.owner_recover_subtitle")}
         </p>
@@ -707,7 +707,7 @@
         <h3 style="margin: 0;">{t("settings.backup.quarantine_title")}</h3>
         <span
           style={restoreStatus.quarantine_active
-            ? "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"
+            ? "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: var(--nk-warning-bg); color: var(--nk-warning); border: 1px solid var(--nk-warning);"
             : "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"}
         >
           {restoreStatus.quarantine_active
@@ -904,7 +904,7 @@
         <span
           style={chainStatus.healthy
             ? "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: var(--nk-success-bg); color: var(--nk-success); border: 1px solid #bbf7d0;"
-            : "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: #fffbeb; color: #92400e; border: 1px solid #f59e0b;"}
+            : "display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; background: var(--nk-warning-bg); color: var(--nk-warning); border: 1px solid var(--nk-warning);"}
         >
           {chainStatus.healthy ? t("settings.backup.health_ok") : t("settings.backup.health_warn")}
         </span>

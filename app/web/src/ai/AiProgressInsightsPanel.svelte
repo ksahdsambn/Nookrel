@@ -397,9 +397,15 @@
   .nk-ai-prog-warn {
     padding: 0.5rem 0.65rem;
     border-radius: 0.375rem;
+    background: rgba(120, 53, 15, 0.35);
+    color: #fde68a;
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    font-size: 0.84rem;
+  }
+  :global(html[data-theme="light"]) .nk-ai-prog-warn {
     background: #fef3c7;
     color: #92400e;
-    font-size: 0.84rem;
+    border-color: rgba(146, 64, 14, 0.2);
   }
   .nk-ai-prog-plan-banner {
     display: flex;
@@ -409,9 +415,15 @@
     gap: 0.5rem;
     padding: 0.45rem 0.65rem;
     border-radius: 0.375rem;
+    background: rgba(6, 78, 59, 0.48);
+    color: #d1fae5;
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    font-size: 0.84rem;
+  }
+  :global(html[data-theme="light"]) .nk-ai-prog-plan-banner {
     background: #ecfdf5;
     color: #065f46;
-    font-size: 0.84rem;
+    border-color: rgba(6, 95, 70, 0.2);
   }
   .nk-ai-prog-list {
     margin: 0.2rem 0 0 1.15rem;
@@ -425,6 +437,10 @@
     border-radius: 999px;
     font-size: 0.76rem;
     font-weight: 600;
+    background: rgba(30, 41, 59, 0.88);
+    color: #f1f5f9;
+  }
+  :global(html[data-theme="light"]) .nk-badge {
     background: #e2e8f0;
     color: #1e293b;
   }

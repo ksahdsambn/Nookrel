@@ -63,7 +63,7 @@
   "tasks.ui.description_placeholder": "Add description or notes…",
   "tasks.ui.unsaved_changes": "Unsaved changes",
   "tasks.ui.add_subtask_placeholder": "Add subtask, press Enter…",
-  "tasks.ui.linked_records": "Linked records",
+  "tasks.ui.linked_records": "Linked Table Records",
   "tasks.ui.loading": "Loading…",
   "tasks.ui.dispatch_title_placeholder": "Brief task title",
   "tasks.ui.dispatch_goal_placeholder": "Describe expected outcome and criteria",

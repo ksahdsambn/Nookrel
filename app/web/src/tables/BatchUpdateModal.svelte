@@ -422,7 +422,7 @@
       data-testid="batch-update-modal"
     >
       <header class="nk-modal-header">
-        <h3 id="nk-batch-modal-title" class="nk-modal-title">{ft("tables.batch.title")}</h3>
+        <h2 id="nk-batch-modal-title" class="nk-modal-title">{ft("tables.batch.title")}</h2>
         <button
           type="button"
           class="nk-button"

@@ -830,9 +830,9 @@
         aria-label={ft("tables.calendar.unscheduled_heading", { count: payload.unscheduled_records.length })}
         data-testid="calendar-unscheduled-list"
       >
-        <h4 class="nk-cal-unscheduled-heading">
+        <h2 class="nk-cal-unscheduled-heading">
           {ft("tables.calendar.unscheduled_heading", { count: payload.unscheduled_records.length })}
-        </h4>
+        </h2>
         {#if payload.unscheduled_records.length === 0}
           <p class="nk-muted nk-cal-unscheduled-empty">{ft("tables.calendar.unscheduled_empty")}</p>
         {:else}

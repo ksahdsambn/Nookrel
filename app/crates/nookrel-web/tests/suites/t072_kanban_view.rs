@@ -475,9 +475,16 @@ async fn t072_kanban_query_move_rbac_sensitive_and_t071_lifecycle() {
         vec![r3.as_str()]
     );
 
-    // Also verify completely empty body works on kanban/query
-    let (st, _, board_empty_body) =
-        send_json(&app, "POST", &kanban_query_uri, Some(&own_c), None, None).await;
+    // Also verify completely empty body works on kanban/query (with valid CSRF)
+    let (st, _, board_empty_body) = send_json(
+        &app,
+        "POST",
+        &kanban_query_uri,
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
     assert_eq!(
         st,
         StatusCode::OK,

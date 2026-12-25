@@ -93,8 +93,13 @@ test.describe("T091 Workbook Images & 3 Chart Types (Column, Line, Pie)", () => 
 
     // Reload and verify charts & image persist and remain editable
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByTestId("filter-type-workbooks").click();
-    await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    await expect(
+      page.getByTestId("workbook-editor").or(page.getByTestId("filter-type-workbooks")).first(),
+    ).toBeVisible();
+    if (await page.getByTestId("filter-type-workbooks").isVisible()) {
+      await page.getByTestId("filter-type-workbooks").click();
+      await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    }
     await expect(page.getByTestId("wb-chart-svg-pie")).toContainText("400");
     await page.getByTestId("wb-chart-edit-column").click();
     await expect(page.getByTestId("wb-chart-title-input")).toHaveValue("Cost Column");

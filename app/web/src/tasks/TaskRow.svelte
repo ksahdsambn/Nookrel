@@ -266,8 +266,9 @@
   .tr-title-btn {
     border: none;
     background: transparent;
-    padding: 0.1rem 0;
+    padding: 0.25rem 0;
     margin: 0;
+    flex: 1 1 auto;
     font: inherit;
     font-size: 0.91rem;
     font-weight: 450;

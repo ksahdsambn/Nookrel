@@ -84,8 +84,13 @@ test.describe("T092 Workbook PivotTable Grouping, Aggregation, Refresh & Layout 
 
     // Reload and change layout to group by Month (2026-01 = 280, 2026-02 = 180)
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByTestId("filter-type-workbooks").click();
-    await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    await expect(
+      page.getByTestId("workbook-editor").or(page.getByTestId("filter-type-workbooks")).first(),
+    ).toBeVisible();
+    if (await page.getByTestId("filter-type-workbooks").isVisible()) {
+      await page.getByTestId("filter-type-workbooks").click();
+      await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    }
     await page.getByTestId("wb-pivot-edit-btn").click();
     await page.getByTestId("wb-pivot-row-input").fill("Month");
     await page.getByTestId("wb-pivot-save-btn").click();

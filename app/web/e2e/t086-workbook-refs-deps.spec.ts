@@ -84,8 +84,13 @@ test.describe("T086 Workbook Named Ranges, Ref Relocation & Formula Tracing", ()
 
     // Reload and verify named range + C1 value persist
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByTestId("filter-type-workbooks").click();
-    await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    await expect(
+      page.getByTestId("workbook-editor").or(page.getByTestId("filter-type-workbooks")).first(),
+    ).toBeVisible();
+    if (await page.getByTestId("filter-type-workbooks").isVisible()) {
+      await page.getByTestId("filter-type-workbooks").click();
+      await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    }
     await expect(page.getByTestId("wb-nr-chip-BonusRate")).toBeVisible();
     await expect(page.getByTestId("wb-cell-C1")).toHaveText("120");
 

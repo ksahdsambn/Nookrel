@@ -331,7 +331,7 @@
 >
   <div class="nk-row nk-ai-ops-header">
     <div>
-      <h3 class="nk-ai-ops-heading">{t("ai.table_ops.title")}</h3>
+      <h2 class="nk-ai-ops-heading">{t("ai.table_ops.title")}</h2>
       <p class="nk-muted nk-ai-ops-sub">
         {t("ai.table_ops.subtitle", { table: tableName })}
       </p>
@@ -350,7 +350,7 @@
 
   <!-- Section 1: AI Conditional Query & Deterministic Engine Aggregation -->
   <div class="nk-ai-ops-section" data-testid="ai-table-ops-query-section">
-    <h4 class="nk-ai-ops-subheading">{t("ai.table_ops.query_heading")}</h4>
+    <h3 class="nk-ai-ops-subheading">{t("ai.table_ops.query_heading")}</h3>
     <p class="nk-muted nk-ai-ops-note">{t("ai.table_ops.query_note")}</p>
 
     <div class="nk-row nk-ai-ops-controls">
@@ -496,7 +496,7 @@
 
   <!-- Section 2: AI Batch Update (Frozen Targets & Manual-Value Protection) -->
   <div class="nk-ai-ops-section" data-testid="ai-table-ops-batch-section">
-    <h4 class="nk-ai-ops-subheading">{t("ai.table_ops.batch_heading")}</h4>
+    <h3 class="nk-ai-ops-subheading">{t("ai.table_ops.batch_heading")}</h3>
     <p class="nk-muted nk-ai-ops-note">{t("ai.table_ops.batch_note")}</p>
 
     {#if !canWrite}

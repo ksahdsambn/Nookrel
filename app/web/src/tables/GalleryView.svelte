@@ -195,7 +195,7 @@
               {/if}
             </div>
             <div class="nk-gallery-body">
-              <h4 class="nk-gallery-title">{cardTitle}</h4>
+              <h2 class="nk-gallery-title">{cardTitle}</h2>
               {#if card.summary.length > 0}
                 <dl class="nk-summary-list">
                   {#each card.summary as [fuid, val] (fuid)}

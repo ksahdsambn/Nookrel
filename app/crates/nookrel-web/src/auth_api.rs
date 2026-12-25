@@ -449,13 +449,16 @@ impl AppServices {
             workbooks.clone(),
             activity.clone(),
         );
-        let external_ops = ExternalOpsService::new(pool.clone(), credentials.clone())
-            .with_file_store(file_store.clone())
-            .with_ai_runtime(ai_runtime.clone());
         let agent_management = AgentManagementService::new(pool.clone(), credentials.clone());
         let agent_dispatch = AgentDispatchService::new(pool.clone());
         let webhooks = WebhookService::new(pool.clone(), credentials.clone(), ai_keyring.clone());
         let automations = AutomationService::new(pool.clone()).with_webhooks(webhooks.clone());
+        let external_ops = ExternalOpsService::new(pool.clone(), credentials.clone())
+            .with_file_store(file_store.clone())
+            .with_ai_runtime(ai_runtime.clone())
+            .with_notifications(notifications.clone())
+            .with_webhooks(webhooks.clone())
+            .with_automations(automations.clone());
         let project_export =
             ProjectExportService::new(pool.clone(), file_store.clone(), state_dir.as_ref());
         let mcp_server = McpServerService::new(pool.clone(), external_ops.clone());

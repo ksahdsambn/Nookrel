@@ -1,4 +1,4 @@
-import { test, expect } 
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 

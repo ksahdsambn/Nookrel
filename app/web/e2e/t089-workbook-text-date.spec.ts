@@ -77,8 +77,13 @@ test.describe("T089 Text, Date, Workday, Leap Year & 1900/1904 Date Systems", ()
 
     // Reload and verify zero date drift
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByTestId("filter-type-workbooks").click();
-    await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    await expect(
+      page.getByTestId("workbook-editor").or(page.getByTestId("filter-type-workbooks")).first(),
+    ).toBeVisible();
+    if (await page.getByTestId("filter-type-workbooks").isVisible()) {
+      await page.getByTestId("filter-type-workbooks").click();
+      await page.locator('[data-testid^="workbook-tab-"]').first().click();
+    }
     await expect(page.getByTestId("wb-cell-C3")).toHaveText("45351");
     await expect(page.getByTestId("wb-cell-C2")).toHaveText("北京 / Shanghai");
 

@@ -261,7 +261,7 @@
 >
   <div class="nk-row nk-af-header">
     <div>
-      <h3 class="nk-af-heading">{t("ai.autofill.title")}</h3>
+      <h2 class="nk-af-heading">{t("ai.autofill.title")}</h2>
       <p class="nk-muted nk-af-sub">
         {t("ai.autofill.subtitle", { table: tableName })}
       </p>
@@ -325,7 +325,7 @@
 
     <!-- Section 1: Column Configuration -->
     <div class="nk-af-section" data-testid="ai-autofill-config-section">
-      <h4 class="nk-af-subheading">{t("ai.autofill.config_heading")}</h4>
+      <h3 class="nk-af-subheading">{t("ai.autofill.config_heading")}</h3>
       <p class="nk-muted nk-af-note">{t("ai.autofill.loop_safe_note")}</p>
 
       <fieldset class="nk-af-fieldset" data-testid="ai-autofill-inputs">
@@ -487,7 +487,7 @@
 
     <!-- Section 2: Manual Run & Deduplication Summary -->
     <div class="nk-af-section" data-testid="ai-autofill-run-section">
-      <h4 class="nk-af-subheading">{t("ai.autofill.run_heading")}</h4>
+      <h3 class="nk-af-subheading">{t("ai.autofill.run_heading")}</h3>
       <div class="nk-row nk-af-actions">
         {#if overwriteScope === "all_with_confirm"}
           <label class="nk-af-check">
@@ -548,7 +548,7 @@
 
     <!-- Section 3: Per-Cell Metadata & Regenerate Table -->
     <div class="nk-af-section" data-testid="ai-autofill-states-section">
-      <h4 class="nk-af-subheading">{t("ai.autofill.states_heading")}</h4>
+      <h3 class="nk-af-subheading">{t("ai.autofill.states_heading")}</h3>
       {#if cellStates.length === 0}
         <p class="nk-muted" data-testid="ai-autofill-states-empty">
           {t("ai.autofill.states_empty")}

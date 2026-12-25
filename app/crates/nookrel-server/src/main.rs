@@ -3,8 +3,8 @@
 use nookrel_adapters::account_recovery::SmtpConfig;
 use nookrel_adapters::ai_models::master_keyring_from_material;
 use nookrel_adapters::config::{
-    FileConfig, RuntimeConfig, load_restricted_master_key, validate_and_load_backup_key,
-    verify_and_lock_volume,
+    Environment, FileConfig, RuntimeConfig, load_restricted_master_key,
+    validate_and_load_backup_key, verify_and_lock_volume,
 };
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::limits::LiveStorageConfig;
@@ -490,7 +490,7 @@ fn main() -> ExitCode {
             probe_db_path.is_file() && probe_pool.is_healthy()
         })),
         services: Some(services.clone()),
-        allow_test_fault_injection: false,
+        allow_test_fault_injection: matches!(cfg.environment, Environment::Test),
     };
     let app = build_router_with_state(state);
 

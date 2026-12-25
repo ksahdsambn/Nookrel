@@ -6,8 +6,8 @@
     "app/web/package-lock.json"
   ],
   "counts": {
-    "total": 405,
-    "cargo": 303,
+    "total": 341,
+    "cargo": 239,
     "npm": 102,
     "bundled": 2
   },
@@ -53,13 +53,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "async-trait",
-      "version": "0.1.92",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/async-trait"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "atoi_simd",
       "version": "0.18.1",
       "license": "MIT OR Apache-2.0",
@@ -78,20 +71,6 @@
       "version": "1.5.1",
       "license": "Apache-2.0 OR MIT",
       "repository": "https://github.com/cuviper/autocfg"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "aws-lc-rs",
-      "version": "1.20.0",
-      "license": "ISC AND (Apache-2.0 OR ISC)",
-      "repository": "https://github.com/aws/aws-lc-rs"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "aws-lc-sys",
-      "version": "0.48.0",
-      "license": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
-      "repository": "https://github.com/aws/aws-lc-rs"
     },
     {
       "ecosystem": "cargo",
@@ -186,13 +165,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "calendrical_calculations",
-      "version": "0.2.4",
-      "license": "Apache-2.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "cc",
       "version": "1.14.0",
       "license": "MIT OR Apache-2.0",
@@ -221,20 +193,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "chacha20",
-      "version": "0.10.2",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/RustCrypto/stream-ciphers"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "cmake",
-      "version": "0.1.58",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-lang/cmake-rs"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "cmov",
       "version": "0.5.4",
       "license": "Apache-2.0 OR MIT",
@@ -256,13 +214,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "const-oid",
-      "version": "0.10.3",
-      "license": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/RustCrypto/formats"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "constant_time_eq",
       "version": "0.6.2",
       "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
@@ -281,13 +232,6 @@
       "version": "1.0.0",
       "license": "MIT/Apache-2.0",
       "repository": "https://github.com/thomcc/core_detect"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "core_maths",
-      "version": "0.1.1",
-      "license": "MIT",
-      "repository": "https://github.com/robertbastian/core_maths"
     },
     {
       "ecosystem": "cargo",
@@ -375,27 +319,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "dunce",
-      "version": "1.0.5",
-      "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
-      "repository": "https://gitlab.com/kornelski/dunce"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "dyn-clone",
-      "version": "1.0.20",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/dyn-clone"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "either",
-      "version": "1.19.0",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rayon-rs/either"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "encoding_rs",
       "version": "0.8.44",
       "license": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
@@ -445,13 +368,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "fixed_decimal",
-      "version": "0.7.3",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "flate2",
       "version": "1.1.11",
       "license": "MIT OR Apache-2.0",
@@ -473,13 +389,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "futures",
-      "version": "0.3.34",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-lang/futures-rs"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "futures-channel",
       "version": "0.3.34",
       "license": "MIT OR Apache-2.0",
@@ -488,13 +397,6 @@
     {
       "ecosystem": "cargo",
       "name": "futures-core",
-      "version": "0.3.34",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-lang/futures-rs"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "futures-executor",
       "version": "0.3.34",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/futures-rs"
@@ -620,55 +522,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "icu",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_calendar",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_calendar_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_casemap",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_casemap_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_collator",
-      "version": "2.4.1",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_collator_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "icu_collections",
       "version": "2.4.0",
       "license": "Unicode-3.0",
@@ -676,91 +529,7 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "icu_datetime",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_datetime_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_decimal",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_decimal_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_experimental",
-      "version": "0.7.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_experimental_data",
-      "version": "0.7.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_list",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_list_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_locale",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "icu_locale_core",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_locale_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_locale_fallback",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_locale_fallback_data",
       "version": "2.4.0",
       "license": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x"
@@ -775,27 +544,6 @@
     {
       "ecosystem": "cargo",
       "name": "icu_normalizer_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_pattern",
-      "version": "0.5.1",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_plurals",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_plurals_data",
       "version": "2.4.0",
       "license": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x"
@@ -817,34 +565,6 @@
     {
       "ecosystem": "cargo",
       "name": "icu_provider",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_segmenter",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_segmenter_data",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_time",
-      "version": "2.4.0",
-      "license": "Unicode-3.0",
-      "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "icu_time_data",
       "version": "2.4.0",
       "license": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x"
@@ -883,27 +603,6 @@
       "version": "1.0.19",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/dtolnay/itoa"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "jiff",
-      "version": "1.1.1",
-      "license": "Unlicense OR MIT",
-      "repository": "https://github.com/BurntSushi/jiff"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "jiff-core",
-      "version": "1.1.1",
-      "license": "Unlicense OR MIT",
-      "repository": "https://github.com/BurntSushi/jiff"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "jiff-static",
-      "version": "1.1.1",
-      "license": "Unlicense OR MIT",
-      "repository": "https://github.com/BurntSushi/jiff"
     },
     {
       "ecosystem": "cargo",
@@ -960,13 +659,6 @@
       "version": "0.2.191",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/libc"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "libm",
-      "version": "0.2.16",
-      "license": "MIT",
-      "repository": "https://github.com/rust-lang/compiler-builtins"
     },
     {
       "ecosystem": "cargo",
@@ -1047,31 +739,10 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "num-bigint",
-      "version": "0.4.8",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-num/num-bigint"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "num-conv",
       "version": "0.2.2",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/jhpratt/num-conv"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "num-integer",
-      "version": "0.1.47",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-num/num-integer"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "num-rational",
-      "version": "0.4.2",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-num/num-rational"
     },
     {
       "ecosystem": "cargo",
@@ -1103,13 +774,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "pastey",
-      "version": "0.2.3",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/as1100k/pastey"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "percent-encoding",
       "version": "2.3.2",
       "license": "MIT OR Apache-2.0",
@@ -1135,20 +799,6 @@
       "version": "0.3.34",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/rust-lang/pkg-config-rs"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "portable-atomic",
-      "version": "1.15.0",
-      "license": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/taiki-e/portable-atomic"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "portable-atomic-util",
-      "version": "0.2.8",
-      "license": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/taiki-e/portable-atomic-util"
     },
     {
       "ecosystem": "cargo",
@@ -1194,34 +844,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "rand",
-      "version": "0.10.5",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-random/rand"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "rand_core",
-      "version": "0.10.1",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/rust-random/rand_core"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "ref-cast",
-      "version": "1.0.27",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/ref-cast"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "ref-cast-impl",
-      "version": "1.0.27",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/dtolnay/ref-cast"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "regex-automata",
       "version": "0.4.19",
       "license": "MIT OR Apache-2.0",
@@ -1250,13 +872,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "rmcp",
-      "version": "3.13.0",
-      "license": "Apache-2.0",
-      "repository": "https://github.com/modelcontextprotocol/rust-sdk/"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "rusqlite",
       "version": "0.44.0",
       "license": "MIT",
@@ -1282,6 +897,13 @@
       "version": "0.4.1",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/djc/rustc-version-rs"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "rustc-hash",
+      "version": "2.1.5",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/rust-lang/rustc-hash"
     },
     {
       "ecosystem": "cargo",
@@ -1362,20 +984,6 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "schemars",
-      "version": "1.2.3",
-      "license": "MIT",
-      "repository": "https://github.com/GREsau/schemars"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "schemars_derive",
-      "version": "1.2.3",
-      "license": "MIT",
-      "repository": "https://github.com/GREsau/schemars"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "scopeguard",
       "version": "1.2.0",
       "license": "MIT OR Apache-2.0",
@@ -1420,13 +1028,6 @@
       "ecosystem": "cargo",
       "name": "serde_derive",
       "version": "1.0.230",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/serde-rs/serde"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "serde_derive_internals",
-      "version": "0.30.0",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/serde-rs/serde"
     },
@@ -1530,17 +1131,17 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "sse-stream",
-      "version": "0.2.6",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/4t145/sse-stream/"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "stable_deref_trait",
       "version": "1.2.1",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/storyyeller/stable_deref_trait"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "subsetter",
+      "version": "0.2.6",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/typst/subsetter"
     },
     {
       "ecosystem": "cargo",
@@ -1625,13 +1226,6 @@
       "version": "0.8.5",
       "license": "Unicode-3.0",
       "repository": "https://github.com/unicode-org/icu4x"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "tinyvec",
-      "version": "1.13.3",
-      "license": "Zlib OR Apache-2.0 OR MIT",
-      "repository": "https://github.com/Lokathor/tinyvec"
     },
     {
       "ecosystem": "cargo",
@@ -1740,6 +1334,13 @@
     },
     {
       "ecosystem": "cargo",
+      "name": "ttf-parser",
+      "version": "0.25.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/harfbuzz/ttf-parser"
+    },
+    {
+      "ecosystem": "cargo",
       "name": "typed-path",
       "version": "0.13.0",
       "license": "MIT OR Apache-2.0",
@@ -1754,31 +1355,10 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "unicode-general-category",
-      "version": "1.1.0",
-      "license": "Apache-2.0",
-      "repository": "https://github.com/yeslogic/unicode-general-category"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "unicode-ident",
       "version": "1.0.27",
       "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "repository": "https://github.com/dtolnay/unicode-ident"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "unicode-normalization",
-      "version": "0.1.26",
-      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
-      "repository": "https://github.com/unicode-rs/unicode-normalization"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "untrusted",
-      "version": "0.7.1",
-      "license": "ISC",
-      "repository": "https://github.com/briansmith/untrusted"
     },
     {
       "ecosystem": "cargo",
@@ -1803,31 +1383,10 @@
     },
     {
       "ecosystem": "cargo",
-      "name": "utf16_iter",
-      "version": "1.1.0",
-      "license": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/hsivonen/utf16_iter"
-    },
-    {
-      "ecosystem": "cargo",
       "name": "utf8_iter",
       "version": "1.1.0",
       "license": "Apache-2.0 OR MIT",
       "repository": "https://github.com/hsivonen/utf8_iter"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "utoipa",
-      "version": "6.0.0",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/juhaku/utoipa"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "utoipa-gen",
-      "version": "6.0.1",
-      "license": "MIT OR Apache-2.0",
-      "repository": "https://github.com/juhaku/utoipa"
     },
     {
       "ecosystem": "cargo",
@@ -2024,13 +1583,6 @@
       "version": "0.52.6",
       "license": "MIT OR Apache-2.0",
       "repository": "https://github.com/microsoft/windows-rs"
-    },
-    {
-      "ecosystem": "cargo",
-      "name": "write16",
-      "version": "1.0.0",
-      "license": "Apache-2.0 OR MIT",
-      "repository": "https://github.com/hsivonen/write16"
     },
     {
       "ecosystem": "cargo",

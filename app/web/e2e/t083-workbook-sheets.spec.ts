@@ -117,7 +117,10 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();
     await page.getByTestId("tool-avatar").click();
-    await expect(page.getByTestId("wb-add-sheet-btn")).toContainText("Add Sheet");
+    await expect(page.getByTestId("wb-add-sheet-btn")).toHaveAttribute(
+      "aria-label",
+      /Add Sheet/i,
+    );
     await runAxe(page);
 
     await ctx.close();

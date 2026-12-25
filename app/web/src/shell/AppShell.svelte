@@ -595,6 +595,9 @@
     const onOffline = () => {
       isOffline = true;
     };
+    if (typeof navigator !== "undefined") {
+      isOffline = !navigator.onLine;
+    }
     window.addEventListener("pointerdown", onPointerDownOutside, true);
     window.addEventListener("compositionstart", onCompositionStart, true);
     window.addEventListener("compositionend", onCompositionEnd, true);
@@ -626,6 +629,7 @@
         <a
           href={prefs.default_home === "mine" ? "/mine" : "/projects"}
           class="nk-brand-link"
+          aria-label={t("app.shell.title")}
           onclick={(e) => {
             e.preventDefault();
             activeUtility = "none";
@@ -1184,7 +1188,7 @@
   .nk-topbar-sticky {
     position: sticky;
     top: 0.7rem;
-    z-index: 40;
+    z-index: 95;
     margin-bottom: 1rem;
   }
 
@@ -1720,6 +1724,8 @@
   }
 
   .nk-crumb-bar {
+    position: relative;
+    z-index: 90;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1765,6 +1771,16 @@
 
   .nk-ai-slot {
     min-width: 0;
+  }
+
+  @media (max-width: 768px) {
+    .nk-ai-slot {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      width: 100vw;
+      height: 100dvh;
+    }
   }
 
   @media (max-width: 1080px) {

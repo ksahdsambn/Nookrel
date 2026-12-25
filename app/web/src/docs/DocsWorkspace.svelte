@@ -1197,14 +1197,14 @@
     paginatedPreview = null;
     versionsOpen = false;
     collabOpen = false;
-    await releaseCurrentLease();
-    activeDoc = null;
     lastSyncedRouteDocUid = null;
-    docFreshness = null;
-    docAiToolsOpen = false;
     if (syncUrl) {
       onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/docs`);
     }
+    await releaseCurrentLease();
+    activeDoc = null;
+    docFreshness = null;
+    docAiToolsOpen = false;
     await loadList();
   }
 
@@ -2551,7 +2551,15 @@
 
   @media (max-width: 640px) {
     .doc-collab-label {
-      display: none;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
   }
 

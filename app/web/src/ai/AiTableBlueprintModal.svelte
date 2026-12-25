@@ -128,7 +128,7 @@
   data-testid="ai-table-blueprint-modal"
 >
   <div class="nk-row" style="justify-content: space-between;">
-    <h3 style="margin: 0; font-size: 1.02rem;">{t("ai.table_bp.modal_title")}</h3>
+    <h2 style="margin: 0; font-size: 1.02rem;">{t("ai.table_bp.modal_title")}</h2>
     <button
       type="button"
       class="nk-button"

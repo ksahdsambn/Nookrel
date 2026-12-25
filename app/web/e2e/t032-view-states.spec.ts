@@ -34,17 +34,45 @@ test.describe("T032 unified view states, input preservation, retry & zero cached
       data: {
         username: memberUser,
         password: "RegularMemberPass!2026",
-        role: "member",
-        can_create_project: true,
+        team_role: "member",
       },
     });
     expect(crRes.status()).toBe(201);
+    const createdMember = (await crRes.json()) as { user?: { user_uid?: string }; user_uid?: string };
+    const memberUid = createdMember.user?.user_uid ?? createdMember.user_uid ?? "";
+    expect(memberUid).toBeTruthy();
 
-    // Sign out admin, sign in regular member
+    const permRes = await page.request.post("/api/v1/admin/members/role", {
+      headers: { origin, "x-csrf-token": stAdmin.csrf_token as string },
+      data: {
+        target_user_uid: memberUid,
+        can_create_project: true,
+      },
+    });
+    expect(permRes.status()).toBe(200);
+
+    // Sign out admin, sign in regular member (completing mandatory initial password change)
     await page.getByTestId("tool-avatar").click();
     await page.getByTestId("logout-single").first().click();
+
+    const mLogin1 = await page.request.post("/api/v1/auth/login", {
+      headers: { origin },
+      data: { identifier: memberUser, password: "RegularMemberPass!2026" },
+    });
+    expect(mLogin1.status()).toBe(200);
+    const mSt1 = await (await page.request.get("/api/v1/auth/status")).json();
+    const mPw = await page.request.post("/api/v1/auth/password/change", {
+      headers: { origin, "x-csrf-token": mSt1.csrf_token as string },
+      data: {
+        current_password: "RegularMemberPass!2026",
+        new_password: "RegularMemberPass!2027",
+      },
+    });
+    expect(mPw.status()).toBe(200);
+
+    await page.goto("/login");
     await page.fill("#nk-login-id", memberUser);
-    await page.fill("#nk-login-pwd", "RegularMemberPass!2026");
+    await page.fill("#nk-login-pwd", "RegularMemberPass!2027");
     await page.getByRole("button", { name: "登录" }).click();
     await expect(page).toHaveURL(/\/projects$/);
 
@@ -77,7 +105,7 @@ test.describe("T032 unified view states, input preservation, retry & zero cached
     // 3. Forbidden state: regular member navigates to /admin -> forbidden view & NO cached title leaked
     await page.goto("/admin");
     await expect(
-      page.getByTestId("forbidden-view").or(page.getByTestId("view-state-forbidden")),
+      page.getByTestId("forbidden-view").or(page.getByTestId("view-state-forbidden")).first(),
     ).toBeVisible();
     await expect(page.getByText("Cached Sample Resource")).toHaveCount(0);
 
@@ -87,6 +115,7 @@ test.describe("T032 unified view states, input preservation, retry & zero cached
 
     // 5. Real offline mode via context.setOffline(true)
     await page.goto("/mine");
+    await expect(page.getByTestId("section-mine")).toBeVisible();
     await ctx.setOffline(true);
     await expect(page.getByTestId("view-state-offline").first()).toBeVisible();
     await ctx.setOffline(false);

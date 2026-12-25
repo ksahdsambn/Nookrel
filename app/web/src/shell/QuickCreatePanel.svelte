@@ -65,8 +65,6 @@
       projects = res.projects ?? [];
       if (defaultProjectUid && projects.some((p) => p.project_uid === defaultProjectUid)) {
         selectedProjectUid = defaultProjectUid;
-      } else if (!selectedProjectUid && projects.length === 1 && projects[0]) {
-        selectedProjectUid = projects[0].project_uid;
       }
     } catch {
       projects = [];

@@ -263,7 +263,7 @@
     <p class="nk-muted">{ft("tables.detail.loading")}</p>
   {:else if receipt}
     <div class="nk-form-receipt" data-testid="form-receipt">
-      <h4 class="nk-form-heading">{ft("tables.form.receipt_heading")}</h4>
+      <h2 class="nk-form-heading">{ft("tables.form.receipt_heading")}</h2>
       {#if schema?.submit_receipt_message}
         <p class="nk-form-receipt-message" data-testid="form-receipt-message">
           {schema.submit_receipt_message}
@@ -302,7 +302,7 @@
       </div>
     </div>
   {:else if schema}
-    <h4 class="nk-form-heading">{schema.title}</h4>
+    <h2 class="nk-form-heading">{schema.title}</h2>
     {#if schema.description}
       <p class="nk-muted nk-form-desc">{schema.description}</p>
     {/if}

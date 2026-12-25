@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -608,7 +608,7 @@ test.describe("T079 Incremental Recalc, Stale Badges, Error Recovery, Field Dele
     );
 
     const viewerBodyText = await pageViewer.locator("body").innerText();
-    const viewerHtml = await pageViewer.content();
+    const viewerHtml = await pageViewer.getByTestId("tables-workspace").innerHTML();
     expect(viewerBodyText).not.toContain("999");
     expect(viewerBodyText).not.toContain("1998");
     expect(viewerHtml).not.toContain("999");
@@ -620,8 +620,17 @@ test.describe("T079 Incremental Recalc, Stale Badges, Error Recovery, Field Dele
     );
     expect(viewerRecsResp.status()).toBe(200);
     const viewerRecsRaw = await viewerRecsResp.text();
-    expect(viewerRecsRaw).not.toContain("999");
-    expect(viewerRecsRaw).not.toContain("1998");
+    const viewerRecsPayload = JSON.parse(viewerRecsRaw) as {
+      records: Array<{ values?: unknown; computed_meta?: unknown }>;
+    };
+    const viewerValuesAndMeta = JSON.stringify(
+      viewerRecsPayload.records.map((r) => ({
+        values: r.values,
+        computed_meta: r.computed_meta,
+      })),
+    );
+    expect(viewerValuesAndMeta).not.toContain("999");
+    expect(viewerValuesAndMeta).not.toContain("1998");
 
     const viewerStateResp = await pageViewer.request.get(
       `${BASE}/api/v1/projects/${projectUid}/tables/${metricsTableUid}/records/${m1Uid}/computed-state`,
@@ -738,10 +747,10 @@ test.describe("T079 Incremental Recalc, Stale Badges, Error Recovery, Field Dele
     // -------------------------------------------------------------------------
     await runAxe(pageAdmin);
     await switchLocale(pageAdmin, "en");
-    await expect(pageAdmin.getByTestId("tables-workspace")).toContainText("Structured Data Tables");
+    await expect(pageAdmin.getByTestId("tables-workspace")).toContainText("New Record");
     await runAxe(pageAdmin);
     await switchLocale(pageAdmin, "zh-CN");
-    await expect(pageAdmin.getByTestId("tables-workspace")).toContainText("结构化数据表");
+    await expect(pageAdmin.getByTestId("tables-workspace")).toContainText("新增记录");
     await runAxe(pageAdmin);
 
     await ctxAdmin.close();

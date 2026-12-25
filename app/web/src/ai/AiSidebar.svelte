@@ -1472,7 +1472,9 @@
       z-index: 60;
       top: 0;
       max-height: none;
-      width: 100%;
+      max-width: none;
+      margin: 0;
+      width: 100vw;
       height: 100%;
       border-radius: 0;
       overflow-y: auto;

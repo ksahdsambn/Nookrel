@@ -1752,7 +1752,7 @@
               type="button"
               class="pm-tb-text-btn"
               disabled={!editable}
-              aria-label={tf("docs.toolbar_h1")}
+              aria-label={`H1 ${tf("docs.toolbar_h1")}`}
               title={tf("docs.toolbar_h1")}
               onclick={() => setBlockCmd("heading", { level: 1 })}
               data-testid="pm-btn-h1"
@@ -1763,7 +1763,7 @@
               type="button"
               class="pm-tb-text-btn"
               disabled={!editable}
-              aria-label={tf("docs.toolbar_h2")}
+              aria-label={`H2 ${tf("docs.toolbar_h2")}`}
               title={tf("docs.toolbar_h2")}
               onclick={() => setBlockCmd("heading", { level: 2 })}
               data-testid="pm-btn-h2"
@@ -1774,7 +1774,7 @@
               type="button"
               class="pm-tb-text-btn"
               disabled={!editable}
-              aria-label={tf("docs.toolbar_h3")}
+              aria-label={`H3 ${tf("docs.toolbar_h3")}`}
               title={tf("docs.toolbar_h3")}
               onclick={() => setBlockCmd("heading", { level: 3 })}
               data-testid="pm-btn-h3"

@@ -521,9 +521,9 @@
   >
     <header class="nk-formula-header">
       <div class="nk-formula-title-group">
-        <h3 class="nk-formula-title" data-testid="formula-editor-title">
+        <h2 class="nk-formula-title" data-testid="formula-editor-title">
           {ft("tables.formula.editor_title")}
-        </h3>
+        </h2>
         <span class="nk-formula-field-badge" data-testid="formula-editing-field">
           {ft("tables.formula.editing_field", { name: field.name })}
         </span>
@@ -675,7 +675,7 @@
         </div>
 
         <div class="nk-formula-picker" data-testid="formula-field-picker">
-          <h4 class="nk-formula-subheading">{ft("tables.formula.fields_heading")}</h4>
+          <h3 class="nk-formula-subheading">{ft("tables.formula.fields_heading")}</h3>
           {#if referenceFields.length === 0}
             <p class="nk-muted">{ft("tables.formula.fields_empty")}</p>
           {:else}
@@ -700,7 +700,7 @@
       </section>
 
       <aside class="nk-formula-catalog" data-testid="formula-catalog-panel">
-        <h4 class="nk-formula-subheading">{ft("tables.formula.catalog_heading")}</h4>
+        <h3 class="nk-formula-subheading">{ft("tables.formula.catalog_heading")}</h3>
         <input
           type="search"
           class="nk-input"

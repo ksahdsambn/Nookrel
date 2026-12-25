@@ -83,7 +83,6 @@ test.describe("T041 Kanban board & Calendar drag-drop views, rollback on failure
     await expect(page.getByTestId("task-detail-panel")).toBeVisible();
     await page.getByTestId("task-more-props-toggle").click();
     await page.getByTestId("edit-task-start").fill(startIso);
-    await page.getByTestId("save-task-btn").click();
     await expect(page.getByTestId("tasks-info")).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -107,10 +106,12 @@ test.describe("T041 Kanban board & Calendar drag-drop views, rollback on failure
     // 3. Switch to Calendar view: task on dueIso -> drag to movedIso (succeeds)
     await page.getByTestId("view-tab-calendar").click();
     await expect(page.getByTestId(`cal-cell-${dueIso}`)).toContainText("Shared View Task");
+    await page.getByTestId(`cal-cell-${movedIso}`).scrollIntoViewIfNeeded();
     await page.getByTestId(`cal-task-${tuid}`).dragTo(page.getByTestId(`cal-cell-${movedIso}`));
     await expect(page.getByTestId(`cal-cell-${movedIso}`)).toContainText("Shared View Task");
 
     // 4. Drag movedIso -> invalidIso (before start_date -> backend rejects -> MUST revert to movedIso!)
+    await page.getByTestId(`cal-cell-${invalidIso}`).scrollIntoViewIfNeeded();
     await page.getByTestId(`cal-task-${tuid}`).dragTo(page.getByTestId(`cal-cell-${invalidIso}`));
     await expect(page.getByTestId("tasks-error")).toBeVisible();
     await expect(page.getByTestId(`cal-cell-${movedIso}`)).toContainText("Shared View Task");

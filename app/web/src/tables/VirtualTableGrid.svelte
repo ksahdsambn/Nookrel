@@ -3279,7 +3279,7 @@
     >
       <div class="nk-grid-modal liquid-glass liquid-glass--modal" use:liquidGlass>
         <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.5rem;">
-          <h4 style="margin: 0;">{ft("tables.grid.paste_title")}</h4>
+          <h2 style="margin: 0; font-size: 1rem;">{ft("tables.grid.paste_title")}</h2>
           <button
             type="button"
             class="nk-button nk-grid-btn"
@@ -3983,7 +3983,7 @@
                   type="button"
                   class="nk-grid-ghost-add-row"
                   disabled={busy || localBusy}
-                  data-testid="grid-add-row-inline-btn"
+                  data-testid={hideToolbar ? "grid-add-row-btn" : "grid-add-row-inline-btn"}
                   onclick={() => void onCreateRecord?.()}
                 >
                   <Icon name="plus" size={14} />
@@ -4153,7 +4153,7 @@
   .nk-grid-shell.is-fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: 120;
     border-radius: 0;
     background: var(--nk-surface-elevated);
     backdrop-filter: blur(22px) saturate(150%);
@@ -4833,7 +4833,7 @@
   .nk-grid-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 85;
+    z-index: 130;
     display: flex;
     align-items: center;
     justify-content: center;

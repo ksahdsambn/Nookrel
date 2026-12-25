@@ -106,9 +106,14 @@ test.describe("T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Le
 
     // 6. Reload page (close & reopen) and verify persistence
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByTestId("filter-type-workbooks").click();
-    const wbTab = page.locator('[data-testid^="workbook-tab-"]').first();
-    await wbTab.click();
+    await expect(
+      page.getByTestId("workbook-editor").or(page.getByTestId("filter-type-workbooks")).first(),
+    ).toBeVisible();
+    if (await page.getByTestId("filter-type-workbooks").isVisible()) {
+      await page.getByTestId("filter-type-workbooks").click();
+      const wbTab = page.locator('[data-testid^="workbook-tab-"]').first();
+      await wbTab.click();
+    }
     await expect(page.getByTestId("workbook-editor")).toBeVisible();
     await expect(page.getByTestId("wb-cell-C1")).toHaveText("141");
 

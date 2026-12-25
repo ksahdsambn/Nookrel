@@ -37,6 +37,7 @@ const REQUIRED_BUNDLED_ATTRIBUTIONS = [
 const KNOWN_CRATE_METADATA = new Map([
   ["ttf-parser", { license: "MIT OR Apache-2.0", repository: "https://github.com/harfbuzz/ttf-parser" }],
   ["subsetter", { license: "MIT OR Apache-2.0", repository: "https://github.com/typst/subsetter" }],
+  ["rustc-hash", { license: "Apache-2.0 OR MIT", repository: "https://github.com/rust-lang/rustc-hash" }],
   ["adler2", { license: "0BSD OR MIT OR Apache-2.0", repository: "https://github.com/oyvindln/adler2" }],
   ["miniz_oxide", { license: "MIT OR Zlib OR Apache-2.0", repository: "https://github.com/Frommi/miniz_oxide" }],
 ]);
@@ -199,7 +200,8 @@ if (writeMode) {
       existingMap.get(`cargo:${cp.name}`);
     const cm = cargoMeta.get(`${cp.name}@${cp.version}`);
     const known = KNOWN_CRATE_METADATA.get(cp.name);
-    const license = cm?.license || prev?.license || known?.license || "UNKNOWN";
+    const prevLicense = prev?.license && prev.license !== "UNKNOWN" ? prev.license : null;
+    const license = cm?.license || prevLicense || known?.license || "UNKNOWN";
     const repository = cm?.repository ?? prev?.repository ?? known?.repository ?? null;
     resolvedPackages.push({
       ecosystem: "cargo",

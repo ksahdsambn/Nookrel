@@ -2953,6 +2953,7 @@
     errorMsg = null;
     infoMsg = null;
     formulaFormOpen = false;
+    fieldsDrawerOpen = false;
     formulaEditorFieldUid = field.field_uid;
   }
 
@@ -3640,6 +3641,7 @@
 {:else}
 <section
   class="nk-sheet liquid-glass nk-spotlight nk-tbl-workspace"
+  class:is-grid-fullscreen={gridControls.fullscreen}
   use:liquidGlass
   use:spotlight
   data-testid="tables-workspace"
@@ -3647,31 +3649,29 @@
   <!-- ROW 1: Slim Unified Top Bar (Table/Workbook Switcher + Compact "+ 新建" Popover | Primary "+ 新增记录" + "AI" + "⋯") -->
   <header class="nk-toolbar nk-tbl-topbar">
     <div class="nk-toolbar-left nk-tbl-switcher-wrap">
-      {#if workbooksList.length > 0 && tables.length > 0}
-        <div class="nk-pill-tabs nk-tbl-type-pills" role="group" aria-label={ft("tables.title")} data-testid="tables-type-filter">
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={resourceTypeFilter === "all"}
-            data-testid="filter-type-all"
-            onclick={() => (resourceTypeFilter = "all")}
-          >{ft("tables.filter.all")}</button>
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={resourceTypeFilter === "tables"}
-            data-testid="filter-type-tables"
-            onclick={() => (resourceTypeFilter = "tables")}
-          >{ft("tables.filter.tables")}</button>
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={resourceTypeFilter === "workbooks"}
-            data-testid="filter-type-workbooks"
-            onclick={() => (resourceTypeFilter = "workbooks")}
-          >{ft("tables.filter.workbooks")}</button>
-        </div>
-      {/if}
+      <div class="nk-pill-tabs nk-tbl-type-pills" role="group" aria-label={ft("tables.title")} data-testid="tables-type-filter">
+        <button
+          type="button"
+          class="nk-pill-tab"
+          class:is-active={resourceTypeFilter === "all"}
+          data-testid="filter-type-all"
+          onclick={() => (resourceTypeFilter = "all")}
+        >{ft("tables.filter.all")}</button>
+        <button
+          type="button"
+          class="nk-pill-tab"
+          class:is-active={resourceTypeFilter === "tables"}
+          data-testid="filter-type-tables"
+          onclick={() => (resourceTypeFilter = "tables")}
+        >{ft("tables.filter.tables")}</button>
+        <button
+          type="button"
+          class="nk-pill-tab"
+          class:is-active={resourceTypeFilter === "workbooks"}
+          data-testid="filter-type-workbooks"
+          onclick={() => (resourceTypeFilter = "workbooks")}
+        >{ft("tables.filter.workbooks")}</button>
+      </div>
 
       <div class="nk-tbl-tabs-rail" data-testid="table-list-tabs">
         {#if resourceTypeFilter !== "workbooks"}
@@ -3738,6 +3738,7 @@
                   aria-selected={createMode === "table"}
                   class="nk-pill-tab"
                   class:is-active={createMode === "table"}
+                  data-testid="create-mode-table-btn"
                   onclick={() => (createMode = "table")}
                 >
                   {ft("tables.new_table_tab")}
@@ -3748,6 +3749,7 @@
                   aria-selected={createMode === "workbook"}
                   class="nk-pill-tab"
                   class:is-active={createMode === "workbook"}
+                  data-testid="create-mode-workbook-btn"
                   onclick={() => (createMode = "workbook")}
                 >
                   {ft("tables.new_workbook_tab")}
@@ -4025,7 +4027,10 @@
                       class="nk-btn-ghost nk-tbl-tool-chip"
                       disabled={busy || !gridControls.canUndo}
                       data-testid="grid-undo-btn"
-                      onclick={() => gridRef?.triggerUndo()}
+                      onclick={() => {
+                        gridRef?.triggerUndo();
+                        close();
+                      }}
                     >
                       <Icon name="undo" size={14} />
                       <span>{ft("tables.grid.undo")}</span>
@@ -4035,7 +4040,10 @@
                       class="nk-btn-ghost nk-tbl-tool-chip"
                       disabled={busy || !gridControls.canRedo}
                       data-testid="grid-redo-btn"
-                      onclick={() => gridRef?.triggerRedo()}
+                      onclick={() => {
+                        gridRef?.triggerRedo();
+                        close();
+                      }}
                     >
                       <Icon name="redo" size={14} />
                       <span>{ft("tables.grid.redo")}</span>
@@ -4099,8 +4107,12 @@
                     type="button"
                     class="nk-tbl-tool-item"
                     class:is-active={gridControls.wrapText}
+                    aria-pressed={gridControls.wrapText}
                     data-testid="grid-wrap-toggle-btn"
-                    onclick={() => gridRef?.toggleGridWrap()}
+                    onclick={() => {
+                      gridRef?.toggleGridWrap();
+                      close();
+                    }}
                   >
                     <Icon name="list" size={14} />
                     <span>{gridControls.wrapText ? ft("tables.grid.wrap_on") : ft("tables.grid.wrap_off")}</span>
@@ -4129,7 +4141,10 @@
                     aria-label={ft("tables.grid.col_freeze_label")}
                     data-testid="grid-freeze-select"
                     value={String(gridControls.frozenCount)}
-                    onchange={(ev) => gridRef?.setFrozenColumnCount(Number((ev.currentTarget as HTMLSelectElement).value))}
+                    onchange={(ev) => {
+                      gridRef?.setFrozenColumnCount(Number((ev.currentTarget as HTMLSelectElement).value));
+                      close();
+                    }}
                   >
                     <option value="0">{ft("tables.grid.col_freeze_none")}</option>
                     {#each [1, 2, 3, 4, 5] as n (n)}
@@ -4147,7 +4162,10 @@
                     aria-label={ft("tables.grid.row_height_label")}
                     data-testid="grid-row-height-select"
                     value={String(gridControls.rowHeight)}
-                    onchange={(ev) => gridRef?.setGridRowHeight(Number((ev.currentTarget as HTMLSelectElement).value))}
+                    onchange={(ev) => {
+                      gridRef?.setGridRowHeight(Number((ev.currentTarget as HTMLSelectElement).value));
+                      close();
+                    }}
                   >
                     <option value="32">{ft("tables.grid.row_height_compact")}</option>
                     <option value="42">{ft("tables.grid.row_height_normal")}</option>
@@ -5632,6 +5650,19 @@
     gap: 0.5rem;
   }
 
+  .nk-tbl-workspace.is-grid-fullscreen {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    filter: none !important;
+    transform: none !important;
+    z-index: 120;
+  }
+
+  .nk-tbl-workspace.is-grid-fullscreen .nk-tbl-topbar,
+  .nk-tbl-workspace.is-grid-fullscreen .nk-tbl-viewbar {
+    z-index: 0;
+  }
+
   .nk-tbl-switcher-wrap {
     flex: 1 1 auto;
     min-width: 0;
@@ -5891,7 +5922,6 @@
 
   .nk-tbl-stage {
     position: relative;
-    z-index: 1;
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;

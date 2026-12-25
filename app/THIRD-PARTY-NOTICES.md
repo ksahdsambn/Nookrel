@@ -1,6 +1,6 @@
 # Nookrel 第三方依赖许可与归属声明
 
-本文件由 `scripts/check-licenses.mjs` 依据锁文件与内嵌资源自动生成并核验（Cargo 303 项，npm 102 项，合计 405 项，另含 2 项随仓捆绑/移植开源归属）。
+本文件由 `scripts/check-licenses.mjs` 依据锁文件与内嵌资源自动生成并核验（Cargo 239 项，npm 102 项，合计 341 项，另含 2 项随仓捆绑/移植开源归属）。
 所有依赖与随仓素材许可均已核对与仓库主许可 `GNU AGPL-3.0-only` 兼容，零禁止许可（无 `GPL-2.0-only`、`BUSL/BSL-1.1`、`SSPL`、`CC-BY-NC`）。
 
 ## 随仓移植代码与内嵌字体归属声明
@@ -28,12 +28,9 @@
 | cargo | aho-corasick | 1.1.5 | Unlicense OR MIT |
 | cargo | argon2 | 0.6.0 | MIT OR Apache-2.0 |
 | cargo | arrayvec | 0.7.9 | MIT OR Apache-2.0 |
-| cargo | async-trait | 0.1.92 | MIT OR Apache-2.0 |
 | cargo | atoi_simd | 0.18.1 | MIT OR Apache-2.0 |
 | cargo | atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
 | cargo | autocfg | 1.5.1 | Apache-2.0 OR MIT |
-| cargo | aws-lc-rs | 1.20.0 | ISC AND (Apache-2.0 OR ISC) |
-| cargo | aws-lc-sys | 0.48.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) |
 | cargo | axum | 0.8.9 | MIT |
 | cargo | axum-core | 0.5.6 | MIT |
 | cargo | axum-extra | 0.12.6 | MIT |
@@ -47,21 +44,16 @@
 | cargo | byteorder | 1.5.1 | Unlicense OR MIT |
 | cargo | bytes | 1.12.2 | MIT |
 | cargo | calamine | 0.40.0 | MIT |
-| cargo | calendrical_calculations | 0.2.4 | Apache-2.0 |
 | cargo | cc | 1.14.0 | MIT OR Apache-2.0 |
 | cargo | cfb | 0.17.0 | MIT |
 | cargo | cfg_aliases | 0.2.2 | MIT |
 | cargo | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
-| cargo | chacha20 | 0.10.2 | MIT OR Apache-2.0 |
-| cargo | cmake | 0.1.58 | MIT OR Apache-2.0 |
 | cargo | cmov | 0.5.4 | Apache-2.0 OR MIT |
 | cargo | codepage | 0.1.3 | Apache-2.0 OR MIT |
 | cargo | combine | 4.6.10 | MIT |
-| cargo | const-oid | 0.10.3 | Apache-2.0 OR MIT |
 | cargo | constant_time_eq | 0.6.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
 | cargo | cookie | 0.18.4 | MIT OR Apache-2.0 |
 | cargo | core_detect | 1.0.0 | MIT/Apache-2.0 |
-| cargo | core_maths | 0.1.1 | MIT |
 | cargo | core-foundation | 0.10.1 | MIT OR Apache-2.0 |
 | cargo | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 |
 | cargo | cpufeatures | 0.3.2 | MIT OR Apache-2.0 |
@@ -74,9 +66,6 @@
 | cargo | deranged | 0.5.9 | MIT OR Apache-2.0 |
 | cargo | digest | 0.11.3 | MIT OR Apache-2.0 |
 | cargo | displaydoc | 0.2.7 | MIT OR Apache-2.0 |
-| cargo | dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
-| cargo | dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
-| cargo | either | 1.19.0 | MIT OR Apache-2.0 |
 | cargo | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | cargo | equivalent | 1.0.3 | Apache-2.0 OR MIT |
 | cargo | errno | 0.3.15 | MIT OR Apache-2.0 |
@@ -84,14 +73,11 @@
 | cargo | fallible-streaming-iterator | 0.1.9 | MIT/Apache-2.0 |
 | cargo | fast-float2 | 0.2.4 | MIT OR Apache-2.0 |
 | cargo | find-msvc-tools | 0.1.18 | MIT OR Apache-2.0 |
-| cargo | fixed_decimal | 0.7.3 | Unicode-3.0 |
 | cargo | flate2 | 1.1.11 | MIT OR Apache-2.0 |
 | cargo | fnv | 1.0.7 | Apache-2.0 / MIT |
 | cargo | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 |
-| cargo | futures | 0.3.34 | MIT OR Apache-2.0 |
 | cargo | futures-channel | 0.3.34 | MIT OR Apache-2.0 |
 | cargo | futures-core | 0.3.34 | MIT OR Apache-2.0 |
-| cargo | futures-executor | 0.3.34 | MIT OR Apache-2.0 |
 | cargo | futures-io | 0.3.34 | MIT OR Apache-2.0 |
 | cargo | futures-macro | 0.3.34 | MIT OR Apache-2.0 |
 | cargo | futures-sink | 0.3.34 | MIT OR Apache-2.0 |
@@ -109,47 +95,18 @@
 | cargo | hyper | 1.13.1 | MIT |
 | cargo | hyper-rustls | 0.27.10 | Apache-2.0 OR ISC OR MIT |
 | cargo | hyper-util | 0.1.22 | MIT |
-| cargo | icu | 2.4.0 | Unicode-3.0 |
-| cargo | icu_calendar | 2.4.0 | Unicode-3.0 |
-| cargo | icu_calendar_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_casemap | 2.4.0 | Unicode-3.0 |
-| cargo | icu_casemap_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_collator | 2.4.1 | Unicode-3.0 |
-| cargo | icu_collator_data | 2.4.0 | Unicode-3.0 |
 | cargo | icu_collections | 2.4.0 | Unicode-3.0 |
-| cargo | icu_datetime | 2.4.0 | Unicode-3.0 |
-| cargo | icu_datetime_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_decimal | 2.4.0 | Unicode-3.0 |
-| cargo | icu_decimal_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_experimental | 0.7.0 | Unicode-3.0 |
-| cargo | icu_experimental_data | 0.7.0 | Unicode-3.0 |
-| cargo | icu_list | 2.4.0 | Unicode-3.0 |
-| cargo | icu_list_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_locale | 2.4.0 | Unicode-3.0 |
 | cargo | icu_locale_core | 2.4.0 | Unicode-3.0 |
-| cargo | icu_locale_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_locale_fallback | 2.4.0 | Unicode-3.0 |
-| cargo | icu_locale_fallback_data | 2.4.0 | Unicode-3.0 |
 | cargo | icu_normalizer | 2.4.0 | Unicode-3.0 |
 | cargo | icu_normalizer_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_pattern | 0.5.1 | Unicode-3.0 |
-| cargo | icu_plurals | 2.4.0 | Unicode-3.0 |
-| cargo | icu_plurals_data | 2.4.0 | Unicode-3.0 |
 | cargo | icu_properties | 2.4.0 | Unicode-3.0 |
 | cargo | icu_properties_data | 2.4.0 | Unicode-3.0 |
 | cargo | icu_provider | 2.4.0 | Unicode-3.0 |
-| cargo | icu_segmenter | 2.4.0 | Unicode-3.0 |
-| cargo | icu_segmenter_data | 2.4.0 | Unicode-3.0 |
-| cargo | icu_time | 2.4.0 | Unicode-3.0 |
-| cargo | icu_time_data | 2.4.0 | Unicode-3.0 |
 | cargo | idna | 1.1.0 | MIT OR Apache-2.0 |
 | cargo | idna_adapter | 1.2.2 | Apache-2.0 OR MIT |
 | cargo | indexmap | 2.15.0 | Apache-2.0 OR MIT |
 | cargo | ipnet | 2.12.3 | MIT OR Apache-2.0 |
 | cargo | itoa | 1.0.19 | MIT OR Apache-2.0 |
-| cargo | jiff | 1.1.1 | Unlicense OR MIT |
-| cargo | jiff-core | 1.1.1 | Unlicense OR MIT |
-| cargo | jiff-static | 1.1.1 | Unlicense OR MIT |
 | cargo | jni | 0.22.4 | MIT OR Apache-2.0 |
 | cargo | jni-macros | 0.22.4 | MIT OR Apache-2.0 |
 | cargo | jni-sys | 0.4.1 | MIT OR Apache-2.0 |
@@ -158,7 +115,6 @@
 | cargo | js-sys | 0.3.107 | MIT OR Apache-2.0 |
 | cargo | lazy_static | 1.5.1 | MIT OR Apache-2.0 |
 | cargo | libc | 0.2.191 | MIT OR Apache-2.0 |
-| cargo | libm | 0.2.16 | MIT |
 | cargo | libsqlite3-sys | 0.41.0 | MIT |
 | cargo | litemap | 0.8.3 | Unicode-3.0 |
 | cargo | log | 0.4.35 | MIT OR Apache-2.0 |
@@ -170,40 +126,30 @@
 | cargo | multer | 3.1.0 | MIT |
 | cargo | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT |
 | cargo | nix | 0.32.0 | MIT |
-| cargo | num-bigint | 0.4.8 | MIT OR Apache-2.0 |
 | cargo | num-conv | 0.2.2 | MIT OR Apache-2.0 |
-| cargo | num-integer | 0.1.47 | MIT OR Apache-2.0 |
-| cargo | num-rational | 0.4.2 | MIT OR Apache-2.0 |
 | cargo | num-traits | 0.2.19 | MIT OR Apache-2.0 |
 | cargo | once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | cargo | openssl-probe | 0.2.2 | MIT OR Apache-2.0 |
 | cargo | password-hash | 0.6.1 | MIT OR Apache-2.0 |
-| cargo | pastey | 0.2.3 | MIT OR Apache-2.0 |
 | cargo | percent-encoding | 2.3.2 | MIT OR Apache-2.0 |
 | cargo | phc | 0.6.1 | Apache-2.0 OR MIT |
 | cargo | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT |
 | cargo | pkg-config | 0.3.34 | MIT OR Apache-2.0 |
-| cargo | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
-| cargo | portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT |
 | cargo | potential_utf | 0.1.6 | Unicode-3.0 |
 | cargo | powerfmt | 0.2.1 | MIT OR Apache-2.0 |
 | cargo | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
 | cargo | quick-xml | 0.42.0 | MIT |
 | cargo | quote | 1.0.47 | MIT OR Apache-2.0 |
 | cargo | r-efi | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
-| cargo | rand | 0.10.5 | MIT OR Apache-2.0 |
-| cargo | rand_core | 0.10.1 | MIT OR Apache-2.0 |
-| cargo | ref-cast | 1.0.27 | MIT OR Apache-2.0 |
-| cargo | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 |
 | cargo | regex-automata | 0.4.19 | MIT OR Apache-2.0 |
 | cargo | regex-syntax | 0.8.12 | MIT OR Apache-2.0 |
 | cargo | reqwest | 0.13.5 | MIT OR Apache-2.0 |
 | cargo | ring | 0.17.14 | Apache-2.0 AND ISC |
-| cargo | rmcp | 3.13.0 | Apache-2.0 |
 | cargo | rusqlite | 0.44.0 | MIT |
 | cargo | rust_decimal | 1.43.0 | MIT |
 | cargo | rust_xlsxwriter | 0.106.0 | MIT OR Apache-2.0 |
 | cargo | rustc_version | 0.4.1 | MIT OR Apache-2.0 |
+| cargo | rustc-hash | 2.1.5 | Apache-2.0 OR MIT |
 | cargo | rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT |
 | cargo | rustls-native-certs | 0.8.5 | Apache-2.0 OR ISC OR MIT |
 | cargo | rustls-pemfile | 2.2.0 | Apache-2.0 OR ISC OR MIT |
@@ -215,8 +161,6 @@
 | cargo | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 |
 | cargo | same-file | 1.0.6 | Unlicense/MIT |
 | cargo | schannel | 0.1.31 | MIT |
-| cargo | schemars | 1.2.3 | MIT |
-| cargo | schemars_derive | 1.2.3 | MIT |
 | cargo | scopeguard | 1.2.0 | MIT OR Apache-2.0 |
 | cargo | security-framework | 3.7.0 | MIT OR Apache-2.0 |
 | cargo | security-framework-sys | 2.17.0 | MIT OR Apache-2.0 |
@@ -224,7 +168,6 @@
 | cargo | serde | 1.0.230 | MIT OR Apache-2.0 |
 | cargo | serde_core | 1.0.230 | MIT OR Apache-2.0 |
 | cargo | serde_derive | 1.0.230 | MIT OR Apache-2.0 |
-| cargo | serde_derive_internals | 0.30.0 | MIT OR Apache-2.0 |
 | cargo | serde_json | 1.0.157 | MIT OR Apache-2.0 |
 | cargo | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 |
 | cargo | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 |
@@ -239,8 +182,8 @@
 | cargo | smallvec | 1.16.6 | MIT OR Apache-2.0 |
 | cargo | socket2 | 0.6.7 | MIT OR Apache-2.0 |
 | cargo | spin | 0.9.9 | MIT |
-| cargo | sse-stream | 0.2.6 | MIT OR Apache-2.0 |
 | cargo | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 |
+| cargo | subsetter | 0.2.6 | MIT OR Apache-2.0 |
 | cargo | subtle | 2.6.1 | BSD-3-Clause |
 | cargo | syn | 2.0.119 | MIT OR Apache-2.0 |
 | cargo | syn | 3.0.10 | MIT OR Apache-2.0 |
@@ -253,7 +196,6 @@
 | cargo | time-core | 0.1.9 | MIT OR Apache-2.0 |
 | cargo | time-macros | 0.2.32 | MIT OR Apache-2.0 |
 | cargo | tinystr | 0.8.5 | Unicode-3.0 |
-| cargo | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | cargo | tokio | 1.54.2 | MIT |
 | cargo | tokio-macros | 2.7.2 | MIT |
 | cargo | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 |
@@ -269,19 +211,14 @@
 | cargo | tracing-core | 0.1.37 | MIT |
 | cargo | tracing-subscriber | 0.3.23 | MIT |
 | cargo | try-lock | 0.2.5 | MIT |
+| cargo | ttf-parser | 0.25.1 | MIT OR Apache-2.0 |
 | cargo | typed-path | 0.13.0 | MIT OR Apache-2.0 |
 | cargo | typenum | 1.20.1 | MIT OR Apache-2.0 |
-| cargo | unicode-general-category | 1.1.0 | Apache-2.0 |
 | cargo | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| cargo | unicode-normalization | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| cargo | untrusted | 0.7.1 | ISC |
 | cargo | untrusted | 0.9.0 | ISC |
 | cargo | url | 2.5.9 | MIT OR Apache-2.0 |
 | cargo | utf_types | 1.0.0 | Apache-2.0 OR MIT |
-| cargo | utf16_iter | 1.1.0 | Apache-2.0 OR MIT |
 | cargo | utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
-| cargo | utoipa | 6.0.0 | MIT OR Apache-2.0 |
-| cargo | utoipa-gen | 6.0.1 | MIT OR Apache-2.0 |
 | cargo | uuid | 1.29.3 | Apache-2.0 OR MIT |
 | cargo | vcpkg | 0.2.15 | MIT/Apache-2.0 |
 | cargo | version_check | 0.9.5 | MIT/Apache-2.0 |
@@ -310,7 +247,6 @@
 | cargo | windows-sys | 0.52.0 | MIT OR Apache-2.0 |
 | cargo | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
 | cargo | windows-targets | 0.52.6 | MIT OR Apache-2.0 |
-| cargo | write16 | 1.0.0 | Apache-2.0 OR MIT |
 | cargo | writeable | 0.6.4 | Unicode-3.0 |
 | cargo | yoke | 0.8.4 | Unicode-3.0 |
 | cargo | yoke-derive | 0.8.4 | Unicode-3.0 |

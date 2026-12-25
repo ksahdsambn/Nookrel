@@ -196,7 +196,8 @@
           </button>
         </div>
       </header>
-      <div bind:this={bodyEl} class="nk-drawer-body">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div bind:this={bodyEl} class="nk-drawer-body" role="region" aria-label={title} tabindex="0">
         {@render children()}
       </div>
     </div>
@@ -211,7 +212,7 @@
     display: flex;
     align-items: stretch;
     justify-content: flex-end;
-    padding: 0.75rem 0.75rem 0.75rem 0;
+    padding: 4.5rem 0.75rem 0.75rem 0;
     animation: nk-drawer-fade 180ms ease-out;
   }
 

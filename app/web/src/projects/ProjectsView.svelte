@@ -1015,7 +1015,7 @@
             </div>
 
             <details class="nk-advanced-details">
-              <summary class="nk-advanced-summary">{t("projects.create.advanced_options")}</summary>
+              <summary class="nk-advanced-summary" data-testid="new-project-advanced-toggle">{t("projects.create.advanced_options")}</summary>
               <div class="nk-form-two-col">
                 <div class="nk-field">
                   <label for="nk-new-proj-group">{t("projects.create.group")}</label>
