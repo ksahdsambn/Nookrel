@@ -125,11 +125,10 @@ async fn preview_selection_edit(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_documents
@@ -176,11 +175,10 @@ async fn preview_full_doc_generation(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_documents
@@ -220,11 +218,10 @@ async fn run_data_check(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -266,11 +263,10 @@ async fn check_report_freshness(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_documents
@@ -312,11 +308,10 @@ async fn preview_refresh_report(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -364,11 +359,10 @@ async fn preview_session_to_doc(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services

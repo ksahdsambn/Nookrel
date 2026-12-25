@@ -185,11 +185,10 @@ async fn get_autofill_config(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_autofill
@@ -237,11 +236,10 @@ async fn configure_autofill_field(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_autofill
@@ -291,11 +289,10 @@ async fn run_autofill(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let mut input = body.map(|Json(v)| v).unwrap_or_default();
     if !state.allow_test_fault_injection {
         input.mock_outputs.clear();
@@ -348,11 +345,10 @@ async fn list_autofill_states(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_autofill

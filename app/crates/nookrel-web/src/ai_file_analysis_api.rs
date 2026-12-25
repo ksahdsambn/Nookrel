@@ -212,11 +212,10 @@ async fn analyze_file(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_file_analysis
@@ -264,11 +263,10 @@ async fn list_file_analyses(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_file_analysis
@@ -309,11 +307,10 @@ async fn get_analysis(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_file_analysis
@@ -355,11 +352,10 @@ async fn reevaluate_derivations(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_file_analysis
@@ -405,11 +401,10 @@ async fn verify_release_analysis(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_file_analysis

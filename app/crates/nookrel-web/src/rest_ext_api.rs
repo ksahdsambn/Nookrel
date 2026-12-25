@@ -1450,6 +1450,19 @@ async fn ext_list_ping_items(
     headers: HeaderMap,
     Query(query): Query<RawCursorQuery>,
 ) -> Response {
+    if !state.allow_test_fault_injection {
+        let rid = request_id(&headers);
+        let req_lang = extract_request_lang(&headers);
+        let locale = ExternalOpsService::resolve_ext_locale(req_lang.as_deref(), None);
+        return ext_error_response(
+            ExternalOpsError::Forbidden(
+                "test diagnostic endpoint is disabled in production".to_owned(),
+            ),
+            locale,
+            &rid,
+            None,
+        );
+    }
     let (services, auth) = match require_rest_agent(&state, &headers).await {
         Ok(v) => v,
         Err(r) => return r,
@@ -1484,6 +1497,19 @@ async fn ext_echo_idempotent(
     headers: HeaderMap,
     body_bytes: Bytes,
 ) -> Response {
+    if !state.allow_test_fault_injection {
+        let rid = request_id(&headers);
+        let req_lang = extract_request_lang(&headers);
+        let locale = ExternalOpsService::resolve_ext_locale(req_lang.as_deref(), None);
+        return ext_error_response(
+            ExternalOpsError::Forbidden(
+                "test diagnostic endpoint is disabled in production".to_owned(),
+            ),
+            locale,
+            &rid,
+            None,
+        );
+    }
     let (services, auth) = match require_rest_agent(&state, &headers).await {
         Ok(v) => v,
         Err(r) => return r,

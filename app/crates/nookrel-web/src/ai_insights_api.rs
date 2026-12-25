@@ -249,11 +249,10 @@ async fn get_latest_home_summary(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_insights
@@ -295,11 +294,10 @@ async fn refresh_home_summary(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -342,11 +340,10 @@ async fn summary_to_tasks_preview(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -387,11 +384,10 @@ async fn summary_to_doc_preview(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -432,11 +428,10 @@ async fn generate_progress_weekly_report(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let mut input = body.map(|Json(v)| v).unwrap_or_default();
     if !state.allow_test_fault_injection {
         input.simulate_partial_failure = false;
@@ -486,11 +481,10 @@ async fn generate_risk_analysis(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -537,11 +531,10 @@ async fn risks_to_followup_tasks_preview(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -628,11 +621,10 @@ async fn get_full_workspace_plan(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_insights
@@ -678,11 +670,10 @@ async fn patch_full_workspace_plan_items(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_insights
@@ -735,11 +726,10 @@ async fn commit_full_workspace_plan(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let mut input = body.map(|Json(v)| v).unwrap_or_default();
     if !state.allow_test_fault_injection {
         input.simulate_fail_item_key = None;

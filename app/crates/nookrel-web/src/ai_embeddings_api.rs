@@ -198,11 +198,10 @@ async fn require_authenticated(
         rid,
     )
     .await?;
-    let is_root_admin = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root_admin =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     Ok((services, active.user_uid, is_root_admin))
 }
 

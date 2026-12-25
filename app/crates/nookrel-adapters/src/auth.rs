@@ -94,10 +94,14 @@ impl Default for RateLimitConfig {
     }
 }
 
+const RATE_LIMIT_AUDIT_COALESCE_MS: i64 = 60_000;
+
 #[derive(Debug, Default)]
 struct Bucket {
     failures: VecDeque<i64>,
     locked_until_ms: Option<i64>,
+    last_audit_at_ms: Option<i64>,
+    suppressed_audits: u64,
 }
 
 #[derive(Debug)]
@@ -130,6 +134,8 @@ impl LoginRateLimiter {
             }
             // Lockout expired -> recover cleanly.
             bucket.locked_until_ms = None;
+            bucket.last_audit_at_ms = None;
+            bucket.suppressed_audits = 0;
             bucket.failures.clear();
         }
         while let Some(&ts) = bucket.failures.front() {
@@ -156,22 +162,58 @@ impl LoginRateLimiter {
         }
     }
 
+    fn should_emit_rate_limit_audit(bucket: &mut Bucket, now_ms: i64) -> Option<u64> {
+        let should_emit = bucket
+            .last_audit_at_ms
+            .is_none_or(|last| now_ms.saturating_sub(last) >= RATE_LIMIT_AUDIT_COALESCE_MS);
+        if should_emit {
+            let suppressed = bucket.suppressed_audits;
+            bucket.last_audit_at_ms = Some(now_ms);
+            bucket.suppressed_audits = 0;
+            Some(suppressed)
+        } else {
+            bucket.suppressed_audits = bucket.suppressed_audits.saturating_add(1);
+            None
+        }
+    }
+
     pub fn check(&self, account_key: &str, source_ip: &str, now_ms: i64) -> Result<(), AuthError> {
+        self.check_with_audit_coalescing(account_key, source_ip, now_ms)
+            .map_err(|(err, _)| err)
+    }
+
+    /// Check account and source-IP rate limits, returning `(AuthError, Option<suppressed_count>)`
+    /// where `Some(suppressed_count)` indicates an `audit_logs` entry should be written for this
+    /// cooldown window and `None` indicates repeated flood rejections are coalesced in memory.
+    pub fn check_with_audit_coalescing(
+        &self,
+        account_key: &str,
+        source_ip: &str,
+        now_ms: i64,
+    ) -> Result<(), (AuthError, Option<u64>)> {
         let mut st = self.inner.lock().expect("rate limiter lock");
         let window_ms = st.cfg.window_ms;
         if let Some(b) = st.by_account.get_mut(account_key)
             && let Some(retry) = Self::check_bucket(b, now_ms, window_ms)
         {
-            return Err(AuthError::RateLimited {
-                retry_after_ms: retry,
-            });
+            let emit = Self::should_emit_rate_limit_audit(b, now_ms);
+            return Err((
+                AuthError::RateLimited {
+                    retry_after_ms: retry,
+                },
+                emit,
+            ));
         }
         if let Some(b) = st.by_ip.get_mut(source_ip)
             && let Some(retry) = Self::check_bucket(b, now_ms, window_ms)
         {
-            return Err(AuthError::RateLimited {
-                retry_after_ms: retry,
-            });
+            let emit = Self::should_emit_rate_limit_audit(b, now_ms);
+            return Err((
+                AuthError::RateLimited {
+                    retry_after_ms: retry,
+                },
+                emit,
+            ));
         }
         Ok(())
     }
@@ -202,6 +244,10 @@ impl LoginRateLimiter {
         }
     }
 
+    /// Record a failed authentication attempt.
+    /// Security invariant (`SEC-06` / `SEC-4`): ONLY insert `by_account` buckets when the account
+    /// actually exists (`canonical_account.is_some()`), so flooding random non-existent usernames
+    /// only populates `by_ip` and can NEVER evict locked real accounts from `by_account`.
     pub fn record_failure(
         &self,
         account_key: &str,
@@ -216,26 +262,26 @@ impl LoginRateLimiter {
             st.cfg.max_account_failures,
             st.cfg.max_ip_failures,
         );
-        Self::evict_if_needed(&mut st.by_account, now_ms, win);
-        Self::evict_if_needed(&mut st.by_ip, now_ms, win);
-        Self::record_bucket_failure(
-            st.by_account.entry(account_key.to_owned()).or_default(),
-            now_ms,
-            win,
-            max_acc,
-            lock,
-        );
-        if let Some(canon) = canonical_account
-            && canon != account_key
-        {
+        if let Some(canon) = canonical_account {
+            Self::evict_if_needed(&mut st.by_account, now_ms, win);
             Self::record_bucket_failure(
-                st.by_account.entry(canon.to_owned()).or_default(),
+                st.by_account.entry(account_key.to_owned()).or_default(),
                 now_ms,
                 win,
                 max_acc,
                 lock,
             );
+            if canon != account_key {
+                Self::record_bucket_failure(
+                    st.by_account.entry(canon.to_owned()).or_default(),
+                    now_ms,
+                    win,
+                    max_acc,
+                    lock,
+                );
+            }
         }
+        Self::evict_if_needed(&mut st.by_ip, now_ms, win);
         Self::record_bucket_failure(
             st.by_ip.entry(source_ip.to_owned()).or_default(),
             now_ms,
@@ -303,22 +349,26 @@ impl AuthService {
         now_ms: i64,
     ) -> Result<AuthenticatedPrincipal, AuthError> {
         let key_for_limit = raw_identifier.trim().to_ascii_lowercase();
-        if let Err(err) = self.limiter.check(&key_for_limit, source_ip, now_ms) {
-            let rid = request_id.to_owned();
-            let ip = source_ip.to_owned();
-            let _ = self
-                .pool
-                .write(move |conn| {
-                    record_denied_audit(
-                        conn,
-                        &rid,
-                        "anonymous",
-                        "auth.login",
-                        &format!("rate limited from {ip}"),
-                    )?;
-                    Ok(())
-                })
-                .await;
+        if let Err((err, audit_suppressed)) =
+            self.limiter
+                .check_with_audit_coalescing(&key_for_limit, source_ip, now_ms)
+        {
+            if let Some(suppressed) = audit_suppressed {
+                let rid = request_id.to_owned();
+                let ip = source_ip.to_owned();
+                let detail = if suppressed > 0 {
+                    format!("rate limited from {ip} (coalesced_repeats={suppressed})")
+                } else {
+                    format!("rate limited from {ip}")
+                };
+                let _ = self
+                    .pool
+                    .write(move |conn| {
+                        record_denied_audit(conn, &rid, "anonymous", "auth.login", &detail)?;
+                        Ok(())
+                    })
+                    .await;
+            }
             return Err(err);
         }
 
@@ -387,23 +437,26 @@ impl AuthService {
         // between username and bound email cannot bypass an active account lockout.
         if let Some(ref user) = row
             && user.username_norm != key_for_limit
-            && let Err(err) = self.limiter.check(&user.username_norm, source_ip, now_ms)
+            && let Err((err, audit_suppressed)) =
+                self.limiter
+                    .check_with_audit_coalescing(&user.username_norm, source_ip, now_ms)
         {
-            let rid = request_id.to_owned();
-            let uid = user.user_uid.clone();
-            let _ = self
-                .pool
-                .write(move |conn| {
-                    record_denied_audit(
-                        conn,
-                        &rid,
-                        &uid,
-                        "auth.login",
-                        "canonical account rate limited",
-                    )?;
-                    Ok(())
-                })
-                .await;
+            if let Some(suppressed) = audit_suppressed {
+                let rid = request_id.to_owned();
+                let uid = user.user_uid.clone();
+                let detail = if suppressed > 0 {
+                    format!("canonical account rate limited (coalesced_repeats={suppressed})")
+                } else {
+                    "canonical account rate limited".to_owned()
+                };
+                let _ = self
+                    .pool
+                    .write(move |conn| {
+                        record_denied_audit(conn, &rid, &uid, "auth.login", &detail)?;
+                        Ok(())
+                    })
+                    .await;
+            }
             return Err(err);
         }
 
@@ -505,5 +558,46 @@ impl AuthService {
             account_kind: user.account_kind,
             must_change_password: user.must_change_password,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sec06_bogus_accounts_never_evict_locked_real_account_and_audits_coalesce() {
+        let limiter = LoginRateLimiter::new(RateLimitConfig {
+            max_account_failures: 3,
+            max_ip_failures: 5,
+            window_ms: 60_000,
+            lockout_ms: 60_000,
+        });
+
+        // Lock real account "admin" after 3 failures
+        for i in 0..3 {
+            limiter.record_failure("admin", Some("admin"), &format!("10.0.0.{i}"), 1_000 + i);
+        }
+        // First rate-limited check emits audit (Some(0)), immediate repeat coalesces (None)
+        let first = limiter.check_with_audit_coalescing("admin", "10.9.9.9", 1_010);
+        assert!(matches!(
+            first,
+            Err((AuthError::RateLimited { .. }, Some(0)))
+        ));
+        let second = limiter.check_with_audit_coalescing("admin", "10.9.9.9", 1_020);
+        assert!(matches!(second, Err((AuthError::RateLimited { .. }, None))));
+
+        // Flood 6,000 non-existent usernames (`canonical_account = None`) from distinct IPs
+        for n in 0..6_000 {
+            let bogus = format!("nonexistent_user_{n}");
+            let ip = format!("198.51.100.{}", n % 250);
+            limiter.record_failure(&bogus, None, &ip, 2_000);
+        }
+
+        // Real "admin" lockout MUST still be intact in `by_account`!
+        assert!(matches!(
+            limiter.check("admin", "203.0.113.99", 3_000),
+            Err(AuthError::RateLimited { .. })
+        ));
     }
 }

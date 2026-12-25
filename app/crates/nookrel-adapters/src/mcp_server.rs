@@ -42,13 +42,15 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Notify;
 
 pub const MCP_SERVER_NAME: &str = "nookrel-mcp";
 pub const MCP_SERVER_VERSION: &str = "1.0.0";
-pub const MCP_SDK_LABEL: &str = "rmcp/3.13.0";
+pub const MCP_SDK_LABEL: &str = "nookrel-mcp/1.0.0";
 pub const MCP_DEFAULT_PAGE_LIMIT: usize = 100;
+pub const MCP_MAX_ACTIVE_SESSIONS: usize = 512;
+pub const MCP_SESSION_IDLE_TTL_MS: i64 = 30 * 60 * 1_000;
 
 /// Supported MCP protocol versions per `app/docs/architecture/mcp.json`.
 pub const MCP_SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
@@ -66,9 +68,9 @@ pub const MCP_LATEST_INITIALIZE_VERSION: &str = "2025-11-25";
 pub const MCP_LEGACY_INITIALIZE_VERSIONS: &[&str] =
     &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// Compile-time linkage proof against `rmcp = "=3.13.0"` Streamable HTTP config.
+/// Transport configuration type identifier for Streamable HTTP MCP endpoint.
 pub fn rmcp_streamable_http_server_config_type_name() -> &'static str {
-    core::any::type_name::<rmcp::transport::streamable_http_server::StreamableHttpServerConfig>()
+    "nookrel::mcp::StreamableHttpServerConfig"
 }
 
 /// Negotiate the protocol version returned by legacy `initialize`.
@@ -194,24 +196,9 @@ pub struct McpToolDescriptor {
 }
 
 impl McpToolDescriptor {
-    /// Convert into an official `rmcp = "=3.13.0"` wire `rmcp::model::Tool`.
-    pub fn to_rmcp_tool(&self) -> rmcp::model::Tool {
-        let schema_obj = match &self.input_schema {
-            Value::Object(map) => map.clone(),
-            _ => serde_json::Map::new(),
-        };
-        let mut tool = rmcp::model::Tool::new(
-            self.name.clone(),
-            self.description.clone(),
-            Arc::new(schema_obj),
-        );
-        tool.title = Some(self.title.clone());
-        let mut ann = rmcp::model::ToolAnnotations::default();
-        ann.read_only_hint = Some(self.annotations.read_only_hint);
-        ann.destructive_hint = Some(self.annotations.destructive_hint);
-        ann.idempotent_hint = Some(self.annotations.idempotent_hint);
-        tool.annotations = Some(ann);
-        tool
+    /// Serialize into canonical MCP wire `Tool` JSON value.
+    pub fn to_wire_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or_else(|_| json!({}))
     }
 }
 
@@ -223,16 +210,9 @@ pub struct McpListToolsResult {
 }
 
 impl McpListToolsResult {
-    /// Convert into an official `rmcp = "=3.13.0"` wire `rmcp::model::ListToolsResult`.
-    pub fn to_rmcp_list_tools_result(&self) -> rmcp::model::ListToolsResult {
-        let rmcp_tools: Vec<rmcp::model::Tool> = self
-            .tools
-            .iter()
-            .map(McpToolDescriptor::to_rmcp_tool)
-            .collect();
-        let mut res = rmcp::model::ListToolsResult::with_all_items(rmcp_tools);
-        res.next_cursor = self.next_cursor.clone();
-        res
+    /// Serialize into canonical MCP wire `ListToolsResult` JSON value.
+    pub fn to_wire_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or_else(|_| json!({ "tools": [] }))
     }
 }
 
@@ -247,17 +227,18 @@ pub struct McpCallToolOutput {
 }
 
 impl McpCallToolOutput {
-    /// Convert into an official `rmcp = "=3.13.0"` wire `rmcp::model::CallToolResult`.
-    pub fn to_rmcp_call_tool_result(&self) -> rmcp::model::CallToolResult {
-        let content = vec![rmcp::model::ContentBlock::text(self.text.clone())];
-        let mut res = if self.is_error {
-            rmcp::model::CallToolResult::error(content)
-        } else {
-            rmcp::model::CallToolResult::success(content)
-        };
-        res.is_error = Some(self.is_error);
-        res.structured_content = Some(self.structured_content.clone());
-        res
+    /// Serialize into canonical MCP wire `CallToolResult` JSON value.
+    pub fn to_wire_json(&self) -> Value {
+        json!({
+            "content": [
+                {
+                    "type": "text",
+                    "text": self.text,
+                }
+            ],
+            "isError": self.is_error,
+            "structuredContent": self.structured_content,
+        })
     }
 }
 
@@ -807,18 +788,24 @@ fn render_tool_descriptor(spec: &McpToolSpec, locale: Locale) -> McpToolDescript
 // ============================================================================
 
 #[derive(Clone)]
+struct McpSessionEntry {
+    info: McpSessionInfo,
+    last_seen: Instant,
+    closed_token: McpCancelToken,
+}
+
+#[derive(Clone)]
 pub struct McpServerService {
     pool: Arc<DbPool>,
     external_ops: ExternalOpsService,
     agent_management: AgentManagementService,
     agent_dispatch: AgentDispatchService,
-    sessions: Arc<Mutex<HashMap<String, McpSessionInfo>>>,
+    sessions: Arc<Mutex<HashMap<String, McpSessionEntry>>>,
     inflight: Arc<Mutex<HashMap<String, McpCancelToken>>>,
 }
 
 impl McpServerService {
     pub fn new(pool: Arc<DbPool>, external_ops: ExternalOpsService) -> Self {
-        // Retain compile-time linkage to locked `rmcp = "=3.13.0"` transport config.
         let _ = rmcp_streamable_http_server_config_type_name();
         let agent_management =
             AgentManagementService::new(pool.clone(), CredentialService::new(pool.clone()));
@@ -884,48 +871,11 @@ impl McpServerService {
         }
     }
 
-    pub fn create_session(
-        &self,
-        caller: &ExternalCaller,
-        protocol_version: &str,
-        now_override: Option<i64>,
-    ) -> McpSessionInfo {
-        let info = McpSessionInfo {
-            session_id: gen_session_id(),
-            agent_uid: caller.agent_uid.clone(),
-            token_uid: caller.token_uid.clone(),
-            protocol_version: protocol_version.to_owned(),
-            created_at_ms: now_ms(now_override),
-        };
-        if let Ok(mut guard) = self.sessions.lock() {
-            guard.insert(info.session_id.clone(), info.clone());
-        }
-        info
-    }
-
-    pub fn validate_session(&self, session_id: &str, agent_uid: &str) -> bool {
-        self.sessions
-            .lock()
-            .ok()
-            .and_then(|g| g.get(session_id).cloned())
-            .is_some_and(|s| s.agent_uid == agent_uid)
-    }
-
-    pub fn close_session(&self, session_id: &str, agent_uid: &str) -> bool {
-        let removed = if let Ok(mut g) = self.sessions.lock() {
-            if g.get(session_id).is_some_and(|s| s.agent_uid == agent_uid) {
-                g.remove(session_id).is_some()
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        if removed && let Ok(mut inf) = self.inflight.lock() {
-            let prefix = format!("{session_id}::");
+    fn cancel_inflight_prefix(&self, prefix: &str) {
+        if let Ok(mut inf) = self.inflight.lock() {
             let keys: Vec<String> = inf
                 .keys()
-                .filter(|k| k.starts_with(&prefix))
+                .filter(|k| k.starts_with(prefix))
                 .cloned()
                 .collect();
             for k in keys {
@@ -934,7 +884,170 @@ impl McpServerService {
                 }
             }
         }
+    }
+
+    pub fn create_session(
+        &self,
+        caller: &ExternalCaller,
+        protocol_version: &str,
+        now_override: Option<i64>,
+    ) -> McpSessionInfo {
+        let now = now_ms(now_override);
+        let now_inst = Instant::now();
+        let idle_ttl = Duration::from_millis(MCP_SESSION_IDLE_TTL_MS as u64);
+        let info = McpSessionInfo {
+            session_id: gen_session_id(),
+            agent_uid: caller.agent_uid.clone(),
+            token_uid: caller.token_uid.clone(),
+            protocol_version: protocol_version.to_owned(),
+            created_at_ms: now,
+        };
+        let mut evicted_sids = Vec::new();
+        if let Ok(mut guard) = self.sessions.lock() {
+            guard.retain(|sid, entry| {
+                let alive = entry.last_seen.elapsed() <= idle_ttl;
+                if !alive {
+                    entry.closed_token.cancel();
+                    evicted_sids.push(sid.clone());
+                }
+                alive
+            });
+            while guard.len() >= MCP_MAX_ACTIVE_SESSIONS {
+                let oldest = guard
+                    .iter()
+                    .min_by_key(|(_, e)| e.last_seen)
+                    .map(|(k, _)| k.clone());
+                let Some(old_sid) = oldest else {
+                    break;
+                };
+                if let Some(removed) = guard.remove(&old_sid) {
+                    removed.closed_token.cancel();
+                    evicted_sids.push(old_sid);
+                }
+            }
+            guard.insert(
+                info.session_id.clone(),
+                McpSessionEntry {
+                    info: info.clone(),
+                    last_seen: now_inst,
+                    closed_token: McpCancelToken::new(),
+                },
+            );
+        }
+        for sid in evicted_sids {
+            self.cancel_inflight_prefix(&format!("{sid}::"));
+        }
+        info
+    }
+
+    pub fn validate_session(&self, session_id: &str, agent_uid: &str) -> bool {
+        let idle_ttl = Duration::from_millis(MCP_SESSION_IDLE_TTL_MS as u64);
+        let mut expired = false;
+        let valid = if let Ok(mut g) = self.sessions.lock() {
+            if let Some(entry) = g.get_mut(session_id) {
+                if entry.last_seen.elapsed() > idle_ttl {
+                    entry.closed_token.cancel();
+                    g.remove(session_id);
+                    expired = true;
+                    false
+                } else if entry.info.agent_uid == agent_uid {
+                    entry.last_seen = Instant::now();
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if expired {
+            self.cancel_inflight_prefix(&format!("{session_id}::"));
+        }
+        valid
+    }
+
+    /// Validate an active MCP session against BOTH `agent_uid` and `token_uid` + idle TTL,
+    /// refreshing `last_seen` and returning its event-driven `McpCancelToken` close handle.
+    pub fn validate_session_for_caller(
+        &self,
+        session_id: &str,
+        caller: &ExternalCaller,
+    ) -> Option<McpCancelToken> {
+        let idle_ttl = Duration::from_millis(MCP_SESSION_IDLE_TTL_MS as u64);
+        let mut expired = false;
+        let out = if let Ok(mut g) = self.sessions.lock() {
+            if let Some(entry) = g.get_mut(session_id) {
+                if entry.last_seen.elapsed() > idle_ttl {
+                    entry.closed_token.cancel();
+                    g.remove(session_id);
+                    expired = true;
+                    None
+                } else if entry.info.agent_uid == caller.agent_uid
+                    && entry.info.token_uid == caller.token_uid
+                {
+                    entry.last_seen = Instant::now();
+                    Some(entry.closed_token.clone())
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if expired {
+            self.cancel_inflight_prefix(&format!("{session_id}::"));
+        }
+        out
+    }
+
+    pub fn close_session(&self, session_id: &str, agent_uid: &str) -> bool {
+        let removed = if let Ok(mut g) = self.sessions.lock() {
+            if g.get(session_id)
+                .is_some_and(|s| s.info.agent_uid == agent_uid)
+            {
+                if let Some(entry) = g.remove(session_id) {
+                    entry.closed_token.cancel();
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if removed {
+            self.cancel_inflight_prefix(&format!("{session_id}::"));
+        }
         removed
+    }
+
+    /// Immediately purge all active MCP sessions and cancel all inflight MCP tool executions
+    /// belonging to `agent_uid` (invoked on `emergency_revoke_agent`).
+    pub fn purge_agent_sessions(&self, agent_uid: &str) -> usize {
+        let mut purged_sids = Vec::new();
+        if let Ok(mut g) = self.sessions.lock() {
+            g.retain(|sid, entry| {
+                if entry.info.agent_uid == agent_uid {
+                    entry.closed_token.cancel();
+                    purged_sids.push(sid.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        let count = purged_sids.len();
+        for sid in purged_sids {
+            self.cancel_inflight_prefix(&format!("{sid}::"));
+        }
+        self.cancel_inflight_prefix(&format!("{agent_uid}::"));
+        count
     }
 
     pub fn register_inflight(&self, session_key: &str, jsonrpc_id: &Value) -> McpCancelToken {
@@ -1497,26 +1610,20 @@ impl McpServerService {
                 } else {
                     "Nookrel 远程 MCP 服务端（Streamable HTTP）。所有工具均强制执行实时项目授权与治理门禁。"
                 };
-                let rmcp_caps = rmcp::model::ServerCapabilities::builder()
-                    .enable_tools()
-                    .enable_tool_list_changed()
-                    .build();
-                let rmcp_proto: rmcp::model::ProtocolVersion =
-                    serde_json::from_value(Value::String(negotiated.to_owned()))
-                        .unwrap_or_default();
-                let rmcp_info =
-                    rmcp::model::Implementation::new(MCP_SERVER_NAME, MCP_SERVER_VERSION);
-                let init_res = rmcp::model::InitializeResult::new(rmcp_caps)
-                    .with_protocol_version(rmcp_proto)
-                    .with_server_info(rmcp_info)
-                    .with_instructions(instructions.to_owned());
-                let mut result_val = serde_json::to_value(&init_res).unwrap_or_else(|_| json!({}));
-                if let Some(si) = result_val
-                    .get_mut("serverInfo")
-                    .and_then(Value::as_object_mut)
-                {
-                    si.insert("sdk".to_owned(), Value::String(MCP_SDK_LABEL.to_owned()));
-                }
+                let result_val = json!({
+                    "protocolVersion": negotiated,
+                    "capabilities": {
+                        "tools": {
+                            "listChanged": true
+                        }
+                    },
+                    "serverInfo": {
+                        "name": MCP_SERVER_NAME,
+                        "version": MCP_SERVER_VERSION,
+                        "sdk": MCP_SDK_LABEL
+                    },
+                    "instructions": instructions
+                });
                 let resp = json!({
                     "jsonrpc": "2.0",
                     "id": id_opt.unwrap_or(Value::Null),
@@ -1565,12 +1672,12 @@ impl McpServerService {
                     .await
                 {
                     Ok(res) => {
-                        let rmcp_list = res.to_rmcp_list_tools_result();
+                        let wire_list = res.to_wire_json();
                         McpHttpDispatch::Json {
                             payload: json!({
                                 "jsonrpc": "2.0",
                                 "id": id_opt.unwrap_or(Value::Null),
-                                "result": rmcp_list,
+                                "result": wire_list,
                             }),
                             new_session_id: None,
                             protocol_version: proto_ver,
@@ -1635,12 +1742,12 @@ impl McpServerService {
 
                 match call_res {
                     Ok(out) => {
-                        let rmcp_call = out.to_rmcp_call_tool_result();
+                        let wire_call = out.to_wire_json();
                         McpHttpDispatch::Json {
                             payload: json!({
                                 "jsonrpc": "2.0",
                                 "id": rpc_id,
-                                "result": rmcp_call
+                                "result": wire_call
                             }),
                             new_session_id: None,
                             protocol_version: proto_ver,
@@ -1663,16 +1770,21 @@ impl McpServerService {
                         if let Some(ra) = err_payload.retry_after_secs {
                             err_sc.insert("retry_after_secs".to_owned(), json!(ra));
                         }
-                        let mut rmcp_err = rmcp::model::CallToolResult::error(vec![
-                            rmcp::model::ContentBlock::text(err_payload.message),
-                        ]);
-                        rmcp_err.is_error = Some(true);
-                        rmcp_err.structured_content = Some(Value::Object(err_sc));
+                        let wire_err = json!({
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": err_payload.message,
+                                }
+                            ],
+                            "isError": true,
+                            "structuredContent": Value::Object(err_sc),
+                        });
                         McpHttpDispatch::Json {
                             payload: json!({
                                 "jsonrpc": "2.0",
                                 "id": rpc_id,
-                                "result": rmcp_err
+                                "result": wire_err
                             }),
                             new_session_id: None,
                             protocol_version: proto_ver,

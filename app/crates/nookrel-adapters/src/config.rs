@@ -128,17 +128,11 @@ impl ResourceBudget {
         Ok(())
     }
 
-    /// Build a bounded Tokio runtime matching this configuration.
+    /// Build a bounded multi-thread Tokio runtime matching this configuration.
     pub fn build_tokio_runtime(&self) -> Result<tokio::runtime::Runtime, StartupError> {
         self.validate()?;
-        let mut builder = if self.tokio_worker_threads == 1 {
-            tokio::runtime::Builder::new_current_thread()
-        } else {
-            let mut b = tokio::runtime::Builder::new_multi_thread();
-            b.worker_threads(self.tokio_worker_threads);
-            b
-        };
-        builder
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(self.tokio_worker_threads.max(1))
             .enable_all()
             .build()
             .map_err(|e| StartupError::Io(e.to_string()))
@@ -153,6 +147,8 @@ pub struct FileConfig {
     pub data_dir: Option<PathBuf>,
     pub backup_dir: Option<PathBuf>,
     pub master_key_file: Option<PathBuf>,
+    #[serde(default)]
+    pub backup_key_file: Option<PathBuf>,
     pub environment: Option<Environment>,
     pub instance_id: Option<String>,
     pub allow_first_init: Option<bool>,
@@ -168,6 +164,7 @@ pub struct RuntimeConfig {
     pub data_dir: PathBuf,
     pub backup_dir: PathBuf,
     pub master_key_file: PathBuf,
+    pub backup_key_file: Option<PathBuf>,
     pub environment: Environment,
     pub instance_id: String,
     pub allow_first_init: bool,
@@ -175,10 +172,21 @@ pub struct RuntimeConfig {
     pub budget: ResourceBudget,
 }
 
-/// Restricted master key material wrapper that never prints secret bytes in Debug/Display.
+/// Restricted master key material wrapper that never prints secret bytes in Debug/Display
+/// and zeroizes secret bytes in memory on `Drop`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct MasterKeyMaterial {
     bytes: Vec<u8>,
+}
+
+impl Drop for MasterKeyMaterial {
+    fn drop(&mut self) {
+        for b in &mut self.bytes {
+            // SAFETY: `b` is a valid mutable reference to an owned byte in `self.bytes`.
+            unsafe { std::ptr::write_volatile(b, 0) };
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for MasterKeyMaterial {
@@ -236,6 +244,12 @@ pub enum StartupError {
     MasterKey(String),
     #[error("master key must be stored outside data_dir and backup_dir")]
     MasterKeyNotIsolated,
+    #[error("backup key file error: {0}")]
+    BackupKey(String),
+    #[error(
+        "backup key must be stored outside data_dir and backup_dir and distinct from master_key_file"
+    )]
+    BackupKeyNotIsolated,
     #[error("data directory does not exist or is not a directory: {0}")]
     MissingVolume(String),
     #[error("data directory is not writable: {0}")]
@@ -308,6 +322,22 @@ impl RuntimeConfig {
             .or_else(|| file_cfg.and_then(|c| c.master_key_file.clone()))
             .unwrap_or_else(|| PathBuf::from("/etc/nookrel/master.key"));
 
+        let backup_key_file = env
+            .get("NOOKREL_BACKUP_KEY_FILE")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| file_cfg.and_then(|c| c.backup_key_file.clone()));
+
+        if let Some(ref bk) = backup_key_file {
+            if bk == &master_key_file {
+                return Err(StartupError::BackupKeyNotIsolated);
+            }
+            if bk.starts_with(&data_dir) || bk.starts_with(&backup_dir) {
+                return Err(StartupError::BackupKeyNotIsolated);
+            }
+        }
+
         let environment = if let Some(raw) = env.get("NOOKREL_ENV") {
             Environment::parse(raw)?
         } else if let Some(e) = file_cfg.and_then(|c| c.environment) {
@@ -316,11 +346,25 @@ impl RuntimeConfig {
             Environment::Production
         };
 
-        let instance_id = env
+        let explicit_instance_id = env
             .get("NOOKREL_INSTANCE_ID")
-            .cloned()
-            .or_else(|| file_cfg.and_then(|c| c.instance_id.clone()))
-            .unwrap_or_else(|| "nookrel-default".to_owned());
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                file_cfg
+                    .and_then(|c| c.instance_id.as_ref())
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+            });
+        let instance_id = match explicit_instance_id {
+            Some(id) => id,
+            None => read_volume_identity(&data_dir)
+                .ok()
+                .flatten()
+                .map(|v| v.instance_id)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "nookrel-default".to_owned()),
+        };
         if instance_id.trim().is_empty()
             || !instance_id
                 .chars()
@@ -347,9 +391,15 @@ impl RuntimeConfig {
 
         let log_level = env
             .get("NOOKREL_LOG_LEVEL")
-            .cloned()
-            .or_else(|| file_cfg.and_then(|c| c.log_level.clone()))
-            .unwrap_or_else(|| "info".to_owned());
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                file_cfg
+                    .and_then(|c| c.log_level.as_ref())
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or_else(|| "warn".to_owned());
 
         let mut budget = file_cfg
             .and_then(|c| c.budget.clone())
@@ -394,6 +444,7 @@ impl RuntimeConfig {
             data_dir,
             backup_dir,
             master_key_file,
+            backup_key_file,
             environment,
             instance_id,
             allow_first_init,
@@ -402,15 +453,32 @@ impl RuntimeConfig {
         })
     }
 
+    pub fn has_explicit_external_url(
+        file_cfg: Option<&FileConfig>,
+        env: &BTreeMap<String, String>,
+    ) -> bool {
+        env.get("NOOKREL_EXTERNAL_URL")
+            .is_some_and(|s| !s.trim().is_empty())
+            || file_cfg
+                .and_then(|c| c.external_url.as_ref())
+                .is_some_and(|s| !s.trim().is_empty())
+    }
+
     pub fn load_from_json_file(
         path: &Path,
         env: &BTreeMap<String, String>,
     ) -> Result<Self, StartupError> {
+        let parsed = FileConfig::load_file(path)?;
+        Self::load(Some(&parsed), env)
+    }
+}
+
+impl FileConfig {
+    pub fn load_file(path: &Path) -> Result<Self, StartupError> {
         let raw = fs::read_to_string(path)
             .map_err(|e| StartupError::InvalidConfig(format!("failed reading config file: {e}")))?;
-        let parsed: FileConfig = serde_json::from_str(&raw)
-            .map_err(|e| StartupError::InvalidConfig(format!("invalid JSON config: {e}")))?;
-        Self::load(Some(&parsed), env)
+        serde_json::from_str(&raw)
+            .map_err(|e| StartupError::InvalidConfig(format!("invalid JSON config: {e}")))
     }
 }
 
@@ -471,6 +539,46 @@ pub fn load_restricted_master_key(
         )));
     }
     Ok(MasterKeyMaterial { bytes: trimmed })
+}
+
+/// Validate and load a restricted backup key file, enforcing:
+/// 1. Required presence in `Environment::Production` and `Environment::Staging` (no ephemeral fallback!).
+/// 2. Restricted permissions (`0600` on Unix) and minimum 32-byte length.
+/// 3. Strict path isolation outside `data_dir` and `backup_dir`.
+/// 4. Canonical-path inequality with `master_key_file`!
+pub fn validate_and_load_backup_key(
+    backup_key_path: Option<&Path>,
+    master_key_path: &Path,
+    data_dir: &Path,
+    backup_dir: &Path,
+    environment: Environment,
+) -> Result<Option<MasterKeyMaterial>, StartupError> {
+    let Some(bk_path) = backup_key_path else {
+        if matches!(environment, Environment::Production | Environment::Staging) {
+            return Err(StartupError::BackupKey(
+                "NOOKREL_BACKUP_KEY_FILE / backup_key_file is required in production and staging"
+                    .to_owned(),
+            ));
+        }
+        return Ok(None);
+    };
+    let material =
+        load_restricted_master_key(bk_path, data_dir, backup_dir).map_err(|e| match e {
+            StartupError::MasterKeyNotIsolated => StartupError::BackupKeyNotIsolated,
+            StartupError::MasterKey(msg) => StartupError::BackupKey(msg),
+            other => other,
+        })?;
+    let canon_bk = fs::canonicalize(bk_path)
+        .map_err(|e| StartupError::BackupKey(format!("cannot canonicalize backup key: {e}")))?;
+    if let Ok(canon_mk) = fs::canonicalize(master_key_path)
+        && canon_bk == canon_mk
+    {
+        return Err(StartupError::BackupKeyNotIsolated);
+    }
+    if bk_path == master_key_path {
+        return Err(StartupError::BackupKeyNotIsolated);
+    }
+    Ok(Some(material))
 }
 
 /// Check a `/proc/mounts`-formatted mount table to ensure `target` does not reside on a network FS.
@@ -661,4 +769,107 @@ pub fn verify_and_lock_volume(
         .map_err(|e| StartupError::Io(format!("write volume marker failed: {e}")))?;
 
     Ok((guard, identity))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn p0_1_backup_key_required_in_prod_staging_and_must_differ_from_master_key() {
+        let dir = std::env::temp_dir().join(format!(
+            "nk-cfg-sec-{}",
+            OffsetDateTime::now_utc().unix_timestamp_nanos()
+        ));
+        let data_dir = dir.join("data");
+        let backup_dir = dir.join("backups");
+        let secrets_dir = dir.join("secrets");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(&backup_dir).unwrap();
+        fs::create_dir_all(&secrets_dir).unwrap();
+
+        let mk = secrets_dir.join("master.key");
+        let bk = secrets_dir.join("backup.key");
+        fs::write(&mk, b"0123456789abcdef0123456789abcdef-master").unwrap();
+        fs::write(&bk, b"fedcba9876543210fedcba9876543210-backup").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&mk, fs::Permissions::from_mode(0o600)).unwrap();
+            fs::set_permissions(&bk, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+
+        // Missing backup key rejected in Production and Staging, allowed in Test/Dev
+        assert!(matches!(
+            validate_and_load_backup_key(
+                None,
+                &mk,
+                &data_dir,
+                &backup_dir,
+                Environment::Production
+            ),
+            Err(StartupError::BackupKey(_))
+        ));
+        assert!(matches!(
+            validate_and_load_backup_key(None, &mk, &data_dir, &backup_dir, Environment::Staging),
+            Err(StartupError::BackupKey(_))
+        ));
+        assert!(
+            validate_and_load_backup_key(None, &mk, &data_dir, &backup_dir, Environment::Test)
+                .unwrap()
+                .is_none()
+        );
+
+        // Backup key pointing to same file as master key rejected!
+        assert_eq!(
+            validate_and_load_backup_key(
+                Some(&mk),
+                &mk,
+                &data_dir,
+                &backup_dir,
+                Environment::Production
+            ),
+            Err(StartupError::BackupKeyNotIsolated)
+        );
+
+        // Distinct isolated 0600 backup key succeeds!
+        assert!(
+            validate_and_load_backup_key(
+                Some(&bk),
+                &mk,
+                &data_dir,
+                &backup_dir,
+                Environment::Production
+            )
+            .unwrap()
+            .is_some()
+        );
+
+        // Auto-adopt existing .nookrel-volume.json instance_id when NOOKREL_INSTANCE_ID is unset
+        let marker = VolumeIdentity {
+            schema_version: 1,
+            instance_id: "nookrel-existing-vol".to_owned(),
+            environment: Environment::Production,
+            initialized_at_rfc3339: "2026-01-01T00:00:00Z".to_owned(),
+        };
+        fs::write(
+            data_dir.join(VOLUME_MARKER_FILE),
+            serde_json::to_string_pretty(&marker).unwrap(),
+        )
+        .unwrap();
+        let mut env = BTreeMap::new();
+        env.insert(
+            "NOOKREL_DATA_DIR".to_owned(),
+            data_dir.display().to_string(),
+        );
+        env.insert(
+            "NOOKREL_BACKUP_DIR".to_owned(),
+            backup_dir.display().to_string(),
+        );
+        let cfg = RuntimeConfig::load(None, &env).unwrap();
+        assert_eq!(cfg.instance_id, "nookrel-existing-vol");
+        assert_eq!(cfg.log_level, "warn");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
