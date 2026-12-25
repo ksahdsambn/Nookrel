@@ -16,12 +16,14 @@
 </script>
 
 <script lang="ts">
-  import { onDestroy, type Snippet } from "svelte";
+  import { onDestroy, tick, type Snippet } from "svelte";
+  import type { Translator } from "../contracts/types";
   import Icon from "./Icon.svelte";
 
   let {
     items,
-    label = "更多操作",
+    label = undefined,
+    t = undefined,
     triggerText = "",
     triggerIcon = "more-horizontal",
     align = "right",
@@ -33,6 +35,7 @@
   }: {
     items: ActionMenuItem[];
     label?: string;
+    t?: Translator;
     triggerText?: string;
     triggerIcon?: IconName;
     align?: "left" | "right";
@@ -46,6 +49,53 @@
   let open = $state(false);
   let rootEl = $state<HTMLDivElement | null>(null);
   let triggerEl = $state<HTMLButtonElement | null>(null);
+  let menuEl = $state<HTMLDivElement | null>(null);
+
+  function isEnglishDocument(): boolean {
+    if (typeof document === "undefined") return false;
+    return (document.documentElement.lang || "").toLowerCase().startsWith("en");
+  }
+
+  const resolvedLabel = $derived.by(() => {
+    const explicit = label?.trim();
+    if (explicit) return explicit;
+    if (t) {
+      const translated = t("ui.menu.more_actions");
+      if (translated && translated !== "ui.menu.more_actions") return translated;
+    }
+    return isEnglishDocument() ? "More actions" : "更多操作";
+  });
+
+  function getEnabledMenuItems(): HTMLButtonElement[] {
+    if (!menuEl) return [];
+    return Array.from(
+      menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+    );
+  }
+
+  function focusMenuItem(target: "first" | "last" | number): void {
+    const enabled = getEnabledMenuItems();
+    if (enabled.length === 0) return;
+    let idx = 0;
+    if (target === "last") {
+      idx = enabled.length - 1;
+    } else if (typeof target === "number") {
+      idx = ((target % enabled.length) + enabled.length) % enabled.length;
+    }
+    enabled[idx]?.focus();
+  }
+
+  function openMenu(initialFocus: "first" | "last" | "none"): void {
+    if (disabled) return;
+    open = true;
+    bindWindowListeners();
+    if (initialFocus !== "none") {
+      void tick().then(() => {
+        if (!open) return;
+        focusMenuItem(initialFocus);
+      });
+    }
+  }
 
   function close(restoreFocus = false): void {
     if (!open) return;
@@ -63,11 +113,52 @@
     }
   }
 
+  function isTextEditingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      target.isContentEditable
+    );
+  }
+
   function onWindowKeyDown(ev: KeyboardEvent): void {
+    if (!open) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
       ev.stopPropagation();
       close(true);
+      return;
+    }
+    if (ev.key === "Tab") {
+      close(false);
+      return;
+    }
+    if (isTextEditingTarget(ev.target)) {
+      return;
+    }
+    if (
+      ev.key === "ArrowDown" ||
+      ev.key === "ArrowUp" ||
+      ev.key === "Home" ||
+      ev.key === "End"
+    ) {
+      const enabled = getEnabledMenuItems();
+      if (enabled.length === 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const activeIdx = enabled.indexOf(document.activeElement as HTMLButtonElement);
+      if (ev.key === "Home") {
+        focusMenuItem(0);
+      } else if (ev.key === "End") {
+        focusMenuItem(enabled.length - 1);
+      } else if (ev.key === "ArrowDown") {
+        focusMenuItem(activeIdx < 0 ? 0 : activeIdx + 1);
+      } else if (ev.key === "ArrowUp") {
+        focusMenuItem(activeIdx <= 0 ? enabled.length - 1 : activeIdx - 1);
+      }
     }
   }
 
@@ -83,14 +174,39 @@
     window.removeEventListener("keydown", onWindowKeyDown, true);
   }
 
-  function toggle(ev: MouseEvent): void {
+  function handleTriggerClick(ev: MouseEvent): void {
     ev.stopPropagation();
     if (disabled) return;
     if (open) {
       close(false);
     } else {
-      open = true;
-      bindWindowListeners();
+      // ev.detail === 0 indicates keyboard activation (Enter / Space) -> focus first menu item!
+      openMenu(ev.detail === 0 ? "first" : "none");
+    }
+  }
+
+  function handleTriggerKeyDown(ev: KeyboardEvent): void {
+    if (disabled) return;
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!open) {
+        openMenu("first");
+      } else {
+        focusMenuItem(0);
+      }
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!open) {
+        openMenu("last");
+      } else {
+        focusMenuItem("last");
+      }
+    } else if ((ev.key === "Enter" || ev.key === " ") && !open) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openMenu("first");
     }
   }
 
@@ -115,11 +231,12 @@
       : `nk-icon-btn ${compact ? "nk-icon-btn--sm" : ""} ${open ? "is-open" : ""}`}
     aria-haspopup="menu"
     aria-expanded={open}
-    aria-label={label}
-    title={label}
+    aria-label={resolvedLabel}
+    title={resolvedLabel}
     {disabled}
     data-testid={testid}
-    onclick={toggle}
+    onclick={handleTriggerClick}
+    onkeydown={handleTriggerKeyDown}
   >
     <Icon name={triggerIcon} size={compact ? 15 : 16} />
     {#if triggerText}
@@ -133,7 +250,7 @@
       class={`nk-am-dropdown liquid-glass-menu nk-popover-card nk-materialize ${align === "left" ? "is-left" : "is-right"}`}
       data-testid={menuTestid}
     >
-      <div class="nk-am-items" role="menu" aria-label={label}>
+      <div bind:this={menuEl} class="nk-am-items" role="menu" aria-label={resolvedLabel}>
         {#each items as item (item.id)}
           {#if item.dividerBefore}
             <div class="nk-am-divider" role="separator"></div>
@@ -242,7 +359,8 @@
     transition: background 120ms ease, color 120ms ease;
   }
 
-  .nk-am-item:hover:not(:disabled) {
+  .nk-am-item:hover:not(:disabled),
+  .nk-am-item:focus-visible:not(:disabled) {
     background: var(--nk-surface-hover);
   }
 
@@ -260,7 +378,8 @@
     color: var(--nk-danger);
   }
 
-  .nk-am-item.is-danger:hover:not(:disabled) {
+  .nk-am-item.is-danger:hover:not(:disabled),
+  .nk-am-item.is-danger:focus-visible:not(:disabled) {
     background: var(--nk-danger-bg);
   }
 

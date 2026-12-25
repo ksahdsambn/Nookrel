@@ -1,34 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { apiRequest, type ApiError } from "../api/client";
+  import { apiRequest } from "../api/client";
+  import type {
+    ApiError,
+    SearchHitDto,
+    SearchResponseDto,
+    Translator,
+  } from "../contracts/types";
   import Icon, { type IconName } from "../ui/Icon.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
-
-  export interface SearchHit {
-    item_key: string;
-    resource_type: string;
-    resource_uid: string;
-    parent_uid: string;
-    project_uid: string;
-    title: string;
-    snippet: string;
-    content_version: number;
-    location_anchor: string;
-    author_uid: string;
-    updated_at_ms: number;
-    index_version: number;
-    score: number;
-  }
-
-  interface SearchResponse {
-    query: string;
-    mode: string;
-    embedding_enabled: boolean;
-    index_version: number;
-    total: number;
-    hits: SearchHit[];
-  }
+  export type SearchHit = SearchHitDto;
+  type SearchResponse = SearchResponseDto;
 
   interface ProjectOption {
     project_uid: string;

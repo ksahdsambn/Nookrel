@@ -1,20 +1,33 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
-  import { apiRequest, type ApiError, type AuthStatus, type SessionUser } from "../api/client";
-  import AccountSecurityPanel from "../auth/AccountSecurityPanel.svelte";
+  import { onMount } from "svelte";
+  import { apiRequest } from "../api/client";
+  import type {
+    AdminSmtpConfigResponse,
+    AdminSmtpTestResponse,
+    AdminSmtpTlsMode,
+    AdminSmtpUpdateRequest,
+    ApiError,
+    AuthStatus,
+    SessionUser,
+    Translator,
+    UserPrefs,
+    WorkspaceBasicSettings,
+  } from "../contracts/types";
   import { SUPPORTED_LOCALES, type Locale } from "../i18n/index";
   import Icon from "../ui/Icon.svelte";
   import { liquidGlass } from "../ui/liquidGlass";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  export type PrefsShape = UserPrefs;
 
-  export interface PrefsShape {
-    default_home: "projects" | "mine";
-    avatar_color: string;
-    avatar_initials: string;
-    timezone: string;
-  }
+  type AccountSecurityComponent = typeof import("../auth/AccountSecurityPanel.svelte").default;
+  type AiModelsComponent = typeof import("./AiModelsPanel.svelte").default;
+  type AgentMgmtComponent = typeof import("./AgentManagementPanel.svelte").default;
+  type ApiMgmtComponent = typeof import("./ApiManagementPanel.svelte").default;
+  type AutomationsComponent = typeof import("./AutomationRulesPanel.svelte").default;
+  type MigrationComponent = typeof import("./MigrationSettingsPanel.svelte").default;
+  type BackupMgmtComponent = typeof import("./BackupManagementPanel.svelte").default;
+  type RuntimeStatusComponent = typeof import("./RuntimeStatusPanel.svelte").default;
 
   let {
     t,
@@ -54,12 +67,6 @@
     owned_automations?: Array<{ rule_uid: string; name: string; project_uid: string; enabled: boolean }>;
   }
 
-  interface WorkspaceBasicSettings {
-    workspace_name: string;
-    default_locale: string;
-    default_timezone: string;
-  }
-
   let avatarColor = $state("#1d4ed8");
   let avatarInitials = $state("");
   let defaultHome = $state<"projects" | "mine">("projects");
@@ -67,19 +74,41 @@
   let wsName = $state("Nookrel");
   let wsDefaultLocale = $state<"zh-CN" | "en">("zh-CN");
   let wsDefaultTimezone = $state("UTC");
+
+  // Encrypted SMTP Mail Configuration state (root_admin)
+  let smtpEnabled = $state(false);
+  let smtpHost = $state("");
+  let smtpPort = $state(587);
+  let smtpTlsMode = $state<AdminSmtpTlsMode>("starttls");
+  let smtpUsername = $state("");
+  let smtpPassword = $state("");
+  let smtpClearPassword = $state(false);
+  let smtpHasPassword = $state(false);
+  let smtpPasswordFingerprint = $state<string | null>(null);
+  let smtpFromAddr = $state("");
+  let smtpSource = $state("none");
+  let smtpBusy = $state(false);
+  let smtpNeedReauth = $state(false);
+  let smtpReauthPassword = $state("");
+  let smtpTestToAddr = $state("");
+  let smtpTestBusy = $state(false);
+  let smtpTestResult = $state<{ ok: boolean; text: string } | null>(null);
+
   let members = $state<SessionUser[]>([]);
   let offboardPreview = $state<OffboardingPreview | null>(null);
   let handoverToUid = $state("");
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
-  let AiModelsComp = $state<Component<any> | null>(null);
-  let AgentMgmtComp = $state<Component<any> | null>(null);
-  let ApiMgmtComp = $state<Component<any> | null>(null);
-  let AutomationsComp = $state<Component<any> | null>(null);
-  let MigrationComp = $state<Component<any> | null>(null);
-  let BackupMgmtComp = $state<Component<any> | null>(null);
-  let RuntimeStatusComp = $state<Component<any> | null>(null);
+
+  let AccountSecurityComp = $state<AccountSecurityComponent | null>(null);
+  let AiModelsComp = $state<AiModelsComponent | null>(null);
+  let AgentMgmtComp = $state<AgentMgmtComponent | null>(null);
+  let ApiMgmtComp = $state<ApiMgmtComponent | null>(null);
+  let AutomationsComp = $state<AutomationsComponent | null>(null);
+  let MigrationComp = $state<MigrationComponent | null>(null);
+  let BackupMgmtComp = $state<BackupMgmtComponent | null>(null);
+  let RuntimeStatusComp = $state<RuntimeStatusComponent | null>(null);
 
   const activeTab = $derived.by(() => {
     if (routePath.startsWith("/settings/security")) return "security";
@@ -94,6 +123,17 @@
     if (routePath.startsWith("/settings/models")) return "models";
     return "profile";
   });
+
+  async function ensureAccountSecurityPanel(): Promise<void> {
+    if (!AccountSecurityComp) {
+      try {
+        const mod = await import("../auth/AccountSecurityPanel.svelte");
+        AccountSecurityComp = mod.default;
+      } catch {
+        // Ignore aborted chunk preloads during navigation.
+      }
+    }
+  }
 
   async function ensureAiModelsPanel(): Promise<void> {
     if (!AiModelsComp && user.team_role === "root_admin") {
@@ -172,6 +212,12 @@
     }
   }
 
+  function openBasicTab(): void {
+    onNavigate("/settings/basic");
+    void loadWorkspaceSettings();
+    void loadSmtpSettings();
+  }
+
   function openModelsTab(): void {
     onNavigate("/settings/models");
     void ensureAiModelsPanel();
@@ -209,6 +255,9 @@
   }
 
   $effect(() => {
+    if (activeTab === "security") {
+      void ensureAccountSecurityPanel();
+    }
     if (user.team_role !== "root_admin") return;
     if (activeTab === "models") {
       void ensureAiModelsPanel();
@@ -236,9 +285,20 @@
 
   function formatErr(err: unknown): string {
     if (err && typeof err === "object" && "message_id" in err) {
-      return t((err as ApiError).message_id);
+      const apiErr = err as ApiError;
+      const translated = t(apiErr.message_id);
+      if (translated && translated !== apiErr.message_id) return translated;
+      if (apiErr.message) return apiErr.message;
     }
     return t("system.error.internal");
+  }
+
+  function isReauthRequiredError(err: unknown): boolean {
+    if (!err || typeof err !== "object") return false;
+    const apiErr = err as Partial<ApiError>;
+    const code = String(apiErr.code ?? "").toUpperCase();
+    const msgId = String(apiErr.message_id ?? "").toLowerCase();
+    return code === "REAUTH_REQUIRED" || code.includes("REAUTH") || msgId.includes("reauth_required");
   }
 
   async function saveProfile(ev: SubmitEvent): Promise<void> {
@@ -393,11 +453,395 @@
     }
   }
 
+  function applySmtpResponse(cfg: AdminSmtpConfigResponse): void {
+    smtpEnabled = Boolean(cfg.enabled);
+    smtpHost = cfg.host ?? "";
+    smtpPort = Number(cfg.port) > 0 ? Number(cfg.port) : 587;
+    smtpTlsMode =
+      cfg.tls_mode === "smtps" || cfg.tls_mode === "none" ? cfg.tls_mode : "starttls";
+    smtpUsername = cfg.username ?? "";
+    smtpHasPassword = Boolean(cfg.has_password);
+    smtpPasswordFingerprint = cfg.password_fingerprint ?? null;
+    smtpFromAddr = cfg.from_addr ?? "";
+    smtpSource = cfg.source || "none";
+    if (!smtpTestToAddr && (user.email || cfg.from_addr)) {
+      smtpTestToAddr = user.email || cfg.from_addr;
+    }
+  }
+
+  async function loadSmtpSettings(): Promise<void> {
+    if (user.team_role !== "root_admin") return;
+    try {
+      const cfg = await apiRequest<AdminSmtpConfigResponse>("/api/v1/admin/smtp");
+      applySmtpResponse(cfg);
+    } catch {
+      // Endpoint may return 404/unconfigured in isolated mock scenarios
+    }
+  }
+
+  function handleSmtpTlsModeChange(nextMode: AdminSmtpTlsMode): void {
+    smtpTlsMode = nextMode;
+    if (nextMode === "smtps" && (smtpPort === 587 || smtpPort === 25)) {
+      smtpPort = 465;
+    } else if (nextMode === "starttls" && (smtpPort === 465 || smtpPort === 25)) {
+      smtpPort = 587;
+    }
+  }
+
+  async function performSaveSmtp(): Promise<void> {
+    const payload: AdminSmtpUpdateRequest = {
+      enabled: smtpEnabled,
+      host: smtpHost.trim(),
+      port: Math.max(1, Math.min(65535, Number(smtpPort) || 587)),
+      tls_mode: smtpTlsMode,
+      username: smtpUsername.trim(),
+      password: smtpPassword.length > 0 ? smtpPassword : null,
+      clear_password: smtpClearPassword && smtpPassword.length === 0,
+      from_addr: smtpFromAddr.trim(),
+    };
+    const updated = await apiRequest<Partial<AdminSmtpConfigResponse>>("/api/v1/admin/smtp", {
+      method: "PUT",
+      csrf: true,
+      body: payload,
+    });
+    smtpPassword = "";
+    smtpClearPassword = false;
+    smtpNeedReauth = false;
+    smtpReauthPassword = "";
+    if (updated && typeof updated.host === "string") {
+      applySmtpResponse(updated as AdminSmtpConfigResponse);
+    } else {
+      await loadSmtpSettings();
+    }
+    infoMsg = t("settings.smtp.saved");
+    void onRefreshStatus();
+  }
+
+  async function saveSmtpSettings(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    smtpBusy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await performSaveSmtp();
+    } catch (e) {
+      if (isReauthRequiredError(e)) {
+        smtpNeedReauth = true;
+      } else {
+        errorMsg = formatErr(e);
+      }
+    } finally {
+      smtpBusy = false;
+    }
+  }
+
+  async function confirmSmtpReauthAndSave(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!smtpReauthPassword) return;
+    smtpBusy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest("/api/v1/auth/reauth", {
+        method: "POST",
+        csrf: true,
+        body: { password: smtpReauthPassword },
+      });
+      smtpReauthPassword = "";
+      await performSaveSmtp();
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      smtpBusy = false;
+    }
+  }
+
+  async function sendSmtpTestMail(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    const toAddr = smtpTestToAddr.trim();
+    if (!toAddr) return;
+    smtpTestBusy = true;
+    smtpTestResult = null;
+    errorMsg = null;
+    try {
+      const res = await apiRequest<AdminSmtpTestResponse>("/api/v1/admin/smtp/test", {
+        method: "POST",
+        csrf: true,
+        body: { to_addr: toAddr },
+      });
+      const detail = res.message || "OK";
+      smtpTestResult = {
+        ok: Boolean(res.ok),
+        text: res.ok
+          ? t("settings.smtp.test_ok", { message: detail })
+          : t("settings.smtp.test_fail", { message: detail }),
+      };
+    } catch (e) {
+      smtpTestResult = {
+        ok: false,
+        text: t("settings.smtp.test_fail", { message: formatErr(e) }),
+      };
+    } finally {
+      smtpTestBusy = false;
+    }
+  }
+
+  function smtpSourceLabel(src: string): string {
+    const s = src.toLowerCase();
+    if (s.includes("db") || s.includes("database") || s.includes("sqlite")) {
+      return t("settings.smtp.source_db");
+    }
+    if (s.includes("env")) {
+      return t("settings.smtp.source_env");
+    }
+    return t("settings.smtp.source_none");
+  }
+
   onMount(() => {
     void loadMembers();
     void loadWorkspaceSettings();
+    void loadSmtpSettings();
   });
 </script>
+
+{#snippet smtpSettingsPanel(idPrefix: string)}
+  <div class="nk-smtp-panel" data-testid="smtp-settings-section">
+    <div class="nk-smtp-head">
+      <div>
+        <h2 class="nk-smtp-title">{t("settings.smtp.title")}</h2>
+        <p class="nk-muted nk-smtp-subtitle">{t("settings.smtp.subtitle")}</p>
+      </div>
+      <div class="nk-smtp-badges">
+        <span
+          class={`nk-badge ${smtpEnabled ? "nk-badge--success" : "nk-badge--muted"}`}
+          data-testid="smtp-source-badge"
+        >
+          {smtpSourceLabel(smtpSource)}
+        </span>
+        {#if smtpHasPassword}
+          <span class="nk-badge nk-badge--accent" data-testid="smtp-secret-badge">
+            <Icon name="shield" size={12} />
+            <span>
+              {smtpPasswordFingerprint
+                ? t("settings.smtp.password_stored_badge", {
+                    fingerprint: smtpPasswordFingerprint,
+                  })
+                : t("settings.smtp.password_stored_no_fp")}
+            </span>
+          </span>
+        {/if}
+      </div>
+    </div>
+
+    <form
+      onsubmit={(e) => void saveSmtpSettings(e)}
+      class="nk-settings-form nk-smtp-form"
+      data-testid="smtp-settings-form"
+    >
+      <label class="nk-smtp-check" for={`${idPrefix}-smtp-enabled`}>
+        <input
+          id={`${idPrefix}-smtp-enabled`}
+          type="checkbox"
+          data-testid="smtp-enabled-checkbox"
+          bind:checked={smtpEnabled}
+        />
+        <span>{t("settings.smtp.enabled")}</span>
+      </label>
+
+      <div class="nk-smtp-row-grid">
+        <div class="nk-field">
+          <label for={`${idPrefix}-smtp-host`}>{t("settings.smtp.host")}</label>
+          <input
+            id={`${idPrefix}-smtp-host`}
+            class="nk-input"
+            type="text"
+            placeholder={t("settings.smtp.host_placeholder")}
+            required={smtpEnabled}
+            data-testid="smtp-host-input"
+            bind:value={smtpHost}
+          />
+        </div>
+
+        <div class="nk-field">
+          <label for={`${idPrefix}-smtp-port`}>{t("settings.smtp.port")}</label>
+          <input
+            id={`${idPrefix}-smtp-port`}
+            class="nk-input nk-tabular"
+            type="number"
+            min="1"
+            max="65535"
+            required={smtpEnabled}
+            data-testid="smtp-port-input"
+            bind:value={smtpPort}
+          />
+        </div>
+      </div>
+
+      <div class="nk-field">
+        <label for={`${idPrefix}-smtp-tls`}>{t("settings.smtp.tls_mode")}</label>
+        <select
+          id={`${idPrefix}-smtp-tls`}
+          class="nk-input"
+          data-testid="smtp-tls-select"
+          value={smtpTlsMode}
+          onchange={(e) =>
+            handleSmtpTlsModeChange((e.currentTarget as HTMLSelectElement).value as AdminSmtpTlsMode)}
+        >
+          <option value="starttls">{t("settings.smtp.tls_starttls")}</option>
+          <option value="smtps">{t("settings.smtp.tls_smtps")}</option>
+          <option value="none">{t("settings.smtp.tls_none")}</option>
+        </select>
+      </div>
+
+      <div class="nk-field">
+        <label for={`${idPrefix}-smtp-from`}>{t("settings.smtp.from_addr")}</label>
+        <input
+          id={`${idPrefix}-smtp-from`}
+          class="nk-input"
+          type="email"
+          placeholder={t("settings.smtp.from_placeholder")}
+          required={smtpEnabled}
+          data-testid="smtp-from-input"
+          bind:value={smtpFromAddr}
+        />
+      </div>
+
+      <div class="nk-field">
+        <label for={`${idPrefix}-smtp-user`}>{t("settings.smtp.username")}</label>
+        <input
+          id={`${idPrefix}-smtp-user`}
+          class="nk-input"
+          type="text"
+          autocomplete="off"
+          placeholder={t("settings.smtp.username_placeholder")}
+          data-testid="smtp-username-input"
+          bind:value={smtpUsername}
+        />
+      </div>
+
+      <div class="nk-field">
+        <label for={`${idPrefix}-smtp-pwd`}>{t("settings.smtp.password")}</label>
+        <input
+          id={`${idPrefix}-smtp-pwd`}
+          class="nk-input"
+          type="password"
+          autocomplete="new-password"
+          placeholder={smtpHasPassword
+            ? t("settings.smtp.password_keep_placeholder")
+            : t("settings.smtp.password_new_placeholder")}
+          data-testid="smtp-password-input"
+          bind:value={smtpPassword}
+        />
+      </div>
+
+      {#if smtpHasPassword}
+        <label class="nk-smtp-check nk-smtp-clear-check" for={`${idPrefix}-smtp-clear-pwd`}>
+          <input
+            id={`${idPrefix}-smtp-clear-pwd`}
+            type="checkbox"
+            disabled={smtpPassword.length > 0}
+            data-testid="smtp-clear-password-checkbox"
+            bind:checked={smtpClearPassword}
+          />
+          <span>{t("settings.smtp.clear_password")}</span>
+        </label>
+      {/if}
+
+      <div>
+        <button
+          type="submit"
+          class="nk-button liquid-glass-primary"
+          disabled={busy || smtpBusy}
+          data-testid="smtp-save-btn"
+        >
+          <Icon name="shield" size={14} />
+          <span>{t("settings.smtp.save_btn")}</span>
+        </button>
+      </div>
+    </form>
+
+    {#if smtpNeedReauth}
+      <form
+        onsubmit={(e) => void confirmSmtpReauthAndSave(e)}
+        class="nk-smtp-reauth-box"
+        data-testid="smtp-reauth-box"
+      >
+        <p class="nk-smtp-reauth-text">{t("settings.smtp.reauth_prompt")}</p>
+        <div class="nk-field">
+          <label for={`${idPrefix}-smtp-reauth-pwd`}>{t("auth.account.current_password")}</label>
+          <input
+            id={`${idPrefix}-smtp-reauth-pwd`}
+            class="nk-input"
+            type="password"
+            autocomplete="current-password"
+            required
+            data-testid="smtp-reauth-password-input"
+            bind:value={smtpReauthPassword}
+          />
+        </div>
+        <div class="nk-row" style="gap: 0.5rem;">
+          <button
+            type="submit"
+            class="nk-button liquid-glass-primary"
+            disabled={smtpBusy || !smtpReauthPassword}
+            data-testid="smtp-reauth-submit-btn"
+          >
+            {t("settings.smtp.reauth_confirm_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button"
+            onclick={() => {
+              smtpNeedReauth = false;
+              smtpReauthPassword = "";
+            }}
+          >
+            {t("app.tools.close")}
+          </button>
+        </div>
+      </form>
+    {/if}
+
+    <form
+      onsubmit={(e) => void sendSmtpTestMail(e)}
+      class="nk-settings-form nk-smtp-test-form"
+      data-testid="smtp-test-form"
+    >
+      <h3 class="nk-smtp-subhead">{t("settings.smtp.test_title")}</h3>
+      <div class="nk-smtp-test-row">
+        <div class="nk-field nk-smtp-test-field">
+          <label for={`${idPrefix}-smtp-test-to`}>{t("settings.smtp.test_to")}</label>
+          <input
+            id={`${idPrefix}-smtp-test-to`}
+            class="nk-input"
+            type="email"
+            placeholder={t("settings.smtp.test_to_placeholder")}
+            required
+            data-testid="smtp-test-to-input"
+            bind:value={smtpTestToAddr}
+          />
+        </div>
+        <button
+          type="submit"
+          class="nk-button"
+          disabled={smtpTestBusy || !smtpTestToAddr.trim()}
+          data-testid="smtp-test-send-btn"
+        >
+          <span>{smtpTestBusy ? t("settings.smtp.test_sending") : t("settings.smtp.test_btn")}</span>
+        </button>
+      </div>
+      {#if smtpTestResult}
+        <p
+          class={smtpTestResult.ok ? "nk-alert-success" : "nk-alert-error"}
+          role={smtpTestResult.ok ? "status" : "alert"}
+          data-testid="smtp-test-result"
+        >
+          {smtpTestResult.text}
+        </p>
+      {/if}
+    </form>
+  </div>
+{/snippet}
 
 <div class="nk-settings-layout">
   <aside class="liquid-glass nk-settings-nav-card nk-materialize" use:liquidGlass>
@@ -428,6 +872,16 @@
       </button>
       {#if user.team_role === "root_admin"}
         <div class="nk-settings-nav-divider" aria-hidden="true"></div>
+        <button
+          type="button"
+          class={`nk-settings-nav-btn ${activeTab === "basic" ? "is-active" : ""}`}
+          aria-pressed={activeTab === "basic"}
+          data-testid="settings-tab-basic"
+          onclick={openBasicTab}
+        >
+          <Icon name="sliders" size={15} />
+          <span>{t("settings.nav.basic")}</span>
+        </button>
         <button
           type="button"
           class={`nk-settings-nav-btn ${activeTab === "members" ? "is-active" : ""}`}
@@ -524,7 +978,13 @@
     {/if}
 
     {#if activeTab === "security"}
-      <AccountSecurityPanel {t} {status} {user} {onLogout} {onRefreshStatus} />
+      {#if AccountSecurityComp}
+        <AccountSecurityComp {t} {status} {user} {onLogout} {onRefreshStatus} />
+      {:else}
+        <section class="liquid-glass nk-settings-card" use:liquidGlass>
+          <ViewStateBanner {t} state="loading" />
+        </section>
+      {/if}
     {:else}
       <section class="liquid-glass nk-settings-card nk-materialize" use:liquidGlass>
         {#if activeTab === "profile"}
@@ -632,6 +1092,9 @@
                 {t("settings.workspace.save_btn")}
               </button>
             </form>
+
+            <div class="nk-settings-divider"></div>
+            {@render smtpSettingsPanel("nk-prof")}
           {/if}
         {:else if activeTab === "basic"}
           {#if user.team_role !== "root_admin"}
@@ -686,6 +1149,9 @@
                 {t("settings.workspace.save_btn")}
               </button>
             </form>
+
+            <div class="nk-settings-divider"></div>
+            {@render smtpSettingsPanel("nk-basic")}
           {/if}
         {:else if activeTab === "members"}
           {#if user.team_role !== "root_admin"}
@@ -932,10 +1398,17 @@
     text-align: left;
     cursor: pointer;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     transition:
       background-color 150ms ease,
       color 150ms ease,
       box-shadow 180ms ease;
+  }
+
+  .nk-settings-nav-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .nk-settings-nav-btn:hover {
@@ -971,7 +1444,7 @@
   }
 
   .nk-settings-form {
-    max-width: 28rem;
+    max-width: 32rem;
   }
 
   .nk-color-input {
@@ -1017,6 +1490,96 @@
     height: 1px;
     background: rgba(148, 163, 184, 0.18);
     margin: 1.65rem 0;
+  }
+
+  /* SMTP panel */
+  .nk-smtp-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .nk-smtp-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .nk-smtp-title {
+    margin: 0 0 0.3rem 0 !important;
+  }
+
+  .nk-smtp-subtitle {
+    margin: 0;
+    font-size: 0.85rem;
+    max-width: 38rem;
+  }
+
+  .nk-smtp-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .nk-smtp-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor: pointer;
+    margin-bottom: 0.85rem;
+  }
+
+  .nk-smtp-clear-check {
+    font-weight: 500;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-smtp-row-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8.5rem;
+    gap: 0.75rem;
+  }
+
+  .nk-smtp-reauth-box {
+    max-width: 32rem;
+    padding: 0.95rem 1.05rem;
+    border-radius: var(--nk-radius);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-warning-border);
+  }
+
+  .nk-smtp-reauth-text {
+    margin: 0 0 0.65rem 0;
+    font-size: 0.86rem;
+    font-weight: 550;
+  }
+
+  .nk-smtp-test-form {
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--nk-hairline);
+  }
+
+  .nk-smtp-subhead {
+    margin: 0 0 0.6rem 0;
+    font-size: 0.96rem;
+    font-weight: 650;
+  }
+
+  .nk-smtp-test-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.65rem;
+  }
+
+  .nk-smtp-test-field {
+    flex: 1 1 16rem;
+    margin-bottom: 0;
   }
 
   .nk-settings-list {
@@ -1155,6 +1718,10 @@
     .nk-settings-card {
       padding: 1.05rem 1rem;
       border-radius: 1.05rem;
+    }
+
+    .nk-smtp-row-grid {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

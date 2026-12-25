@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount } from "svelte";
   import { apiRequest } from "../api/client";
+  import type { Translator } from "../contracts/types";
   import Icon from "../ui/Icon.svelte";
   import { liquidGlass } from "../ui/liquidGlass";
   import {
@@ -24,7 +25,7 @@
   } from "./policyHelpers";
   import type { Locale } from "../i18n/index";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type RunStatusDrawerComponent = typeof import("./AiRunStatusDrawer.svelte").default;
 
   export interface ChangePlanImpactSummary {
     active_items_count: number;
@@ -139,7 +140,7 @@
   let approval = $state<ChangePlanApproval | null>(null);
   let latestRun = $state<AiRunDetail | null>(null);
   let runDrawerOpen = $state(false);
-  let RunStatusDrawerComp = $state<Component<any> | null>(null);
+  let RunStatusDrawerComp = $state<RunStatusDrawerComponent | null>(null);
   let executingRun = $state(false);
   let policyPreview = $state<PolicyAdjudicationRecord | null>(null);
   let items = $state<ChangePlanItem[]>([]);

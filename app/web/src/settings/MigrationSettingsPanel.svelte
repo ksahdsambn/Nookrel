@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount } from "svelte";
+  import type { Translator } from "../contracts/types";
   import type { Locale } from "../i18n/index";
+  import Icon from "../ui/Icon.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type ExportImportComponent = typeof import("./ProjectExportImportPanel.svelte").default;
+  type RecycleBinComponent = typeof import("./RecycleBinPanel.svelte").default;
 
   let {
     t,
@@ -13,8 +16,8 @@
   } = $props();
 
   let subTab = $state<"export" | "recycle">("export");
-  let ExportImportComp = $state<Component<any> | null>(null);
-  let RecycleBinComp = $state<Component<any> | null>(null);
+  let ExportImportComp = $state<ExportImportComponent | null>(null);
+  let RecycleBinComp = $state<RecycleBinComponent | null>(null);
 
   async function selectSubTab(next: "export" | "recycle"): Promise<void> {
     subTab = next;
@@ -40,32 +43,36 @@
   });
 </script>
 
-<div data-testid="migration-settings-panel">
-  <div class="nk-row" style="justify-content: space-between; margin-bottom: 0.75rem;">
-    <div>
-      <h2 style="margin: 0 0 0.25rem 0;">{t("settings.migration.title")}</h2>
-      <p class="nk-muted" style="margin: 0;">{t("settings.migration.subtitle")}</p>
-    </div>
+<div class="nk-migration-panel" data-testid="migration-settings-panel">
+  <div class="nk-migration-head">
+    <h2 class="nk-migration-title">{t("settings.migration.title")}</h2>
+    <p class="nk-muted nk-migration-subtitle">{t("settings.migration.subtitle")}</p>
   </div>
 
-  <div class="nk-row" role="group" aria-label={t("settings.migration.title")} style="margin-bottom: 1rem;">
+  <div
+    class="nk-pill-tabs nk-migration-tabs"
+    role="group"
+    aria-label={t("settings.migration.title")}
+  >
     <button
       type="button"
-      class="nk-button"
+      class={`nk-pill-tab ${subTab === "export" ? "is-active" : ""}`}
       aria-pressed={subTab === "export"}
       data-testid="migration-subtab-export"
       onclick={() => void selectSubTab("export")}
     >
-      {t("settings.migration.subtab_export")}
+      <Icon name="archive" size={14} />
+      <span>{t("settings.migration.subtab_export")}</span>
     </button>
     <button
       type="button"
-      class="nk-button"
+      class={`nk-pill-tab ${subTab === "recycle" ? "is-active" : ""}`}
       aria-pressed={subTab === "recycle"}
       data-testid="migration-subtab-recycle"
       onclick={() => void selectSubTab("recycle")}
     >
-      {t("settings.migration.subtab_recycle")}
+      <Icon name="refresh" size={14} />
+      <span>{t("settings.migration.subtab_recycle")}</span>
     </button>
   </div>
 
@@ -83,3 +90,37 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .nk-migration-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+  }
+
+  .nk-migration-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .nk-migration-title {
+    margin: 0 !important;
+  }
+
+  .nk-migration-subtitle {
+    margin: 0;
+    font-size: 0.86rem;
+    max-width: 44rem;
+  }
+
+  .nk-migration-tabs {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 0.24rem;
+    border-radius: var(--nk-radius-pill);
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline);
+  }
+</style>

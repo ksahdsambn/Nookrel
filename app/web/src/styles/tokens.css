@@ -524,8 +524,6 @@ pre,
   white-space: nowrap;
   background: var(--nk-surface-subtle);
   color: var(--nk-text-muted);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 .nk-badge--muted {

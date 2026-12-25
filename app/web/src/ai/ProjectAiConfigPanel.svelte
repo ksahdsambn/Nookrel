@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
-  import { apiRequest, type ApiError } from "../api/client";
+  import { onMount } from "svelte";
+  import { apiRequest } from "../api/client";
+  import type { ApiError, Translator } from "../contracts/types";
   import type { Locale } from "../i18n/index";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type PreAuthPolicyComponent = typeof import("./AiPreAuthPolicyPanel.svelte").default;
 
   interface GlossaryEntry {
     term: string;
@@ -76,7 +77,7 @@
     onClose: () => void;
   } = $props();
 
-  let PreAuthPolicyComp = $state<Component<any> | null>(null);
+  let PreAuthPolicyComp = $state<PreAuthPolicyComponent | null>(null);
 
   let loading = $state(true);
   let saving = $state(false);

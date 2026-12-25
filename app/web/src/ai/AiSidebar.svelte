@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount } from "svelte";
   import { apiRequest } from "../api/client";
+  import type { Translator } from "../contracts/types";
   import type { Locale } from "../i18n/index";
   import Icon from "../ui/Icon.svelte";
   import { liquidGlass } from "../ui/liquidGlass";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type ChangePlanDrawerComponent = typeof import("./AiChangePlanDrawer.svelte").default;
+  type RunStatusDrawerComponent = typeof import("./AiRunStatusDrawer.svelte").default;
 
   export interface AiSessionSummary {
     session_uid: string;
@@ -99,13 +101,13 @@
   let refUidInput = $state("");
   let lastLoadedInitialUid = $state<string | null>(null);
   let planDrawerMode = $state<"auto" | "open" | "closed">("auto");
-  let ChangePlanDrawerComp = $state<Component<any> | null>(null);
+  let ChangePlanDrawerComp = $state<ChangePlanDrawerComponent | null>(null);
   let lastHandledInitialPlanUid = $state<string | null>(null);
   let activePlanUidOverride = $state<string | null>(null);
   let convertingSessionToTasks = $state(false);
   let convertingSessionToDoc = $state(false);
   let runDrawerMode = $state<"auto" | "open" | "closed">("auto");
-  let RunStatusDrawerComp = $state<Component<any> | null>(null);
+  let RunStatusDrawerComp = $state<RunStatusDrawerComponent | null>(null);
   let lastHandledInitialRunUid = $state<string | null>(null);
 
   const planDrawerOpen = $derived(

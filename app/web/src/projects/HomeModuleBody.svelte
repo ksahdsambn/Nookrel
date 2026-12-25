@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount } from "svelte";
   import { apiRequest } from "../api/client";
+  import type { Translator } from "../contracts/types";
   import Icon from "../ui/Icon.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type AiHomeSummaryComponent = typeof import("../ai/AiHomeSummaryCard.svelte").default;
 
   export interface QuickLinkItem {
     label: string;
@@ -102,7 +103,7 @@
   let copiedLink = $state(false);
   let busy = $state(false);
   let localError = $state<string | null>(null);
-  let AiHomeSummaryComp = $state<Component<any> | null>(null);
+  let AiHomeSummaryComp = $state<AiHomeSummaryComponent | null>(null);
 
   $effect(() => {
     if (mod.kind === "ai_summary" && !AiHomeSummaryComp) {
@@ -494,7 +495,7 @@
                 <button
                   type="button"
                   class="nk-mod-row-btn"
-                  onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(mod.pinned_table_uid!)}?record=${encodeURIComponent(rec.record_uid)}`)}
+                  onclick={() => onNavigate(`/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(mod.pinned_table_uid!)}/records/${encodeURIComponent(rec.record_uid)}`)}
                 >
                   <span class="nk-mod-row-text">{String(rec.values[pinnedPrimaryFieldUid] ?? rec.record_uid)}</span>
                   <Icon name="chevron-right" size={13} class="nk-mod-row-arrow" />

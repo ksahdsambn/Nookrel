@@ -46,10 +46,12 @@
   let {
     t,
     projectUid,
+    initialFileUid = null,
     canWrite = true,
   }: {
     t: Translator;
     projectUid: string;
+    initialFileUid?: string | null;
     canWrite?: boolean;
   } = $props();
 
@@ -92,6 +94,8 @@
   let selectedFile = $state<FileEntry | null>(null);
   let versions = $state<FileVersionItem[]>([]);
   let preview = $state<FilePreviewPayload | null>(null);
+  let previewZoom = $state<number>(1);
+  let lastAutoSelectedFileUid = $state<string | null>(null);
   let moveTarget = $state<string>("");
   let deleteImpact = $state<DeleteImpact | null>(null);
 
@@ -224,6 +228,17 @@
       files = res.files;
       if (!folderUid) {
         allRootFolders = res.folders;
+      }
+      if (
+        initialFileUid &&
+        initialFileUid !== lastAutoSelectedFileUid &&
+        res.files.some((item) => item.file_uid === initialFileUid)
+      ) {
+        const target = res.files.find((item) => item.file_uid === initialFileUid);
+        if (target) {
+          lastAutoSelectedFileUid = initialFileUid;
+          void selectFile(target);
+        }
       }
     } catch (e) {
       errMsg = e instanceof Error ? e.message : String(e);
@@ -395,6 +410,7 @@
     selectedFile = f;
     deleteImpact = null;
     preview = null;
+    previewZoom = 1;
     exchangeStatusMsg = null;
     lastOpenedWorkbookUid = null;
     activeImportSession = null;
@@ -1204,6 +1220,8 @@
                 type="button"
                 class="nk-button"
                 disabled={preview.page <= 1}
+                aria-label={t("file.preview.prev_page")}
+                title={t("file.preview.prev_page")}
                 data-testid="preview-prev-page"
                 onclick={() => preview && void loadPreview(preview.file_uid, preview.page - 1)}
               >
@@ -1214,6 +1232,8 @@
                 type="button"
                 class="nk-button"
                 disabled={preview.page >= preview.total_pages}
+                aria-label={t("file.preview.next_page")}
+                title={t("file.preview.next_page")}
                 data-testid="preview-next-page"
                 onclick={() => preview && void loadPreview(preview.file_uid, preview.page + 1)}
               >
@@ -1223,11 +1243,45 @@
           {/if}
           {#if preview.preview_kind === "image" && preview.thumbnail_path}
             <div>
-              <span class="nk-muted" data-testid="preview-rotation">{preview.rotation_degrees}°</span>
+              <div class="nk-row" style="gap: 0.45rem; align-items: center; margin-bottom: 0.5rem;">
+                <span class="nk-muted" data-testid="preview-rotation">{preview.rotation_degrees}°</span>
+                <button
+                  type="button"
+                  class="nk-button"
+                  disabled={previewZoom <= 0.5}
+                  aria-label={t("file.preview.zoom_out")}
+                  title={t("file.preview.zoom_out")}
+                  data-testid="preview-zoom-out"
+                  onclick={() => (previewZoom = Math.max(0.5, Math.round((previewZoom - 0.25) * 100) / 100))}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  class="nk-button"
+                  aria-label={t("file.preview.zoom_reset")}
+                  title={t("file.preview.zoom_reset")}
+                  data-testid="preview-zoom-reset"
+                  onclick={() => (previewZoom = 1)}
+                >
+                  {Math.round(previewZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  class="nk-button"
+                  disabled={previewZoom >= 2.5}
+                  aria-label={t("file.preview.zoom_in")}
+                  title={t("file.preview.zoom_in")}
+                  data-testid="preview-zoom-in"
+                  onclick={() => (previewZoom = Math.min(2.5, Math.round((previewZoom + 0.25) * 100) / 100))}
+                >
+                  +
+                </button>
+              </div>
               <img
                 src={preview.thumbnail_path}
                 alt={preview.name}
-                style={`max-width: 100%; max-height: 16rem; transform: rotate(${preview.rotation_degrees}deg);`}
+                style={`max-width: 100%; max-height: 16rem; transform: rotate(${preview.rotation_degrees}deg)${previewZoom !== 1 ? ` scale(${previewZoom})` : ""};`}
                 data-testid="preview-image"
               />
             </div>
