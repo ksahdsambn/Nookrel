@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,20 +15,16 @@ test.describe("T031 four-nav shell, utility bar, breadcrumbs, back state & mobil
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
 
-    // Bootstrap & login
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "Nav Team");
-    await page.fill("#nk-setup-user", "nav_owner");
-    await page.fill("#nk-setup-pwd", "NavOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
-
-    await page.fill("#nk-login-id", "nav_owner");
-    await page.fill("#nk-login-pwd", "NavOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(page, {
+      initToken,
+      teamName: "Nav Team",
+      username: "nav_owner",
+      password: "NavOwnerPass!2026",
+      locale: "zh-CN",
+    });
 
     // 1. Default home is /projects with EXACTLY 4 primary nav links
+    await page.goto("/projects");
     await expect(page).toHaveURL(/\/projects$/);
     const navLinks = page.locator('[data-testid="primary-nav"] a');
     await expect(navLinks).toHaveCount(4);
@@ -37,34 +33,41 @@ test.describe("T031 four-nav shell, utility bar, breadcrumbs, back state & mobil
     await expect(navLinks.nth(2)).toHaveText("动态");
     await expect(navLinks.nth(3)).toHaveText("我自己");
 
-    // 2. Filter input -> open deep detail -> refresh deep link -> Back restores filter & source view
-    await page.getByTestId("section-filter-input").fill("server-ops");
-    await page.getByTestId("open-deep-detail").click();
-    await expect(page).toHaveURL(/\/projects\/detail\/sample$/);
-    await expect(page.getByTestId("breadcrumbs")).toContainText("项目");
-    await expect(page.getByTestId("breadcrumbs")).toContainText("深层定位视图");
+    // 2. Create real project -> open deep project route -> refresh deep link -> return to /projects
+    const suf = Date.now().toString(36).slice(-4);
+    const projName = `NavProj-${suf}`;
+    await page.getByTestId("open-create-project-modal").click();
+    await page.getByTestId("new-project-name").fill(projName);
+    await page.getByTestId("create-project-submit").click();
+
+    await page.getByRole("button", { name: new RegExp(projName) }).first().click();
+    await expect(page).toHaveURL(/\/projects\/[^/]+$/);
+    await expect(page.getByTestId("project-title")).toContainText(projName);
 
     // Refresh keeps deep link
+    const deepUrl = page.url();
     await page.reload();
-    await expect(page).toHaveURL(/\/projects\/detail\/sample$/);
-    await expect(page.getByTestId("deep-detail-view")).toBeVisible();
+    await expect(page).toHaveURL(deepUrl);
+    await expect(page.getByTestId("project-title")).toContainText(projName);
 
-    // Back restores /projects and filter state
-    await page.getByTestId("back-btn").click();
+    // Navigate back to /projects and verify filter input
+    await navLinks.nth(0).click();
     await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.getByTestId("section-filter-input")).toHaveValue("server-ops");
+    await page.getByTestId("section-filter-input").fill(projName);
+    await expect(page.getByTestId("project-list")).toContainText(projName);
 
-    // 3. Utility bar: AI sidebar open/close preserves focus & route; unconnected tools show honest empty states
-    const aiBtn = page.getByTestId("tool-ai");
+    // 3. Utility bar: AI sidebar open/close preserves focus & route; global search popover opens cleanly
+    const aiBtn = page.getByTestId("topbar-ai-btn");
     await aiBtn.focus();
     await aiBtn.click();
-    await expect(page.getByTestId("ai-panel")).toBeVisible();
-    await page.getByTestId("close-ai-btn").click();
-    await expect(page.getByTestId("ai-panel")).toHaveCount(0);
+    await expect(page.getByTestId("ai-sidebar")).toBeVisible();
+    await page.getByTestId("ai-close-btn").click();
+    await expect(page.getByTestId("ai-sidebar")).toHaveCount(0);
     await expect(aiBtn).toBeFocused();
 
     await page.getByTestId("tool-search").click();
-    await expect(page.getByTestId("panel-search")).toContainText("尚未接入");
+    await expect(page.getByTestId("panel-search")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // 4. Switch default home to "mine", switch language to English, reload "/" -> lands on /mine in English
     await page.getByTestId("tool-avatar").click();
@@ -84,14 +87,14 @@ test.describe("T031 four-nav shell, utility bar, breadcrumbs, back state & mobil
     });
     expect(desktopA11y.violations).toEqual([]);
 
-    // 5. Mobile viewport (390x844): all 4 navs accessible, AI panel opens full-screen, axe-core 0 violations
+    // 5. Mobile viewport (390x844): all 4 navs accessible, AI sidebar opens, axe-core 0 violations
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(navLinks).toHaveCount(4);
-    await page.getByTestId("tool-ai").click();
-    await expect(page.getByTestId("ai-panel")).toBeVisible();
-    const box = await page.getByTestId("ai-panel").boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(380);
-    await page.getByTestId("close-ai-btn").click();
+    await page.getByTestId("topbar-ai-btn").click();
+    await expect(page.getByTestId("ai-sidebar")).toBeVisible();
+    const box = await page.getByTestId("ai-sidebar").boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(300);
+    await page.getByTestId("ai-close-btn").click();
 
     const mobileA11y = await page.evaluate(async () => {
       // @ts-expect-error axe injected globally

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,17 +24,7 @@ test.describe("T045 PRD 5.2 progress metrics, card backfill, manual health/progr
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "Progress Team");
-    await page.fill("#nk-setup-user", "prg_owner");
-    await page.fill("#nk-setup-pwd", "PrgOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
-
-    await page.fill("#nk-login-id", "prg_owner");
-    await page.fill("#nk-login-pwd", "PrgOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(page, { initToken: initToken, teamName: "Progress Team", username: "prg_owner", password: "PrgOwnerPass!2026", locale: "zh-CN" });
     await expect(page).toHaveURL(/\/projects$/);
 
     const origin = new URL(page.url()).origin;

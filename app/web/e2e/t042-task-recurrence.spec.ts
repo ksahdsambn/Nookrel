@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,27 +24,29 @@ test.describe("T042 recurring tasks: month-end, skip once, edit following preser
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "Recur Team");
-    await page.fill("#nk-setup-user", "rec_owner");
-    await page.fill("#nk-setup-pwd", "RecurOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
+    await ensureUserAndLoginUi(page, {
+      initToken,
+      teamName: "Recur Team",
+      username: "rec_owner",
+      password: "RecurOwnerPass!2026",
+      locale: "zh-CN",
+    });
 
-    await page.fill("#nk-login-id", "rec_owner");
-    await page.fill("#nk-login-pwd", "RecurOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
-    await expect(page).toHaveURL(/\/projects$/);
-
+    const suf = Date.now().toString(36).slice(-4);
     await page.getByTestId("open-create-project-modal").click();
-    await page.getByTestId("new-project-name").fill("T042 Recur Project");
+    await page.getByTestId("new-project-name").fill(`T042 Recur ${suf}`);
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();
 
     const listJson = await (await page.request.get("/api/v1/projects")).json();
-    const puid = listJson.projects[0].project_uid as string;
+    const puid = listJson.projects.find((p: { name: string }) => p.name === `T042 Recur ${suf}`)
+      .project_uid as string;
     await page.goto(`/projects/${puid}/tasks`);
+    await expect(page.getByTestId("tasks-workspace")).toBeVisible({ timeout: 10000 });
+
+    // Open TaskManageDrawer -> Recurrences tab
+    await page.getByTestId("tasks-more-menu-btn").click();
+    await page.getByTestId("open-recurrences-btn").click();
     await expect(page.getByTestId("recurrence-panel")).toBeVisible({ timeout: 10000 });
 
     // Create monthly month-end series starting 2026-01-31 -> next_due_date = 2026-02-28
@@ -73,8 +75,8 @@ test.describe("T042 recurring tasks: month-end, skip once, edit following preser
     await page.getByTestId(`recur-end-${suid}`).click();
     await expect(page.getByTestId(`recur-ended-${suid}`)).toBeVisible();
 
-    // zh-CN & en axe-core 0 violations
     await runAxe(page);
+    await page.keyboard.press("Escape");
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");

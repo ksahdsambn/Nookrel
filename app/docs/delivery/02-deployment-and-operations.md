@@ -27,8 +27,9 @@ Nookrel 严格按 **`环境变量 (ENV) > JSON 配置文件 (NOOKREL_CONFIG_FILE
   "data_dir": "/var/lib/nookrel/data",
   "backup_dir": "/var/lib/nookrel/backups",
   "master_key_file": "/etc/nookrel/master.key",
+  "backup_key_file": "/etc/nookrel/backup.key",
   "environment": "production",
-  "instance_id": "nookrel-prod-01",
+  "instance_id": "nookrel-prod",
   "allow_first_init": false,
   "log_level": "info",
   "budget": {
@@ -56,9 +57,9 @@ Nookrel 严格按 **`环境变量 (ENV) > JSON 配置文件 (NOOKREL_CONFIG_FILE
 | `NOOKREL_DATA_DIR` | `data_dir` | `/var/lib/nookrel/data` | 主库（`nookrel.db`）、WAL、状态与私密附件目录（必须独立于备份目录） |
 | `NOOKREL_BACKUP_DIR` | `backup_dir` | `/var/lib/nookrel/backups` | 本地加密备份暂存与归档目录（不得与 `data_dir` 相同） |
 | `NOOKREL_MASTER_KEY_FILE` | `master_key_file` | `/etc/nookrel/master.key` | 主密钥文件路径（`>= 32` 字节，权限 `0400`/`0600`，位于数据与备份目录外） |
-| `NOOKREL_BACKUP_KEY_FILE` | — | 未启用 | 备份加密密钥文件路径（`>= 32` 字节，权限 `0400`/`0600`；启用加密备份恢复必配） |
+| `NOOKREL_BACKUP_KEY_FILE` | `backup_key_file` | `/etc/nookrel/backup.key` | 备份加密密钥文件路径（`>= 32` 字节，权限 `0400`/`0600`，`production`/`staging` 强制必配且不得与 `master_key_file` 相同或位于数据/备份卷内） |
 | `NOOKREL_ENV` | `environment` | `production` | 运行环境：`production` / `staging` / `test` / `development`（与卷元数据强绑定） |
-| `NOOKREL_INSTANCE_ID` | `instance_id` | `nookrel-default` | 实例唯一标识（ASCII 字母/数字/`-`/`_`；`production` 禁止 `test-`/`dev-` 前缀） |
+| `NOOKREL_INSTANCE_ID` | `instance_id` | `nookrel-prod` | 实例唯一标识（ASCII 字母/数字/`-`/`_`；`production` 禁止 `test-`/`dev-` 前缀；未显式设置环境变量时自动沿用已有卷 `.nookrel-volume.json` 中的实例标识） |
 | `NOOKREL_ALLOW_FIRST_INIT` | `allow_first_init` | `false` | 仅首次空卷初始化设为 `true`，初始化完成后立即改为 `false` 防止错卷误建空库 |
 | `NOOKREL_OWNER_INIT_TOKEN` | — | 未启用 | 首次创建根管理员时的初始化口令（`production` 强烈建议配置；已有管理员时重传不会重置账户） |
 | `NOOKREL_LOG_LEVEL` | `log_level` | `info` | 日志级别（`error`/`warn`/`info`/`debug`/`trace`）；日志自动脱敏 |
@@ -80,11 +81,11 @@ Nookrel 严格按 **`环境变量 (ENV) > JSON 配置文件 (NOOKREL_CONFIG_FILE
 随仓脚本位于 [app/packaging/systemd/install.sh](../../packaging/systemd/install.sh) 与 [app/packaging/systemd/nookrel.service](../../packaging/systemd/nookrel.service)。
 
 ```bash
-# 1. 校验离线产物（以 amd64 为例；arm64 替换为 nookrel-t158-linux-arm64）
-sha256sum -c SHA256SUMS.txt
+# 1. 校验离线产物（以 amd64 为例；arm64 替换为 nookrel-linux-arm64）
+sha256sum -c SHA256SUMS.txt --ignore-missing
 
-# 2. 使用官方安装脚本离线安装（零编译工具依赖，自动创建非特权用户 nookrel 与目录）
-sudo bash ./install.sh ./nookrel-t158-linux-amd64 ./nookrel.service
+# 2. 使用官方安装脚本离线安装（自动校验二进制 --version、备份旧程序至 .bak、生成 master.key 与 backup.key）
+sudo bash ./app/packaging/systemd/install.sh ./nookrel-linux-amd64 ./app/packaging/systemd/nookrel.service
 
 # 3. 生成独立的备份加密密钥（权限 0400，位于数据与备份卷之外）
 sudo sh -c "od -An -tx1 -N 32 /dev/urandom | tr -d ' \n' > /etc/nookrel/backup.key"
@@ -101,7 +102,7 @@ NOOKREL_BACKUP_DIR=/var/lib/nookrel/backups
 NOOKREL_MASTER_KEY_FILE=/etc/nookrel/master.key
 NOOKREL_BACKUP_KEY_FILE=/etc/nookrel/backup.key
 NOOKREL_ENV=production
-NOOKREL_INSTANCE_ID=nookrel-vps
+NOOKREL_INSTANCE_ID=nookrel-prod
 NOOKREL_ALLOW_FIRST_INIT=true
 NOOKREL_OWNER_INIT_TOKEN=<REPLACE_WITH_ONE_TIME_INIT_TOKEN>
 NOOKREL_LOG_LEVEL=info
@@ -116,7 +117,7 @@ sudo systemctl is-active nookrel.service
 /usr/local/bin/nookrel --healthcheck http://127.0.0.1:8080/health/ready
 ```
 
-**systemd 单元加固要点**（已内置于 `nookrel.service`）：`User=nookrel`、`NoNewPrivileges=true`、`ProtectSystem=strict`、`ProtectHome=true`、`PrivateTmp=true`、`CapabilityBoundingSet=`、`MemoryMax=1G`、`LimitNOFILE=4096`、`Restart=on-failure`。
+**systemd 单元加固要点**（已内置于 `nookrel.service`）：`User=nookrel`、`EnvironmentFile=/etc/nookrel/nookrel.env`（强校验无忽略前缀）、`UMask=0077`、`NoNewPrivileges=true`、`ProtectSystem=strict`、`ProtectHome=true`、`PrivateTmp=true`、`ProtectKernelTunables=true`、`ProtectKernelModules=true`、`ProtectControlGroups=true`、`RestrictSUIDSGID=true`、`RestrictNamespaces=true`、`LockPersonality=true`、`SystemCallArchitectures=native`、`CapabilityBoundingSet=`、`MemoryMax=1G`、`LimitNOFILE=4096`、`Restart=on-failure`。
 
 ### 3.2 方式二：单容器离线 `docker run`
 
@@ -148,7 +149,7 @@ docker run -d --name nookrel --restart unless-stopped \
   -e NOOKREL_LISTEN_ADDR=0.0.0.0:8080 \
   -e NOOKREL_EXTERNAL_URL=http://127.0.0.1:8080 \
   -e NOOKREL_ENV=production \
-  -e NOOKREL_INSTANCE_ID=nookrel-container \
+  -e NOOKREL_INSTANCE_ID=nookrel-prod \
   -e NOOKREL_ALLOW_FIRST_INIT=true \
   -e NOOKREL_OWNER_INIT_TOKEN='<REPLACE_WITH_ONE_TIME_INIT_TOKEN>' \
   -e NOOKREL_BACKUP_KEY_FILE=/etc/nookrel/backup.key \
@@ -160,27 +161,17 @@ docker inspect --format '{{.State.Health.Status}}' nookrel
 
 ### 3.3 方式三：单服务 `docker compose` v2（推荐容器编排）
 
-使用随仓加固模板 [app/packaging/docker-compose.yml](../../packaging/docker-compose.yml)（**仅含 1 个应用服务 `nookrel`**，默认无外部数据库、无缓存、无消息队列容器，使用 `docker compose` v2 插件）。
+使用仓库根目录加固模板 [docker-compose.yml](../../../docker-compose.yml) 与自动初始化脚本 [scripts/init-instance.sh](../../../scripts/init-instance.sh)（**仅含 1 个应用服务 `nookrel`**，无外部数据库、无缓存、无消息队列容器，自动对齐宿主机与容器 `NOOKREL_UID:NOOKREL_GID` 与 `0600` 密钥权限）。
 
 ```bash
-# 1. 准备部署目录并复制 docker-compose.yml（镜像须已通过 docker load 加载并打标 nookrel:latest）
-mkdir -p /srv/nookrel-compose && cd /srv/nookrel-compose
-cp /path/to/app/packaging/docker-compose.yml ./docker-compose.yml
+# 1. 在部署目录自动生成 0600 master.key、backup.key 与 .env（自动检测 root / 普通用户 UID:GID）
+chmod +x ./scripts/init-instance.sh
+./scripts/init-instance.sh
 
-# 2. 生成只读密钥文件（权限 0400，属主 1000:1000）
-od -An -tx1 -N 32 /dev/urandom | tr -d ' \n' > ./master.key
-od -An -tx1 -N 32 /dev/urandom | tr -d ' \n' > ./backup.key
-chown 1000:1000 ./master.key ./backup.key
-chmod 0400 ./master.key ./backup.key
-
-# 3. 首次启动（通过 .env 或命令前缀传入一次性初始化开关与口令）
-NOOKREL_IMAGE=nookrel:latest \
-NOOKREL_HOST_PORT=8080 \
-NOOKREL_ALLOW_FIRST_INIT=true \
-NOOKREL_OWNER_INIT_TOKEN='<REPLACE_WITH_ONE_TIME_INIT_TOKEN>' \
+# 2. 启动单容器服务
 docker compose up -d
 
-# 4. 验证容器状态与内置健康检查
+# 3. 验证容器状态与内置健康检查
 docker compose ps
 docker inspect --format '{{.State.Health.Status}} uid={{.Config.User}} ro={{.HostConfig.ReadonlyRootfs}} cap_drop={{.HostConfig.CapDrop}}' \
   "$(docker compose ps -q nookrel)"

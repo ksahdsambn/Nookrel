@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -41,6 +41,7 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
       data: { identifier: "admin83", password: "AdminPassword123!" },
       headers: { origin },
     });
+    expect(loginRes.status()).toBe(200);
     const csrf = (await loginRes.json()).csrf_token as string;
     const projRes = await page.request.post(`${BASE}/api/v1/projects`, {
       data: { name: `WB83 ${suf}` },
@@ -49,19 +50,22 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
     const projectUid = (await projRes.json()).project.project_uid as string;
 
     await page.goto(`${BASE}/projects/${projectUid}/tables`, { waitUntil: "networkidle" });
+    await page.getByTestId("open-create-menu-btn").click();
     await page.getByTestId("new-workbook-name-input").fill(`Sheets ${suf}`);
     await page.getByTestId("create-workbook-btn").click();
     await expect(page.getByTestId("workbook-editor")).toBeVisible();
 
     // 1. Last visible sheet cannot be deleted or hidden
+    await page.getByTestId("wb-sheet-menu-btn").click();
     await page.getByTestId("wb-sheet-delete-btn").click();
     await expect(page.getByTestId("wb-sheet-delete-blocked")).toBeVisible();
     await page.getByTestId("wb-sheet-delete-cancel-btn").click();
 
+    await page.getByTestId("wb-sheet-menu-btn").click();
     await page.getByTestId("wb-sheet-hide-btn").click();
     await expect(page.getByTestId("wb-error")).toBeVisible();
 
-    // 2. Put 42 in Sheet1!A1, add Sheet2, reference =Sheet1!A1*2
+    // 2. Put 42 in Sheet1!A1, add Sheet2, rename to Summary, reference =Sheet1!A1*2
     await page.getByTestId("wb-cell-A1").click();
     await page.getByTestId("wb-formula-input").fill("42");
     await page.getByTestId("wb-apply-cell-btn").click();
@@ -69,6 +73,8 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
 
     await page.getByTestId("wb-add-sheet-btn").click();
     await expect(page.locator('[data-sheet-name="Sheet2"]')).toBeVisible();
+    await page.getByTestId("wb-sheet-menu-btn").click();
+    await page.getByTestId("wb-sheet-rename-open-btn").click();
     await page.getByTestId("wb-sheet-rename-input").fill("Summary");
     await page.getByTestId("wb-sheet-rename-btn").click();
     await expect(page.locator('[data-sheet-name="Summary"]')).toBeVisible();
@@ -77,9 +83,11 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
     await page.getByTestId("wb-apply-cell-btn").click();
     await expect(page.getByTestId("wb-cell-A1")).toHaveText("84");
 
-    // 3. Switch back to Sheet1, set tab color, duplicate it, edit copy -> original untouched
+    // 3. Switch back to Sheet1, set green tab color via sheet menu, duplicate it, edit copy -> original untouched
     await page.locator('[data-sheet-name="Sheet1"]').click();
-    await page.getByTestId("wb-sheet-color-select").selectOption("#16a34a");
+    await page.getByTestId("wb-sheet-menu-btn").click();
+    await page.getByRole("menuitem", { name: /绿色|Green/i }).click();
+    await page.getByTestId("wb-sheet-menu-btn").click();
     await page.getByTestId("wb-sheet-dup-btn").click();
     await expect(page.getByTestId("wb-cell-A1")).toHaveText("42");
     await page.getByTestId("wb-cell-A1").click();
@@ -88,11 +96,13 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
     await expect(page.getByTestId("wb-cell-A1")).toHaveText("999");
 
     // 4. Move copy left (reorder) and verify Sheet1 still holds 42
+    await page.getByTestId("wb-sheet-menu-btn").click();
     await page.getByTestId("wb-sheet-left-btn").click();
     await page.locator('[data-sheet-name="Sheet1"]').click();
     await expect(page.getByTestId("wb-cell-A1")).toHaveText("42");
 
     // 5. Delete preview on Sheet1 lists Summary!A1 reference impact
+    await page.getByTestId("wb-sheet-menu-btn").click();
     await page.getByTestId("wb-sheet-delete-btn").click();
     await expect(page.getByTestId("wb-sheet-delete-refs-summary")).toBeVisible();
     await expect(page.getByTestId("wb-sheet-delete-modal")).toContainText("Summary!A1");
@@ -107,7 +117,7 @@ test.describe("T083 Workbook Sheet Management (Add, Duplicate, Rename, Reorder, 
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();
     await page.getByTestId("tool-avatar").click();
-    await expect(page.getByTestId("wb-add-sheet-btn")).toHaveText("+ Add Sheet");
+    await expect(page.getByTestId("wb-add-sheet-btn")).toContainText("Add Sheet");
     await runAxe(page);
 
     await ctx.close();

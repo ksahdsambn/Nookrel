@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -46,7 +46,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
     const origin = new URL(BASE).origin;
     const pageErrors: string[] = [];
 
-    // 1. Fresh unauthenticated visit on desktop 1440x900 -> default zh-CN, 0 missing i18n, 0 overflow, 0 axe
     const desktopCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const mobileCtx = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -66,7 +65,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       await assertNoHorizontalOverflow(page, "fresh-landing-zh-desktop");
       await runAxe(page);
 
-      // 2. Bootstrap or login as root_admin on both desktop & mobile contexts, enforce zh-CN
       const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
       if (!st0.initialized) {
         const sr = await page.request.post(`${BASE}/api/v1/auth/setup`, {
@@ -81,33 +79,14 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
         expect([201, 409]).toContain(sr.status());
       }
 
-      let adminUsername = "";
-      for (const candidate of [
-        "admin153",
-        "admin152",
-        "admin151",
-        "admin149",
-        "admin147",
-        "admin146",
-        "admin145",
-        "admin144",
-        "admin143",
-        "admin48",
-        "admin",
-      ]) {
-        const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
-          data: { identifier: candidate, password: "AdminPassword123!" },
-          headers: { origin },
-        });
-        if (lr.status() === 200) {
-          adminUsername = candidate;
-          break;
-        }
-      }
-      expect(adminUsername).toBeTruthy();
+      const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+        data: { identifier: "admin153", password: "AdminPassword123!" },
+        headers: { origin },
+      });
+      expect(lr.status()).toBe(200);
 
       const mobileLogin = await mobilePage.request.post(`${BASE}/api/v1/auth/login`, {
-        data: { identifier: adminUsername, password: "AdminPassword123!" },
+        data: { identifier: "admin153", password: "AdminPassword123!" },
         headers: { origin },
       });
       expect(mobileLogin.status()).toBe(200);
@@ -122,7 +101,7 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
         headers: adminHeaders,
       });
 
-      // 3. Seed mixed zh-CN + English project, doc, table + record, and attachment
+      // Seed mixed zh-CN + English project, doc, table + record, and attachment
       const suf = `${browserName.slice(0, 3)}${Date.now().toString().slice(-5)}`;
       const mixedProjName = `T153 双语项目 Bilingual ${suf}`;
       const projRes = await page.request.post(`${BASE}/api/v1/projects`, {
@@ -172,7 +151,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       const recordUid = ((await recRes.json()) as { record: { record_uid: string } }).record
         .record_uid;
 
-      // Upload mixed zh-CN + English filename attachment
       const mixedFileName = `双语样本-Bilingual-${suf}.txt`;
       await page.goto(`${BASE}/projects/${projectUid}/files`);
       await expect(page.getByTestId("file-center-view")).toBeVisible({ timeout: 15000 });
@@ -183,7 +161,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       });
       await expect(page.getByTestId("files-list")).toContainText(mixedFileName, { timeout: 15000 });
 
-      // 4. Verify 4 primary navs in zh-CN on desktop 1440x900
       const zhNavTexts = await page
         .getByTestId("primary-nav")
         .locator("a")
@@ -191,10 +168,12 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       expect(zhNavTexts.map((s) => s.trim())).toEqual(["项目", "进展", "动态", "我自己"]);
       await assertNoHorizontalOverflow(page, "files-zh-desktop");
 
-      // 5. Chinese IME composition guard on Tasks quick-add form
+      // Chinese IME composition guard on v0.3.0 TaskQuickAdd form
       await page.goto(`${BASE}/projects/${projectUid}/tasks`);
-      await expect(page.getByTestId("create-task-form")).toBeVisible({ timeout: 15000 });
-      const taskTitleInput = page.getByTestId("new-task-title");
+      await expect(page.getByTestId("tasks-workspace")).toBeVisible({ timeout: 15000 });
+      await page.getByTestId("quick-add-ungrouped-trigger").click();
+      await expect(page.getByTestId("quick-add-ungrouped-form")).toBeVisible();
+      const taskTitleInput = page.getByTestId("quick-add-ungrouped-title");
       const imeTaskTitle = `双语输入法任务 IME_${suf}`;
       await taskTitleInput.click();
       await taskTitleInput.fill(imeTaskTitle);
@@ -210,7 +189,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       };
       page.on("request", trackTaskPost);
 
-      // Simulate active Chinese IME composition + Enter candidate confirmation
       await taskTitleInput.evaluate((el) => {
         el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "zhong" }));
         el.dispatchEvent(
@@ -229,7 +207,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       );
       await expect(taskTitleInput).toHaveValue(imeTaskTitle);
 
-      // End composition and submit normally
       page.off("request", trackTaskPost);
       await taskTitleInput.evaluate((el) => {
         el.dispatchEvent(
@@ -241,11 +218,11 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
           r.url().endsWith(`/api/v1/projects/${projectUid}/tasks`) &&
           r.request().method() === "POST",
       );
-      await page.getByTestId("create-task-form").locator('button[type="submit"]').click();
+      await page.getByTestId("quick-add-ungrouped-submit").click();
       expect([200, 201]).toContain((await createTaskP).status());
       await expect(page.locator("main")).toContainText(imeTaskTitle, { timeout: 15000 });
 
-      // 6. Live language switch zh-CN -> en -> zh-CN preserving current route, business content & unsaved draft input!
+      // Live language switch zh-CN -> en -> zh-CN preserving current route, business content & unsaved draft input!
       const unsavedDraft = `未保存草稿 KeepDraft_${suf}`;
       await taskTitleInput.fill(unsavedDraft);
 
@@ -254,7 +231,6 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       await expect(page.locator("html")).toHaveAttribute("lang", "en", { timeout: 15000 });
       await page.getByTestId("tool-avatar").click();
 
-      // Same route, unsaved input preserved, business task unchanged, 4 primary navs localized to English
       expect(new URL(page.url()).pathname).toBe(`/projects/${projectUid}/tasks`);
       await expect(taskTitleInput).toHaveValue(unsavedDraft);
       await expect(page.locator("main")).toContainText(imeTaskTitle);
@@ -267,14 +243,13 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       await assertNoHorizontalOverflow(page, "tasks-en-desktop");
       await runAxe(page);
 
-      // Switch back to zh-CN and confirm route + draft preserved
       await page.getByTestId("tool-avatar").click();
       await page.getByRole("button", { name: "简体中文", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN", { timeout: 15000 });
       await page.getByTestId("tool-avatar").click();
       await expect(taskTitleInput).toHaveValue(unsavedDraft);
 
-      // 7. Mixed zh-CN + English Search + Escape keyboard close
+      // Mixed zh-CN + English Search + Escape keyboard close
       await page.getByTestId("tool-search").click();
       await expect(page.getByTestId("search-query-input")).toBeVisible({ timeout: 15000 });
       await page.getByTestId("search-query-input").fill(`BilingualSearch_${suf}`);
@@ -290,7 +265,7 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("panel-search")).toHaveCount(0);
 
-      // 8. Structured table keyboard Tab focus + accessible record detail drawer
+      // Structured table keyboard Tab focus + accessible record detail drawer
       await page.goto(`${BASE}/projects/${projectUid}/tables`);
       await expect(page.getByTestId("tables-workspace")).toBeVisible({ timeout: 15000 });
       await page.keyboard.press("Tab");
@@ -306,7 +281,7 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       await runAxe(page);
       await page.getByTestId("record-detail-close").click();
 
-      // 9. Desktop key pages overflow, zero Project Home 4xx/5xx & axe check in EN
+      // Desktop key pages overflow, zero Project Home 4xx/5xx & axe check in EN
       await page.request.post(`${BASE}/api/v1/auth/locale`, {
         data: { locale: "en" },
         headers: adminHeaders,
@@ -342,7 +317,7 @@ test.describe("T153 Multi-Engine Bilingual Desktop & 390x844 Mobile, IME Guard, 
       ).toEqual([]);
       await runAxe(page);
 
-      // 10. Narrow / Mobile Touch Viewport (390x844) in BOTH zh-CN and en -> zero overflow & 0 axe violations
+      // Narrow / Mobile Touch Viewport (390x844) in BOTH zh-CN and en -> zero overflow & 0 axe violations
       const mobileSt = (await (
         await mobilePage.request.get(`${BASE}/api/v1/auth/status`)
       ).json()) as { csrf_token?: string };

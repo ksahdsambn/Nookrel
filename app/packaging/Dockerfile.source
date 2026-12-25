@@ -3,30 +3,34 @@
 # Usage from repository root:
 #   docker build -f app/packaging/Dockerfile.source -t nookrel:latest .
 
-FROM node:24-slim AS web-builder
+FROM --platform=$BUILDPLATFORM rust:1-slim-trixie AS wasm-builder
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /src/app
+COPY app/Cargo.toml app/Cargo.lock ./
+COPY app/crates ./crates
+RUN cargo build -p nookrel-domain --target wasm32-unknown-unknown --release --locked
+
+FROM --platform=$BUILDPLATFORM node:24.23.0-slim AS web-builder
 WORKDIR /src
 COPY app/web/package.json app/web/package-lock.json ./app/web/
 RUN cd app/web && npm ci
 COPY app/web ./app/web
+COPY --from=wasm-builder /src/app/target/wasm32-unknown-unknown/release/nookrel_domain.wasm ./app/web/public/nookrel_domain.wasm
 COPY scripts/precompress-web.mjs ./scripts/precompress-web.mjs
 RUN cd app/web && npm run build
-RUN mkdir -p app/crates/nookrel-web/src && node scripts/precompress-web.mjs \
+RUN node scripts/precompress-web.mjs \
     --dist app/web/dist \
-    --embed-dir app/crates/nookrel-web/embedded \
-    --out-rs app/crates/nookrel-web/src/generated_assets.rs
+    --embed-dir app/crates/nookrel-web/embedded
 
 FROM rust:1-slim-trixie AS rust-builder
-RUN apt-get update \
- && apt-get install -y --no-install-recommends cmake make \
- && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/app
 COPY app/Cargo.toml app/Cargo.lock ./
 COPY app/crates ./crates
 COPY app/assets ./assets
 COPY app/contracts ./contracts
-COPY app/LICENSE app/SOURCE-DISTRIBUTION.md app/THIRD-PARTY-LICENSES.json app/THIRD-PARTY-NOTICES.md ./
+COPY LICENSE ./LICENSE
+COPY app/SOURCE-DISTRIBUTION.md app/THIRD-PARTY-LICENSES.json app/THIRD-PARTY-NOTICES.md ./
 COPY --from=web-builder /src/app/crates/nookrel-web/embedded ./crates/nookrel-web/embedded
-COPY --from=web-builder /src/app/crates/nookrel-web/src/generated_assets.rs ./crates/nookrel-web/src/generated_assets.rs
 RUN cargo build --release --locked --bin nookrel
 
 FROM debian:trixie-slim AS runtime

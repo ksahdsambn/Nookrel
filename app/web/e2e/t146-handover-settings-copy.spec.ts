@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -318,7 +318,7 @@ test.describe("T146 Settings Consolidation, Offboarding Handover w/ Service-Iden
       await page.getByRole("button", { name: "English" }).click();
       await page.getByTestId("tool-avatar").click();
       await expect(page.getByTestId("settings-tab-migration")).toHaveText(
-        "Data Import & Migration",
+        "Export, Import & Recycle Bin",
       );
       await runAxe(page);
 

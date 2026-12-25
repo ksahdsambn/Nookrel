@@ -1,7 +1,7 @@
 services:
   nookrel:
     image: ${NOOKREL_IMAGE:-ghcr.io/ksahdsambn/nookrel:latest}
-    user: "1000:1000"
+    user: "${NOOKREL_UID:-1000}:${NOOKREL_GID:-1000}"
     read_only: true
     cap_drop:
       - ALL
@@ -17,7 +17,7 @@ services:
       NOOKREL_MASTER_KEY_FILE: "/etc/nookrel/master.key"
       NOOKREL_BACKUP_KEY_FILE: "/etc/nookrel/backup.key"
       NOOKREL_ENV: "${NOOKREL_ENV:-production}"
-      NOOKREL_INSTANCE_ID: "${NOOKREL_INSTANCE_ID:-nookrel-container}"
+      NOOKREL_INSTANCE_ID: "${NOOKREL_INSTANCE_ID:-nookrel-prod}"
       NOOKREL_OWNER_INIT_TOKEN: "${NOOKREL_OWNER_INIT_TOKEN:-}"
       NOOKREL_ALLOW_FIRST_INIT: "${NOOKREL_ALLOW_FIRST_INIT:-false}"
     volumes:

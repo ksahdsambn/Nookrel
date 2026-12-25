@@ -22,6 +22,7 @@ ENV NOOKREL_LISTEN_ADDR=0.0.0.0:8080 \
     NOOKREL_DATA_DIR=/var/lib/nookrel/data \
     NOOKREL_BACKUP_DIR=/var/lib/nookrel/backups \
     NOOKREL_MASTER_KEY_FILE=/etc/nookrel/master.key \
+    NOOKREL_BACKUP_KEY_FILE=/etc/nookrel/backup.key \
     NOOKREL_ENV=production
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \

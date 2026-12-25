@@ -17,7 +17,7 @@ Nookrel 架构规范定义于 [app/docs/architecture/i18n.json](../architecture/
 - **消息 ID 与 ICU 格式化约定**：
   - 消息 ID 严格匹配 `^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){2,4}$`（3–5 段点号分隔蛇形词，例如 `auth.login.submit`）。
   - 占位符 `{name}` 采用小驼峰命名；支持 `number`、`integer`、`percent`、`date`、`time`、`datetime` 与 CLDR 复数规则（`zh-CN` 为 `other`，`en` 同时提供 `one` 与 `other`）。
-  - **构建期硬门禁**：任何缺译、多余键、占位符集合不一致或意外回退都会使 `nk-i18n-check` 与 `nk-ci` 构建直接失败。
+  - **构建期硬门禁**：任何缺译、多余键、占位符集合不一致或新增内联硬编码 `uiText(...)` 都会使 `node scripts/check-i18n.mjs` 与 GitHub Actions CI 构建直接失败。
 
 ---
 
@@ -39,7 +39,7 @@ Nookrel 架构规范定义于 [app/docs/architecture/i18n.json](../architecture/
 - **语言枚举与规范化**：[nookrel-contracts/src/lib.rs](../../crates/nookrel-contracts/src/lib.rs) 定义 `Locale::{ZhCn, En}` 与 `Locale::DEFAULT = ZhCn`。
 - **统一错误码与双语错误消息**：[nookrel-contracts/src/api.rs](../../crates/nookrel-contracts/src/api.rs) 与 [nookrel-web/src/auth_api.rs](../../crates/nookrel-web/src/auth_api.rs) 统一返回 `{ code, message_id, message, request_id }`，覆盖认证、权限、数据导入导出、备份恢复、存储限额、内存压力暂停与 REST/MCP 网关。
 - **双语邮件模板**：邀请、邮箱验证、密码重置与安全告警均按收件人语言生成完整双语主题与正文（EC-08 Mailpit 实测见 `T019` 证据）。
-- **中英文字体嵌入与 PDF 排版**：内嵌可再分发 OFL-1.1 字体（Source Han Sans / Noto Sans CJK 子集化），PDF 导出支持 CJK 断行与嵌入子集字形（EC-09 验收见 T058 / T157 证据）。
+- **中英文字体嵌入与 PDF 排版**：随仓内嵌可再分发 `OFL-1.1` 字体 `GNU Unifont`（`app/assets/fonts/unifont.otf`），通过纯 Rust `ttf-parser` + `subsetter` 按文档实际字符生成子集字形流（`/FontFile2` / `/FontFile3`）嵌入 PDF，支持离线 CJK 断行与清晰渲染（见 `t058_doc_pdf_typeset` 与 `e2e/t058-doc-pdf.spec.ts`）。
 
 ---
 
@@ -62,26 +62,25 @@ Nookrel 架构规范定义于 [app/docs/architecture/i18n.json](../architecture/
 
 ## 4. 自动化缺译与占位符一致性检查
 
-验证期使用外部校验脚本 `tools/nk-i18n-check.mjs`（构建/CI 门禁脚本，未打包进开源发布树），并已接入 `nk-ci`（`i18n-check` 门禁）：
+仓库内置可执行校验脚本 [scripts/check-i18n.mjs](../../../scripts/check-i18n.mjs)，并在 [.github/workflows/ci-and-release.yml](../../../.github/workflows/ci-and-release.yml) 中作为必过 CI 门禁执行：
 
 ```bash
-# 运行完整中英文双语缺译、占位符一致、硬编码中文/英文与嵌入产物检查
-node tools/nk-i18n-check.mjs --src app/web/src --dist app/crates/nookrel-web/embedded
+# 运行完整中英文双语缺译、占位符一致与 .svelte 内联回归检查
+node scripts/check-i18n.mjs
 ```
 
 检查覆盖项：
-1. `locales/zh-CN.json` 与 `locales/en.json` 以及全部 4 个模块词典的键集合 **100% 双向全等**（0 缺译、0 多余键）。
+1. `locales/zh-CN.json` 与 `locales/en.json` 以及全部 `modules/*-{zh-CN,en}.json` 模块词典的键集合 **100% 双向全等**（0 缺译、0 多余键）。
 2. 每条消息的 `{param}` 占位符集合在 `zh-CN` 与 `en` 之间 **100% 匹配**。
-3. 源码组件中 `t('...')` 引用的消息 ID 全部在词典中存在（0 悬空键）。
-4. 嵌入到后端的预压缩静态产物（`app/crates/nookrel-web/embedded`）未丢失语言包且冷启动入口未违规打入冗余全量语言包。
-5. 单元测试验证：[app/web/src/i18n/index.test.ts](../../web/src/i18n/index.test.ts)（纳入 `vitest` 62/62 全绿回归）。
+3. `.svelte` 组件源码禁止引入新的内联 `uiText(...)` 双语硬编码。
+4. 单元测试验证：[app/web/src/i18n/index.test.ts](../../web/src/i18n/index.test.ts)（纳入 `npm test` 回归）。
 
 ---
 
-## 5. 双语跨浏览器、无障碍与独立首屏验收证据索引
+## 5. 双语跨浏览器、无障碍与独立首屏回归套件索引
 
-| 验收项 | 覆盖范围 | 实测结果摘要 | 归档证据路径 |
+| 回归套件 | 覆盖范围 | 验收标准 | 随仓路径 |
 | --- | --- | --- | --- |
-| **T153** 跨引擎多视口双语浏览器与无障碍验收 | `ego (lite)` 桌面 + 移动视口（`zh-CN` & `en` 四组截图）、Chromium/Firefox/WebKit 三引擎、键盘可达、对比度与移动端布局 | 全部通过，`zh-CN`/`en` 零文本溢出与截断，零控制台/页面错误 | T153 验收证据 (`.nk-work/T153/`) |
-| **T155** 双语独立首屏性能预算验收 | 原生与单容器部署下，`zh-CN` 与 `en` 各自独立冷启动登录首屏加载与 JS Brotli 体积 | `zh-CN` 与 `en` 双语均独立达标；登录首屏入口 `index.js` Brotli 体积 `25,295 B <= 30,720 B (30 KiB)` | T155 验收证据 (`.nk-work/T155/`) |
-| **T157** 压测后前端回归与双语校验 | `svelte-check`、`vitest`、`nk-i18n-check` | `svelte-check` 0 错 0 警，`vitest` 17/17 文件 62/62 通过，`nk-i18n-check` 0 问题 | T157 验收证据 (`.nk-work/T157/`) |
+| 跨引擎多视口双语与无障碍 E2E | `1440x900` 桌面 + `390x844` 移动视口、`zh-CN` <-> `en` 实时切换保留草稿与路由、中文 IME 组合键保护、`axe-core` 零违规 | 0 溢出、0 缺译标记、0 无障碍违规 | [app/web/e2e/t153-bilingual-browsers-a11y.spec.ts](../../web/e2e/t153-bilingual-browsers-a11y.spec.ts) |
+| 登录与导航壳双语无障碍 E2E | 首次初始化、单框登录、四主导航、默认主页与语言偏好持久化 | 0 控制台错误、0 `axe-core` 违规 | [app/web/e2e/a11y.spec.ts](../../web/e2e/a11y.spec.ts) · [app/web/e2e/t030-auth.spec.ts](../../web/e2e/t030-auth.spec.ts) |
+| 前端类型、单测与双语词典校验 | `npm run check` (`svelte-check`)、`npm test` (`vitest`)、`node scripts/check-i18n.mjs` | 0 错误、0 告警、100% 双语键与占位符对齐 | [scripts/check-i18n.mjs](../../../scripts/check-i18n.mjs) |
