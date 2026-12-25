@@ -5,7 +5,6 @@
     formatShortDueDate,
     getAvatarInitials,
     isTaskOverdue,
-    uiText,
     type TaskItem,
     type Translator,
   } from "./types";
@@ -38,7 +37,7 @@
 
   const isDone = $derived(task.status === "done");
   const overdue = $derived(isTaskOverdue(task.due_date, task.status, task.is_cancelled));
-  const dueLabel = $derived(formatShortDueDate(task.due_date, locale));
+  const dueLabel = $derived(formatShortDueDate(task.due_date, locale, t));
   const showPriority = $derived(task.priority === "urgent" || task.priority === "high");
 </script>
 
@@ -51,7 +50,7 @@
       <input
         type="checkbox"
         class="tr-batch-check"
-        aria-label={uiText(locale, `选择任务 ${task.title}`, `Select ${task.title}`)}
+        aria-label={t("tasks.ui.select_task_aria", { title: task.title })}
         checked={batchSelected}
         data-testid={`select-task-${task.task_uid}`}
         onchange={() => onToggleBatchSelect(task.task_uid)}
@@ -63,8 +62,8 @@
       class={`tr-check-circle ${isDone ? "is-checked" : ""} ${task.status === "blocked" ? "is-blocked" : ""} ${task.status === "in_progress" ? "is-progress" : ""}`}
       disabled={!canWrite || busy || task.is_cancelled}
       aria-label={isDone
-        ? uiText(locale, `重新打开 ${task.title}`, `Reopen ${task.title}`)
-        : uiText(locale, `完成 ${task.title}`, `Complete ${task.title}`)}
+        ? t("tasks.ui.reopen_task_aria", { title: task.title })
+        : t("tasks.ui.complete_task_aria", { title: task.title })}
       title={isDone ? t("task.action.reopen") : t("task.action.complete")}
       data-testid={`toggle-complete-${task.task_uid}`}
       onclick={(e) => {

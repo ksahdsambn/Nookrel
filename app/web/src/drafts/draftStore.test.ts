@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DraftController, draftStorageKey, type DraftStorageLike } from "./draftStore";
+import {
+  DraftController,
+  draftStorageKey,
+  hasDraftVersionConflict,
+  type AsyncDraftStorageLike,
+  type DraftStorageLike,
+} from "./draftStore";
 
 function createMemoryStorage(): DraftStorageLike & { dump: () => Record<string, string> } {
   const map = new Map<string, string>();
@@ -15,7 +21,21 @@ function createMemoryStorage(): DraftStorageLike & { dump: () => Record<string, 
   };
 }
 
-describe("DraftController (T029)", () => {
+function createAsyncMemoryStorage(): AsyncDraftStorageLike & { dump: () => Record<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    getItem: async (k) => map.get(k) ?? null,
+    setItem: async (k, v) => {
+      map.set(k, v);
+    },
+    removeItem: async (k) => {
+      map.delete(k);
+    },
+    dump: () => Object.fromEntries(map.entries()),
+  };
+}
+
+describe("DraftController (T029 / P0-6)", () => {
   it("blocks auto-submit while offline, isolates drafts across accounts, and recovers on switch-back", async () => {
     const storage = createMemoryStorage();
     const ctrl = new DraftController(storage, "usr-alice", "synth_doc:1", false);
@@ -67,6 +87,8 @@ describe("DraftController (T029)", () => {
     const storage = createMemoryStorage();
     const ctrl = new DraftController(storage, "usr-alice", "synth_doc:ver", false);
     expect(ctrl.saveLocal("draft v1", 1000, 1).saved).toBe(true);
+    expect(hasDraftVersionConflict(ctrl.loadLocal(), 1)).toBe(false);
+    expect(hasDraftVersionConflict(ctrl.loadLocal(), 2)).toBe(true);
 
     let submits = 0;
     const conflictRes = await ctrl.attemptSubmit(
@@ -99,5 +121,31 @@ describe("DraftController (T029)", () => {
     const safeCtrl = new DraftController(throwingStorage, "usr-alice", "synth_doc:q", false);
     expect(safeCtrl.saveLocal("x")).toEqual({ saved: false, reason: "storage_error" });
     expect(safeCtrl.loadLocal()).toBeNull();
+  });
+
+  it("persists large drafts via async IndexedDB backend even when sync localStorage hits QuotaExceededError and purges both on sensitive policy", async () => {
+    const quotaSync: DraftStorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {},
+    };
+    const idbLike = createAsyncMemoryStorage();
+    const ctrl = new DraftController(quotaSync, "usr-alice", "doc:large-1", false, idbLike);
+
+    const out = await ctrl.saveLocalAsync('{"title":"Big Doc","blocks":[]}', 5000, 3);
+    expect(out).toEqual({ saved: true, reason: "saved_local" });
+
+    const loaded = await ctrl.loadLocalAsync();
+    expect(loaded?.content).toBe('{"title":"Big Doc","blocks":[]}');
+    expect(loaded?.baseVersion).toBe(3);
+    expect(hasDraftVersionConflict(loaded, 3)).toBe(false);
+    expect(hasDraftVersionConflict(loaded, 4)).toBe(true);
+
+    ctrl.setSensitivePolicy(true);
+    await ctrl.clearLocalAsync();
+    expect(idbLike.dump()).toEqual({});
+    expect(await ctrl.loadLocalAsync()).toBeNull();
   });
 });

@@ -96,10 +96,6 @@ export interface QuickCreateTaskPayload {
   status?: TaskStatus;
 }
 
-export function uiText(locale: Locale, zh: string, en: string): string {
-  return locale.startsWith("zh") ? zh : en;
-}
-
 export function todayIsoLocal(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -114,12 +110,27 @@ export function isTaskOverdue(dueDate: string | null, status: TaskStatus, isCanc
   return iso < todayIsoLocal();
 }
 
-export function formatShortDueDate(dueDate: string | null, locale: Locale): string {
+export function formatShortDueDate(
+  dueDate: string | null,
+  locale: Locale,
+  t?: Translator,
+): string {
   if (!dueDate) return "";
   const iso = dueDate.slice(0, 10);
   const today = todayIsoLocal();
+  const relLabel = (key: string, offsetDays: number): string => {
+    if (t) {
+      const translated = t(key);
+      if (translated && translated !== key) return translated;
+    }
+    try {
+      return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(offsetDays, "day");
+    } catch {
+      return iso;
+    }
+  };
   if (iso === today) {
-    return uiText(locale, "今天", "Today");
+    return relLabel("tasks.ui.today", 0);
   }
   const [ty, tm, td] = today.split("-").map(Number);
   const [dy, dm, dd] = iso.split("-").map(Number);
@@ -127,16 +138,15 @@ export function formatShortDueDate(dueDate: string | null, locale: Locale): stri
     const tUtc = Date.UTC(ty, tm - 1, td);
     const dUtc = Date.UTC(dy, dm - 1, dd);
     const diffDays = Math.round((dUtc - tUtc) / 86_400_000);
-    if (diffDays === 1) return uiText(locale, "明天", "Tomorrow");
-    if (diffDays === -1) return uiText(locale, "昨天", "Yesterday");
+    if (diffDays === 1) return relLabel("tasks.ui.tomorrow", 1);
+    if (diffDays === -1) return relLabel("tasks.ui.yesterday", -1);
     if (dy === ty) {
-      if (locale.startsWith("zh")) {
-        return `${dm}月${dd}日`;
-      }
       try {
-        return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(
-          new Date(Date.UTC(dy, dm - 1, dd)),
-        );
+        return new Intl.DateTimeFormat(locale, {
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(Date.UTC(dy, dm - 1, dd)));
       } catch {
         return `${dm}/${dd}`;
       }

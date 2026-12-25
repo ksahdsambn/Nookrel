@@ -17,6 +17,7 @@ export interface FieldDef {
   is_required: boolean;
   is_unique: boolean;
   is_indexed: boolean;
+  is_readonly?: boolean;
   default_value?: unknown;
   config?: Record<string, unknown>;
 }
@@ -42,6 +43,24 @@ export interface RecordItem {
   created_at_ms?: number;
   updated_at_ms?: number;
 }
+
+export interface LeaseSnapshot {
+  resource_key: string;
+  holder_uid: string;
+  holder_kind: string;
+  expires_at_ms: number;
+}
+
+export interface TableLeasesView {
+  table_uid: string;
+  schema_version: number;
+  schema_lease: LeaseSnapshot | null;
+  record_leases: LeaseSnapshot[];
+}
+
+export type GridFieldDef = FieldDef;
+export type GridRecordItem = RecordItem;
+export type GridLeaseSnapshot = LeaseSnapshot;
 
 // --- T068 Record Detail & Task Linkage ---
 

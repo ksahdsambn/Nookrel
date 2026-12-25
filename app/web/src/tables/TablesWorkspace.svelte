@@ -9,15 +9,9 @@
   import Popover from "../ui/Popover.svelte";
   import SlideDrawer from "../ui/SlideDrawer.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
-  import BatchUpdateModal from "./BatchUpdateModal.svelte";
-  import CalendarView from "./CalendarView.svelte";
   import FilterSortGroupBar from "./FilterSortGroupBar.svelte";
-  import FormulaEditorModal from "./FormulaEditorModal.svelte";
-  import FormView from "./FormView.svelte";
-  import GalleryView from "./GalleryView.svelte";
-  import KanbanView from "./KanbanView.svelte";
-  import RecordDetailDrawer from "./RecordDetailDrawer.svelte";
   import SavedViewsBar from "./SavedViewsBar.svelte";
+  import { TableLeaseController } from "./tableLease.svelte";
   import {
     formatComputedTimestamp,
     formatDerivedCellValue,
@@ -30,7 +24,6 @@
     isRedactedCell,
   } from "./derivedFormat";
   import type {
-    ComputedCellMeta,
     CreateRelationResponse,
     DerivedFieldKind,
     FieldAggregateSummary,
@@ -39,6 +32,7 @@
     FormSubmissionReceipt,
     GroupLevelSpec,
     RecordGroupBucket,
+    RecordItem,
     RecordItem as SharedRecordItem,
     RecordQueryResult,
     RelationCardinality,
@@ -174,35 +168,12 @@
     fields: FieldDef[];
   }
 
-  interface RecordItem {
-    record_uid: string;
-    table_uid: string;
-    version: number;
-    position: number;
-    values: Record<string, unknown>;
-    computed_meta?: Record<string, ComputedCellMeta>;
-  }
-
   interface RecordPage {
     table_uid: string;
     schema_version: number;
     records: RecordItem[];
     next_cursor: string | null;
     has_more: boolean;
-  }
-
-  interface LeaseSnapshot {
-    resource_key: string;
-    holder_uid: string;
-    holder_kind: string;
-    expires_at_ms: number;
-  }
-
-  interface TableLeasesView {
-    table_uid: string;
-    schema_version: number;
-    schema_lease: LeaseSnapshot | null;
-    record_leases: LeaseSnapshot[];
   }
 
   let {
@@ -214,6 +185,7 @@
     isProjectAdmin = false,
     initialTableUid = null,
     initialRecordUid = null,
+    initialWorkbookUid = null,
     returnPath = null,
     returnKind = null,
     onNavigate,
@@ -228,6 +200,7 @@
     isProjectAdmin?: boolean;
     initialTableUid?: string | null;
     initialRecordUid?: string | null;
+    initialWorkbookUid?: string | null;
     returnPath?: string | null;
     returnKind?: "task" | "other" | null;
     onNavigate?: (path: string) => void;
@@ -235,7 +208,7 @@
     onOpenTask?: (taskUid: string) => void;
   } = $props();
 
-  let featCatalog = $state<MessageCatalog>({});
+  let featCatalog = $state.raw<MessageCatalog>({});
   const ft = (id: string, params?: MessageParams): string =>
     formatFeatureMessage(locale, featCatalog, t, id, params);
 
@@ -260,6 +233,13 @@
   let newWorkbookName = $state("");
   let activeWorkbookUid = $state<string | null>(null);
   let WorkbookEditorComp = $state<null | typeof import("../workbooks/WorkbookEditor.svelte").default>(null);
+  let KanbanViewComp = $state<Component<any> | null>(null);
+  let CalendarViewComp = $state<Component<any> | null>(null);
+  let GalleryViewComp = $state<Component<any> | null>(null);
+  let FormViewComp = $state<Component<any> | null>(null);
+  let FormulaEditorModalComp = $state<Component<any> | null>(null);
+  let BatchUpdateModalComp = $state<Component<any> | null>(null);
+  let RecordDetailDrawerComp = $state<Component<any> | null>(null);
   let aiBlueprintOpen = $state(false);
   let AiBlueprintComp = $state<Component<any> | null>(null);
   let sampleDrawerOpen = $state(false);
@@ -379,7 +359,7 @@
       errorMsg = e instanceof Error ? e.message : String(e);
     }
   }
-  let records = $state<RecordItem[]>([]);
+  let records = $state.raw<RecordItem[]>([]);
   let nextCursor = $state<string | null>(null);
   let hasMore = $state(false);
   let loading = $state(true);
@@ -986,10 +966,34 @@
     return agg.sum !== null && agg.sum !== undefined;
   }
 
-  // T068 Record Detail Drawer & deep-link state
+  // T068 Record Detail Drawer & deep-link state (syncs tables, records, and workbooks)
   let detailTableUid = $state<string | null>(null);
   let detailRecordUid = $state<string | null>(null);
   let lastSyncedDeepLinkKey = $state<string>("");
+  let lastSyncedInitialTableUid = $state<string | null>(null);
+  let lastSyncedInitialWorkbookUid = $state<string | null>(null);
+
+  $effect(() => {
+    const wbUid = initialWorkbookUid;
+    if (wbUid === lastSyncedInitialWorkbookUid) return;
+    lastSyncedInitialWorkbookUid = wbUid;
+    if (wbUid) {
+      if (activeWorkbookUid !== wbUid) {
+        void openWorkbook(wbUid, false);
+      }
+    } else if (activeWorkbookUid !== null) {
+      activeWorkbookUid = null;
+    }
+  });
+
+  $effect(() => {
+    const tuid = initialTableUid;
+    if (tuid === lastSyncedInitialTableUid) return;
+    lastSyncedInitialTableUid = tuid;
+    if (tuid && !initialWorkbookUid && !loading && activeTable?.table_uid !== tuid && tables.some((x) => x.table_uid === tuid)) {
+      void openTable(tuid, false);
+    }
+  });
 
   $effect(() => {
     const tuid = initialTableUid;
@@ -1001,11 +1005,48 @@
       detailTableUid = tuid;
       detailRecordUid = ruid;
       if (!loading && activeTable?.table_uid !== tuid && tables.some((x) => x.table_uid === tuid)) {
-        void openTable(tuid);
+        void openTable(tuid, false);
       }
     } else {
       detailRecordUid = null;
       detailTableUid = null;
+    }
+  });
+
+  // Dynamic code-splitting loaders for secondary views & heavy modals/drawers
+  $effect(() => {
+    if (recordsViewMode === "kanban" && !KanbanViewComp) {
+      void import("./KanbanView.svelte").then((m) => {
+        KanbanViewComp = m.default;
+      });
+    } else if (recordsViewMode === "calendar" && !CalendarViewComp) {
+      void import("./CalendarView.svelte").then((m) => {
+        CalendarViewComp = m.default;
+      });
+    } else if (recordsViewMode === "gallery" && !GalleryViewComp) {
+      void import("./GalleryView.svelte").then((m) => {
+        GalleryViewComp = m.default;
+      });
+    } else if (recordsViewMode === "form" && !FormViewComp) {
+      void import("./FormView.svelte").then((m) => {
+        FormViewComp = m.default;
+      });
+    }
+  });
+
+  $effect(() => {
+    if (batchModalOpen && !BatchUpdateModalComp) {
+      void import("./BatchUpdateModal.svelte").then((m) => {
+        BatchUpdateModalComp = m.default;
+      });
+    }
+  });
+
+  $effect(() => {
+    if (detailRecordUid && !RecordDetailDrawerComp) {
+      void import("./RecordDetailDrawer.svelte").then((m) => {
+        RecordDetailDrawerComp = m.default;
+      });
     }
   });
 
@@ -1024,9 +1065,11 @@
     detailRecordUid = null;
     detailTableUid = null;
     lastSyncedDeepLinkKey = "";
-    if (initialRecordUid) {
-      onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/tables`);
-    }
+    onNavigate?.(
+      activeTable
+        ? `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}`
+        : `/projects/${encodeURIComponent(projectUid)}/tables`,
+    );
   }
 
   function handleDetailRecordUpdated(updated: SharedRecordItem): void {
@@ -1144,6 +1187,14 @@
       : null,
   );
 
+  $effect(() => {
+    if (formulaEditorField && !FormulaEditorModalComp) {
+      void import("./FormulaEditorModal.svelte").then((m) => {
+        FormulaEditorModalComp = m.default;
+      });
+    }
+  });
+
   // Option manager state (status / single_select / multi_select)
   let managingOptionsFieldUid = $state<string | null>(null);
   let newOptionLabel = $state("");
@@ -1171,10 +1222,14 @@
   let pendingDeleteField = $state<FieldDeletePreview | null>(null);
   let deleteReplacementFieldUid = $state("");
 
-  // Create / edit record state & leases
+  // Create / edit record state & modular lease controller (heartbeat + waiting poll)
+  const leaseCtrl = new TableLeaseController({
+    getProjectUid: () => projectUid,
+    getUserUid: () => userUid,
+  });
   let creatingRecord = $state(false);
-  let editingRecordUid = $state<string | null>(null);
-  let editingRecordLeaseToken = $state<string | null>(null);
+  const editingRecordUid = $derived(leaseCtrl.editingRecordUid);
+  const editingRecordLeaseToken = $derived(leaseCtrl.editingRecordLeaseToken);
   let editingRedactedFields = $state<Record<string, boolean>>({});
   let recordDraft = $state<Record<string, string>>({});
   let recordCurrencyDraft = $state<Record<string, string>>({});
@@ -1188,12 +1243,16 @@
     activeTable ? activeTable.fields.filter((f) => f.field_type === "currency") : [],
   );
 
-  // Schema & record leases view
-  let schemaLeaseToken = $state<string | null>(null);
-  let schemaLeaseTableUid = $state<string | null>(null);
-  let schemaLeaseSnapshot = $state<LeaseSnapshot | null>(null);
-  let recordLeasesByUid = $state<Record<string, LeaseSnapshot>>({});
+  // Schema & record leases view (delegated to TableLeaseController)
+  const schemaLeaseToken = $derived(leaseCtrl.schemaLeaseToken);
+  const schemaLeaseTableUid = $derived(leaseCtrl.schemaLeaseTableUid);
+  const schemaLeaseSnapshot = $derived(leaseCtrl.schemaLeaseSnapshot);
+  const recordLeasesByUid = $derived(leaseCtrl.recordLeasesByUid);
   let takeoverReason = $state("");
+
+  $effect(() => {
+    leaseCtrl.setActiveTable(activeTable?.table_uid ?? null);
+  });
 
   function formatErr(err: unknown): string {
     if (err && typeof err === "object" && "message_id" in err) {
@@ -1214,66 +1273,11 @@
   }
 
   async function refreshLeases(tableUid: string): Promise<void> {
-    try {
-      const res = await apiRequest<{ leases: TableLeasesView }>(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}/leases`,
-      );
-      schemaLeaseSnapshot = res.leases.schema_lease;
-      const map: Record<string, LeaseSnapshot> = {};
-      const prefix = `table_record:${tableUid}:`;
-      for (const l of res.leases.record_leases) {
-        if (l.resource_key.startsWith(prefix)) {
-          map[l.resource_key.slice(prefix.length)] = l;
-        }
-      }
-      recordLeasesByUid = map;
-    } catch {
-      // non-fatal poll refresh
-    }
+    await leaseCtrl.refreshLeases(tableUid);
   }
 
   async function releaseActiveLeasesQuiet(keepalive = false): Promise<void> {
-    if (editingRecordUid && editingRecordLeaseToken && activeTable) {
-      const url = `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(editingRecordUid)}/lease/release`;
-      const tok = editingRecordLeaseToken;
-      editingRecordLeaseToken = null;
-      if (keepalive) {
-        const csrf = getCsrfToken();
-        const hdrs: Record<string, string> = { "content-type": "application/json" };
-        if (csrf) hdrs["x-csrf-token"] = csrf;
-        await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({ lease_token: tok }),
-          keepalive: true,
-        }).catch(() => {});
-      } else {
-        await apiRequest(url, { method: "POST", csrf: true, body: { lease_token: tok } }).catch(
-          () => {},
-        );
-      }
-    }
-    if (schemaLeaseToken && schemaLeaseTableUid) {
-      const url = `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(schemaLeaseTableUid)}/schema-lease/release`;
-      const tok = schemaLeaseToken;
-      schemaLeaseToken = null;
-      schemaLeaseTableUid = null;
-      if (keepalive) {
-        const csrf = getCsrfToken();
-        const hdrs: Record<string, string> = { "content-type": "application/json" };
-        if (csrf) hdrs["x-csrf-token"] = csrf;
-        await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({ lease_token: tok }),
-          keepalive: true,
-        }).catch(() => {});
-      } else {
-        await apiRequest(url, { method: "POST", csrf: true, body: { lease_token: tok } }).catch(
-          () => {},
-        );
-      }
-    }
+    await leaseCtrl.releaseAllQuiet(keepalive);
   }
 
   function isCurrencyValue(val: unknown): val is CurrencyValue {
@@ -1547,12 +1551,29 @@
     }
   }
 
-  async function openWorkbook(wbUid: string): Promise<void> {
+  async function openWorkbook(wbUid: string, emitNavigate = true): Promise<void> {
     activeWorkbookUid = wbUid;
+    lastSyncedInitialWorkbookUid = wbUid;
+    if (emitNavigate) {
+      onNavigate?.(
+        `/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(wbUid)}`,
+      );
+    }
     if (!WorkbookEditorComp) {
       const mod = await import("../workbooks/WorkbookEditor.svelte");
       WorkbookEditorComp = mod.default;
     }
+  }
+
+  function closeWorkbook(): void {
+    activeWorkbookUid = null;
+    lastSyncedInitialWorkbookUid = null;
+    void loadWorkbooks();
+    onNavigate?.(
+      activeTable
+        ? `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}`
+        : `/projects/${encodeURIComponent(projectUid)}/tables`,
+    );
   }
 
   async function handleCreateWorkbook(e: Event): Promise<void> {
@@ -1572,7 +1593,7 @@
       );
       newWorkbookName = "";
       await loadWorkbooks();
-      await openWorkbook(res.workbook.workbook_uid);
+      await openWorkbook(res.workbook.workbook_uid, true);
     } catch (err) {
       const ae = err as ApiError;
       errorMsg = ae?.message ?? String(err);
@@ -1581,7 +1602,7 @@
     }
   }
 
-  async function loadTables(selectUid?: string): Promise<void> {
+  async function loadTables(selectUid?: string, emitNavigate = false): Promise<void> {
     loading = true;
     errorMsg = null;
     try {
@@ -1595,7 +1616,7 @@
           ? activeTable.table_uid
           : tables[0]?.table_uid);
       if (targetUid) {
-        await openTable(targetUid);
+        await openTable(targetUid, emitNavigate);
       } else {
         activeTable = null;
         gridLayout = null;
@@ -1677,10 +1698,23 @@
     }, 250);
   }
 
-  async function openTable(tableUid: string): Promise<void> {
+  async function openTable(tableUid: string, emitNavigate = false): Promise<void> {
     errorMsg = null;
     const sameTableRefresh = Boolean(activeTable && activeTable.table_uid === tableUid);
     const switchedTable = Boolean(activeTable && activeTable.table_uid !== tableUid);
+    if (emitNavigate && !activeWorkbookUid) {
+      lastSyncedInitialTableUid = tableUid;
+      if (switchedTable && detailRecordUid) {
+        detailRecordUid = null;
+        detailTableUid = null;
+        lastSyncedDeepLinkKey = "";
+      }
+      if (!detailRecordUid) {
+        onNavigate?.(
+          `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(tableUid)}`,
+        );
+      }
+    }
     if (switchedTable) {
       await flushGridLayoutSave(false);
       await releaseActiveLeasesQuiet(false);
@@ -1733,8 +1767,7 @@
         applySavedViewConfig(defaultView);
       }
       creatingRecord = false;
-      editingRecordUid = null;
-      editingRecordLeaseToken = null;
+      leaseCtrl.clearEditingRecordState();
       renamingFieldUid = null;
       if (switchedTable) {
         relationFormOpen = false;
@@ -1789,13 +1822,7 @@
     errorMsg = null;
     infoMsg = null;
     try {
-      const res = await apiRequest<{ lease: { lease_token: string } }>(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease`,
-        { method: "POST", csrf: true, body: {} },
-      );
-      schemaLeaseToken = res.lease.lease_token;
-      schemaLeaseTableUid = activeTable.table_uid;
-      await refreshLeases(activeTable.table_uid);
+      await leaseCtrl.acquireSchemaLease(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
       await refreshLeases(activeTable.table_uid);
@@ -1809,13 +1836,7 @@
     busy = true;
     errorMsg = null;
     try {
-      await apiRequest(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease/release`,
-        { method: "POST", csrf: true, body: { lease_token: schemaLeaseToken } },
-      );
-      schemaLeaseToken = null;
-      schemaLeaseTableUid = null;
-      await refreshLeases(activeTable.table_uid);
+      await leaseCtrl.releaseSchemaLease(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -1834,15 +1855,9 @@
     errorMsg = null;
     infoMsg = null;
     try {
-      const res = await apiRequest<{ lease: { lease_token: string } }>(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/schema-lease/takeover`,
-        { method: "POST", csrf: true, body: { reason } },
-      );
-      schemaLeaseToken = res.lease.lease_token;
-      schemaLeaseTableUid = activeTable.table_uid;
+      await leaseCtrl.takeoverSchemaLease(activeTable.table_uid, reason);
       takeoverReason = "";
       infoMsg = ft("tables.lease.takeover_success");
-      await refreshLeases(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -1860,12 +1875,8 @@
     busy = true;
     errorMsg = null;
     try {
-      await apiRequest(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(recordUid)}/lease/takeover`,
-        { method: "POST", csrf: true, body: { reason } },
-      );
+      await leaseCtrl.takeoverRecordLease(activeTable.table_uid, recordUid, reason);
       takeoverReason = "";
-      await refreshLeases(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -2217,7 +2228,7 @@
         },
       );
       newTableName = "";
-      await loadTables(res.table.table_uid);
+      await loadTables(res.table.table_uid, true);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -2241,7 +2252,7 @@
         },
       );
       infoMsg = ft("tables.duplicated_notice");
-      await loadTables(res.table.table_uid);
+      await loadTables(res.table.table_uid, true);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -3130,35 +3141,21 @@
     recordBoolDraft = boolDraft;
     recordMultiDraft = multiDraft;
     editingRedactedFields = {};
-    editingRecordUid = null;
-    editingRecordLeaseToken = null;
+    leaseCtrl.clearEditingRecordState();
     creatingRecord = true;
   }
 
   async function releaseActiveRecordLease(): Promise<void> {
-    if (!activeTable || !editingRecordUid || !editingRecordLeaseToken) return;
-    const tok = editingRecordLeaseToken;
-    const ruid = editingRecordUid;
-    editingRecordLeaseToken = null;
-    await apiRequest(
-      `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(ruid)}/lease/release`,
-      { method: "POST", csrf: true, body: { lease_token: tok } },
-    ).catch(() => {});
+    await leaseCtrl.releaseRecordLease();
   }
 
   async function startEditRecord(rec: RecordItem): Promise<void> {
     if (!activeTable || !canWrite) return;
     errorMsg = null;
-    if (editingRecordUid && editingRecordUid !== rec.record_uid && editingRecordLeaseToken) {
-      await releaseActiveRecordLease();
-    }
     busy = true;
     try {
-      const [leaseRes] = await Promise.all([
-        apiRequest<{ lease: { lease_token: string } }>(
-          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(rec.record_uid)}/lease`,
-          { method: "POST", csrf: true, body: {} },
-        ),
+      await Promise.all([
+        leaseCtrl.acquireRecordLease(activeTable.table_uid, rec.record_uid),
         refreshReferenceCandidates(activeTable),
       ]);
       const draft: Record<string, string> = {};
@@ -3212,8 +3209,6 @@
       recordMultiDraft = multiDraft;
       editingRedactedFields = redactedMap;
       creatingRecord = false;
-      editingRecordUid = rec.record_uid;
-      editingRecordLeaseToken = leaseRes.lease.lease_token;
       await refreshLeases(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
@@ -3225,8 +3220,8 @@
 
   async function cancelRecordEditor(): Promise<void> {
     await releaseActiveRecordLease();
+    leaseCtrl.clearEditingRecordState();
     creatingRecord = false;
-    editingRecordUid = null;
     editingRedactedFields = {};
     if (activeTable) await refreshLeases(activeTable.table_uid);
   }
@@ -3292,6 +3287,7 @@
           }
         }
       }
+      const wasCreating = creatingRecord;
       if (creatingRecord) {
         await apiRequest(
           `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records`,
@@ -3322,12 +3318,24 @@
         await releaseActiveRecordLease();
       }
       creatingRecord = false;
-      editingRecordUid = null;
+      leaseCtrl.clearEditingRecordState();
+      editingRedactedFields = {};
+      if (wasCreating) {
+        const nextCount = activeTable.record_count + 1;
+        activeTable = { ...activeTable, record_count: nextCount };
+        tables = tables.map((tItem) =>
+          tItem.table_uid === activeTable!.table_uid
+            ? { ...tItem, record_count: nextCount }
+            : tItem,
+        );
+      }
+      const limit = Math.min(200, Math.max(50, records.length + (wasCreating ? 1 : 0)));
+      await loadActiveRecords(activeTable.table_uid, null, false, limit);
+      void refreshCurrencyAggregates(activeTable);
+      void refreshLeases(activeTable.table_uid);
       kanbanRefreshSeq += 1;
       calendarRefreshSeq += 1;
       galleryRefreshSeq += 1;
-      await openTable(activeTable.table_uid);
-      await loadTables(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -3354,14 +3362,25 @@
         },
       );
       if (editingRecordUid === recordUid) {
-        editingRecordUid = null;
-        editingRecordLeaseToken = null;
+        leaseCtrl.clearEditingRecordState();
       }
+      records = records.filter((r) => r.record_uid !== recordUid);
+      const nextCount = Math.max(0, activeTable.record_count - 1);
+      activeTable = { ...activeTable, record_count: nextCount };
+      tables = tables.map((tItem) =>
+        tItem.table_uid === activeTable!.table_uid
+          ? { ...tItem, record_count: nextCount }
+          : tItem,
+      );
+      if (hasActiveQuery()) {
+        const limit = Math.min(200, Math.max(50, records.length));
+        await loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+      void refreshCurrencyAggregates(activeTable);
+      void refreshLeases(activeTable.table_uid);
       kanbanRefreshSeq += 1;
       calendarRefreshSeq += 1;
       galleryRefreshSeq += 1;
-      await openTable(activeTable.table_uid);
-      await loadTables(activeTable.table_uid);
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -3531,8 +3550,12 @@
   });
 
   onMount(() => {
-    void loadTables(initialTableUid ?? undefined);
+    lastSyncedInitialTableUid = initialTableUid;
+    void loadTables(initialTableUid ?? undefined, false);
     void loadWorkbooks();
+    if (initialWorkbookUid) {
+      void openWorkbook(initialWorkbookUid, false);
+    }
     const onPageHide = () => {
       void flushGridLayoutSave(true);
       void releaseActiveLeasesQuiet(true);
@@ -3542,6 +3565,7 @@
       window.removeEventListener("pagehide", onPageHide);
       void flushGridLayoutSave(true);
       void releaseActiveLeasesQuiet(false);
+      leaseCtrl.dispose();
     };
   });
 </script>
@@ -3600,10 +3624,12 @@
       {locale}
       {projectUid}
       workbookUid={activeWorkbookUid}
+      currentUserUid={userUid}
       {canWrite}
-      onBack={() => {
-        activeWorkbookUid = null;
+      onBack={closeWorkbook}
+      onSwitchWorkbook={(nextWbUid: string) => {
         void loadWorkbooks();
+        void openWorkbook(nextWbUid, true);
       }}
     />
   {:else}
@@ -3655,7 +3681,7 @@
               class="nk-tbl-sheet-tab liquid-glass-chip"
               class:is-active={activeTable?.table_uid === item.table_uid}
               data-testid={`table-tab-${item.table_uid}`}
-              onclick={() => void openTable(item.table_uid)}
+              onclick={() => void openTable(item.table_uid, true)}
             >
               <Icon name="table" size={14} />
               <span class="nk-tbl-sheet-tab-name">{item.name}</span>
@@ -3671,7 +3697,7 @@
                 type="button"
                 class="nk-tbl-sheet-tab nk-tbl-sheet-tab--wb liquid-glass-chip"
                 data-testid={`workbook-tab-${wb.workbook_uid}`}
-                onclick={() => void openWorkbook(wb.workbook_uid)}
+                onclick={() => void openWorkbook(wb.workbook_uid, true)}
               >
                 <Icon name="grid" size={14} />
                 <span class="nk-tbl-sheet-tab-name">{wb.name}</span>
@@ -4183,7 +4209,7 @@
           {projectUid}
           onClose={() => (aiBlueprintOpen = false)}
           onCommitted={(createdUids: string[]) => {
-            void loadTables(createdUids[0]);
+            void loadTables(createdUids[0], true);
           }}
         />
       {:else}
@@ -4354,61 +4380,77 @@
 
       {#if recordsViewMode === "kanban"}
         <div class="nk-tbl-view-pad">
-          <KanbanView
-            {ft}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            viewUid={activeSavedView?.view_type === "kanban" ? activeSavedView.view_uid : null}
-            fields={activeTable.fields}
-            {activeFilter}
-            groupByFieldUid={activeKanbanGroupByFieldUid || activeSavedView?.config?.kanban?.group_by_field_uid || null}
-            refreshVersion={kanbanRefreshSeq}
-            onGroupByChange={handleKanbanGroupByChange}
-            onRecordMoved={handleKanbanRecordMoved}
-            onOpenRecordDetail={openRecordDetail}
-          />
+          {#if KanbanViewComp}
+            <KanbanViewComp
+              {ft}
+              {projectUid}
+              tableUid={activeTable.table_uid}
+              viewUid={activeSavedView?.view_type === "kanban" ? activeSavedView.view_uid : null}
+              fields={activeTable.fields}
+              {activeFilter}
+              groupByFieldUid={activeKanbanGroupByFieldUid || activeSavedView?.config?.kanban?.group_by_field_uid || null}
+              refreshVersion={kanbanRefreshSeq}
+              onGroupByChange={handleKanbanGroupByChange}
+              onRecordMoved={handleKanbanRecordMoved}
+              onOpenRecordDetail={openRecordDetail}
+            />
+          {:else}
+            <ViewStateBanner {t} state="loading" />
+          {/if}
         </div>
       {:else if recordsViewMode === "calendar"}
         <div class="nk-tbl-view-pad">
-          <CalendarView
-            {ft}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            viewUid={activeSavedView?.view_type === "calendar" ? activeSavedView.view_uid : null}
-            fields={activeTable.fields}
-            {activeFilter}
-            startFieldUid={activeCalendarStartFieldUid || null}
-            endFieldUid={activeCalendarEndFieldUid || null}
-            defaultMode={activeCalendarMode}
-            refreshVersion={calendarRefreshSeq}
-            onConfigChange={handleCalendarConfigChange}
-            onRecordRescheduled={handleCalendarRecordRescheduled}
-            onOpenRecordDetail={openRecordDetail}
-          />
+          {#if CalendarViewComp}
+            <CalendarViewComp
+              {ft}
+              {projectUid}
+              tableUid={activeTable.table_uid}
+              viewUid={activeSavedView?.view_type === "calendar" ? activeSavedView.view_uid : null}
+              fields={activeTable.fields}
+              {activeFilter}
+              startFieldUid={activeCalendarStartFieldUid || null}
+              endFieldUid={activeCalendarEndFieldUid || null}
+              defaultMode={activeCalendarMode}
+              refreshVersion={calendarRefreshSeq}
+              onConfigChange={handleCalendarConfigChange}
+              onRecordRescheduled={handleCalendarRecordRescheduled}
+              onOpenRecordDetail={openRecordDetail}
+            />
+          {:else}
+            <ViewStateBanner {t} state="loading" />
+          {/if}
         </div>
       {:else if recordsViewMode === "gallery"}
         <div class="nk-tbl-view-pad">
-          <GalleryView
-            {ft}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            viewUid={activeSavedView?.view_type === "gallery" ? activeSavedView.view_uid : null}
-            fields={activeTable.fields}
-            refreshVersion={galleryRefreshSeq}
-            onOpenRecordDetail={openRecordDetail}
-          />
+          {#if GalleryViewComp}
+            <GalleryViewComp
+              {ft}
+              {projectUid}
+              tableUid={activeTable.table_uid}
+              viewUid={activeSavedView?.view_type === "gallery" ? activeSavedView.view_uid : null}
+              fields={activeTable.fields}
+              refreshVersion={galleryRefreshSeq}
+              onOpenRecordDetail={openRecordDetail}
+            />
+          {:else}
+            <ViewStateBanner {t} state="loading" />
+          {/if}
         </div>
       {:else if recordsViewMode === "form" && activeSavedView && activeSavedView.view_type === "form"}
         <div class="nk-tbl-view-pad">
-          <FormView
-            {ft}
-            {projectUid}
-            tableUid={activeTable.table_uid}
-            viewUid={activeSavedView.view_uid}
-            fields={activeTable.fields}
-            onOpenRecordDetail={openRecordDetail}
-            onSubmitted={handleFormSubmitted}
-          />
+          {#if FormViewComp}
+            <FormViewComp
+              {ft}
+              {projectUid}
+              tableUid={activeTable.table_uid}
+              viewUid={activeSavedView.view_uid}
+              fields={activeTable.fields}
+              onOpenRecordDetail={openRecordDetail}
+              onSubmitted={handleFormSubmitted}
+            />
+          {:else}
+            <ViewStateBanner {t} state="loading" />
+          {/if}
         </div>
       {:else if recordsViewMode === "grid"}
         <VirtualTableGrid
@@ -5513,8 +5555,8 @@
     </SlideDrawer>
   {/if}
 
-  {#if activeTable && canWrite && formulaEditorField}
-    <FormulaEditorModal
+  {#if activeTable && canWrite && formulaEditorField && FormulaEditorModalComp}
+    <FormulaEditorModalComp
       open={true}
       {ft}
       {locale}
@@ -5527,8 +5569,8 @@
     />
   {/if}
 
-  {#if activeTable && canWrite}
-    <BatchUpdateModal
+  {#if activeTable && canWrite && batchModalOpen && BatchUpdateModalComp}
+    <BatchUpdateModalComp
       {ft}
       open={batchModalOpen}
       {projectUid}
@@ -5544,8 +5586,8 @@
     />
   {/if}
 
-  {#if detailRecordUid}
-    <RecordDetailDrawer
+  {#if detailRecordUid && RecordDetailDrawerComp}
+    <RecordDetailDrawerComp
       {ft}
       {locale}
       {projectUid}

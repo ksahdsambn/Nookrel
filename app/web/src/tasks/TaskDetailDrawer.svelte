@@ -7,7 +7,6 @@
   import SlideDrawer from "../ui/SlideDrawer.svelte";
   import {
     isTaskOverdue,
-    uiText,
     type AssignableSubject,
     type MilestoneItem,
     type TaskItem,
@@ -32,7 +31,7 @@
 
   let {
     t,
-    locale = "zh-CN",
+    locale: _locale = "zh-CN",
     projectUid,
     task,
     allTasks = [],
@@ -351,7 +350,7 @@
 
 <SlideDrawer
   open={drawerOpen}
-  title={uiText(locale, "任务详情", "Task details")}
+  title={t("tasks.ui.detail_title")}
   subtitle={parentTask() ? `${t("task.item.parent")}: ${parentTask()?.title}` : ""}
   width="34rem"
   testid="task-detail-panel"
@@ -371,7 +370,7 @@
       {#if canWrite}
         <ActionMenu
           items={menuItems}
-          label={uiText(locale, "更多任务操作", "More task actions")}
+          label={t("tasks.ui.more_task_actions")}
           compact
           testid="task-detail-more-btn"
           menuTestid="task-detail-more-menu"
@@ -487,7 +486,7 @@
               <button
                 type="button"
                 class="nk-icon-btn nk-icon-btn--sm"
-                aria-label={uiText(locale, "关闭", "Close")}
+                aria-label={t("tasks.ui.close")}
                 onclick={() => (showBlockForm = false)}
               >
                 <Icon name="close" size={14} />
@@ -517,7 +516,7 @@
                 class="nk-btn-ghost"
                 onclick={() => (showBlockForm = false)}
               >
-                {uiText(locale, "取消", "Cancel")}
+                {t("tasks.ui.cancel")}
               </button>
               <button
                 type="button"
@@ -618,7 +617,7 @@
             <label class="td-prop-cell">
               <span class="td-prop-label">
                 <Icon name="check-circle" size={13} />
-                {uiText(locale, "状态", "Status")}
+                {t("tasks.ui.status")}
               </span>
               <select
                 class="td-prop-control"
@@ -646,7 +645,7 @@
             onclick={() => (showMoreProps = !showMoreProps)}
           >
             <Icon name={showMoreProps ? "chevron-down" : "chevron-right"} size={14} />
-            <span>{uiText(locale, "更多属性", "More details")}</span>
+            <span>{t("tasks.ui.more_details")}</span>
             {#if extraPropsCount > 0}
               <span class="nk-badge nk-badge--muted">{extraPropsCount}</span>
             {/if}
@@ -690,7 +689,7 @@
                   type="text"
                   class="nk-input"
                   disabled={!canWrite || busy}
-                  placeholder={uiText(locale, "用逗号分隔多个标签", "Comma-separated tags")}
+                  placeholder={t("tasks.ui.tags_placeholder")}
                   data-testid="edit-task-tags"
                   bind:value={editTagsInput}
                 />
@@ -748,7 +747,7 @@
                       data-testid="dep-select"
                       bind:value={selectedPredUid}
                     >
-                      <option value="">{uiText(locale, "选择前置任务…", "Select dependency…")}</option>
+                      <option value="">{t("tasks.ui.select_dependency")}</option>
                       {#each allTasks.filter((x) => x.task_uid !== task.task_uid && !task.predecessor_uids.includes(x.task_uid)) as cand (cand.task_uid)}
                         <option value={cand.task_uid}>{cand.title}</option>
                       {/each}
@@ -787,7 +786,7 @@
             class="td-desc-input"
             rows="4"
             disabled={!canWrite}
-            placeholder={uiText(locale, "添加任务说明或背景信息…", "Add description or notes…")}
+            placeholder={t("tasks.ui.description_placeholder")}
             data-testid="edit-task-desc"
             bind:value={editDesc}
           ></textarea>
@@ -795,7 +794,7 @@
 
         {#if canWrite && isDirty}
           <div class="td-save-bar">
-            <span class="nk-muted">{uiText(locale, "有未保存的更改", "Unsaved changes")}</span>
+            <span class="nk-muted">{t("tasks.ui.unsaved_changes")}</span>
             <button
               type="submit"
               class="nk-button nk-button-primary td-mini-btn"
@@ -856,7 +855,7 @@
               type="text"
               class="td-subtask-input"
               aria-label={t("task.item.subtask_add")}
-              placeholder={uiText(locale, "添加子任务，按 Enter 创建…", "Add subtask, press Enter…")}
+              placeholder={t("tasks.ui.add_subtask_placeholder")}
               data-testid="new-subtask-title"
               disabled={busy}
               bind:value={newSubtaskTitle}
@@ -868,7 +867,7 @@
                 disabled={busy}
                 data-testid="add-subtask-btn"
               >
-                {uiText(locale, "添加", "Add")}
+                {t("tasks.ui.add")}
               </button>
             {/if}
           </form>
@@ -879,9 +878,9 @@
       {#if loadingLinkedRecords || linkedRecords.length > 0}
         <hr class="td-divider" />
         <section class="td-section" data-testid="task-linked-records">
-          <h3 class="td-section-title">{uiText(locale, "关联数据记录", "Linked records")}</h3>
+          <h3 class="td-section-title">{t("tasks.ui.linked_records")}</h3>
           {#if loadingLinkedRecords}
-            <p class="nk-muted">{uiText(locale, "加载中…", "Loading…")}</p>
+            <p class="nk-muted">{t("tasks.ui.loading")}</p>
           {:else}
             <ul class="td-dep-list">
               {#each linkedRecords as link (link.link_uid)}

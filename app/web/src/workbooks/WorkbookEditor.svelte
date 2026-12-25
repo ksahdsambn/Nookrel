@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, type Component } from "svelte";
-  import { apiRequest, type ApiError } from "../api/client";
+  import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
   import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
@@ -8,6 +8,7 @@
   import { liquidGlass, spotlight } from "../ui/liquidGlass";
   import Popover from "../ui/Popover.svelte";
   import SlideDrawer from "../ui/SlideDrawer.svelte";
+  import type { CsvPreviewResult } from "./csvPreviewCore";
   import WorkbookChartsPanel, { type ChartEvaluated, type WorkbookImage } from "./WorkbookChartsPanel.svelte";
   import WorkbookPivotPanel, { type PivotEvaluated, type PivotValueField } from "./WorkbookPivotPanel.svelte";
 
@@ -94,13 +95,23 @@
     created_at_ms: number;
   }
 
+  interface ProjectMemberItem {
+    subject_uid: string;
+    subject_kind: string;
+    display_name?: string;
+    username?: string;
+    role: string;
+  }
+
   interface Props {
     t: Translator;
     locale?: Locale;
     projectUid: string;
     workbookUid: string;
+    currentUserUid?: string;
     canWrite?: boolean;
     onBack: () => void;
+    onSwitchWorkbook?: (workbookUid: string) => void;
   }
 
   let {
@@ -108,11 +119,17 @@
     locale = "zh-CN",
     projectUid,
     workbookUid,
+    currentUserUid = "",
     canWrite = true,
     onBack,
+    onSwitchWorkbook,
   }: Props = $props();
 
-  let featCatalog = $state<MessageCatalog>({});
+  let switchedWorkbookUid = $state<string | null>(null);
+  let lastPropWorkbookUid = "";
+  const currentWorkbookUid = $derived(switchedWorkbookUid ?? workbookUid);
+
+  let featCatalog = $state.raw<MessageCatalog>({});
   $effect(() => {
     const loc = locale;
     void loadFeatureCatalog("workbooks", loc).then((cat) => {
@@ -129,7 +146,7 @@
 
   let detail = $state<WorkbookDetail | null>(null);
   let activeSheetUid = $state("");
-  let cellsMap = $state<Record<string, StoredCell>>({});
+  let cellsMap = $state.raw<Record<string, StoredCell>>({});
   const sheetCellsCache = new Map<string, Record<string, StoredCell>>();
   let selectedRow = $state(0);
   let selectedCol = $state(0);
@@ -142,6 +159,8 @@
   let commentDraft = $state("");
   let formulaInput = $state("");
   let leaseToken = $state<string | null>(null);
+  let selfHolderUid = $state("");
+  const effectiveCurrentUserUid = $derived(currentUserUid || selfHolderUid);
   let leaseHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let lockedByOther = $state(false);
   let wasmVersion = $state<number | null>(null);
@@ -150,6 +169,17 @@
   let showVersions = $state(false);
   let aiWorkbookOpsOpen = $state(false);
   let AiWorkbookOpsComp = $state<Component<any> | null>(null);
+  let unmounted = false;
+  let mountedReady = false;
+  let bgJobPollSeq = 0;
+
+  let validationConfigOpen = $state(false);
+  let validationOptionsDraft = $state("");
+  let protectConfigOpen = $state(false);
+  let protectSelectedUids = $state<string[]>([]);
+  let protectExtraUidsDraft = $state("");
+  let protectReasonDraft = $state("");
+  let projectMembers = $state<ProjectMemberItem[]>([]);
 
   function toggleAiWorkbookOps(): void {
     aiWorkbookOpsOpen = !aiWorkbookOpsOpen;
@@ -195,14 +225,17 @@
   let rangeCommentDraft = $state("");
   let rangeComments = $state<Array<{ comment_uid: string; range_a1: string; body: string; stale: boolean }>>([]);
   let csvInput = $state("");
-  let csvPreview = $state<{
-    detected_encoding: string;
-    delimiter: string;
-    total_rows: number;
-    preview_rows: string[][];
-  } | null>(null);
+  let csvFileBytes = $state.raw<Uint8Array | null>(null);
+  let csvFileName = $state("");
+  let csvFileInputEl = $state<HTMLInputElement | null>(null);
+  let csvPreview = $state<CsvPreviewResult | null>(null);
   let csvWorker: Worker | null = null;
   let csvWorkerReqId = 1;
+  let csvWorkerBusy = false;
+  const pendingCsvWorker = new Map<
+    number,
+    { resolve: (v: CsvPreviewResult | null) => void; reject: (e: Error) => void }
+  >();
   let xlsxFileBase64 = $state("");
   let bgJob = $state<{
     job_id: string;
@@ -241,6 +274,14 @@
     });
   }
 
+  function rejectAllPendingWorker(err: Error): void {
+    const entries = [...pendingWorker.values()];
+    pendingWorker.clear();
+    for (const p of entries) {
+      p.reject(err);
+    }
+  }
+
   function startWorker(): void {
     worker = new Worker(new URL("./workbookCalc.worker.ts", import.meta.url), { type: "module" });
     (window as unknown as { __nkWorkbookWorkersActive?: number }).__nkWorkbookWorkersActive =
@@ -255,34 +296,47 @@
         p.reject(new Error(ev.data.error ?? "worker_error"));
       }
     };
+    worker.onerror = (ev: ErrorEvent) => {
+      const err = new Error(ev.message || "Workbook WASM worker error");
+      if (!unmounted) errorMsg = err.message;
+      rejectAllPendingWorker(err);
+    };
+    worker.onmessageerror = () => {
+      const err = new Error("Workbook WASM worker message error");
+      if (!unmounted) errorMsg = err.message;
+      rejectAllPendingWorker(err);
+    };
     void callWorker("init")
       .then((ver) => {
-        wasmVersion = Number(ver);
+        if (!unmounted) wasmVersion = Number(ver);
       })
       .catch((err) => {
-        errorMsg = err instanceof Error ? err.message : String(err);
+        if (!unmounted) errorMsg = err instanceof Error ? err.message : String(err);
       });
   }
 
   function stopWorker(): void {
+    rejectAllPendingWorker(new Error("Workbook WASM worker stopped"));
     if (worker) {
       worker.terminate();
       worker = null;
       const cur = (window as unknown as { __nkWorkbookWorkersActive?: number }).__nkWorkbookWorkersActive ?? 1;
       (window as unknown as { __nkWorkbookWorkersActive?: number }).__nkWorkbookWorkersActive = Math.max(0, cur - 1);
     }
-    pendingWorker.clear();
     cellsMap = {};
   }
 
-  async function loadWorkbook(): Promise<void> {
+  async function loadWorkbook(targetWbUid = currentWorkbookUid): Promise<void> {
     errorMsg = "";
     try {
       const res = await apiRequest<{
         workbook: WorkbookDetail;
         lease?: { holder_uid: string; is_self: boolean } | null;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}`);
+      }>(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}`);
       detail = res.workbook;
+      if (res.lease?.is_self && res.lease.holder_uid) {
+        selfHolderUid = res.lease.holder_uid;
+      }
       const urlSheet = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("sheet") : null;
       if (!activeSheetUid) {
         if (urlSheet && res.workbook.sheets.some((s) => s.sheet_uid === urlSheet)) {
@@ -297,7 +351,7 @@
       renameDraft = curSheet?.name ?? "";
       lockedByOther = Boolean(res.lease && !res.lease.is_self);
       sheetCellsCache.clear();
-      await loadChunks(activeSheetUid);
+      await loadChunks(activeSheetUid, targetWbUid);
     } catch (err) {
       const ae = err as ApiError;
       errorMsg = ae?.message ?? String(err);
@@ -328,7 +382,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; sheet: SheetSummary }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets`,
         { method: "POST", csrf: true, body: { lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -346,7 +400,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; sheet: SheetSummary }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${activeSheetUid}/duplicate`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${activeSheetUid}/duplicate`,
         { method: "POST", csrf: true, body: { lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -365,7 +419,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${activeSheetUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${activeSheetUid}`,
         { method: "PATCH", csrf: true, body: { name: renameDraft.trim(), lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -383,7 +437,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${activeSheetUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${activeSheetUid}`,
         { method: "PATCH", csrf: true, body: { tab_color: color || null, lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -401,7 +455,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${sheetUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${sheetUid}`,
         { method: "PATCH", csrf: true, body: { hidden: hide, lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -433,7 +487,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/reorder`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/reorder`,
         { method: "POST", csrf: true, body: { sheet_uids: copy, lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -457,7 +511,7 @@
           blocked_reason?: string | null;
           referencing_cells: Array<{ sheet_uid: string; sheet_name: string; address: string; formula: string }>;
         };
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${activeSheetUid}/delete-preview`);
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${activeSheetUid}/delete-preview`);
       deletePreview = res.preview;
     } catch (err) {
       errorMsg = (err as ApiError)?.message ?? String(err);
@@ -471,7 +525,7 @@
     try {
       const targetUid = deletePreview.sheet_uid;
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${targetUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${targetUid}`,
         { method: "DELETE", csrf: true, body: { lease_token: leaseToken } },
       );
       deletePreview = null;
@@ -486,9 +540,9 @@
     }
   }
 
-  async function fetchSheetCellsMap(sheetUid: string): Promise<Record<string, StoredCell>> {
+  async function fetchSheetCellsMap(sheetUid: string, targetWbUid = currentWorkbookUid): Promise<Record<string, StoredCell>> {
     const res = await apiRequest<{ chunks: WorkbookChunkDto[] }>(
-      `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/chunks?sheet_uid=${encodeURIComponent(sheetUid)}`,
+      `/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/chunks?sheet_uid=${encodeURIComponent(sheetUid)}`,
     );
     const merged: Record<string, StoredCell> = {};
     for (const ch of res.chunks) {
@@ -500,9 +554,9 @@
     return merged;
   }
 
-  async function loadChunks(sheetUid: string): Promise<void> {
+  async function loadChunks(sheetUid: string, targetWbUid = currentWorkbookUid): Promise<void> {
     if (!sheetUid) return;
-    cellsMap = await fetchSheetCellsMap(sheetUid);
+    cellsMap = await fetchSheetCellsMap(sheetUid, targetWbUid);
     syncFormulaBar(selectedRow, selectedCol);
   }
 
@@ -594,7 +648,7 @@
     try {
       const res = await apiRequest<{
         result: { workbook: WorkbookDetail; replaced_count: number };
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/ops`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/ops`, {
         method: "POST",
         csrf: true,
         body: { lease_token: leaseToken, ...opPayload },
@@ -618,7 +672,7 @@
     infoMsg = "";
     try {
       const res = await apiRequest<{ result: { workbook: WorkbookDetail } }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/${kind}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/${kind}`,
         { method: "POST", csrf: true, body: { lease_token: leaseToken } },
       );
       detail = res.result.workbook;
@@ -684,7 +738,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/sheets/${activeSheetUid}/meta`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/sheets/${activeSheetUid}/meta`,
         { method: "PUT", csrf: true, body: { lease_token: leaseToken, ...patch } },
       );
       detail = res.workbook;
@@ -703,7 +757,7 @@
     try {
       const existing = cellsMap[`${selectedRow},${selectedCol}`];
       const mergedStyle = { ...(existing?.style ?? {}), ...stylePatch };
-      await apiRequest(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/cells`, {
+      await apiRequest(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/cells`, {
         method: "POST",
         csrf: true,
         body: {
@@ -771,22 +825,110 @@
     await saveSheetMeta({ grid_meta: { conditional_formats: next } });
   }
 
-  async function handleAddListValidation(): Promise<void> {
-    const meta = activeSheetMeta();
-    const next = [
-      ...(meta.validations ?? []),
-      { id: `val-${Date.now()}`, range: currentRangeObj(), kind: "list", options: ["Active", "Paused"] },
-    ];
-    await saveSheetMeta({ grid_meta: { validations: next } });
+  function rangesOverlap(
+    a: { r1: number; c1: number; r2: number; c2: number },
+    b: { r1: number; c1: number; r2: number; c2: number },
+  ): boolean {
+    return a.r1 <= b.r2 && a.r2 >= b.r1 && a.c1 <= b.c2 && a.c2 >= b.c1;
   }
 
-  async function handleProtectCurrentRange(): Promise<void> {
+  async function loadProjectMembers(): Promise<void> {
+    try {
+      const res = await apiRequest<{ members: ProjectMemberItem[] }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/members`,
+      );
+      projectMembers = (res.members ?? []).filter((m) => !m.subject_kind || m.subject_kind === "user");
+    } catch {
+      projectMembers = [];
+    }
+  }
+
+  function openValidationConfig(): void {
+    const rng = currentRangeObj();
+    const existing = (activeSheetMeta().validations ?? []).find((v) => rangesOverlap(v.range, rng));
+    validationOptionsDraft = existing?.options?.length
+      ? existing.options.join(", ")
+      : ft("workbooks.fmt.validate_default_options");
+    validationConfigOpen = true;
+  }
+
+  async function handleSaveListValidation(e: Event): Promise<void> {
+    e.preventDefault();
+    const options = validationOptionsDraft
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (options.length === 0) return;
+    const rng = currentRangeObj();
     const meta = activeSheetMeta();
+    const kept = (meta.validations ?? []).filter((v) => !rangesOverlap(v.range, rng));
+    const next = [...kept, { id: `val-${Date.now()}`, range: rng, kind: "list", options }];
+    await saveSheetMeta({ grid_meta: { validations: next } });
+    validationConfigOpen = false;
+  }
+
+  async function handleClearListValidation(): Promise<void> {
+    const rng = currentRangeObj();
+    const meta = activeSheetMeta();
+    const next = (meta.validations ?? []).filter((v) => !rangesOverlap(v.range, rng));
+    await saveSheetMeta({ grid_meta: { validations: next } });
+    validationConfigOpen = false;
+  }
+
+  function openProtectRangeConfig(): void {
+    void loadProjectMembers();
+    const rng = currentRangeObj();
+    const existing = (activeSheetMeta().protected_ranges ?? []).find((pr) => rangesOverlap(pr.range, rng));
+    const selfUid = effectiveCurrentUserUid;
+    protectSelectedUids = Array.from(
+      new Set([...(selfUid ? [selfUid] : []), ...(existing?.allowed_user_uids ?? [])].filter(Boolean)),
+    );
+    protectExtraUidsDraft = "";
+    protectReasonDraft = existing?.reason || ft("workbooks.fmt.protect_reason_default");
+    protectConfigOpen = true;
+  }
+
+  function toggleProtectMemberUid(uid: string): void {
+    if (!uid || uid === effectiveCurrentUserUid) return;
+    if (protectSelectedUids.includes(uid)) {
+      protectSelectedUids = protectSelectedUids.filter((id) => id !== uid);
+    } else {
+      protectSelectedUids = [...protectSelectedUids, uid];
+    }
+  }
+
+  async function handleSaveProtectRange(e: Event): Promise<void> {
+    e.preventDefault();
+    const selfUid = effectiveCurrentUserUid;
+    const extraUids = protectExtraUidsDraft
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const allowedUids = Array.from(
+      new Set([...(selfUid ? [selfUid] : []), ...protectSelectedUids, ...extraUids].filter(Boolean)),
+    );
+    const rng = currentRangeObj();
+    const meta = activeSheetMeta();
+    const kept = (meta.protected_ranges ?? []).filter((pr) => !rangesOverlap(pr.range, rng));
     const next = [
-      ...(meta.protected_ranges ?? []),
-      { id: `pr-${Date.now()}`, range: currentRangeObj(), allowed_user_uids: ["locked-owner-only"], reason: "Locked range" },
+      ...kept,
+      {
+        id: `pr-${Date.now()}`,
+        range: rng,
+        allowed_user_uids: allowedUids,
+        reason: protectReasonDraft.trim() || ft("workbooks.fmt.protect_reason_default"),
+      },
     ];
     await saveSheetMeta({ grid_meta: { protected_ranges: next } });
+    protectConfigOpen = false;
+  }
+
+  async function handleClearProtectRange(): Promise<void> {
+    const rng = currentRangeObj();
+    const meta = activeSheetMeta();
+    const next = (meta.protected_ranges ?? []).filter((pr) => !rangesOverlap(pr.range, rng));
+    await saveSheetMeta({ grid_meta: { protected_ranges: next } });
+    protectConfigOpen = false;
   }
 
   async function handleAddComment(e: Event): Promise<void> {
@@ -825,15 +967,18 @@
     return null;
   }
 
-  async function acquireLease(): Promise<void> {
+  async function acquireLease(targetWbUid = currentWorkbookUid): Promise<void> {
     if (!canWrite) return;
     errorMsg = "";
     try {
-      const res = await apiRequest<{ lease: { lease_token: string } }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/lease`,
+      const res = await apiRequest<{ lease: { lease_token: string; holder_uid?: string } }>(
+        `/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/lease`,
         { method: "POST", csrf: true },
       );
       leaseToken = res.lease.lease_token;
+      if (res.lease.holder_uid) {
+        selfHolderUid = res.lease.holder_uid;
+      }
       lockedByOther = false;
     } catch (err) {
       const ae = err as ApiError;
@@ -844,18 +989,44 @@
     }
   }
 
-  async function releaseLease(): Promise<void> {
+  async function releaseLease(targetWbUid = currentWorkbookUid): Promise<void> {
     if (!leaseToken) return;
     const tok = leaseToken;
     leaseToken = null;
     try {
-      await apiRequest(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/lease`, {
+      await apiRequest(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/lease`, {
         method: "DELETE",
         csrf: true,
         body: { lease_token: tok },
       });
     } catch {
       // Best effort on unmount
+    }
+  }
+
+  function handlePageHide(): void {
+    if (!leaseToken) return;
+    const tok = leaseToken;
+    const targetWbUid = currentWorkbookUid;
+    leaseToken = null;
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    const csrf = getCsrfToken();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+    try {
+      void fetch(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(targetWbUid)}/lease`,
+        {
+          method: "DELETE",
+          keepalive: true,
+          credentials: "same-origin",
+          headers,
+          body: JSON.stringify({ lease_token: tok }),
+        },
+      );
+    } catch {
+      // Best effort during tab close / reload
     }
   }
 
@@ -956,7 +1127,7 @@
 
       const res = await apiRequest<{
         result: { version: number; updated_chunks: unknown[]; active_chunk_pointers: number };
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/cells`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/cells`, {
         method: "POST",
         csrf: true,
         body: {
@@ -992,7 +1163,7 @@
     if (!showVersions) return;
     try {
       const res = await apiRequest<{ versions: VersionSummary[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/versions`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/versions`,
       );
       versions = res.versions;
     } catch (err) {
@@ -1012,7 +1183,7 @@
     infoMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/versions/${ver}/restore`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/versions/${ver}/restore`,
         {
           method: "POST",
           csrf: true,
@@ -1026,7 +1197,7 @@
         version: String(res.workbook.current_version),
       });
       const vRes = await apiRequest<{ versions: VersionSummary[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/versions`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/versions`,
       );
       versions = vRes.versions;
     } catch (err) {
@@ -1037,11 +1208,11 @@
     }
   }
 
-  async function loadNamedRanges(): Promise<void> {
+  async function loadNamedRanges(targetWbUid = currentWorkbookUid): Promise<void> {
     try {
       const res = await apiRequest<{
         named_ranges: Array<{ name: string; scope_sheet_uid?: string | null; scope_sheet_name?: string | null; ref_expr: string }>;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/named-ranges`);
+      }>(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/named-ranges`);
       namedRanges = res.named_ranges ?? [];
     } catch {
       // ignore if not ready
@@ -1061,7 +1232,7 @@
       const res = await apiRequest<{
         workbook: WorkbookDetail;
         named_ranges: Array<{ name: string; scope_sheet_uid?: string | null; scope_sheet_name?: string | null; ref_expr: string }>;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/named-ranges`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/named-ranges`, {
         method: "PUT",
         csrf: true,
         body: {
@@ -1095,7 +1266,7 @@
       const res = await apiRequest<{
         workbook: WorkbookDetail;
         named_ranges: Array<{ name: string; scope_sheet_uid?: string | null; scope_sheet_name?: string | null; ref_expr: string }>;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/named-ranges`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/named-ranges`, {
         method: "DELETE",
         csrf: true,
         body: { name, lease_token: leaseToken },
@@ -1116,7 +1287,7 @@
     errorMsg = "";
     try {
       traceResult = await apiRequest<{ target: string; precedents: string[]; dependents: string[]; cycles: string[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/trace?sheet_uid=${encodeURIComponent(activeSheetUid)}&row=${selectedRow}&col=${selectedCol}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/trace?sheet_uid=${encodeURIComponent(activeSheetUid)}&row=${selectedRow}&col=${selectedCol}`,
       );
     } catch (err) {
       const ae = err as ApiError;
@@ -1124,14 +1295,14 @@
     }
   }
 
-  async function loadChartsAndImages(): Promise<void> {
+  async function loadChartsAndImages(targetWbUid = currentWorkbookUid): Promise<void> {
     try {
       const [cRes, iRes] = await Promise.all([
         apiRequest<{ charts: ChartEvaluated[] }>(
-          `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/charts`,
+          `/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/charts`,
         ),
         apiRequest<{ images: WorkbookImage[] }>(
-          `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/images`,
+          `/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/images`,
         ),
       ]);
       charts = cRes.charts ?? [];
@@ -1153,7 +1324,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; charts: ChartEvaluated[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/charts`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/charts`,
         {
           method: "PUT",
           csrf: true,
@@ -1180,7 +1351,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; charts: ChartEvaluated[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/charts/${chartUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/charts/${chartUid}`,
         { method: "DELETE", csrf: true, body: { lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -1200,7 +1371,7 @@
       const tinyPng =
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
       const res = await apiRequest<{ workbook: WorkbookDetail; images: WorkbookImage[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/images`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/images`,
         {
           method: "PUT",
           csrf: true,
@@ -1224,10 +1395,10 @@
     }
   }
 
-  async function loadPivots(): Promise<void> {
+  async function loadPivots(targetWbUid = currentWorkbookUid): Promise<void> {
     try {
       const res = await apiRequest<{ pivots: PivotEvaluated[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/pivots`,
+        `/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/pivots`,
       );
       pivots = res.pivots ?? [];
     } catch {
@@ -1247,7 +1418,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; pivots: PivotEvaluated[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/pivots`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/pivots`,
         {
           method: "PUT",
           csrf: true,
@@ -1274,7 +1445,7 @@
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail; pivots: PivotEvaluated[] }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/pivots/${pivotUid}`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/pivots/${pivotUid}`,
         { method: "DELETE", csrf: true, body: { lease_token: leaseToken } },
       );
       detail = res.workbook;
@@ -1286,12 +1457,12 @@
     }
   }
 
-  async function loadRangeComments(): Promise<void> {
+  async function loadRangeComments(targetWbUid = currentWorkbookUid): Promise<void> {
     if (!activeSheetUid) return;
     try {
       const res = await apiRequest<{
         range_comments: Array<{ comment_uid: string; range_a1: string; body: string; stale: boolean }>;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/range-comments?sheet_uid=${encodeURIComponent(activeSheetUid)}`);
+      }>(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/range-comments?sheet_uid=${encodeURIComponent(activeSheetUid)}`);
       rangeComments = res.range_comments ?? [];
     } catch {
       // ignore if not ready
@@ -1311,7 +1482,7 @@
         print_area: string;
         page_count: number;
         layout: { pages: Array<{ page_no: number; lines: Array<{ text: string }> }> };
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/print-preview?${qs.toString()}`);
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/print-preview?${qs.toString()}`);
     } catch (err) {
       errorMsg = (err as ApiError)?.message ?? String(err);
     }
@@ -1330,7 +1501,7 @@
       const rangeA1 = `${cellAddr(r1, c1)}:${cellAddr(r2, c2)}`;
       const res = await apiRequest<{
         range_comments: Array<{ comment_uid: string; range_a1: string; body: string; stale: boolean }>;
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/range-comments`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/range-comments`, {
         method: "POST",
         csrf: true,
         body: {
@@ -1355,7 +1526,7 @@
       print_area: printArea.trim(),
       locale,
     });
-    return `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/export/pdf?${qs.toString()}`;
+    return `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/export/pdf?${qs.toString()}`;
   }
 
   function csvExportUrl(): string {
@@ -1363,85 +1534,142 @@
       sheet_uid: activeSheetUid,
       encoding: "utf-8",
     });
-    return `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/export/csv?${qs.toString()}`;
+    return `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/export/csv?${qs.toString()}`;
   }
 
-  function terminateCsvWorker(): void {
-    if (!csvWorker) return;
-    csvWorker.terminate();
-    csvWorker = null;
-    const win = window as unknown as { __nkCsvWorkersActive?: number };
-    win.__nkCsvWorkersActive = Math.max(0, (win.__nkCsvWorkersActive ?? 1) - 1);
+  function settlePendingCsvWorker(err?: Error): void {
+    const entries = [...pendingCsvWorker.values()];
+    pendingCsvWorker.clear();
+    csvWorkerBusy = false;
+    for (const p of entries) {
+      if (err) {
+        p.reject(err);
+      } else {
+        p.resolve(null);
+      }
+    }
   }
 
-  async function handleCsvPreview(): Promise<void> {
-    if (!csvInput.trim()) return;
-    errorMsg = "";
+  function ensureCsvWorker(): Worker {
+    if (csvWorker && csvWorkerBusy) {
+      // Terminate busy worker immediately so stale parse ceases and respawn fresh
+      settlePendingCsvWorker();
+      terminateCsvWorker();
+    }
     if (!csvWorker) {
       csvWorker = new Worker(new URL("./csvPreview.worker.ts", import.meta.url), { type: "module" });
       const win = window as unknown as { __nkCsvWorkersActive?: number };
       win.__nkCsvWorkersActive = (win.__nkCsvWorkersActive ?? 0) + 1;
-    }
-    const id = csvWorkerReqId++;
-    const bytes = new TextEncoder().encode(csvInput);
-    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    await new Promise<void>((resolve, reject) => {
-      if (!csvWorker) {
-        resolve();
-        return;
-      }
       csvWorker.onmessage = (
         ev: MessageEvent<{
           id: number;
           ok: boolean;
-          result?: { detected_encoding: string; delimiter: string; total_rows: number; preview_rows: string[][] };
+          cancelled?: boolean;
+          result?: CsvPreviewResult;
           error?: string;
         }>,
       ) => {
-        if (ev.data.id !== id) return;
-        if (ev.data.ok && ev.data.result) {
-          csvPreview = ev.data.result;
-          resolve();
+        const p = pendingCsvWorker.get(ev.data.id);
+        if (!p) return;
+        pendingCsvWorker.delete(ev.data.id);
+        csvWorkerBusy = pendingCsvWorker.size > 0;
+        if (ev.data.cancelled) {
+          p.resolve(null);
+        } else if (ev.data.ok && ev.data.result) {
+          p.resolve(ev.data.result);
         } else {
-          errorMsg = ev.data.error ?? "CSV preview failed";
-          reject(new Error(errorMsg));
+          p.reject(new Error(ev.data.error ?? "CSV preview failed"));
         }
       };
-      csvWorker.postMessage({ id, type: "preview", buffer }, [buffer]);
-    }).catch(() => {
-      // errorMsg already set
-    });
+      csvWorker.onerror = (ev: ErrorEvent) => {
+        settlePendingCsvWorker(new Error(ev.message || "CSV preview worker error"));
+      };
+      csvWorker.onmessageerror = () => {
+        settlePendingCsvWorker(new Error("CSV preview worker message error"));
+      };
+    }
+    return csvWorker;
+  }
+
+  function terminateCsvWorker(): void {
+    settlePendingCsvWorker();
+    if (!csvWorker) return;
+    csvWorker.terminate();
+    csvWorker = null;
+    csvWorkerBusy = false;
+    const win = window as unknown as { __nkCsvWorkersActive?: number };
+    win.__nkCsvWorkersActive = Math.max(0, (win.__nkCsvWorkersActive ?? 1) - 1);
+  }
+
+  const hasCsvPayload = $derived(Boolean((csvFileBytes && csvFileBytes.byteLength > 0) || csvInput.trim()));
+
+  async function handleCsvFileChange(e: Event): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    csvFileBytes = new Uint8Array(await file.arrayBuffer());
+    csvFileName = file.name;
+    await handleCsvPreview();
+  }
+
+  async function handleCsvPreview(): Promise<void> {
+    const sourceBytes =
+      csvFileBytes && csvFileBytes.byteLength > 0
+        ? csvFileBytes
+        : csvInput.trim()
+          ? new TextEncoder().encode(csvInput)
+          : null;
+    if (!sourceBytes) return;
+    errorMsg = "";
+    const activeWorker = ensureCsvWorker();
+    const id = csvWorkerReqId++;
+    const buffer = sourceBytes.buffer.slice(sourceBytes.byteOffset, sourceBytes.byteOffset + sourceBytes.byteLength);
+    csvWorkerBusy = true;
+    try {
+      const res = await new Promise<CsvPreviewResult | null>((resolve, reject) => {
+        pendingCsvWorker.set(id, { resolve, reject });
+        activeWorker.postMessage({ id, type: "preview", buffer }, [buffer]);
+      });
+      if (res && !unmounted) {
+        csvPreview = res;
+      }
+    } catch (err) {
+      if (!unmounted) {
+        errorMsg = err instanceof Error ? err.message : String(err);
+      }
+    }
   }
 
   function handleCsvCancel(): void {
     csvPreview = null;
     csvInput = "";
+    csvFileBytes = null;
+    csvFileName = "";
+    if (csvFileInputEl) {
+      csvFileInputEl.value = "";
+    }
     terminateCsvWorker();
   }
 
-  function utf8ToBase64(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    let bin = "";
-    const step = 0x8000;
-    for (let i = 0; i < bytes.length; i += step) {
-      bin += String.fromCharCode(...bytes.subarray(i, i + step));
-    }
-    return btoa(bin);
-  }
-
   async function handleCsvImport(): Promise<void> {
-    if (!activeSheetUid || !csvInput.trim() || !(await ensureLease())) return;
+    const sourceBytes =
+      csvFileBytes && csvFileBytes.byteLength > 0
+        ? csvFileBytes
+        : csvInput.trim()
+          ? new TextEncoder().encode(csvInput)
+          : null;
+    if (!activeSheetUid || !sourceBytes || !(await ensureLease())) return;
     busy = true;
     errorMsg = "";
     try {
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
-        `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/csv/import`,
+        `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/csv/import`,
         {
           method: "POST",
           csrf: true,
           body: {
             sheet_uid: activeSheetUid,
-            csv_base64: utf8ToBase64(csvInput),
+            csv_base64: bytesToBase64(sourceBytes),
             lease_token: leaseToken,
           },
         },
@@ -1505,39 +1733,53 @@
     busy = true;
     errorMsg = "";
     try {
+      const prevWbUid = currentWorkbookUid;
+      const copySuffix = ft("workbooks.xlsx.copy_suffix");
       const res = await apiRequest<{ workbook: WorkbookDetail }>(
         `/api/v1/projects/${projectUid}/workbooks/import/xlsx`,
         {
           method: "POST",
           csrf: true,
-          body: { name: `${detail?.name ?? "XLSX"} Copy`, xlsx_base64: xlsxFileBase64 },
+          body: { name: `${detail?.name ?? "XLSX"}${copySuffix}`, xlsx_base64: xlsxFileBase64 },
         },
       );
+      await releaseLease(prevWbUid);
+      const nextWbUid = res.workbook.workbook_uid;
+      switchedWorkbookUid = nextWbUid;
       detail = res.workbook;
-      workbookUid = res.workbook.workbook_uid;
-      activeSheetUid = res.workbook.active_sheet_uid;
-      await loadChunks(activeSheetUid);
-      await loadNamedRanges();
+      activeSheetUid = res.workbook.active_sheet_uid || res.workbook.sheets[0]?.sheet_uid || "";
+      sheetCellsCache.clear();
+      onSwitchWorkbook?.(nextWbUid);
+      await loadChunks(activeSheetUid, nextWbUid);
+      await loadNamedRanges(nextWbUid);
+      await loadChartsAndImages(nextWbUid);
+      await loadPivots(nextWbUid);
+      await loadRangeComments(nextWbUid);
+      if (canWrite) {
+        await acquireLease(nextWbUid);
+      }
       infoMsg = `${res.workbook.name} (v${res.workbook.current_version})`;
     } catch (err) {
       errorMsg = (err as ApiError)?.message ?? String(err);
     } finally {
-      busy = false;
+      if (!unmounted) busy = false;
     }
   }
 
   function xlsxExportUrl(): string {
-    return `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/export/xlsx`;
+    return `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/export/xlsx`;
   }
 
   function bgJobArtifactUrl(jobId: string): string {
-    return `/api/v1/projects/${projectUid}/workbooks/${workbookUid}/jobs/${jobId}/artifact`;
+    return `/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/jobs/${jobId}/artifact`;
   }
 
   async function handleEnqueueBgJob(jobKind: "recalc" | "export_xlsx" | "export_pdf"): Promise<void> {
     if (!detail) return;
     busy = true;
     errorMsg = "";
+    const targetWbUid = currentWorkbookUid;
+    const pollToken = ++bgJobPollSeq;
     try {
       const res = await apiRequest<{
         job: {
@@ -1548,7 +1790,7 @@
           artifact_ext?: string | null;
           last_error?: string | null;
         };
-      }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/jobs`, {
+      }>(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/jobs`, {
         method: "POST",
         csrf: true,
         body: {
@@ -1560,10 +1802,18 @@
           locale,
         },
       });
+      if (unmounted || pollToken !== bgJobPollSeq) return;
       bgJob = res.job;
-      for (let i = 0; i < 30; i++) {
-        if (bgJob.status === "succeeded" || bgJob.status === "dead_letter" || bgJob.status === "failed") break;
-        await new Promise((r) => setTimeout(r, 80));
+      const deadline = Date.now() + 30_000;
+      let delayMs = 120;
+      while (!unmounted && pollToken === bgJobPollSeq && Date.now() < deadline) {
+        if (bgJob.status === "succeeded" || bgJob.status === "dead_letter" || bgJob.status === "failed") {
+          break;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        await new Promise((r) => setTimeout(r, Math.min(delayMs, remaining)));
+        if (unmounted || pollToken !== bgJobPollSeq) return;
         const st = await apiRequest<{
           job: {
             job_id: string;
@@ -1573,22 +1823,60 @@
             artifact_ext?: string | null;
             last_error?: string | null;
           };
-        }>(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/jobs/${res.job.job_id}`);
+        }>(`/api/v1/projects/${projectUid}/workbooks/${targetWbUid}/jobs/${res.job.job_id}`);
+        if (unmounted || pollToken !== bgJobPollSeq) return;
         bgJob = st.job;
+        delayMs = Math.min(1500, Math.round(delayMs * 1.6));
       }
-      if (jobKind === "recalc" && bgJob.status === "succeeded") {
-        await loadWorkbook();
+      if (!unmounted && pollToken === bgJobPollSeq && jobKind === "recalc" && bgJob.status === "succeeded") {
+        await loadWorkbook(targetWbUid);
       }
     } catch (err) {
-      errorMsg = (err as ApiError)?.message ?? String(err);
+      if (!unmounted) {
+        errorMsg = (err as ApiError)?.message ?? String(err);
+      }
     } finally {
-      busy = false;
+      if (!unmounted) busy = false;
     }
   }
 
+  $effect(() => {
+    const incomingUid = workbookUid;
+    if (!mountedReady || !incomingUid || incomingUid === lastPropWorkbookUid) return;
+    const prevEffective = switchedWorkbookUid ?? lastPropWorkbookUid;
+    lastPropWorkbookUid = incomingUid;
+    if (switchedWorkbookUid === incomingUid) {
+      switchedWorkbookUid = null;
+      return;
+    }
+    switchedWorkbookUid = null;
+    if (detail?.workbook_uid === incomingUid) return;
+    bgJobPollSeq++;
+    activeSheetUid = "";
+    void (async () => {
+      if (prevEffective && prevEffective !== incomingUid) {
+        await releaseLease(prevEffective);
+      }
+      await loadWorkbook(incomingUid);
+      await loadNamedRanges(incomingUid);
+      await loadChartsAndImages(incomingUid);
+      await loadPivots(incomingUid);
+      await loadRangeComments(incomingUid);
+      if (canWrite && !lockedByOther && !unmounted) {
+        await acquireLease(incomingUid);
+      }
+    })();
+  });
+
   onMount(() => {
+    mountedReady = true;
+    lastPropWorkbookUid = workbookUid;
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", handlePageHide);
+    }
     startWorker();
     void loadWorkbook().then(() => {
+      if (unmounted) return;
       void loadNamedRanges();
       void loadChartsAndImages();
       void loadPivots();
@@ -1598,8 +1886,8 @@
       }
     });
     leaseHeartbeatTimer = setInterval(() => {
-      if (leaseToken && canWrite) {
-        void apiRequest(`/api/v1/projects/${projectUid}/workbooks/${workbookUid}/lease/renew`, {
+      if (leaseToken && canWrite && !unmounted) {
+        void apiRequest(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/lease/renew`, {
           method: "POST",
           csrf: true,
           body: { lease_token: leaseToken },
@@ -1719,7 +2007,7 @@
       label: ft("workbooks.fmt.validate_list"),
       disabled: busy,
       testid: "wb-val-list-btn",
-      onSelect: () => void handleAddListValidation(),
+      onSelect: () => openValidationConfig(),
     },
     {
       id: "protect",
@@ -1727,7 +2015,7 @@
       icon: "lock",
       disabled: busy,
       testid: "wb-protect-btn",
-      onSelect: () => void handleProtectCurrentRange(),
+      onSelect: () => openProtectRangeConfig(),
     },
     {
       id: "trace",
@@ -1909,6 +2197,11 @@
   });
 
   onDestroy(() => {
+    unmounted = true;
+    bgJobPollSeq++;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", handlePageHide);
+    }
     if (leaseHeartbeatTimer) {
       clearInterval(leaseHeartbeatTimer);
       leaseHeartbeatTimer = null;
@@ -2276,7 +2569,7 @@
         <AiWorkbookOpsComp
           {t}
           {projectUid}
-          {workbookUid}
+          workbookUid={currentWorkbookUid}
           workbookName={detail.name}
           sheets={detail.sheets}
           {activeSheetUid}
@@ -2429,6 +2722,168 @@
         {/if}
       </div>
     </footer>
+  {/if}
+
+  <!-- Data Validation Configuration Dialog -->
+  {#if validationConfigOpen}
+    <div
+      class="nk-wb-modal-scrim liquid-glass-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ft("workbooks.fmt.validate_title")}
+      data-testid="wb-validation-popover"
+    >
+      <div class="nk-wb-modal liquid-glass liquid-glass--modal" use:liquidGlass>
+        <div class="nk-row" style="justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
+          <h3 style="margin: 0;">{ft("workbooks.fmt.validate_title")}</h3>
+          <span class="nk-badge nk-badge--muted">{formatSelectionAddr()}</span>
+        </div>
+        <form class="nk-wb-pop-form" onsubmit={(ev) => void handleSaveListValidation(ev)}>
+          <label style="display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.84rem;">
+            <span>{ft("workbooks.fmt.validate_options_label")}</span>
+            <textarea
+              class="nk-input"
+              rows="3"
+              aria-label={ft("workbooks.fmt.validate_options_label")}
+              placeholder={ft("workbooks.fmt.validate_options_ph")}
+              data-testid="wb-validation-options-input"
+              bind:value={validationOptionsDraft}
+            ></textarea>
+          </label>
+          <div class="nk-row" style="justify-content: space-between; gap: 0.45rem; margin-top: 0.4rem; flex-wrap: wrap;">
+            <button
+              type="button"
+              class="nk-btn-ghost"
+              disabled={busy}
+              data-testid="wb-validation-clear-btn"
+              onclick={() => void handleClearListValidation()}
+            >
+              {ft("workbooks.fmt.validate_clear")}
+            </button>
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button
+                type="button"
+                class="nk-btn-ghost"
+                data-testid="wb-validation-cancel-btn"
+                onclick={() => (validationConfigOpen = false)}
+              >
+                {ft("workbooks.sheets.cancel")}
+              </button>
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy || !validationOptionsDraft.trim()}
+                data-testid="wb-validation-save-btn"
+              >
+                {ft("workbooks.fmt.validate_save")}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Protect Range Configuration Dialog -->
+  {#if protectConfigOpen}
+    <div
+      class="nk-wb-modal-scrim liquid-glass-scrim"
+      role="dialog"
+      aria-modal="true"
+      aria-label={ft("workbooks.fmt.protect_title")}
+      data-testid="wb-protect-popover"
+    >
+      <div class="nk-wb-modal liquid-glass liquid-glass--modal" use:liquidGlass>
+        <div class="nk-row" style="justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
+          <h3 style="margin: 0;">{ft("workbooks.fmt.protect_title")}</h3>
+          <span class="nk-badge nk-badge--muted">{formatSelectionAddr()}</span>
+        </div>
+        <form class="nk-wb-pop-form" onsubmit={(ev) => void handleSaveProtectRange(ev)}>
+          <div style="display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.84rem;">
+            <span>{ft("workbooks.fmt.protect_allowed_label")}</span>
+            <div
+              class="nk-wb-subbox"
+              style="max-height: 11rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.35rem;"
+              data-testid="wb-protect-members-list"
+            >
+              {#if effectiveCurrentUserUid && !projectMembers.some((m) => m.subject_uid === effectiveCurrentUserUid)}
+                <label class="nk-row" style="gap: 0.45rem; align-items: center;">
+                  <input type="checkbox" checked={true} disabled={true} />
+                  <span>{effectiveCurrentUserUid}</span>
+                  <span class="nk-badge nk-badge--accent">{ft("workbooks.fmt.protect_self_badge")}</span>
+                </label>
+              {/if}
+              {#each projectMembers as member (member.subject_uid)}
+                {@const isSelf = member.subject_uid === effectiveCurrentUserUid}
+                <label class="nk-row" style="gap: 0.45rem; align-items: center;">
+                  <input
+                    type="checkbox"
+                    checked={isSelf || protectSelectedUids.includes(member.subject_uid)}
+                    disabled={isSelf}
+                    data-testid={`wb-protect-member-${member.subject_uid}`}
+                    onchange={() => toggleProtectMemberUid(member.subject_uid)}
+                  />
+                  <span>{member.display_name || member.username || member.subject_uid}</span>
+                  {#if isSelf}
+                    <span class="nk-badge nk-badge--accent">{ft("workbooks.fmt.protect_self_badge")}</span>
+                  {/if}
+                </label>
+              {/each}
+            </div>
+          </div>
+
+          <input
+            class="nk-input"
+            type="text"
+            aria-label={ft("workbooks.fmt.protect_extra_uids_ph")}
+            placeholder={ft("workbooks.fmt.protect_extra_uids_ph")}
+            data-testid="wb-protect-extra-uids-input"
+            bind:value={protectExtraUidsDraft}
+          />
+
+          <label style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.84rem;">
+            <span>{ft("workbooks.fmt.protect_reason_label")}</span>
+            <input
+              class="nk-input"
+              type="text"
+              aria-label={ft("workbooks.fmt.protect_reason_label")}
+              data-testid="wb-protect-reason-input"
+              bind:value={protectReasonDraft}
+            />
+          </label>
+
+          <div class="nk-row" style="justify-content: space-between; gap: 0.45rem; margin-top: 0.4rem; flex-wrap: wrap;">
+            <button
+              type="button"
+              class="nk-btn-ghost"
+              disabled={busy}
+              data-testid="wb-protect-clear-btn"
+              onclick={() => void handleClearProtectRange()}
+            >
+              {ft("workbooks.fmt.protect_clear")}
+            </button>
+            <div class="nk-row" style="gap: 0.45rem;">
+              <button
+                type="button"
+                class="nk-btn-ghost"
+                data-testid="wb-protect-cancel-btn"
+                onclick={() => (protectConfigOpen = false)}
+              >
+                {ft("workbooks.sheets.cancel")}
+              </button>
+              <button
+                type="submit"
+                class="nk-button nk-button-primary"
+                disabled={busy}
+                data-testid="wb-protect-save-btn"
+              >
+                {ft("workbooks.fmt.protect_save")}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
   {/if}
 
   <!-- Delete Sheet Confirmation Modal -->
@@ -2621,6 +3076,25 @@
 
       <div class="nk-wb-drawer-card">
         <div class="nk-wb-drawer-sec-title">CSV</div>
+        <div style="display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.45rem;">
+          <label style="font-size: 0.8rem; color: var(--nk-text-muted);" for="wb-csv-file-input-el">
+            {ft("workbooks.csv.file_label")}
+          </label>
+          <input
+            id="wb-csv-file-input-el"
+            type="file"
+            accept=".csv,.tsv,text/csv,text/plain"
+            aria-label={ft("workbooks.csv.file_label")}
+            data-testid="wb-csv-file-input"
+            bind:this={csvFileInputEl}
+            onchange={(e) => void handleCsvFileChange(e)}
+          />
+          {#if csvFileBytes && csvFileName}
+            <span class="nk-badge nk-badge--muted" data-testid="wb-csv-file-badge">
+              {ft("workbooks.csv.file_loaded", { name: csvFileName, bytes: String(csvFileBytes.byteLength) })}
+            </span>
+          {/if}
+        </div>
         <textarea
           class="nk-input"
           rows="3"
@@ -2629,16 +3103,23 @@
           placeholder={ft("workbooks.csv.input_ph")}
           data-testid="wb-csv-input"
           bind:value={csvInput}
+          oninput={() => {
+            if (csvFileBytes) {
+              csvFileBytes = null;
+              csvFileName = "";
+              if (csvFileInputEl) csvFileInputEl.value = "";
+            }
+          }}
         ></textarea>
         <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
-          <button type="button" class="nk-button" disabled={busy || !csvInput.trim()} data-testid="wb-csv-preview-btn" onclick={() => void handleCsvPreview()}>
+          <button type="button" class="nk-button" disabled={busy || !hasCsvPayload} data-testid="wb-csv-preview-btn" onclick={() => void handleCsvPreview()}>
             {ft("workbooks.csv.preview")}
           </button>
           <button type="button" class="nk-button" data-testid="wb-csv-cancel-btn" onclick={handleCsvCancel}>
             {ft("workbooks.csv.cancel")}
           </button>
           {#if canWrite}
-            <button type="button" class="nk-button nk-button-primary" disabled={busy || !csvInput.trim()} data-testid="wb-csv-import-btn" onclick={() => void handleCsvImport()}>
+            <button type="button" class="nk-button nk-button-primary" disabled={busy || !hasCsvPayload} data-testid="wb-csv-import-btn" onclick={() => void handleCsvImport()}>
               {ft("workbooks.csv.import")}
             </button>
           {/if}

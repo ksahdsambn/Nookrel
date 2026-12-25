@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
   import { apiRequest, type ApiError } from "../api/client";
-  import type { Locale } from "../i18n/index";
+  import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
+  import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import type { TaskLinkedRecordDto } from "../tables/types";
   import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
   import Icon from "../ui/Icon.svelte";
@@ -18,7 +19,6 @@
     getAvatarInitials,
     isTaskOverdue,
     todayIsoLocal,
-    uiText,
     type QuickCreateTaskPayload,
     type RecurrenceSeriesItem,
     type TaskItem,
@@ -32,14 +32,29 @@
     locale = "zh-CN",
     projectUid,
     initialTaskUid = null,
+    onNavigate,
     onOpenRecord,
   }: {
     t: Translator;
     locale?: Locale;
     projectUid: string;
     initialTaskUid?: string | null;
+    onNavigate?: (path: string) => void;
     onOpenRecord?: (deepLink: string, fromTaskUid: string) => void;
   } = $props();
+
+  let tasksCatalog = $state.raw<MessageCatalog>({});
+  $effect(() => {
+    const loc = locale;
+    void loadFeatureCatalog("tasks", loc)
+      .then((cat) => {
+        tasksCatalog = cat;
+      })
+      .catch(() => {});
+  });
+
+  const tf: Translator = (id: string, params?: MessageParams) =>
+    formatFeatureMessage(locale, tasksCatalog, t, id, params);
 
   let workspace = $state<TaskWorkspaceResponse | null>(null);
   let recurSeries = $state<RecurrenceSeriesItem[]>([]);
@@ -171,8 +186,8 @@
         "ungrouped",
         null,
         workspace.lists.length === 0
-          ? uiText(locale, "任务清单", "Tasks")
-          : t("task.list.ungrouped"),
+          ? tf("tasks.ui.default_list_name")
+          : tf("task.list.ungrouped"),
       );
       if (ungrouped.totalCount > 0 || workspace.lists.length === 0) {
         groups.push(ungrouped);
@@ -199,11 +214,15 @@
     return workspace.tasks.filter((x) => x.parent_task_uid === selectedTaskUid);
   });
 
-  const weekdayLabels = $derived(
-    locale.startsWith("zh")
-      ? ["一", "二", "三", "四", "五", "六", "日"]
-      : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-  );
+  const weekdayLabels = $derived([
+    tf("tasks.ui.weekday.mon"),
+    tf("tasks.ui.weekday.tue"),
+    tf("tasks.ui.weekday.wed"),
+    tf("tasks.ui.weekday.thu"),
+    tf("tasks.ui.weekday.fri"),
+    tf("tasks.ui.weekday.sat"),
+    tf("tasks.ui.weekday.sun"),
+  ]);
 
   interface CalendarCell {
     key: string;
@@ -233,7 +252,7 @@
     if (canWrite) {
       items.push({
         id: "batch",
-        label: uiText(locale, "批量操作", "Batch actions"),
+        label: tf("tasks.ui.batch_actions"),
         icon: "check-square",
         active: batchMode,
         testid: "toggle-batch-mode-btn",
@@ -330,15 +349,26 @@
     }
   }
 
-  function selectTask(task: TaskItem): void {
+  function selectTask(task: TaskItem, syncUrl = true): void {
     selectedTaskUid = task.task_uid;
+    appliedInitialTaskUid = task.task_uid;
     errorMsg = null;
     infoMsg = null;
     restoreWarnings = [];
+    if (syncUrl) {
+      onNavigate?.(
+        `/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(task.task_uid)}`,
+      );
+    }
   }
 
-  function closeDetail(): void {
+  function closeDetail(syncUrl = true): void {
+    const hadTask = selectedTaskUid !== null;
     selectedTaskUid = null;
+    appliedInitialTaskUid = null;
+    if (syncUrl && hadTask) {
+      onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/tasks`);
+    }
   }
 
   $effect(() => {
@@ -352,13 +382,16 @@
   });
 
   $effect(() => {
-    const targetUid = initialTaskUid;
-    if (!targetUid || !workspace) return;
-    if (appliedInitialTaskUid === targetUid) return;
-    const found = workspace.tasks.find((x) => x.task_uid === targetUid);
-    if (found) {
-      appliedInitialTaskUid = targetUid;
-      selectTask(found);
+    const targetUid = initialTaskUid ?? null;
+    if (!workspace) return;
+    if (targetUid) {
+      if (appliedInitialTaskUid === targetUid && selectedTaskUid === targetUid) return;
+      const found = workspace.tasks.find((x) => x.task_uid === targetUid);
+      if (found) {
+        selectTask(found, false);
+      }
+    } else if (appliedInitialTaskUid !== null) {
+      closeDetail(false);
     }
   });
 
@@ -557,7 +590,7 @@
         `/api/v1/projects/${encodeURIComponent(projectUid)}/tasks/${encodeURIComponent(taskUid)}/delete`,
         { method: "POST", csrf: true, body: {} },
       );
-      if (selectedTaskUid === taskUid) selectedTaskUid = null;
+      if (selectedTaskUid === taskUid) closeDetail(true);
       await loadWorkspace(true);
     } catch (err) {
       errorMsg = formatErr(err);
@@ -914,7 +947,7 @@
         <button
           type="button"
           class="nk-icon-btn nk-icon-btn--sm"
-          aria-label={uiText(locale, "关闭提示", "Dismiss")}
+          aria-label={tf("tasks.ui.dismiss")}
           onclick={() => (errorMsg = null)}
         >
           <Icon name="close" size={14} />
@@ -927,7 +960,7 @@
         <button
           type="button"
           class="nk-icon-btn nk-icon-btn--sm"
-          aria-label={uiText(locale, "关闭提示", "Dismiss")}
+          aria-label={tf("tasks.ui.dismiss")}
           onclick={() => (infoMsg = null)}
         >
           <Icon name="close" size={14} />
@@ -937,7 +970,7 @@
 
     {#if lastBatchUid}
       <div class="nk-alert-success tw-banner" role="status" data-testid="batch-undo-banner">
-        <span>{t("task.batch.done_summary", { count: lastBatchCount })}</span>
+        <span>{tf("task.batch.done_summary", { count: lastBatchCount })}</span>
         <button
           type="button"
           class="nk-button tw-sm-btn"
@@ -946,14 +979,14 @@
           onclick={() => void handleUndoBatch()}
         >
           <Icon name="undo" size={13} />
-          {t("task.batch.undo")}
+          {tf("task.batch.undo")}
         </button>
       </div>
     {/if}
     {#if lastUndoInfo}
       <div class="nk-alert-success tw-banner" role="status" data-testid="batch-undo-result">
         <span>
-          {t("task.batch.undo_summary", {
+          {tf("task.batch.undo_summary", {
             restored: lastUndoInfo.restored,
             conflicted: lastUndoInfo.conflicted,
           })}
@@ -961,7 +994,7 @@
         <button
           type="button"
           class="nk-icon-btn nk-icon-btn--sm"
-          aria-label={uiText(locale, "关闭提示", "Dismiss")}
+          aria-label={tf("tasks.ui.dismiss")}
           onclick={() => (lastUndoInfo = null)}
         >
           <Icon name="close" size={14} />
@@ -980,7 +1013,7 @@
           <div
             class="nk-pill-tabs"
             role="tablist"
-            aria-label={uiText(locale, "任务视图", "Task views")}
+            aria-label={tf("tasks.ui.task_views")}
             data-testid="task-view-switcher"
           >
             <button
@@ -992,7 +1025,7 @@
               onclick={() => (viewMode = "list")}
             >
               <Icon name="list" size={15} />
-              <span>{uiText(locale, "列表", "List")}</span>
+              <span>{tf("tasks.ui.view_list")}</span>
             </button>
             <button
               type="button"
@@ -1003,7 +1036,7 @@
               onclick={() => (viewMode = "board")}
             >
               <Icon name="kanban" size={15} />
-              <span>{uiText(locale, "看板", "Board")}</span>
+              <span>{tf("tasks.ui.view_board")}</span>
             </button>
             <button
               type="button"
@@ -1014,7 +1047,7 @@
               onclick={() => (viewMode = "calendar")}
             >
               <Icon name="calendar" size={15} />
-              <span>{uiText(locale, "日历", "Calendar")}</span>
+              <span>{tf("tasks.ui.view_calendar")}</span>
             </button>
           </div>
         </div>
@@ -1025,7 +1058,7 @@
             bind:open={filterPopoverOpen}
             align="right"
             width="20rem"
-            label={uiText(locale, "筛选任务", "Filter tasks")}
+            label={tf("tasks.ui.filter_tasks")}
             testid="tasks-filter-popover"
           >
             {#snippet trigger({ toggle, open })}
@@ -1037,7 +1070,7 @@
                 onclick={toggle}
               >
                 <Icon name="filter" size={15} />
-                <span>{uiText(locale, "筛选", "Filter")}</span>
+                <span>{tf("tasks.ui.filter")}</span>
                 {#if activeFilterCount > 0}
                   <span class="nk-badge nk-badge--accent">{activeFilterCount}</span>
                 {/if}
@@ -1047,19 +1080,19 @@
             {#snippet children({ close })}
               <div class="tw-pop-stack">
                 <div class="tw-pop-head">
-                  <strong>{uiText(locale, "筛选任务", "Filter tasks")}</strong>
+                  <strong>{tf("tasks.ui.filter_tasks")}</strong>
                   {#if activeFilterCount > 0}
                     <button type="button" class="nk-button-link tw-reset-link" onclick={resetFilters}>
-                      {uiText(locale, "重置", "Reset")}
+                      {tf("tasks.ui.reset")}
                     </button>
                   {/if}
                 </div>
 
                 <label class="tw-pop-field">
-                  <span>{t("task.list.heading")}</span>
+                  <span>{tf("task.list.heading")}</span>
                   <select class="nk-input" data-testid="filter-list-select" bind:value={selectedListUid}>
-                    <option value="all">{t("task.list.all")}</option>
-                    <option value="ungrouped">{t("task.list.ungrouped")}</option>
+                    <option value="all">{tf("task.list.all")}</option>
+                    <option value="ungrouped">{tf("task.list.ungrouped")}</option>
                     {#each workspace?.lists ?? [] as lst (lst.list_uid)}
                       <option value={lst.list_uid}>{lst.name}</option>
                     {/each}
@@ -1067,22 +1100,22 @@
                 </label>
 
                 <label class="tw-pop-field">
-                  <span>{uiText(locale, "状态", "Status")}</span>
+                  <span>{tf("tasks.ui.status")}</span>
                   <select class="nk-input" data-testid="filter-status-select" bind:value={filterStatus}>
-                    <option value="all">{uiText(locale, "全部状态", "All statuses")}</option>
-                    <option value="active">{uiText(locale, "仅未完成", "Open only")}</option>
-                    <option value="todo">{t("task.status.todo")}</option>
-                    <option value="in_progress">{t("task.status.in_progress")}</option>
-                    <option value="blocked">{t("task.status.blocked")}</option>
-                    <option value="done">{t("task.status.done")}</option>
+                    <option value="all">{tf("tasks.ui.all_statuses")}</option>
+                    <option value="active">{tf("tasks.ui.open_only")}</option>
+                    <option value="todo">{tf("task.status.todo")}</option>
+                    <option value="in_progress">{tf("task.status.in_progress")}</option>
+                    <option value="blocked">{tf("task.status.blocked")}</option>
+                    <option value="done">{tf("task.status.done")}</option>
                   </select>
                 </label>
 
                 <label class="tw-pop-field">
-                  <span>{t("task.item.assignee")}</span>
+                  <span>{tf("task.item.assignee")}</span>
                   <select class="nk-input" data-testid="filter-assignee-select" bind:value={filterAssignee}>
-                    <option value="all">{uiText(locale, "全部负责人", "All assignees")}</option>
-                    <option value="unassigned">{t("task.item.unassigned")}</option>
+                    <option value="all">{tf("tasks.ui.all_assignees")}</option>
+                    <option value="unassigned">{tf("task.item.unassigned")}</option>
                     {#each workspace?.assignables ?? [] as subj (subj.subject_uid)}
                       <option value={subj.subject_uid}>{subj.display_name}</option>
                     {/each}
@@ -1090,26 +1123,26 @@
                 </label>
 
                 <label class="tw-pop-field">
-                  <span>{t("task.item.priority")}</span>
+                  <span>{tf("task.item.priority")}</span>
                   <select class="nk-input" data-testid="filter-priority-select" bind:value={filterPriority}>
-                    <option value="all">{uiText(locale, "全部优先级", "All priorities")}</option>
-                    <option value="urgent">{t("task.priority.urgent")}</option>
-                    <option value="high">{t("task.priority.high")}</option>
-                    <option value="medium">{t("task.priority.medium")}</option>
-                    <option value="low">{t("task.priority.low")}</option>
+                    <option value="all">{tf("tasks.ui.all_priorities")}</option>
+                    <option value="urgent">{tf("task.priority.urgent")}</option>
+                    <option value="high">{tf("task.priority.high")}</option>
+                    <option value="medium">{tf("task.priority.medium")}</option>
+                    <option value="low">{tf("task.priority.low")}</option>
                   </select>
                 </label>
 
                 {#if viewMode === "list"}
                   <label class="tw-pop-check">
                     <input type="checkbox" bind:checked={showCompletedByDefault} />
-                    <span>{uiText(locale, "展开已完成任务", "Expand completed tasks")}</span>
+                    <span>{tf("tasks.ui.expand_completed")}</span>
                   </label>
                 {/if}
 
                 <div class="nk-row" style="justify-content: flex-end; margin-top: 0.25rem;">
                   <button type="button" class="nk-button tw-sm-btn" onclick={close}>
-                    {uiText(locale, "完成", "Done")}
+                    {tf("tasks.ui.done")}
                   </button>
                 </div>
               </div>
@@ -1122,7 +1155,7 @@
               bind:open={createListPopoverOpen}
               align="right"
               width="18.5rem"
-              label={t("task.list.create")}
+              label={tf("task.list.create")}
               testid="create-list-popover"
             >
               {#snippet trigger({ toggle, open })}
@@ -1134,25 +1167,25 @@
                   onclick={toggle}
                 >
                   <Icon name="plus" size={15} />
-                  <span>{t("task.list.create")}</span>
+                  <span>{tf("task.list.create")}</span>
                 </button>
               {/snippet}
 
               {#snippet children({ close })}
                 <form class="tw-pop-stack" onsubmit={(e) => void handleCreateList(e)} data-testid="create-list-form">
-                  <strong>{t("task.list.create")}</strong>
+                  <strong>{tf("task.list.create")}</strong>
                   <input
                     class="nk-input"
                     type="text"
                     required
-                    aria-label={t("task.list.new_placeholder")}
-                    placeholder={t("task.list.new_placeholder")}
+                    aria-label={tf("task.list.new_placeholder")}
+                    placeholder={tf("task.list.new_placeholder")}
                     data-testid="new-list-name"
                     bind:value={newListName}
                   />
                   <div class="nk-row" style="justify-content: flex-end;">
                     <button type="button" class="nk-btn-ghost tw-sm-btn" onclick={close}>
-                      {uiText(locale, "取消", "Cancel")}
+                      {tf("tasks.ui.cancel")}
                     </button>
                     <button
                       type="submit"
@@ -1160,7 +1193,7 @@
                       disabled={busy || !newListName.trim()}
                       data-testid="create-list-btn"
                     >
-                      {uiText(locale, "创建", "Create")}
+                      {tf("tasks.ui.create")}
                     </button>
                   </div>
                 </form>
@@ -1171,7 +1204,7 @@
           <!-- ... More Tools Menu -->
           <ActionMenu
             items={moreMenuItems}
-            label={uiText(locale, "更多任务工具", "More task tools")}
+            label={tf("tasks.ui.more_task_tools")}
             testid="tasks-more-menu-btn"
             menuTestid="tasks-more-menu"
           />
@@ -1181,34 +1214,34 @@
       <!-- Quiet Active Filter Strip (only shown when filters are active) -->
       {#if activeFilterCount > 0}
         <div class="tw-filter-strip">
-          <span class="nk-muted">{uiText(locale, "已筛选：", "Filtered:")}</span>
+          <span class="nk-muted">{tf("tasks.ui.filtered_prefix")}</span>
           {#if selectedListUid !== "all"}
             <span class="nk-badge nk-badge--accent">
               {selectedListUid === "ungrouped"
-                ? t("task.list.ungrouped")
+                ? tf("task.list.ungrouped")
                 : workspace.lists.find((l) => l.list_uid === selectedListUid)?.name ?? selectedListUid}
             </span>
           {/if}
           {#if filterStatus !== "all"}
             <span class="nk-badge nk-badge--accent">
               {filterStatus === "active"
-                ? uiText(locale, "仅未完成", "Open only")
-                : t(`task.status.${filterStatus}`)}
+                ? tf("tasks.ui.open_only")
+                : tf(`task.status.${filterStatus}`)}
             </span>
           {/if}
           {#if filterAssignee !== "all"}
             <span class="nk-badge nk-badge--accent">
               {filterAssignee === "unassigned"
-                ? t("task.item.unassigned")
+                ? tf("task.item.unassigned")
                 : workspace.assignables.find((a) => a.subject_uid === filterAssignee)?.display_name ??
                   filterAssignee}
             </span>
           {/if}
           {#if filterPriority !== "all"}
-            <span class="nk-badge nk-badge--accent">{t(`task.priority.${filterPriority}`)}</span>
+            <span class="nk-badge nk-badge--accent">{tf(`task.priority.${filterPriority}`)}</span>
           {/if}
           <button type="button" class="nk-button-link tw-reset-link" onclick={resetFilters}>
-            {uiText(locale, "清空筛选", "Clear")}
+            {tf("tasks.ui.clear_short")}
           </button>
         </div>
       {/if}
@@ -1221,10 +1254,10 @@
           <div class="nk-sheet liquid-glass nk-spotlight tw-empty-panel" use:liquidGlass use:spotlight>
             <div class="nk-empty-state">
               <Icon name="list-todo" size={28} />
-              <p class="nk-empty-state-title">{uiText(locale, "没有符合条件的任务", "No matching tasks")}</p>
+              <p class="nk-empty-state-title">{tf("tasks.ui.no_matching_tasks")}</p>
               {#if activeFilterCount > 0}
                 <button type="button" class="nk-button" onclick={resetFilters}>
-                  {uiText(locale, "清除筛选条件", "Clear filters")}
+                  {tf("tasks.ui.clear_filters")}
                 </button>
               {/if}
             </div>
@@ -1255,8 +1288,8 @@
                   <button
                     type="button"
                     class="nk-icon-btn nk-icon-btn--sm tw-group-add-btn"
-                    aria-label={uiText(locale, `在 ${grp.name} 中添加任务`, `Add task to ${grp.name}`)}
-                    title={uiText(locale, "添加任务", "Add task")}
+                    aria-label={tf("tasks.ui.add_task_to_group", { name: grp.name })}
+                    title={tf("tasks.ui.add_task")}
                     onclick={() => {
                       collapsedLists = { ...collapsedLists, [grp.key]: false };
                       openQuickAddKey = grp.key;
@@ -1274,14 +1307,14 @@
                       {#each grp.activeTasks as item (item.task_uid)}
                         <TaskRow
                           task={item}
-                          {t}
+                          t={tf}
                           {locale}
                           {canWrite}
                           {batchMode}
                           batchSelected={selectedTaskUids.includes(item.task_uid)}
                           active={selectedTaskUid === item.task_uid}
                           {busy}
-                          onOpen={selectTask}
+                          onOpen={(tk) => selectTask(tk)}
                           onToggleComplete={(tk) => void handleToggleTaskComplete(tk)}
                           onToggleBatchSelect={toggleSelectTask}
                         />
@@ -1291,7 +1324,7 @@
 
                   {#if canWrite}
                     <TaskQuickAdd
-                      {t}
+                      t={tf}
                       {locale}
                       listUid={grp.listUid}
                       assignables={workspace.assignables}
@@ -1319,7 +1352,7 @@
                       >
                         <Icon name={showDone ? "chevron-down" : "chevron-right"} size={13} />
                         <span>
-                          {t("task.status.done")} ({grp.doneTasks.length})
+                          {tf("task.status.done")} ({grp.doneTasks.length})
                         </span>
                       </button>
                       {#if showDone}
@@ -1327,14 +1360,14 @@
                           {#each grp.doneTasks as item (item.task_uid)}
                             <TaskRow
                               task={item}
-                              {t}
+                              t={tf}
                               {locale}
                               {canWrite}
                               {batchMode}
                               batchSelected={selectedTaskUids.includes(item.task_uid)}
                               active={selectedTaskUid === item.task_uid}
                               {busy}
-                              onOpen={selectTask}
+                              onOpen={(tk) => selectTask(tk)}
                               onToggleComplete={(tk) => void handleToggleTaskComplete(tk)}
                               onToggleBatchSelect={toggleSelectTask}
                             />
@@ -1375,7 +1408,7 @@
               <ul class="tw-board-cards">
                 {#each colTasks as item (item.task_uid)}
                   {@const overdue = isTaskOverdue(item.due_date, item.status, item.is_cancelled)}
-                  {@const dueLabel = formatShortDueDate(item.due_date, locale)}
+                  {@const dueLabel = formatShortDueDate(item.due_date, locale, tf)}
                   {@const hasFooter =
                     Boolean(dueLabel) ||
                     Boolean(item.assignee_display_name) ||
@@ -1450,7 +1483,7 @@
               {#if canWrite && (colStatus === "todo" || colStatus === "in_progress")}
                 <div class="tw-board-add">
                   <TaskQuickAdd
-                    {t}
+                    t={tf}
                     {locale}
                     listUid={selectedListUid !== "all" && selectedListUid !== "ungrouped"
                       ? selectedListUid
@@ -1504,7 +1537,7 @@
             </button>
           </div>
           <button type="button" class="nk-btn-ghost tw-sm-btn" onclick={jumpToTodayMonth}>
-            {uiText(locale, "今天", "Today")}
+            {tf("tasks.ui.today")}
           </button>
         </div>
 
@@ -1689,8 +1722,8 @@
           <button
             type="button"
             class="nk-icon-btn nk-icon-btn--sm"
-            aria-label={uiText(locale, "退出批量操作", "Exit batch mode")}
-            title={uiText(locale, "退出批量操作", "Exit batch mode")}
+            aria-label={tf("tasks.ui.exit_batch_mode")}
+            title={tf("tasks.ui.exit_batch_mode")}
             onclick={() => {
               batchMode = false;
               selectedTaskUids = [];
@@ -1704,7 +1737,7 @@
 
     <!-- Task Detail Slide-Over Drawer -->
     <TaskDetailDrawer
-      {t}
+      t={tf}
       {locale}
       {projectUid}
       task={selectedTask}
@@ -1718,8 +1751,8 @@
       {restoreWarnings}
       {canWrite}
       {busy}
-      onClose={closeDetail}
-      onSelectTask={selectTask}
+      onClose={() => closeDetail(true)}
+      onSelectTask={(tk) => selectTask(tk, true)}
       onSaveTask={handleSaveTask}
       onStatusTransition={handleStatusTransition}
       onToggleSubtaskComplete={handleToggleTaskComplete}
@@ -1736,7 +1769,7 @@
     <TaskManageDrawer
       bind:open={manageDrawerOpen}
       bind:tab={manageDrawerTab}
-      {t}
+      t={tf}
       {locale}
       milestones={workspace.milestones}
       {recurSeries}
@@ -1752,14 +1785,14 @@
     <!-- Agent Dispatch Slide-Over Drawer -->
     <SlideDrawer
       bind:open={dispatchOpen}
-      title={t("tasks.dispatch.title")}
+      title={tf("tasks.dispatch.title")}
       width="38rem"
       testid="agent-dispatch-drawer"
-      closeLabel={uiText(locale, "关闭", "Close")}
+      closeLabel={tf("tasks.ui.close")}
     >
       {#if AgentDispatchComp}
         <AgentDispatchComp
-          {t}
+          t={tf}
           {locale}
           {projectUid}
           {canWrite}
@@ -1767,7 +1800,7 @@
           onDispatched={() => void loadWorkspace(true)}
         />
       {:else}
-        <p class="nk-muted">{t("ui.state.loading")}</p>
+        <p class="nk-muted">{tf("ui.state.loading")}</p>
       {/if}
     </SlideDrawer>
   </div>

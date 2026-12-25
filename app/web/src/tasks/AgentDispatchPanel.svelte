@@ -3,7 +3,6 @@
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
   import Icon from "../ui/Icon.svelte";
-  import { uiText } from "./types";
 
   type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
 
@@ -647,7 +646,7 @@
               class="nk-input"
               type="text"
               required
-              placeholder={uiText(locale, "简明描述需要完成的任务", "Brief task title")}
+              placeholder={t("tasks.ui.dispatch_title_placeholder")}
               data-testid="dispatch-title-input"
               bind:value={title}
             />
@@ -660,7 +659,7 @@
               class="nk-input"
               rows="2"
               required
-              placeholder={uiText(locale, "说明期望目标与验收标准", "Describe expected outcome and criteria")}
+              placeholder={t("tasks.ui.dispatch_goal_placeholder")}
               data-testid="dispatch-goal-input"
               bind:value={goal}
             ></textarea>
@@ -676,7 +675,7 @@
               onclick={() => (showAdvanced = !showAdvanced)}
             >
               <Icon name={showAdvanced ? "chevron-down" : "chevron-right"} size={14} />
-              <span>{uiText(locale, "高级设置（权限、资源范围、交付与防重）", "Advanced options (permissions, resources, dedupe)")}</span>
+              <span>{t("tasks.ui.dispatch_advanced_options")}</span>
             </button>
 
             {#if showAdvanced}
