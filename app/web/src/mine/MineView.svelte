@@ -302,7 +302,7 @@
     const ruid = encodeURIComponent(link.resource_uid);
     if (link.resource_type === "doc") return `/projects/${puid}/docs/${ruid}`;
     if (link.resource_type === "table") return `/projects/${puid}/tables/${ruid}`;
-    if (link.resource_type === "workbook") return `/projects/${puid}/tables?workbook=${ruid}`;
+    if (link.resource_type === "workbook") return `/projects/${puid}/workbooks/${ruid}`;
     if (link.resource_type === "file") return `/projects/${puid}/files`;
     if (link.resource_type === "task") return `/projects/${puid}/tasks/${ruid}`;
     return `/projects/${puid}`;

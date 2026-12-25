@@ -1,27 +1,59 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
-  import { apiRequest, type ApiError } from "../api/client";
+  import { apiRequest } from "../api/client";
+  import type { ApiError, ProjectDetailDto, Translator } from "../contracts/types";
   import type { Locale } from "../i18n/index";
   import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
   import Icon, { type IconName } from "../ui/Icon.svelte";
   import { liquidGlass, spotlight } from "../ui/liquidGlass";
+  import { parseProjectSubRoute } from "../ui/route.svelte";
   import SlideDrawer from "../ui/SlideDrawer.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import HomeModuleBody, { type HomeModuleData } from "./HomeModuleBody.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
-
   export type HomeModule = HomeModuleData;
 
-  interface ProjectDetail {
-    project_uid: string;
-    name: string;
-    description: string;
-    color: string;
-    status: string;
-    timezone: string;
-    my_role: string;
+  interface TasksWorkspaceProps {
+    t: Translator;
+    locale?: Locale;
+    projectUid: string;
+    initialTaskUid?: string | null;
+    onNavigate?: (path: string) => void;
+    onOpenRecord?: (deepLink: string, fromTaskUid: string) => void;
   }
+
+  interface DocsWorkspaceProps {
+    t: Translator;
+    locale: Locale;
+    projectUid: string;
+    userUid: string;
+    canWrite: boolean;
+    isProjectAdmin: boolean;
+    initialDocUid?: string | null;
+    onNavigate?: (path: string) => void;
+  }
+
+  interface TablesWorkspaceProps {
+    t: Translator;
+    locale?: Locale;
+    userUid?: string;
+    projectUid: string;
+    canWrite?: boolean;
+    isProjectAdmin?: boolean;
+    initialTableUid?: string | null;
+    initialRecordUid?: string | null;
+    initialWorkbookUid?: string | null;
+    returnPath?: string | null;
+    returnKind?: "task" | "other" | null;
+    onNavigate?: (path: string) => void;
+    onReturnToOrigin?: () => void;
+    onOpenTask?: (taskUid: string) => void;
+  }
+
+  type ProgressViewComponent = typeof import("../progress/ProgressView.svelte").default;
+  type ActivityViewComponent = typeof import("../activity/ActivityView.svelte").default;
+  type FileCenterComponent = typeof import("../files/FileCenterView.svelte").default;
+  type ProjectAiConfigComponent = typeof import("../ai/ProjectAiConfigPanel.svelte").default;
 
   let {
     t,
@@ -29,6 +61,7 @@
     userUid = "",
     projectUid,
     routePath,
+    routeSearch = "",
     onNavigate,
     onOpenProjectSearch,
   }: {
@@ -37,11 +70,12 @@
     userUid?: string;
     projectUid: string;
     routePath: string;
+    routeSearch?: string;
     onNavigate: (path: string) => void;
     onOpenProjectSearch?: (projectUid: string) => void;
   } = $props();
 
-  let project = $state<ProjectDetail | null>(null);
+  let project = $state<ProjectDetailDto | null>(null);
   let modules = $state<HomeModule[]>([]);
   let collapsedIds = $state<string[]>([]);
   let loading = $state(true);
@@ -51,13 +85,14 @@
   let previewMode = $state(false);
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
-  let TasksWorkspaceComp = $state<Component<any> | null>(null);
-  let ProgressViewComp = $state<Component<any> | null>(null);
-  let ActivityViewComp = $state<Component<any> | null>(null);
-  let FileCenterComp = $state<Component<any> | null>(null);
-  let DocsWorkspaceComp = $state<Component<any> | null>(null);
-  let TablesWorkspaceComp = $state<Component<any> | null>(null);
-  let ProjectAiConfigComp = $state<Component<any> | null>(null);
+
+  let TasksWorkspaceComp = $state<Component<TasksWorkspaceProps> | null>(null);
+  let ProgressViewComp = $state<ProgressViewComponent | null>(null);
+  let ActivityViewComp = $state<ActivityViewComponent | null>(null);
+  let FileCenterComp = $state<FileCenterComponent | null>(null);
+  let DocsWorkspaceComp = $state<Component<DocsWorkspaceProps> | null>(null);
+  let TablesWorkspaceComp = $state<Component<TablesWorkspaceProps> | null>(null);
+  let ProjectAiConfigComp = $state<ProjectAiConfigComponent | null>(null);
   let aiConfigOpen = $state(false);
 
   // Add module & template controls (shown only when editingLayout)
@@ -122,32 +157,16 @@
     }
   }
 
-  const activeSubTab = $derived.by(() => {
-    const rest = routePath.slice(`/projects/${projectUid}`.length);
-    if (rest.startsWith("/tasks")) return "tasks";
-    if (rest.startsWith("/docs")) return "docs";
-    if (rest.startsWith("/tables")) return "tables";
-    if (rest.startsWith("/files")) return "files";
-    if (rest.startsWith("/progress")) return "progress";
-    if (rest.startsWith("/activity")) return "activity";
-    return "home";
+  const parsedSubRoute = $derived.by(() => {
+    const effectiveSearch =
+      routeSearch || (typeof window !== "undefined" ? window.location.search : "");
+    return parseProjectSubRoute(projectUid, routePath, effectiveSearch);
   });
 
-  const tableRecordRoute = $derived.by(() => {
-    const rest = routePath.slice(`/projects/${projectUid}`.length);
-    const m = /^\/tables\/([^/]+)\/records\/([^/]+)\/?$/.exec(rest);
-    if (!m || !m[1] || !m[2]) return null;
-    return {
-      tableUid: decodeURIComponent(m[1]),
-      recordUid: decodeURIComponent(m[2]),
-    };
-  });
-
-  const taskRouteUid = $derived.by(() => {
-    const rest = routePath.slice(`/projects/${projectUid}`.length);
-    const m = /^\/tasks\/([^/]+)\/?$/.exec(rest);
-    return m && m[1] ? decodeURIComponent(m[1]) : null;
-  });
+  const activeSubTab = $derived(parsedSubRoute.subTab);
+  const isRecordDeepLink = $derived(
+    Boolean(parsedSubRoute.tableUid && parsedSubRoute.recordUid),
+  );
 
   let recordReturnPath = $state<string | null>(null);
   let recordReturnKind = $state<"task" | "other" | null>(null);
@@ -179,7 +198,7 @@
     if (activeSubTab === "tasks" && !TasksWorkspaceComp) {
       void import("../tasks/TasksWorkspace.svelte")
         .then((m) => {
-          TasksWorkspaceComp = m.default;
+          TasksWorkspaceComp = m.default as unknown as Component<TasksWorkspaceProps>;
         })
         .catch(() => {});
     } else if (activeSubTab === "progress" && !ProgressViewComp) {
@@ -203,13 +222,13 @@
     } else if (activeSubTab === "docs" && !DocsWorkspaceComp) {
       void import("../docs/DocsWorkspace.svelte")
         .then((m) => {
-          DocsWorkspaceComp = m.default;
+          DocsWorkspaceComp = m.default as unknown as Component<DocsWorkspaceProps>;
         })
         .catch(() => {});
     } else if (activeSubTab === "tables" && !TablesWorkspaceComp) {
       void import("../tables/TablesWorkspace.svelte")
         .then((m) => {
-          TablesWorkspaceComp = m.default;
+          TablesWorkspaceComp = m.default as unknown as Component<TablesWorkspaceProps>;
         })
         .catch(() => {});
     }
@@ -219,9 +238,7 @@
     project?.my_role === "project_admin" && project?.status === "active",
   );
 
-  const canEditLayout = $derived(
-    isAdminActive && editingLayout && !previewMode,
-  );
+  const canEditLayout = $derived(isAdminActive && editingLayout && !previewMode);
 
   const projectMoreItems = $derived.by((): ActionMenuItem[] => {
     if (!project) return [];
@@ -314,7 +331,9 @@
     errorMsg = null;
     try {
       const [pRes, hRes] = await Promise.all([
-        apiRequest<{ project: ProjectDetail }>(`/api/v1/projects/${encodeURIComponent(projectUid)}`),
+        apiRequest<{ project: ProjectDetailDto }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}`,
+        ),
         apiRequest<{ modules: HomeModule[]; collapsed_ids: string[] }>(
           `/api/v1/projects/${encodeURIComponent(projectUid)}/home`,
         ),
@@ -619,7 +638,7 @@
   <section
     class="liquid-glass nk-proj-notfound nk-materialize"
     use:liquidGlass
-    data-testid={tableRecordRoute ? "record-deep-link-denied" : undefined}
+    data-testid={isRecordDeepLink ? "record-deep-link-denied" : undefined}
   >
     <h1 style="margin-top: 0; font-size: 1.2rem;">{t("app.page.projects_title")}</h1>
     <ViewStateBanner {t} state="not_found" />
@@ -695,6 +714,7 @@
 
         <ActionMenu
           items={projectMoreItems}
+          {t}
           label={t("project.more.label")}
           testid="project-more-btn"
           compact
@@ -716,6 +736,7 @@
     <!-- Slide-over Liquid Glass AI Project Config Drawer -->
     <SlideDrawer
       bind:open={aiConfigOpen}
+      {t}
       title={t("ai.project_config.open_btn")}
       subtitle={project.name}
       width="34rem"
@@ -1054,7 +1075,8 @@
             {t}
             {locale}
             projectUid={project.project_uid}
-            initialTaskUid={taskRouteUid}
+            initialTaskUid={parsedSubRoute.taskUid}
+            {onNavigate}
             onOpenRecord={handleOpenRecordFromTask}
           />
         {:else}
@@ -1080,6 +1102,7 @@
           <FileCenterComp
             {t}
             projectUid={project.project_uid}
+            initialFileUid={parsedSubRoute.fileUid}
             canWrite={project.my_role !== "viewer" && project.status === "active"}
           />
         {:else}
@@ -1096,6 +1119,7 @@
             projectUid={project.project_uid}
             canWrite={project.my_role !== "viewer" && project.status === "active"}
             isProjectAdmin={project.my_role === "project_admin" && project.status === "active"}
+            initialDocUid={parsedSubRoute.docUid}
             {onNavigate}
           />
         {:else}
@@ -1112,8 +1136,9 @@
             projectUid={project.project_uid}
             canWrite={project.my_role !== "viewer" && project.status === "active"}
             isProjectAdmin={project.my_role === "project_admin" && project.status === "active"}
-            initialTableUid={tableRecordRoute?.tableUid ?? null}
-            initialRecordUid={tableRecordRoute?.recordUid ?? null}
+            initialTableUid={parsedSubRoute.tableUid}
+            initialRecordUid={parsedSubRoute.recordUid}
+            initialWorkbookUid={parsedSubRoute.workbookUid}
             returnPath={recordReturnPath}
             returnKind={recordReturnKind}
             {onNavigate}

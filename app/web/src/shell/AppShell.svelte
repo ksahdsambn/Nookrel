@@ -1,26 +1,37 @@
 <script lang="ts">
-  import { onMount, tick, type Component } from "svelte";
+  import { onMount, tick } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { fade, fly } from "svelte/transition";
-  import { apiRequest, type AuthStatus, type SessionUser } from "../api/client";
-  import AccountSecurityPanel from "../auth/AccountSecurityPanel.svelte";
+  import { apiRequest } from "../api/client";
+  import type {
+    AuthStatus,
+    NotificationInboxDto,
+    SessionUser,
+    Translator,
+    UserPrefs,
+  } from "../contracts/types";
   import { SUPPORTED_LOCALES, type Locale } from "../i18n/index";
   import BrandMark from "../ui/BrandMark.svelte";
   import Icon, { type IconName } from "../ui/Icon.svelte";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import { SharedEventStream } from "../ui/eventStream";
   import { liquidGlass } from "../ui/liquidGlass";
-  import { IdempotentSubmitter, resolveListState, resolveVisibleTitle, type UnifiedViewState } from "../ui/requestGuard";
+  import { type UnifiedViewState } from "../ui/requestGuard";
+  import { buildSearchHitPath } from "../ui/route.svelte";
   import { getTheme, subscribeTheme, toggleTheme, type ThemeMode } from "../ui/theme";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  export type { UserPrefs };
 
-  export interface UserPrefs {
-    default_home: "projects" | "mine";
-    avatar_color: string;
-    avatar_initials: string;
-    timezone: string;
-  }
+  type SettingsComponent = typeof import("../settings/SettingsPage.svelte").default;
+  type ProjectsComponent = typeof import("../projects/ProjectsView.svelte").default;
+  type ProjectHomeComponent = typeof import("../projects/ProjectHome.svelte").default;
+  type ProgressComponent = typeof import("../progress/ProgressView.svelte").default;
+  type ActivityComponent = typeof import("../activity/ActivityView.svelte").default;
+  type MineComponent = typeof import("../mine/MineView.svelte").default;
+  type AccountSecurityComponent = typeof import("../auth/AccountSecurityPanel.svelte").default;
+  type SearchPanelComponent = typeof import("../search/GlobalSearchPanel.svelte").default;
+  type QuickCreateComponent = typeof import("./QuickCreatePanel.svelte").default;
+  type AiSidebarComponent = typeof import("../ai/AiSidebar.svelte").default;
 
   let {
     t,
@@ -28,6 +39,7 @@
     status,
     user,
     routePath,
+    routeSearch = "",
     onNavigate,
     onSelectLocale,
     onLogout,
@@ -38,6 +50,7 @@
     status: AuthStatus;
     user: SessionUser;
     routePath: string;
+    routeSearch?: string;
     onNavigate: (path: string, state?: Record<string, unknown>) => void;
     onSelectLocale: (next: Locale) => Promise<void>;
     onLogout: (allDevices: boolean) => Promise<void>;
@@ -51,21 +64,21 @@
     timezone: "UTC",
   });
 
-  function readPlanUidFromSearch(): string | null {
-    if (typeof window === "undefined") return null;
-    const raw = new URLSearchParams(window.location.search).get("plan")?.trim() ?? "";
+  function readQueryParam(searchSource: string, key: string): string | null {
+    const effective =
+      searchSource || (typeof window !== "undefined" ? window.location.search : "");
+    if (!effective) return null;
+    const raw = new URLSearchParams(effective).get(key)?.trim() ?? "";
     return raw.length > 0 ? raw : null;
   }
 
-  function readRunUidFromSearch(): string | null {
-    if (typeof window === "undefined") return null;
-    const raw = new URLSearchParams(window.location.search).get("run")?.trim() ?? "";
-    return raw.length > 0 ? raw : null;
-  }
-
-  const initialQueryPlanUid = readPlanUidFromSearch();
-  const initialQueryRunUid = readRunUidFromSearch();
-  let activeUtility = $state<"none" | "search" | "quick_create" | "notifications" | "avatar">("none");
+  // svelte-ignore state_referenced_locally
+  const initialQueryPlanUid = readQueryParam(routeSearch, "plan");
+  // svelte-ignore state_referenced_locally
+  const initialQueryRunUid = readQueryParam(routeSearch, "run");
+  let activeUtility = $state<"none" | "search" | "quick_create" | "notifications" | "avatar">(
+    "none",
+  );
   let aiOpen = $state(Boolean(initialQueryPlanUid || initialQueryRunUid));
   let aiInitialSessionUid = $state<string | null>(null);
   let aiInitialPlanUid = $state<string | null>(initialQueryPlanUid);
@@ -77,16 +90,16 @@
   let theme = $state<ThemeMode>(getTheme());
   let headerWrapEl = $state<HTMLElement | null>(null);
   let reducedMotion = $state(
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  let loadingPrefs = $state(true);
-  let prefSaveState = $state<UnifiedViewState>("ready");
-  let prefSavedNotice = $state(false);
-  let timezoneDraft = $state("UTC");
-  let cachedResourceTitle = $state<string | null>("Cached Sample Resource");
-  const prefSubmitter = new IdempotentSubmitter("pref");
 
-  let sectionFilters = $state<Record<string, string>>({
+  let sectionFilters = $state<{
+    projects: string;
+    progress: string;
+    activity: string;
+    mine: string;
+  }>({
     projects: "",
     progress: "",
     activity: "",
@@ -139,49 +152,35 @@
     return "projects";
   });
 
-  const activeProjectUid = $derived.by(() => {
+  const activeProjectUid = $derived.by((): string | null => {
     const m = /^\/projects\/(prj-[a-zA-Z0-9_-]+)/.exec(routePath);
-    return m ? m[1] : null;
+    return m?.[1] ?? null;
   });
 
   const detailViewState = $derived.by((): UnifiedViewState => {
     if (activeSection === "admin" && user.team_role !== "root_admin") return "forbidden";
-    if (routePath.endsWith("/missing") || routePath.endsWith("/deleted")) return "not_found";
-    if (routePath.endsWith("/readonly")) return "readonly";
     if (isOffline) return "offline";
     return "ready";
-  });
-
-  const visibleDetailTitle = $derived(resolveVisibleTitle(detailViewState, cachedResourceTitle));
-
-  const listViewState = $derived.by((): UnifiedViewState => {
-    const filter = sectionFilters[activeSection] ?? "";
-    return resolveListState({
-      loading: loadingPrefs,
-      offline: isOffline,
-      totalCount: 0,
-      filteredCount: 0,
-      hasFilter: filter.trim().length > 0,
-    });
   });
 
   const viewKey = $derived.by(() => {
     if (activeSection === "admin" && detailViewState === "forbidden") return "admin-forbidden";
     if (activeSection === "settings") return "settings";
     if (activeProjectUid) return `project:${activeProjectUid}`;
-    if (routePath.includes("/detail/")) return `detail:${routePath}`;
     return `section:${activeSection}`;
   });
 
-  let SettingsComp = $state<Component<any> | null>(null);
-  let ProjectsComp = $state<Component<any> | null>(null);
-  let ProjectHomeComp = $state<Component<any> | null>(null);
-  let ProgressComp = $state<Component<any> | null>(null);
-  let ActivityComp = $state<Component<any> | null>(null);
-  let MineComp = $state<Component<any> | null>(null);
-  let SearchPanelComp = $state<Component<any> | null>(null);
-  let QuickCreateComp = $state<Component<any> | null>(null);
-  let AiSidebarComp = $state<Component<any> | null>(null);
+  let SettingsComp = $state<SettingsComponent | null>(null);
+  let ProjectsComp = $state<ProjectsComponent | null>(null);
+  let ProjectHomeComp = $state<ProjectHomeComponent | null>(null);
+  let ProgressComp = $state<ProgressComponent | null>(null);
+  let ActivityComp = $state<ActivityComponent | null>(null);
+  let MineComp = $state<MineComponent | null>(null);
+  let AccountSecurityComp = $state<AccountSecurityComponent | null>(null);
+  let SearchPanelComp = $state<SearchPanelComponent | null>(null);
+  let QuickCreateComp = $state<QuickCreateComponent | null>(null);
+  let AiSidebarComp = $state<AiSidebarComponent | null>(null);
+
   let searchDraft = $state("");
   let searchTypeFilter = $state("");
   let searchProjectFilter = $state("");
@@ -223,6 +222,17 @@
     }
   }
 
+  async function ensureAccountSecurityLoaded(): Promise<void> {
+    if (!AccountSecurityComp) {
+      try {
+        const m = await import("../auth/AccountSecurityPanel.svelte");
+        AccountSecurityComp = m.default;
+      } catch {
+        // Ignore aborted chunk preloads during route navigation.
+      }
+    }
+  }
+
   function openProjectSearch(puid: string): void {
     searchProjectFilter = puid;
     activeUtility = "search";
@@ -234,56 +244,26 @@
     resource_uid: string;
     parent_uid: string;
     project_uid: string;
+    title?: string;
   }): void {
     returnSearchAvailable = true;
-    returnSearchOriginPath = routePath;
+    returnSearchOriginPath = `${routePath}${routeSearch}`;
     activeUtility = "none";
-    const puid = encodeURIComponent(hit.project_uid);
-    let dest = `/projects/${puid}`;
-    if (hit.resource_type === "task") {
-      dest = `/projects/${puid}/tasks/${encodeURIComponent(hit.resource_uid)}`;
-    } else if (hit.resource_type === "comment" && hit.parent_uid) {
-      dest = `/projects/${puid}/tasks/${encodeURIComponent(hit.parent_uid)}`;
-    } else if (hit.resource_type === "doc") {
-      dest = `/projects/${puid}/docs/${encodeURIComponent(hit.resource_uid)}`;
-    } else if (hit.resource_type === "table") {
-      dest = `/projects/${puid}/tables/${encodeURIComponent(hit.resource_uid)}`;
-    } else if (hit.resource_type === "record" && hit.parent_uid) {
-      dest = `/projects/${puid}/tables/${encodeURIComponent(hit.parent_uid)}?record=${encodeURIComponent(hit.resource_uid)}`;
-    } else if (hit.resource_type === "workbook") {
-      dest = `/projects/${puid}/tables?workbook=${encodeURIComponent(hit.resource_uid)}`;
-    } else if (hit.resource_type === "file") {
-      dest = `/projects/${puid}/files`;
-    }
-    onNavigate(dest);
+    onNavigate(buildSearchHitPath(hit));
   }
 
   function handleReturnToSearch(): void {
     const back = returnSearchOriginPath;
     returnSearchAvailable = false;
     returnSearchOriginPath = null;
-    if (back && back !== routePath) {
+    if (back && back !== `${routePath}${routeSearch}`) {
       onNavigate(back);
     }
     activeUtility = "search";
     void ensureSearchPanelLoaded();
   }
 
-  interface NotificationItem {
-    notif_uid: string;
-    kind: string;
-    title: string;
-    detail: string;
-    aggregate_count: number;
-    read: boolean;
-  }
-  interface NotificationInboxData {
-    unread_count: number;
-    latest_seq: number;
-    prefs: { muted: boolean; email_enabled: boolean };
-    notifications: NotificationItem[];
-  }
-  let notifInbox = $state<NotificationInboxData>({
+  let notifInbox = $state<NotificationInboxDto>({
     unread_count: 0,
     latest_seq: 0,
     prefs: { muted: false, email_enabled: false },
@@ -293,7 +273,7 @@
 
   async function loadNotifications(): Promise<void> {
     try {
-      notifInbox = await apiRequest<NotificationInboxData>("/api/v1/notifications");
+      notifInbox = await apiRequest<NotificationInboxDto>("/api/v1/notifications");
     } catch {
       // Ignore transient error.
     }
@@ -327,11 +307,14 @@
 
   async function updateNotifPrefs(muted: boolean, emailEnabled: boolean): Promise<void> {
     try {
-      const next = await apiRequest<{ muted: boolean; email_enabled: boolean }>("/api/v1/notifications/prefs", {
-        method: "POST",
-        csrf: true,
-        body: { muted, email_enabled: emailEnabled },
-      });
+      const next = await apiRequest<{ muted: boolean; email_enabled: boolean }>(
+        "/api/v1/notifications/prefs",
+        {
+          method: "POST",
+          csrf: true,
+          body: { muted, email_enabled: emailEnabled },
+        },
+      );
       notifInbox = { ...notifInbox, prefs: next };
     } catch {
       // Ignore.
@@ -349,14 +332,12 @@
 
     const parts = routePath.split("/").filter(Boolean);
     if (parts.length > 1) {
-      items.push({ label: t("app.page.detail_title"), path: routePath });
+      items.push({ label: t("app.page.detail_title"), path: `${routePath}${routeSearch}` });
     }
     return items;
   });
 
-  const showBreadcrumbs = $derived(
-    returnSearchAvailable || routePath.includes("/detail/"),
-  );
+  const showBreadcrumbs = $derived(returnSearchAvailable);
 
   const initials = $derived(
     prefs.avatar_initials.trim() || user.username.slice(0, 2).toUpperCase(),
@@ -379,7 +360,10 @@
         })
         .catch(() => {});
     }
-    if (activeSection === "projects" && !ProjectsComp) {
+    if (activeSection === "account" && !AccountSecurityComp) {
+      void ensureAccountSecurityLoaded();
+    }
+    if (activeSection === "projects" && !activeProjectUid && !ProjectsComp) {
       void import("../projects/ProjectsView.svelte")
         .then((m) => {
           ProjectsComp = m.default;
@@ -419,8 +403,8 @@
     }
   });
 
-  function syncPlanFromLocation(): void {
-    const queryPlanUid = readPlanUidFromSearch();
+  function syncPlanFromSearch(searchSource: string): void {
+    const queryPlanUid = readQueryParam(searchSource, "plan");
     if (!queryPlanUid) {
       lastHandledQueryPlanUid = null;
     } else if (queryPlanUid !== lastHandledQueryPlanUid) {
@@ -429,7 +413,7 @@
       aiOpen = true;
       void ensureAiSidebarLoaded();
     }
-    const queryRunUid = readRunUidFromSearch();
+    const queryRunUid = readQueryParam(searchSource, "run");
     if (!queryRunUid) {
       lastHandledQueryRunUid = null;
     } else if (queryRunUid !== lastHandledQueryRunUid) {
@@ -442,15 +426,13 @@
 
   $effect(() => {
     void routePath;
-    syncPlanFromLocation();
+    syncPlanFromSearch(routeSearch);
   });
 
   async function loadPreferences(): Promise<void> {
-    loadingPrefs = true;
     try {
       const p = await apiRequest<UserPrefs>("/api/v1/preferences");
       prefs = p;
-      timezoneDraft = p.timezone;
       if (routePath === "/" || routePath === "/login") {
         onNavigate(p.default_home === "mine" ? "/mine" : "/projects");
       }
@@ -458,29 +440,6 @@
       if (routePath === "/" || routePath === "/login") {
         onNavigate("/projects");
       }
-    } finally {
-      loadingPrefs = false;
-    }
-  }
-
-  async function saveTimezonePreference(): Promise<void> {
-    prefSavedNotice = false;
-    const sig = `tz:${timezoneDraft.trim()}`;
-    const res = await prefSubmitter.submit(sig, (idemKey) =>
-      apiRequest<UserPrefs>("/api/v1/preferences", {
-        method: "POST",
-        csrf: true,
-        idempotencyKey: idemKey,
-        body: { timezone: timezoneDraft.trim() || "UTC" },
-      }),
-    );
-    if (res.skippedDuplicate) return;
-    if (res.ok && res.data) {
-      prefs = res.data;
-      prefSaveState = "ready";
-      prefSavedNotice = true;
-    } else {
-      prefSaveState = !navigator.onLine || isOffline ? "offline" : "error";
     }
   }
 
@@ -520,7 +479,8 @@
 
   async function toggleAi(): Promise<void> {
     if (!aiOpen) {
-      lastFocusBeforeAi = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      lastFocusBeforeAi =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       aiOpen = true;
       void ensureAiSidebarLoaded();
     } else {
@@ -530,28 +490,17 @@
 
   function openAiSession(sessionUid: string): void {
     if (!aiOpen) {
-      lastFocusBeforeAi = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      lastFocusBeforeAi =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
     aiInitialSessionUid = sessionUid;
     aiOpen = true;
     void ensureAiSidebarLoaded();
   }
 
-  function openDeepDetail(section: "projects" | "progress" | "activity" | "mine"): void {
-    const returnState = {
-      returnPath: `/${section}`,
-      returnFilter: sectionFilters[section] ?? "",
-      returnScrollY: window.scrollY,
-    };
-    window.history.replaceState(returnState, "", window.location.pathname);
-    onNavigate(`/${section}/detail/sample`, returnState);
-  }
-
-  function goBack(): void {
-    window.history.back();
-  }
-
   onMount(() => {
+    let disposed = false;
+
     const unsubTheme = subscribeTheme((next) => {
       theme = next;
     });
@@ -570,21 +519,22 @@
       }
     };
 
-    syncPlanFromLocation();
+    syncPlanFromSearch(routeSearch);
     if (aiOpen && !AiSidebarComp) {
       void ensureAiSidebarLoaded();
     }
     void loadPreferences();
     void loadNotifications().then(() => {
+      if (disposed) return;
       sseStream = new SharedEventStream(notifInbox.latest_seq, {
         onNotification: () => {
-          void loadNotifications();
+          if (!disposed) void loadNotifications();
         },
         onResync: () => {
-          void loadNotifications();
+          if (!disposed) void loadNotifications();
         },
         onRevoked: () => {
-          void onRefreshStatus();
+          if (!disposed) void onRefreshStatus();
         },
       });
       sseStream.start();
@@ -611,7 +561,9 @@
         toggleUtility("search");
       } else if (ev.key === "Escape") {
         if (composing || ev.defaultPrevented) return;
-        const hadModalDialog = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+        const hadModalDialog = Boolean(
+          document.querySelector('[role="dialog"][aria-modal="true"]'),
+        );
         queueMicrotask(() => {
           if (ev.defaultPrevented || hadModalDialog) return;
           if (activeUtility !== "none") activeUtility = "none";
@@ -623,14 +575,19 @@
       const st = ev.state as { returnFilter?: string; returnScrollY?: number } | null;
       if (st && typeof st.returnFilter === "string") {
         const sec = window.location.pathname.split("/").filter(Boolean)[0] ?? "projects";
-        if (sec in sectionFilters) {
+        if (
+          sec === "projects" ||
+          sec === "progress" ||
+          sec === "activity" ||
+          sec === "mine"
+        ) {
           sectionFilters[sec] = st.returnFilter;
         }
       }
       if (st && typeof st.returnScrollY === "number") {
         window.scrollTo(0, st.returnScrollY);
       }
-      syncPlanFromLocation();
+      syncPlanFromSearch(window.location.search);
     };
     const onOnline = () => {
       isOffline = false;
@@ -646,6 +603,7 @@
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
+      disposed = true;
       unsubTheme();
       mq.removeEventListener("change", onMotionChange);
       sseStream?.close();
@@ -663,7 +621,7 @@
 
 <div class="nk-shell nk-app-shell">
   <div class="nk-topbar-sticky" bind:this={headerWrapEl}>
-    <header class="nk-header nk-pill-header liquid-glass" use:liquidGlass>
+    <header class="nk-header nk-pill-header liquid-glass liquid-glass--topbar" use:liquidGlass>
       <div class="nk-topbar-left">
         <a
           href={prefs.default_home === "mine" ? "/mine" : "/projects"}
@@ -793,13 +751,7 @@
               projectFilter={searchProjectFilter}
               updatedFilter={searchUpdatedFilter}
               memberFilter={searchMemberFilter}
-              onUpdateFilters={(next: {
-                query: string;
-                typeFilter: string;
-                projectFilter: string;
-                updatedFilter: string;
-                memberFilter: string;
-              }) => {
+              onUpdateFilters={(next) => {
                 searchDraft = next.query;
                 searchTypeFilter = next.typeFilter;
                 searchProjectFilter = next.projectFilter;
@@ -1107,7 +1059,6 @@
               {onSelectLocale}
               onPrefsUpdated={(next: UserPrefs) => {
                 prefs = next;
-                timezoneDraft = next.timezone;
               }}
               {onLogout}
               {onRefreshStatus}
@@ -1120,11 +1071,12 @@
                 userUid={user.user_uid}
                 projectUid={activeProjectUid}
                 {routePath}
+                {routeSearch}
                 {onNavigate}
                 onOpenProjectSearch={openProjectSearch}
               />
             {/key}
-          {:else if activeSection === "projects" && !routePath.includes("/detail/") && ProjectsComp}
+          {:else if activeSection === "projects" && !activeProjectUid && ProjectsComp}
             <ProjectsComp
               {t}
               {locale}
@@ -1133,160 +1085,34 @@
               {isOffline}
               onOpenProject={(uid: string) => onNavigate(`/projects/${uid}`)}
             />
-          {:else if activeSection === "progress" && !routePath.includes("/detail/") && ProgressComp}
+          {:else if activeSection === "progress" && ProgressComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-progress">
               <h1 class="nk-section-h1">{t("app.page.progress_title")}</h1>
               <ProgressComp {t} {onNavigate} />
             </section>
-          {:else if activeSection === "activity" && !routePath.includes("/detail/") && ActivityComp}
+          {:else if activeSection === "activity" && ActivityComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-activity">
               <h1 class="nk-section-h1">{t("app.page.activity_title")}</h1>
               <ActivityComp {t} isRootAdmin={user.team_role === "root_admin"} {onNavigate} />
             </section>
-          {:else if activeSection === "mine" && !routePath.includes("/detail/") && MineComp}
+          {:else if activeSection === "mine" && MineComp}
             <section class="nk-card liquid-glass" use:liquidGlass data-testid="section-mine">
               <h1 class="nk-section-h1">{t("app.page.mine_title")}</h1>
               <MineComp {t} {locale} onSetDefaultHome={setDefaultHome} {onNavigate} onResumeAiSession={openAiSession} />
-              <form
-                onsubmit={(e) => {
-                  e.preventDefault();
-                  void saveTimezonePreference();
-                }}
-                style="margin-top: 1.25rem; max-width: 22rem;"
-                data-testid="pref-retry-form"
-              >
-                <div class="nk-field">
-                  <label for="nk-tz-input">{t("ui.state.timezone_label")}</label>
-                  <input
-                    id="nk-tz-input"
-                    class="nk-input"
-                    type="text"
-                    data-testid="tz-input"
-                    bind:value={timezoneDraft}
-                    oninput={() => prefSubmitter.markEdited()}
-                  />
-                </div>
-                {#if prefSaveState === "offline" || prefSaveState === "error"}
-                  <ViewStateBanner
-                    {t}
-                    state={prefSaveState}
-                    onRetry={() => void saveTimezonePreference()}
-                  />
-                {/if}
-                {#if prefSavedNotice}
-                  <p class="nk-alert-success" role="status" data-testid="pref-saved-notice">
-                    {t("ui.state.saved")}
-                  </p>
-                {/if}
-                <button type="submit" class="nk-button nk-button-primary liquid-glass-primary" data-testid="save-pref-btn">
-                  {t("ui.state.save_pref_btn")}
-                </button>
-              </form>
             </section>
-          {:else if activeSection === "account"}
-            <AccountSecurityPanel {t} {status} {user} {onLogout} {onRefreshStatus} />
-          {:else if routePath.includes("/detail/")}
-            <section class="nk-card liquid-glass" use:liquidGlass data-testid="deep-detail-view">
-              {#if detailViewState === "forbidden" || detailViewState === "not_found"}
-                <ViewStateBanner {t} state={detailViewState} />
-              {:else}
-                <h1 class="nk-section-h1">{t("app.page.detail_title")}</h1>
-                {#if visibleDetailTitle}
-                  <p class="nk-muted" data-testid="detail-title">{visibleDetailTitle}</p>
-                {/if}
-                {#if detailViewState === "readonly"}
-                  <ViewStateBanner {t} state="readonly" />
-                {/if}
-                <p class="nk-mono">{t("app.page.detail_path", { path: routePath })}</p>
-              {/if}
-              <button type="button" class="nk-button" data-testid="back-btn" onclick={goBack}>
-                {t("app.nav.back")}
-              </button>
-            </section>
+          {:else if activeSection === "account" && AccountSecurityComp}
+            <AccountSecurityComp {t} {status} {user} {onLogout} {onRefreshStatus} />
           {:else}
-            <section class="nk-card liquid-glass" use:liquidGlass data-testid={`section-${activeSection}`}>
-              <h1 class="nk-section-h1">
-                {activeSection === "projects"
-                  ? t("app.page.projects_title")
-                  : activeSection === "progress"
-                    ? t("app.page.progress_title")
-                    : activeSection === "activity"
-                      ? t("app.page.activity_title")
-                      : t("app.page.mine_title")}
-              </h1>
-              <div class="nk-field" style="max-width: 24rem;">
-                <label for="nk-section-filter">{t("app.page.filter_label")}</label>
-                <input
-                  id="nk-section-filter"
-                  class="nk-input"
-                  type="text"
-                  data-testid="section-filter-input"
-                  bind:value={sectionFilters[activeSection]}
-                />
-              </div>
-              {#if sectionFilters[activeSection]?.trim()}
-                <ViewStateBanner {t} state="no_match" />
-              {:else if listViewState === "loading"}
-                <ViewStateBanner {t} state="loading" />
-              {:else}
-                <ViewStateBanner
-                  {t}
-                  state="empty"
-                  detail={activeSection === "projects"
-                    ? t("app.page.projects_empty")
-                    : activeSection === "progress"
-                      ? t("app.page.progress_empty")
-                      : activeSection === "activity"
-                        ? t("app.page.activity_empty")
-                        : t("app.page.mine_empty")}
-                />
-              {/if}
-              {#if activeSection === "mine"}
-                <form
-                  onsubmit={(e) => {
-                    e.preventDefault();
-                    void saveTimezonePreference();
-                  }}
-                  style="margin-top: 1rem; max-width: 24rem;"
-                  data-testid="pref-retry-form"
-                >
-                  <div class="nk-field">
-                    <label for="nk-tz-input">{t("ui.state.timezone_label")}</label>
-                    <input
-                      id="nk-tz-input"
-                      class="nk-input"
-                      type="text"
-                      data-testid="tz-input"
-                      bind:value={timezoneDraft}
-                      oninput={() => prefSubmitter.markEdited()}
-                    />
-                  </div>
-                  {#if prefSaveState === "offline" || prefSaveState === "error"}
-                    <ViewStateBanner
-                      {t}
-                      state={prefSaveState}
-                      onRetry={() => void saveTimezonePreference()}
-                    />
-                  {/if}
-                  {#if prefSavedNotice}
-                    <p class="nk-alert-success" role="status" data-testid="pref-saved-notice">
-                      {t("ui.state.saved")}
-                    </p>
-                  {/if}
-                  <button type="submit" class="nk-button nk-button-primary liquid-glass-primary" data-testid="save-pref-btn">
-                    {t("ui.state.save_pref_btn")}
-                  </button>
-                </form>
-              {/if}
-              <button
-                type="button"
-                class="nk-button"
-                style="margin-top: 0.75rem;"
-                data-testid="open-deep-detail"
-                onclick={() => openDeepDetail(activeSection as "projects" | "progress" | "activity" | "mine")}
-              >
-                {t("app.page.open_detail_sample")}
-              </button>
+            <section
+              class="nk-card liquid-glass nk-chunk-skeleton"
+              use:liquidGlass
+              aria-busy="true"
+              data-testid="route-loading-skeleton"
+            >
+              <div class="nk-skeleton nk-chunk-skeleton-title" aria-hidden="true"></div>
+              <div class="nk-skeleton nk-chunk-skeleton-row" aria-hidden="true"></div>
+              <div class="nk-skeleton nk-chunk-skeleton-row is-short" aria-hidden="true"></div>
+              <ViewStateBanner {t} state="loading" />
             </section>
           {/if}
         </div>
@@ -1870,6 +1696,27 @@
     margin: 0 0 0.9rem 0;
     font-size: 1.3rem;
     font-weight: 700;
+  }
+
+  .nk-chunk-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1.35rem 1.5rem;
+  }
+
+  .nk-chunk-skeleton-title {
+    width: 11rem;
+    height: 1.4rem;
+  }
+
+  .nk-chunk-skeleton-row {
+    width: 100%;
+    height: 0.95rem;
+  }
+
+  .nk-chunk-skeleton-row.is-short {
+    width: 68%;
   }
 
   .nk-crumb-bar {

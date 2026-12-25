@@ -1,6 +1,13 @@
 <script lang="ts">
-  import { onMount, tick, type Component } from "svelte";
-  import { apiRequest, type ApiError, type SessionUser } from "../api/client";
+  import { onMount, tick } from "svelte";
+  import { apiRequest } from "../api/client";
+  import type {
+    ApiError,
+    ProjectMemberDto,
+    ProjectSummaryDto,
+    SessionUser,
+    Translator,
+  } from "../contracts/types";
   import type { Locale } from "../i18n/index";
   import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
   import Icon, { type IconName } from "../ui/Icon.svelte";
@@ -8,44 +15,10 @@
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import { resolveListState } from "../ui/requestGuard";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  export type ProjectItem = ProjectSummaryDto;
+  export type ProjectMember = ProjectMemberDto;
 
-  export interface ProjectItem {
-    project_uid: string;
-    name: string;
-    description: string;
-    icon: string;
-    color: string;
-    visibility: string;
-    status: string;
-    owner_username: string | null;
-    group_name: string;
-    start_date: string | null;
-    end_date: string | null;
-    timezone: string;
-    health_status: string;
-    manual_progress: number | null;
-    manual_progress_note: string;
-    created_at_ms: number;
-    updated_at_ms: number;
-    archived_at_ms: number | null;
-    my_role: string;
-    starred: boolean;
-    sort_order: number;
-    last_visited_at_ms: number | null;
-    total_top_tasks: number;
-    done_top_tasks: number;
-    open_task_count: number;
-    completion_percent: number | null;
-  }
-
-  export interface ProjectMember {
-    subject_uid: string;
-    subject_kind: string;
-    display_name: string;
-    role: string;
-    granted_actions: string;
-  }
+  type AiPlannerModalComponent = typeof import("../ai/AiProjectPlannerModal.svelte").default;
 
   let {
     t,
@@ -88,7 +61,7 @@
 
   // AI Planner Modal
   let aiPlannerOpen = $state(false);
-  let AiPlannerComp = $state<Component<any> | null>(null);
+  let AiPlannerComp = $state<AiPlannerModalComponent | null>(null);
   let aiTriggerEl = $state<HTMLButtonElement | null>(null);
 
   // Create form
@@ -328,35 +301,50 @@
     const [moved] = copy.splice(index, 1);
     if (!moved) return;
     copy.splice(targetIdx, 0, moved);
+
+    const updates: Array<{ projectUid: string; nextOrder: number }> = [];
+    const nextProjects = copy.map((item, idx) => {
+      const nextOrder = idx + 1;
+      if (item.sort_order !== nextOrder) {
+        updates.push({ projectUid: item.project_uid, nextOrder });
+      }
+      return { ...item, sort_order: nextOrder };
+    });
+
+    projects = nextProjects;
+    if (updates.length === 0) return;
+
     busy = true;
     try {
-      for (let i = 0; i < copy.length; i++) {
-        const item = copy[i];
-        if (!item) continue;
-        await apiRequest(`/api/v1/projects/${encodeURIComponent(item.project_uid)}/personal`, {
-          method: "POST",
-          csrf: true,
-          body: { sort_order: i + 1 },
-        });
+      const BATCH_CONCURRENCY = 6;
+      for (let offset = 0; offset < updates.length; offset += BATCH_CONCURRENCY) {
+        const batch = updates.slice(offset, offset + BATCH_CONCURRENCY);
+        await Promise.all(
+          batch.map((u) =>
+            apiRequest(`/api/v1/projects/${encodeURIComponent(u.projectUid)}/personal`, {
+              method: "POST",
+              csrf: true,
+              body: { sort_order: u.nextOrder },
+            }),
+          ),
+        );
       }
       await loadProjects();
     } catch (e) {
       errorMsg = formatErr(e);
+      await loadProjects();
     } finally {
       busy = false;
     }
   }
 
-  async function handleOpen(projectUid: string): Promise<void> {
-    try {
-      await apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/personal`, {
-        method: "POST",
-        csrf: true,
-        body: { record_visit: true },
-      });
-    } catch {
-      // non-fatal
-    }
+  function handleOpen(projectUid: string): void {
+    // Fire visit recording asynchronously without blocking navigation
+    void apiRequest(`/api/v1/projects/${encodeURIComponent(projectUid)}/personal`, {
+      method: "POST",
+      csrf: true,
+      body: { record_visit: true },
+    }).catch(() => {});
     onOpenProject(projectUid);
   }
 
@@ -559,7 +547,7 @@
         <span>{t("project.lifecycle.show_archived")}</span>
       </label>
 
-      <div class="nk-view-toggle" role="group" aria-label={isEn ? "View mode" : "视图切换"}>
+      <div class="nk-view-toggle" role="group" aria-label={t("projects.view.mode_group_label")}>
         <button
           type="button"
           class={`nk-icon-btn nk-icon-btn--sm ${viewMode === "cards" ? "is-active" : ""}`}

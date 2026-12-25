@@ -1,45 +1,30 @@
-export interface ApiError {
-  status: number;
-  code: string;
-  message_id: string;
-  message: string;
-  request_id?: string;
-  details?: Record<string, unknown>;
-}
+import type {
+  ApiError,
+  ApiErrorResponse,
+  AuthStatus,
+  CursorPage,
+  ErrorCode,
+  HealthSnapshot,
+  SessionDevice,
+  SessionUser,
+  SupportedLocale,
+  Translator,
+  UserPrefs,
+} from "../contracts/types";
 
-export interface SessionUser {
-  user_uid: string;
-  username: string;
-  username_norm: string;
-  email: string | null;
-  email_verified: boolean;
-  locale: string;
-  account_kind: string;
-  team_role: string;
-  can_create_project: boolean;
-  must_change_password: boolean;
-  status: string;
-}
-
-export interface AuthStatus {
-  initialized: boolean;
-  mail_enabled: boolean;
-  default_locale: string;
-  public_registration_enabled: boolean;
-  authenticated: boolean;
-  csrf_token: string | null;
-  session_uid: string | null;
-  user: SessionUser | null;
-}
-
-export interface SessionDevice {
-  session_uid: string;
-  device_label: string;
-  source_ip: string;
-  created_at_ms: number;
-  expires_at_ms: number;
-  is_current: boolean;
-}
+export type {
+  ApiError,
+  ApiErrorResponse,
+  AuthStatus,
+  CursorPage,
+  ErrorCode,
+  HealthSnapshot,
+  SessionDevice,
+  SessionUser,
+  SupportedLocale,
+  Translator,
+  UserPrefs,
+};
 
 let currentCsrfToken: string | null = null;
 
@@ -94,7 +79,11 @@ export async function apiRequest<T>(
       message_id:
         typeof errObj.message_id === "string" ? errObj.message_id : "system.error.internal",
       message: typeof errObj.message === "string" ? errObj.message : resp.statusText,
+      ...(typeof errObj.retryable === "boolean" ? { retryable: errObj.retryable } : {}),
       ...(typeof errObj.request_id === "string" ? { request_id: errObj.request_id } : {}),
+      ...(typeof errObj.current_version === "number"
+        ? { current_version: errObj.current_version }
+        : {}),
       details: errObj,
     };
     throw err;

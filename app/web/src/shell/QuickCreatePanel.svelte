@@ -132,7 +132,7 @@
         onClose();
         const wbuid = res.workbook?.workbook_uid;
         onCreatedNavigate(
-          wbuid ? `/projects/${puid}/tables?workbook=${encodeURIComponent(wbuid)}` : `/projects/${puid}/tables`,
+          wbuid ? `/projects/${puid}/workbooks/${encodeURIComponent(wbuid)}` : `/projects/${puid}/tables`,
         );
       }
     } catch (err) {

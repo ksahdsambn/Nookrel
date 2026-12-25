@@ -1,10 +1,17 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
-  import { apiRequest, setCsrfToken, type AuthStatus, type SessionUser } from "./api/client";
-  import AuthFlow from "./auth/AuthFlow.svelte";
+  import { onMount } from "svelte";
+  import { apiRequest, setCsrfToken } from "./api/client";
+  import type { AuthStatus, SessionUser } from "./contracts/types";
   import BrandMark from "./ui/BrandMark.svelte";
   import Icon from "./ui/Icon.svelte";
   import { liquidGlass } from "./ui/liquidGlass";
+  import {
+    appRoute,
+    clearAccountScopedStorageForUser,
+    initRouteListener,
+    isPreservableAuthenticatedRoute,
+    navigate,
+  } from "./ui/route.svelte";
   import { getTheme, subscribeTheme, toggleTheme, type ThemeMode } from "./ui/theme";
   import {
     DEFAULT_LOCALE,
@@ -18,23 +25,32 @@
     type MessageCatalog,
   } from "./i18n/index";
 
+  type DraftTestComponent = typeof import("./drafts/DraftTestPage.svelte").default;
+  type AppShellComponent = typeof import("./shell/AppShell.svelte").default;
+  type OAuthConsentComponent = typeof import("./oauth/OAuthConsentView.svelte").default;
+  type AuthFlowComponent = typeof import("./auth/AuthFlow.svelte").default;
+
   let locale = $state<Locale>(DEFAULT_LOCALE);
-  let catalog = $state<MessageCatalog>({});
+  let catalog = $state.raw<MessageCatalog>({});
+  let testOnlyCatalog = $state.raw<MessageCatalog | null>(null);
   let ready = $state(false);
-  let routePath = $state("/");
-  let routeSearch = $state("");
-  let isDraftTestRoute = $state(false);
   let status = $state<AuthStatus | null>(null);
-  let DraftTestComp = $state<Component<any> | null>(null);
-  let AppShellComp = $state<Component<any> | null>(null);
-  let OAuthConsentComp = $state<Component<any> | null>(null);
+  let DraftTestComp = $state<DraftTestComponent | null>(null);
+  let AppShellComp = $state<AppShellComponent | null>(null);
+  let OAuthConsentComp = $state<OAuthConsentComponent | null>(null);
+  let AuthFlowComp = $state<AuthFlowComponent | null>(null);
   let theme = $state<ThemeMode>(getTheme());
 
+  const routePath = $derived(appRoute.pathname);
+  const routeSearch = $derived(appRoute.search);
   const isOAuthAuthorizeRoute = $derived(routePath === "/oauth/authorize");
 
-  const t = $derived((id: string, params?: Record<string, string | number | Date>) =>
-    formatMessage(locale, catalog, id, params),
-  );
+  const t = $derived((id: string, params?: Record<string, string | number | Date>) => {
+    if (testOnlyCatalog && id in testOnlyCatalog) {
+      return formatMessage(locale, testOnlyCatalog, id, params, catalog);
+    }
+    return formatMessage(locale, catalog, id, params);
+  });
 
   const themeToggleLabel = $derived(
     theme === "dark"
@@ -51,6 +67,37 @@
     return "zh-CN";
   }
 
+  function buildTestDraftCatalog(nextLocale: Locale): MessageCatalog {
+    if (import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === "1") {
+      return nextLocale === "en"
+        ? {
+            "draft.test.title": "Offline Draft & Account Isolation Sandbox",
+            "draft.test.account_label": "Active Account",
+            "draft.test.input_label": "Draft Body",
+            "draft.test.sensitive_label": "Sensitive content (disable local draft caching)",
+            "draft.test.offline_banner": "Offline: auto-submit paused, draft protected locally",
+            "draft.test.online_banner": "Online: explicit submit available",
+            "draft.test.saved_local": "Saved to account-scoped local draft",
+            "draft.test.disabled_local": "Local draft disabled by sensitive policy",
+            "draft.test.submit": "Submit Explicitly",
+            "draft.test.submitted_count": "Submitted count: {count}",
+          }
+        : {
+            "draft.test.title": "离线草稿与账号隔离沙箱",
+            "draft.test.account_label": "当前账号",
+            "draft.test.input_label": "草稿正文",
+            "draft.test.sensitive_label": "敏感内容（禁止写入本地草稿）",
+            "draft.test.offline_banner": "断网状态：已暂停自动提交并在本地保护草稿",
+            "draft.test.online_banner": "在线状态：可执行显式提交",
+            "draft.test.saved_local": "已保存至当前账号本地草稿",
+            "draft.test.disabled_local": "已按敏感策略禁用并清理本地草稿",
+            "draft.test.submit": "显式提交",
+            "draft.test.submitted_count": "已提交次数：{count}",
+          };
+    }
+    return {};
+  }
+
   async function applyLocale(
     next: Locale,
     persistGuest: boolean,
@@ -60,10 +107,13 @@
     const needFull =
       fullCatalog ||
       Boolean(status?.authenticated && status.user && !status.user.must_change_password) ||
-      isDraftTestRoute;
+      DraftTestComp !== null;
     const loaded = needFull ? await loadCatalog(next) : await loadAuthCatalog(next);
     locale = next;
     catalog = loaded;
+    if (testOnlyCatalog) {
+      testOnlyCatalog = buildTestDraftCatalog(next);
+    }
     ready = true;
     document.documentElement.lang = next;
     if (persistGuest) {
@@ -90,16 +140,6 @@
     await applyLocale(next, !isAuth, isAuth);
   }
 
-  function navigate(path: string, state: Record<string, unknown> = {}): void {
-    const current = window.location.pathname + window.location.search;
-    if (current !== path) {
-      window.history.pushState(state, "", path);
-    }
-    const qIdx = path.indexOf("?");
-    routePath = qIdx >= 0 ? path.slice(0, qIdx) : path;
-    routeSearch = qIdx >= 0 ? path.slice(qIdx) : "";
-  }
-
   async function ensureAppShell(): Promise<void> {
     if (!AppShellComp) {
       const mod = await import("./shell/AppShell.svelte");
@@ -114,8 +154,17 @@
     }
   }
 
+  async function ensureAuthFlow(): Promise<void> {
+    if (!AuthFlowComp) {
+      const mod = await import("./auth/AuthFlow.svelte");
+      AuthFlowComp = mod.default;
+    }
+  }
+
   $effect(() => {
-    if (!ready || !status?.authenticated || !status.user || status.user.must_change_password) {
+    if (!ready || !status) return;
+    if (!status.authenticated || !status.user || status.user.must_change_password) {
+      void ensureAuthFlow();
       return;
     }
     if (isOAuthAuthorizeRoute) {
@@ -132,17 +181,21 @@
       setCsrfToken(s.csrf_token);
       if (s.authenticated && s.user) {
         const userLoc = normalizeLocaleTag(s.user.locale);
-        await applyLocale(userLoc, false, false, !s.user.must_change_password);
-        if (!s.user.must_change_password) {
-          if (routePath === "/oauth/authorize") {
-            await ensureOAuthConsent();
-          } else {
-            await ensureAppShell();
-          }
-        }
+        const needPasswordChange = Boolean(s.user.must_change_password);
+        await Promise.all([
+          applyLocale(userLoc, false, false, !needPasswordChange),
+          needPasswordChange
+            ? ensureAuthFlow()
+            : appRoute.pathname === "/oauth/authorize"
+              ? ensureOAuthConsent()
+              : ensureAppShell(),
+        ]);
       } else {
         const guestLoc = resolveGuestLocale(window.localStorage);
-        await applyLocale(guestLoc, false, false, false);
+        await Promise.all([
+          applyLocale(guestLoc, false, false, false),
+          ensureAuthFlow(),
+        ]);
       }
     } catch {
       status = {
@@ -156,7 +209,10 @@
         user: null,
       };
       const guestLoc = resolveGuestLocale(window.localStorage);
-      await applyLocale(guestLoc, false, false);
+      await Promise.all([
+        applyLocale(guestLoc, false, false, false),
+        ensureAuthFlow(),
+      ]);
     }
   }
 
@@ -179,44 +235,19 @@
       user,
     };
     const nextLoc = normalizeLocaleTag(effectiveLocale);
-    await applyLocale(nextLoc, false, false, !user.must_change_password);
-    if (!user.must_change_password) {
-      if (routePath === "/oauth/authorize") {
-        await ensureOAuthConsent();
-      } else {
-        await ensureAppShell();
-        if (!routePath.startsWith("/projects/")) {
-          navigate("/");
-        }
+    const needPasswordChange = Boolean(user.must_change_password);
+    await Promise.all([
+      applyLocale(nextLoc, false, false, !needPasswordChange),
+      needPasswordChange
+        ? ensureAuthFlow()
+        : appRoute.pathname === "/oauth/authorize"
+          ? ensureOAuthConsent()
+          : ensureAppShell(),
+    ]);
+    if (!needPasswordChange && appRoute.pathname !== "/oauth/authorize") {
+      if (!isPreservableAuthenticatedRoute(appRoute.pathname)) {
+        navigate("/");
       }
-    }
-  }
-
-  function clearAccountScopedStorage(userUid: string | null | undefined): void {
-    try {
-      const encoded = userUid ? encodeURIComponent(userUid) : null;
-      const toRemove: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i += 1) {
-        const key = window.localStorage.key(i);
-        if (!key) continue;
-        if (
-          key.startsWith("nookrel:draft:") ||
-          key.startsWith("nookrel.projects.viewMode.") ||
-          (encoded && key.includes(encoded))
-        ) {
-          toRemove.push(key);
-        }
-      }
-      for (const key of toRemove) {
-        window.localStorage.removeItem(key);
-      }
-    } catch {
-      // Ignore storage cleanup errors on restricted browsers.
-    }
-    try {
-      window.sessionStorage.clear();
-    } catch {
-      // Ignore sessionStorage cleanup errors.
     }
   }
 
@@ -228,13 +259,20 @@
         csrf: true,
       });
     } finally {
-      clearAccountScopedStorage(prevUserUid);
+      clearAccountScopedStorageForUser(
+        window.localStorage,
+        window.sessionStorage,
+        prevUserUid,
+      );
       setCsrfToken(null);
       if (status) {
         status = { ...status, authenticated: false, csrf_token: null, session_uid: null, user: null };
       }
       const guestLoc = resolveGuestLocale(window.localStorage);
-      await applyLocale(guestLoc, false, false);
+      await Promise.all([
+        applyLocale(guestLoc, false, false, false),
+        ensureAuthFlow(),
+      ]);
       navigate("/login");
     }
   }
@@ -243,31 +281,30 @@
     const unsubTheme = subscribeTheme((next) => {
       theme = next;
     });
-    routePath = window.location.pathname;
-    routeSearch = window.location.search;
-    const onPop = () => {
-      routePath = window.location.pathname;
-      routeSearch = window.location.search;
-    };
-    window.addEventListener("popstate", onPop);
+    const unsubRoute = initRouteListener();
 
-    const allowTestRoutes =
-      import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === "1";
-    isDraftTestRoute = allowTestRoutes && routePath === "/__test/drafts";
-    if (isDraftTestRoute) {
-      void (async () => {
-        const guestLoc = resolveGuestLocale(window.localStorage);
-        await applyLocale(guestLoc, false, false, true);
-        const mod = await import("./drafts/DraftTestPage.svelte");
-        DraftTestComp = mod.default;
-      })();
-    } else {
+    let handledTestRoute = false;
+    if (import.meta.env.DEV || import.meta.env.VITE_ENABLE_TEST_ROUTES === "1") {
+      if (appRoute.pathname === "/__test/drafts") {
+        handledTestRoute = true;
+        void (async () => {
+          const guestLoc = resolveGuestLocale(window.localStorage);
+          testOnlyCatalog = buildTestDraftCatalog(guestLoc);
+          const [, mod] = await Promise.all([
+            applyLocale(guestLoc, false, false, true),
+            import("./drafts/DraftTestPage.svelte"),
+          ]);
+          DraftTestComp = mod.default;
+        })();
+      }
+    }
+    if (!handledTestRoute) {
       void refreshAuthStatus();
     }
 
     return () => {
       unsubTheme();
-      window.removeEventListener("popstate", onPop);
+      unsubRoute();
     };
   });
 </script>
@@ -279,6 +316,7 @@
     {status}
     user={status.user}
     {routePath}
+    {routeSearch}
     onNavigate={navigate}
     onSelectLocale={handleLocaleClick}
     onLogout={handleLogout}
@@ -287,7 +325,7 @@
 {:else}
   <div class="nk-shell nk-guest-shell">
     <div class="nk-guest-topbar-wrap">
-      <header class="nk-header nk-guest-header liquid-glass" use:liquidGlass>
+      <header class="nk-header nk-guest-header liquid-glass liquid-glass--topbar" use:liquidGlass>
         <div class="nk-brand">
           <BrandMark size={28} />
           <strong class="nk-brand-name">{ready ? t("app.shell.title") : "Nookrel"}</strong>
@@ -325,7 +363,7 @@
           <BrandMark size={40} />
           <p class="nk-muted">Nookrel</p>
         </div>
-      {:else if isDraftTestRoute && DraftTestComp}
+      {:else if DraftTestComp && routePath === "/__test/drafts"}
         <DraftTestComp {t} />
       {:else if isOAuthAuthorizeRoute && status?.authenticated && status.user && !status.user.must_change_password && OAuthConsentComp}
         <OAuthConsentComp
@@ -343,15 +381,22 @@
             <p class="nk-muted" style="margin: 0;">{t("oauth.consent.login_required")}</p>
           </div>
         {/if}
-        <AuthFlow
-          {t}
-          {locale}
-          {status}
-          {routePath}
-          onNavigate={navigate}
-          onAuthenticated={handleAuthenticated}
-          onInitialized={refreshAuthStatus}
-        />
+        {#if AuthFlowComp}
+          <AuthFlowComp
+            {t}
+            {locale}
+            {status}
+            {routePath}
+            onNavigate={navigate}
+            onAuthenticated={handleAuthenticated}
+            onInitialized={refreshAuthStatus}
+          />
+        {:else}
+          <div class="nk-guest-loading liquid-glass nk-materialize" role="status" aria-live="polite">
+            <BrandMark size={40} />
+            <p class="nk-muted">Nookrel</p>
+          </div>
+        {/if}
       {/if}
     </main>
   </div>

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
-  import { apiRequest, type ApiError } from "../api/client";
+  import { onMount } from "svelte";
+  import { apiRequest } from "../api/client";
+  import type { ApiError, Translator } from "../contracts/types";
   import Icon from "../ui/Icon.svelte";
   import { liquidGlass, spotlight } from "../ui/liquidGlass";
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type AiInsightsComponent = typeof import("../ai/AiProgressInsightsPanel.svelte").default;
 
   interface ProjectProgressRow {
     project_uid: string;
@@ -96,7 +97,7 @@
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
   let aiInsightsOpen = $state(false);
-  let AiInsightsComp = $state<Component<any> | null>(null);
+  let AiInsightsComp = $state<AiInsightsComponent | null>(null);
 
   function toggleAiInsights(): void {
     aiInsightsOpen = !aiInsightsOpen;

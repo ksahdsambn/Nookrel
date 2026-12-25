@@ -1,13 +1,13 @@
 <script lang="ts">
-  import type { Component } from "svelte";
   import { fade } from "svelte/transition";
-  import { apiRequest, type ApiError, type AuthStatus, type SessionUser, setCsrfToken } from "../api/client";
+  import { apiRequest, setCsrfToken } from "../api/client";
+  import type { ApiError, AuthStatus, SessionUser, Translator } from "../contracts/types";
   import type { Locale } from "../i18n/index";
   import BrandMark from "../ui/BrandMark.svelte";
   import Icon from "../ui/Icon.svelte";
   import { liquidGlass } from "../ui/liquidGlass";
 
-  type Translator = (id: string, params?: Record<string, string | number | Date>) => string;
+  type OwnerRecoveryComponent = typeof import("../settings/OwnerRecoveryPanel.svelte").default;
 
   let {
     t,
@@ -63,7 +63,7 @@
 
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
-  let OwnerRecoveryComp = $state<Component<any> | null>(null);
+  let OwnerRecoveryComp = $state<OwnerRecoveryComponent | null>(null);
 
   const authViewKey = $derived.by(() => {
     if (status.authenticated && status.user?.must_change_password) return "force_pwd";

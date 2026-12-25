@@ -1,5 +1,5 @@
 /*!
- * Liquid Glass — refraction Svelte 5 action.
+ * Liquid Glass — refraction Svelte 5 action (Worker-offloaded, element-local).
  *
  * The refraction field is a port of the fragment shader in liquid-glass-js
  * (https://github.com/dashersw/liquid-glass-js) — Copyright (c) 2025 Armagan
@@ -8,67 +8,27 @@
  * provided this notice travels with it; it is provided "as is", without
  * warranty of any kind. Keep this header on any copy or port.
  *
- * The port targets an SVG displacement filter fed by a live backdrop instead
- * of the library's html2canvas page snapshot.
- *
- * Pair with the `.liquid-glass` class from ../styles/liquid-glass.css:
+ * Pair with `.liquid-glass` from ../styles/liquid-glass.css:
  *   <div class="liquid-glass" use:liquidGlass>…</div>
  */
 
-/**
- * Mirrors the shader uniforms of liquid-glass-js (dashersw/liquid-glass-js);
- * names match its control panel. Distances are exponential-falloff rates per
- * pixel from the shape edge; intensities are in page-texture fraction units.
- */
-export interface LiquidGlassConfig {
-  edgeIntensity: number;
-  rimIntensity: number;
-  baseIntensity: number;
-  edgeDistance: number;
-  rimDistance: number;
-  baseDistance: number;
-  cornerBoost: number;
-  rippleEffect: number;
-  blurRadius: number;
-  /** Center distortion ("Enable Center Warp"); off keeps the middle legible. */
-  warp: boolean;
-}
+import {
+  BLUR_STD_PER_RADIUS,
+  buildGlassCacheKey,
+  computeDisplacementPixels,
+  GLASS_PRESET,
+  quantizeGlassGeometry,
+  uint8ToBase64DataUrl,
+  type LiquidGlassConfig,
+  type QuantizedGlassGeometry,
+} from "./liquidGlassMath";
+import type {
+  LiquidGlassWorkerRequest,
+  LiquidGlassWorkerResponse,
+} from "./liquidGlass.worker";
 
-/** Hand-tuned preset; the tint lives in CSS (--glass-tint-*). */
-const GLASS_PRESET: LiquidGlassConfig = {
-  edgeIntensity: 0.015,
-  rimIntensity: 0.028,
-  baseIntensity: 0.05,
-  edgeDistance: 0.5,
-  rimDistance: 1.7,
-  baseDistance: 0.2,
-  cornerBoost: 0.06,
-  rippleEffect: 0.26,
-  blurRadius: 2,
-  warp: false,
-};
-
-/**
- * Render the displacement map at 2x the element's CSS size. The rim refraction
- * lives in a 1-2px band; a 1x map lets the browser resample it into a wide
- * smear. Supersampling gives feImage enough source detail to keep the edge
- * lens crisp.
- */
-const SUPERSAMPLE = 2;
-
-/**
- * Cap the baked map's longest (supersampled) edge. Refraction is edge-local, so
- * a tall column doesn't need a full 2x map through its neutral middle; this
- * keeps the per-pixel bake and the data-URL size bounded for big surfaces.
- */
-const MAX_MAP_EDGE = 1400;
-
-/**
- * feGaussianBlur stdDeviation per unit of the config's blurRadius. The library
- * blurs in a 13-tap page-texture kernel that doesn't map 1:1 to an SVG
- * gaussian; this factor was fit so blurRadius 2 matches its frosting.
- */
-const BLUR_STD_PER_RADIUS = 0.35;
+export type { LiquidGlassConfig, QuantizedGlassGeometry };
+export { buildGlassCacheKey, computeDisplacementPixels, GLASS_PRESET, quantizeGlassGeometry };
 
 interface FilterEntry {
   id: string;
@@ -76,16 +36,93 @@ interface FilterEntry {
   refs: number;
 }
 
+type PendingSubscriber = (entry: FilterEntry | null) => void;
+
+interface PendingBakeJob {
+  jobId: number;
+  geom: QuantizedGlassGeometry;
+  cfg: LiquidGlassConfig;
+  subscribers: Set<PendingSubscriber>;
+}
+
 const filters = new Map<string, FilterEntry>();
+const pendingJobs = new Map<string, PendingBakeJob>();
+const pendingByJobId = new Map<number, string>();
+
 let defsSvg: SVGSVGElement | null = null;
-let nextId = 0;
+let nextFilterId = 0;
+let nextJobId = 1;
+let sharedWorker: Worker | null = null;
+let workerUnavailable = false;
+
+// Single global window resize listener shared across all mounted `use:liquidGlass` nodes.
+const resizeSubscribers = new Set<() => void>();
+let globalResizeTimer: ReturnType<typeof setTimeout> | undefined;
+let globalResizeListening = false;
+
+function handleGlobalWindowResize(): void {
+  clearTimeout(globalResizeTimer);
+  globalResizeTimer = setTimeout(() => {
+    for (const cb of resizeSubscribers) {
+      cb();
+    }
+  }, 180);
+}
+
+export function subscribeSharedWindowResize(cb: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  resizeSubscribers.add(cb);
+  if (!globalResizeListening) {
+    window.addEventListener("resize", handleGlobalWindowResize, { passive: true });
+    globalResizeListening = true;
+  }
+  return () => {
+    resizeSubscribers.delete(cb);
+    if (resizeSubscribers.size === 0 && globalResizeListening) {
+      window.removeEventListener("resize", handleGlobalWindowResize);
+      clearTimeout(globalResizeTimer);
+      globalResizeTimer = undefined;
+      globalResizeListening = false;
+    }
+  };
+}
+
+export function getSharedResizeSubscriberCount(): number {
+  return resizeSubscribers.size;
+}
+
+/**
+ * Sticky topbars and modal surfaces use high-blur frosted CSS washes
+ * (`blur(22px..28px) saturate(165%)` + >=76% theme surface alpha) so scrolled
+ * body text never bleeds through a sharp `stdDeviation = 0.7` SVG filter.
+ */
+export function shouldSkipSvgDisplacement(
+  node: Pick<HTMLElement, "classList">,
+  currentConfig?: Partial<LiquidGlassConfig>,
+): boolean {
+  if (currentConfig?.blurRadius !== undefined) {
+    return false;
+  }
+  return (
+    node.classList.contains("liquid-glass--modal") ||
+    node.classList.contains("liquid-glass--topbar") ||
+    node.classList.contains("nk-pill-header") ||
+    node.classList.contains("nk-guest-header")
+  );
+}
 
 /**
  * Backdrop-filters referencing SVG filters are Chromium-only. Feature queries
  * can't tell (Safari parses but paints nothing), so gate on engine.
  */
 function isSupported(): boolean {
-  if (typeof window === "undefined" || typeof navigator === "undefined" || typeof document === "undefined") {
+  if (
+    typeof window === "undefined" ||
+    typeof navigator === "undefined" ||
+    typeof document === "undefined"
+  ) {
     return false;
   }
   if (typeof ResizeObserver === "undefined") {
@@ -122,42 +159,30 @@ function ensureDefs(): SVGSVGElement {
   return defsSvg;
 }
 
-/** Same-size cards (the common case in a list) share one filter. */
-function acquireFilter(
+function mountSvgFilter(
   key: string,
-  w: number,
-  h: number,
-  radius: number,
-  pageW: number,
-  pageH: number,
+  geom: QuantizedGlassGeometry,
   cfg: LiquidGlassConfig,
+  mapUrl: string,
+  scale: number,
 ): FilterEntry | null {
-  let entry = filters.get(key);
-  // Reuse only if the cached node is still in the live document — if the shared
-  // defs <svg> was ever detached, its `url(#id)` no longer resolves.
-  if (entry && entry.node.isConnected) {
-    entry.refs++;
-    return entry;
+  if (typeof document === "undefined") return null;
+  const existing = filters.get(key);
+  if (existing && existing.node.isConnected) {
+    return existing;
   }
-  if (entry) {
+  if (existing) {
     filters.delete(key);
   }
-  const baked = buildDisplacementMap(w, h, radius, pageW, pageH, cfg);
-  if (!baked) {
-    return null;
-  }
-  const { mapUrl, scale } = baked;
-  const id = `liquid-glass-${nextId++}`;
 
+  const id = `liquid-glass-${nextFilterId++}`;
   const svgNs = "http://www.w3.org/2000/svg";
   const filter = document.createElementNS(svgNs, "filter");
   filter.setAttribute("id", id);
-  // Edge pixels sample the backdrop up to `maxAbs` (= scale/2) away, plus the
-  // blur spread; the region must extend past the box by at least that or the
-  // refraction clips to transparent at the corners.
+
   const marginPx = scale / 2 + 3 * cfg.blurRadius * BLUR_STD_PER_RADIUS;
-  const mx = (marginPx / w) * 100;
-  const my = (marginPx / h) * 100;
+  const mx = (marginPx / geom.w) * 100;
+  const my = (marginPx / geom.h) * 100;
   filter.setAttribute("x", `${-mx}%`);
   filter.setAttribute("y", `${-my}%`);
   filter.setAttribute("width", `${100 + 2 * mx}%`);
@@ -167,10 +192,10 @@ function acquireFilter(
 
   const feImage = document.createElementNS(svgNs, "feImage");
   feImage.setAttribute("href", mapUrl);
-  feImage.setAttribute("x", "0");
-  feImage.setAttribute("y", "0");
-  feImage.setAttribute("width", String(w));
-  feImage.setAttribute("height", String(h));
+  feImage.setAttribute("x", "0%");
+  feImage.setAttribute("y", "0%");
+  feImage.setAttribute("width", "100%");
+  feImage.setAttribute("height", "100%");
   feImage.setAttribute("preserveAspectRatio", "none");
   feImage.setAttribute("result", "map");
 
@@ -182,7 +207,6 @@ function acquireFilter(
   feDisplacement.setAttribute("yChannelSelector", "G");
   feDisplacement.setAttribute("result", "displaced");
 
-  // Frosting on the refracted sample (see BLUR_STD_PER_RADIUS).
   const feBlur = document.createElementNS(svgNs, "feGaussianBlur");
   feBlur.setAttribute("in", "displaced");
   feBlur.setAttribute("stdDeviation", String(cfg.blurRadius * BLUR_STD_PER_RADIUS));
@@ -194,14 +218,175 @@ function acquireFilter(
   }
   defs.appendChild(filter);
 
-  entry = { id, node: filter, refs: 1 };
+  const entry: FilterEntry = { id, node: filter, refs: 0 };
   filters.set(key, entry);
   return entry;
 }
 
+function finalizePendingJob(key: string, mapUrl: string | null, scale: number): void {
+  const job = pendingJobs.get(key);
+  if (!job) return;
+  pendingJobs.delete(key);
+  pendingByJobId.delete(job.jobId);
+
+  if (!mapUrl || job.subscribers.size === 0) {
+    for (const sub of job.subscribers) sub(null);
+    return;
+  }
+
+  const entry = mountSvgFilter(key, job.geom, job.cfg, mapUrl, scale);
+  for (const sub of job.subscribers) {
+    sub(entry);
+  }
+  // If every subscriber cancelled/rejected while dispatching, prune unused filter node.
+  if (entry && entry.refs <= 0) {
+    filters.delete(key);
+    entry.node.remove();
+  }
+}
+
+function getOrCreateWorker(): Worker | null {
+  if (workerUnavailable || typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined") {
+    return null;
+  }
+  if (sharedWorker) {
+    return sharedWorker;
+  }
+  try {
+    const w = new Worker(new URL("./liquidGlass.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    w.onmessage = (ev: MessageEvent<LiquidGlassWorkerResponse>) => {
+      const { jobId, key, mapUrl, scale } = ev.data;
+      const mappedKey = pendingByJobId.get(jobId) ?? key;
+      finalizePendingJob(mappedKey, mapUrl, scale);
+    };
+    w.onerror = () => {
+      workerUnavailable = true;
+      sharedWorker?.terminate();
+      sharedWorker = null;
+      // Fail open to CSS blur fallback for any in-flight jobs without blocking main thread.
+      const keys = Array.from(pendingJobs.keys());
+      for (const k of keys) {
+        finalizePendingJob(k, null, 0);
+      }
+    };
+    sharedWorker = w;
+    return w;
+  } catch {
+    workerUnavailable = true;
+    return null;
+  }
+}
+
+async function fallbackBakeAsync(
+  geom: QuantizedGlassGeometry,
+  cfg: LiquidGlassConfig,
+): Promise<{ mapUrl: string | null; scale: number }> {
+  const { bw, bh, scale, rgba } = computeDisplacementPixels(geom.w, geom.h, geom.radius, cfg);
+  if (typeof OffscreenCanvas !== "undefined") {
+    const oc = new OffscreenCanvas(bw, bh);
+    const ctx = oc.getContext("2d");
+    if (ctx) {
+      const copy = new Uint8ClampedArray(rgba.length);
+      copy.set(rgba);
+      ctx.putImageData(new ImageData(copy, bw, bh), 0, 0);
+      const blob = await oc.convertToBlob({ type: "image/png" });
+      const buf = await blob.arrayBuffer();
+      return { mapUrl: uint8ToBase64DataUrl(new Uint8Array(buf), "image/png"), scale };
+    }
+  }
+  if (typeof document !== "undefined") {
+    const canvas = document.createElement("canvas");
+    canvas.width = bw;
+    canvas.height = bh;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const copy = new Uint8ClampedArray(rgba.length);
+      copy.set(rgba);
+      ctx.putImageData(new ImageData(copy, bw, bh), 0, 0);
+      const mapUrl = await new Promise<string | null>((resolve) => {
+        if (typeof canvas.toBlob === "function") {
+          canvas.toBlob((blob) => {
+            if (!blob) {
+              resolve(null);
+              return;
+            }
+            void blob.arrayBuffer().then(
+              (buf) => resolve(uint8ToBase64DataUrl(new Uint8Array(buf), "image/png")),
+              () => resolve(null),
+            );
+          }, "image/png");
+        } else {
+          resolve(canvas.toDataURL("image/png"));
+        }
+      });
+      return { mapUrl, scale };
+    }
+  }
+  return { mapUrl: null, scale: 0 };
+}
+
+function requestFilterAsync(
+  key: string,
+  geom: QuantizedGlassGeometry,
+  cfg: LiquidGlassConfig,
+  onReady: PendingSubscriber,
+): () => void {
+  const cached = filters.get(key);
+  if (cached && cached.node.isConnected) {
+    onReady(cached);
+    return () => {};
+  }
+  if (cached) {
+    filters.delete(key);
+  }
+
+  let job = pendingJobs.get(key);
+  if (job) {
+    job.subscribers.add(onReady);
+    return () => {
+      job?.subscribers.delete(onReady);
+    };
+  }
+
+  const jobId = nextJobId++;
+  const subscribers = new Set<PendingSubscriber>([onReady]);
+  job = { jobId, geom, cfg, subscribers };
+  pendingJobs.set(key, job);
+  pendingByJobId.set(jobId, key);
+
+  const worker = getOrCreateWorker();
+  if (worker) {
+    const msg: LiquidGlassWorkerRequest = {
+      jobId,
+      key,
+      w: geom.w,
+      h: geom.h,
+      radius: geom.radius,
+      cfg,
+    };
+    worker.postMessage(msg);
+  } else {
+    queueMicrotask(() => {
+      void fallbackBakeAsync(geom, cfg).then(
+        ({ mapUrl, scale }) => finalizePendingJob(key, mapUrl, scale),
+        () => finalizePendingJob(key, null, 0),
+      );
+    });
+  }
+
+  return () => {
+    const activeJob = pendingJobs.get(key);
+    if (activeJob) {
+      activeJob.subscribers.delete(onReady);
+    }
+  };
+}
+
 /**
  * Svelte 5 action attaching a live SVG displacement refraction filter to a
- * `.liquid-glass` element.
+ * `.liquid-glass` element with off-thread Worker baking.
  */
 export function liquidGlass(
   node: HTMLElement,
@@ -209,25 +394,33 @@ export function liquidGlass(
 ): { update(next?: Partial<LiquidGlassConfig>): void; destroy(): void } {
   let currentConfig: Partial<LiquidGlassConfig> | undefined = config;
   let resizeObserver: ResizeObserver | null = null;
-  let resizeDebounce: ReturnType<typeof setTimeout> | undefined;
+  let unsubSharedResize: (() => void) | null = null;
+  let cancelPendingBake: (() => void) | null = null;
   let rebuildHandle = 0;
-  let currentKey: string | null = null;
+  let attachedKey: string | null = null;
+  let targetKey: string | null = null;
   let destroyed = false;
 
-  const supported = isSupported();
-  if (!supported) {
+  if (!isSupported()) {
     return {
       update() {},
       destroy() {},
     };
   }
 
-  function releaseCurrentFilter(): void {
-    if (!currentKey) {
+  function releasePending(): void {
+    if (cancelPendingBake) {
+      cancelPendingBake();
+      cancelPendingBake = null;
+    }
+  }
+
+  function releaseAttachedFilter(): void {
+    if (!attachedKey) {
       return;
     }
-    const key = currentKey;
-    currentKey = null;
+    const key = attachedKey;
+    attachedKey = null;
     const entry = filters.get(key);
     if (entry && --entry.refs <= 0) {
       filters.delete(key);
@@ -239,40 +432,48 @@ export function liquidGlass(
     if (destroyed || !node.isConnected) {
       return;
     }
-    // Modals use heavy CSS frosting (`blur(28px) saturate(165%)`) for crisp
-    // body legibility without background text bleeding through a sharp SVG
-    // filter (default `stdDeviation = 0.7`). Skip inline SVG override unless
-    // the caller explicitly opts in by providing `blurRadius`.
-    if (
-      node.classList.contains("liquid-glass--modal") &&
-      currentConfig?.blurRadius === undefined
-    ) {
-      releaseCurrentFilter();
+    if (shouldSkipSvgDisplacement(node, currentConfig)) {
+      targetKey = null;
+      releasePending();
+      releaseAttachedFilter();
       node.style.backdropFilter = "";
       return;
     }
-    const w = Math.round(node.offsetWidth);
-    const h = Math.round(node.offsetHeight);
-    if (w < 2 || h < 2) {
+    const rawW = Math.round(node.offsetWidth);
+    const rawH = Math.round(node.offsetHeight);
+    if (rawW < 2 || rawH < 2) {
       return;
     }
     const computedRadius = getComputedStyle(node).borderTopLeftRadius;
-    const radius = Math.min(resolveRadius(computedRadius, w, h), Math.min(w, h) / 2);
-    const pageW = window.innerWidth;
-    const pageH = window.innerHeight;
+    const rawRadius = Math.min(resolveRadius(computedRadius, rawW, rawH), Math.min(rawW, rawH) / 2);
+    const geom = quantizeGlassGeometry(rawW, rawH, rawRadius);
     const cfg: LiquidGlassConfig = { ...GLASS_PRESET, ...(currentConfig ?? {}) };
+    const key = buildGlassCacheKey(geom, cfg);
 
-    const key = [w, h, radius, pageW, pageH, JSON.stringify(cfg)].join("|");
-    if (key === currentKey) {
+    if (key === targetKey && (key === attachedKey || cancelPendingBake !== null)) {
       return;
     }
-    releaseCurrentFilter();
-    const entry = acquireFilter(key, w, h, radius, pageW, pageH, cfg);
-    if (!entry) {
-      return;
-    }
-    currentKey = key;
-    node.style.backdropFilter = `url(#${entry.id})`;
+
+    targetKey = key;
+    releasePending();
+
+    cancelPendingBake = requestFilterAsync(key, geom, cfg, (entry) => {
+      cancelPendingBake = null;
+      if (destroyed || !node.isConnected || targetKey !== key) {
+        return;
+      }
+      if (!entry) {
+        return;
+      }
+      if (attachedKey && attachedKey !== key) {
+        releaseAttachedFilter();
+      }
+      if (attachedKey !== key) {
+        entry.refs += 1;
+        attachedKey = key;
+      }
+      node.style.backdropFilter = `url(#${entry.id})`;
+    });
   }
 
   function scheduleRebuild(): void {
@@ -283,14 +484,9 @@ export function liquidGlass(
     rebuildHandle = requestAnimationFrame(rebuild);
   }
 
-  const onWindowResize = (): void => {
-    clearTimeout(resizeDebounce);
-    resizeDebounce = setTimeout(scheduleRebuild, 180);
-  };
-
   resizeObserver = new ResizeObserver(scheduleRebuild);
   resizeObserver.observe(node);
-  window.addEventListener("resize", onWindowResize, { passive: true });
+  unsubSharedResize = subscribeSharedWindowResize(scheduleRebuild);
   scheduleRebuild();
 
   return {
@@ -300,11 +496,13 @@ export function liquidGlass(
     },
     destroy(): void {
       destroyed = true;
+      targetKey = null;
       resizeObserver?.disconnect();
-      window.removeEventListener("resize", onWindowResize);
-      clearTimeout(resizeDebounce);
+      unsubSharedResize?.();
+      unsubSharedResize = null;
       cancelAnimationFrame(rebuildHandle);
-      releaseCurrentFilter();
+      releasePending();
+      releaseAttachedFilter();
       node.style.backdropFilter = "";
     },
   };
@@ -378,102 +576,8 @@ export function spotlight(node: HTMLElement): { destroy(): void } {
 
 export const pointerSpotlight = spotlight;
 
-/**
- * Bake the shader's refraction field into a displacement map: R/G encode the
- * x/y sample offset around neutral 128, scaled so the extremes span the
- * feDisplacementMap `scale`.
- */
-function buildDisplacementMap(
-  w: number,
-  h: number,
-  radius: number,
-  pageW: number,
-  pageH: number,
-  cfg: LiquidGlassConfig,
-): { mapUrl: string; scale: number } | null {
-  const ss = Math.max(0.25, Math.min(SUPERSAMPLE, MAX_MAP_EDGE / Math.max(w, h)));
-  const bw = Math.max(1, Math.round(w * ss));
-  const bh = Math.max(1, Math.round(h * ss));
-  const r = radius * ss;
-  const minDim = Math.min(w, h);
-  const dx = new Float32Array(bw * bh);
-  const dy = new Float32Array(bw * bh);
-  let maxAbs = 0;
-
-  for (let py = 0; py < bh; py++) {
-    for (let px = 0; px < bw; px++) {
-      const cx = (px + 0.5) / bw;
-      const cy = (py + 0.5) / bh;
-
-      // Signed distance to the rounded-rect edge (supersampled px → CSS px).
-      const tx = Math.abs(px + 0.5 - bw / 2) - (bw / 2 - r);
-      const ty = Math.abs(py + 0.5 - bh / 2) - (bh / 2 - r);
-      const outside = Math.hypot(Math.max(tx, 0), Math.max(ty, 0));
-      const inside = Math.min(Math.max(tx, ty), 0);
-      const distPx = Math.max(-(outside + inside - r), 0) / ss;
-
-      const edgeFall = Math.exp(-distPx * cfg.edgeDistance);
-      const rimFall = Math.exp(-distPx * cfg.rimDistance);
-      const baseFall = 1 - Math.exp(-distPx * cfg.baseDistance);
-      const baseComponent = cfg.warp ? baseFall * cfg.baseIntensity : 0;
-      const total = baseComponent + edgeFall * cfg.edgeIntensity + rimFall * cfg.rimIntensity;
-
-      // The shader's rounded-rect normal is taken in texcoord space.
-      let nx = cx - 0.5;
-      let ny = cy - 0.5;
-      const len = Math.hypot(nx, ny);
-      if (len > 0) {
-        nx /= len;
-        ny /= len;
-      }
-
-      const cornerNorm = Math.max(Math.min(cx, 1 - cx), Math.min(cy, 1 - cy)) * minDim;
-      const corner = Math.exp(-cornerNorm * 0.3) * cfg.cornerBoost;
-
-      const ripple = Math.sin((distPx / minDim) * 25) * cfg.rippleEffect * rimFall;
-
-      // normal * (refraction + corner boost) + perpendicular * ripple,
-      // converted from page-texture fractions to pixels.
-      const fx = (nx * (total + corner) - ny * ripple) * pageW;
-      const fy = (ny * (total + corner) + nx * ripple) * pageH;
-
-      const i = py * bw + px;
-      dx[i] = fx;
-      dy[i] = fy;
-      maxAbs = Math.max(maxAbs, Math.abs(fx), Math.abs(fy));
-    }
-  }
-
-  const scale = Math.max(maxAbs * 2, 1e-4);
-  // Pre-subtract decode bias for neutral byte 128 so zero displacement stays put.
-  const bias = scale * (128 / 255 - 0.5);
-  const canvas = document.createElement("canvas");
-  canvas.width = bw;
-  canvas.height = bh;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return null;
-  }
-  const image = ctx.createImageData(bw, bh);
-  const data = image.data;
-  for (let i = 0; i < bw * bh; i++) {
-    const dxi = dx[i] ?? 0;
-    const dyi = dy[i] ?? 0;
-    data[i * 4] = clampByte(255 * (0.5 + (dxi - bias) / scale));
-    data[i * 4 + 1] = clampByte(255 * (0.5 + (dyi - bias) / scale));
-    data[i * 4 + 2] = 128;
-    data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(image, 0, 0);
-  return { mapUrl: canvas.toDataURL("image/png"), scale };
-}
-
 /** Resolve a computed border-radius (px or %) to CSS pixels. */
 function resolveRadius(computed: string, w: number, h: number): number {
   const value = parseFloat(computed) || 0;
   return computed.trim().endsWith("%") ? (value / 100) * Math.min(w, h) : value;
-}
-
-function clampByte(v: number): number {
-  return Math.max(0, Math.min(255, Math.round(v)));
 }
