@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,17 +16,7 @@ test.describe("T033 avatar, personal preferences, team roles, create-project per
     const pageAdmin = await ctxAdmin.newPage();
 
     // Bootstrap admin & login
-    await pageAdmin.goto("/");
-    await pageAdmin.fill("#nk-setup-token", initToken);
-    await pageAdmin.fill("#nk-setup-team", "Roles Team");
-    await pageAdmin.fill("#nk-setup-user", "team_admin");
-    await pageAdmin.fill("#nk-setup-pwd", "TeamAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "完成初始化" }).click();
-    await pageAdmin.getByRole("button", { name: "前往登录" }).click();
-
-    await pageAdmin.fill("#nk-login-id", "team_admin");
-    await pageAdmin.fill("#nk-login-pwd", "TeamAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(pageAdmin, { initToken: initToken, teamName: "Roles Team", username: "team_admin", password: "TeamAdminPass!2026", locale: "zh-CN" });
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create a normal member

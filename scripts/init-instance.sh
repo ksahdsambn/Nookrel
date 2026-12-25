@@ -7,6 +7,16 @@ set -euo pipefail
 TARGET_DIR="${1:-.}"
 mkdir -p "$TARGET_DIR"
 
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+if [ "$HOST_UID" -eq 0 ]; then
+  RUN_UID=1000
+  RUN_GID=1000
+else
+  RUN_UID="$HOST_UID"
+  RUN_GID="$HOST_GID"
+fi
+
 gen_hex32() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 32
@@ -27,8 +37,11 @@ gen_key_file() {
   else
     umask 077
     gen_hex32 > "$path"
-    chmod 0600 "$path"
     echo "Created key file (0600): $path"
+  fi
+  chmod 0600 "$path"
+  if [ "$HOST_UID" -eq 0 ]; then
+    chown "${RUN_UID}:${RUN_GID}" "$path"
   fi
 }
 
@@ -38,11 +51,17 @@ gen_key_file "$TARGET_DIR/backup.key"
 ENV_FILE="$TARGET_DIR/.env"
 if [ -f "$ENV_FILE" ]; then
   echo "Keeping existing env file: $ENV_FILE"
+  if ! grep -q '^NOOKREL_UID=' "$ENV_FILE"; then
+    printf '\nNOOKREL_UID=%s\nNOOKREL_GID=%s\n' "$RUN_UID" "$RUN_GID" >> "$ENV_FILE"
+    echo "Appended NOOKREL_UID=${RUN_UID} and NOOKREL_GID=${RUN_GID} to $ENV_FILE"
+  fi
 else
   INIT_TOKEN="$(gen_hex32)"
   umask 077
   cat > "$ENV_FILE" <<EOF
 NOOKREL_IMAGE=ghcr.io/ksahdsambn/nookrel:latest
+NOOKREL_UID=${RUN_UID}
+NOOKREL_GID=${RUN_GID}
 NOOKREL_HOST_PORT=8080
 NOOKREL_EXTERNAL_URL=http://127.0.0.1:8080
 NOOKREL_ENV=production
@@ -51,12 +70,14 @@ NOOKREL_ALLOW_FIRST_INIT=true
 NOOKREL_OWNER_INIT_TOKEN=${INIT_TOKEN}
 EOF
   chmod 0600 "$ENV_FILE"
-  echo "Created env file (0600): $ENV_FILE"
+  echo "Created env file (0600, UID:GID=${RUN_UID}:${RUN_GID}): $ENV_FILE"
   echo ""
   echo "Next steps:"
   echo "  1. Edit $ENV_FILE to set NOOKREL_EXTERNAL_URL (e.g. https://nookrel.yourdomain.com)."
   echo "  2. Start Nookrel: docker compose up -d"
-  echo "  3. Complete first-admin setup in the browser using NOOKREL_OWNER_INIT_TOKEN from $ENV_FILE."
-  echo "  4. Set NOOKREL_ALLOW_FIRST_INIT=false and clear NOOKREL_OWNER_INIT_TOKEN, then run: docker compose up -d"
-  echo "  5. Back up master.key and backup.key offline in a secure location separate from your data volume."
+  echo "  3. Open your URL and create the first administrator using NOOKREL_OWNER_INIT_TOKEN from $ENV_FILE"
+  echo "     (initialization is permanently sealed in SQLite once the first administrator is created;"
+  echo "     you may clear NOOKREL_OWNER_INIT_TOKEN from $ENV_FILE afterward)."
+  echo "  4. Back up master.key, backup.key, and your Admin Recovery Credential offline in a secure location"
+  echo "     separate from your data and backup volumes."
 fi

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,36 +24,37 @@ test.describe("T043 comments, replies, edit/delete, watch, and invalidated locat
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "Comment Team");
-    await page.fill("#nk-setup-user", "cmt_owner");
-    await page.fill("#nk-setup-pwd", "CmtOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
+    await ensureUserAndLoginUi(page, {
+      initToken,
+      teamName: "Comment Team",
+      username: "cmt_owner",
+      password: "CmtOwnerPass!2026",
+      locale: "zh-CN",
+    });
 
-    await page.fill("#nk-login-id", "cmt_owner");
-    await page.fill("#nk-login-pwd", "CmtOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
-    await expect(page).toHaveURL(/\/projects$/);
-
+    const suf = Date.now().toString(36).slice(-4);
     const origin = new URL(page.url()).origin;
     const statusJson = await (await page.request.get("/api/v1/auth/status")).json();
     const csrf = statusJson.csrf_token as string;
 
     await page.getByTestId("open-create-project-modal").click();
-    await page.getByTestId("new-project-name").fill("T043 Comment Project");
+    await page.getByTestId("new-project-name").fill(`T043 Comment ${suf}`);
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();
 
     const listJson = await (await page.request.get("/api/v1/projects")).json();
-    const puid = listJson.projects[0].project_uid as string;
+    const puid = listJson.projects.find((p: { name: string }) => p.name === `T043 Comment ${suf}`)
+      .project_uid as string;
     await page.goto(`/projects/${puid}/tasks`);
     await expect(page.getByTestId("tasks-workspace")).toBeVisible({ timeout: 10000 });
 
-    // Create task and open its detail panel
-    await page.getByTestId("new-task-title").fill("Discussion Task");
-    await page.getByTestId("create-task-btn").click();
+    // Create task via TaskQuickAdd and open its detail drawer
+    await page.getByTestId("quick-add-ungrouped-trigger").click();
+    await page.getByTestId("quick-add-ungrouped-title").fill("Discussion Task");
+    await page.getByTestId("quick-add-ungrouped-submit").click();
+    await expect(page.getByTestId("tasks-list")).toContainText("Discussion Task");
+
+    await page.locator('[data-testid^="task-row-"]', { hasText: "Discussion Task" }).click();
     await expect(page.getByTestId("task-comments-section")).toBeVisible();
 
     const wsJson = await (await page.request.get(`/api/v1/projects/${puid}/tasks/workspace`)).json();
@@ -95,8 +96,8 @@ test.describe("T043 comments, replies, edit/delete, watch, and invalidated locat
     });
     expect(invResp.status()).toBe(200);
 
-    await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Discussion Task" }).click();
+    await page.goto(`/projects/${puid}/tasks`, { waitUntil: "networkidle" });
+    await page.locator('[data-testid^="task-row-"]', { hasText: "Discussion Task" }).click();
     await expect(page.getByTestId(`anchor-invalid-${c1Uid}`)).toBeVisible();
     await expect(page.getByTestId(`comment-anchor-${c1Uid}`)).toContainText("Budget table row 3");
 
@@ -105,7 +106,6 @@ test.describe("T043 comments, replies, edit/delete, watch, and invalidated locat
     await expect(page.getByTestId(`comment-deleted-${c1Uid}`)).toBeVisible();
     await expect(page.getByTestId("comments-list")).toContainText("Reply confirmed");
 
-    // zh-CN & en axe-core 0 violations
     await runAxe(page);
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();

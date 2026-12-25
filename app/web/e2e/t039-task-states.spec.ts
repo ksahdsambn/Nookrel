@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, ensureUserAndLoginUi } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,40 +24,42 @@ test.describe("T039 task states, block/unblock, reopen, cancel/restore & depende
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "States Team");
-    await page.fill("#nk-setup-user", "st_owner");
-    await page.fill("#nk-setup-pwd", "StateOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
+    await ensureUserAndLoginUi(page, {
+      initToken,
+      teamName: "States Team",
+      username: "st_owner",
+      password: "StateOwnerPass!2026",
+      locale: "zh-CN",
+    });
 
-    await page.fill("#nk-login-id", "st_owner");
-    await page.fill("#nk-login-pwd", "StateOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
-    await expect(page).toHaveURL(/\/projects$/);
-
+    const suf = Date.now().toString(36).slice(-4);
     await page.getByTestId("open-create-project-modal").click();
-    await page.getByTestId("new-project-name").fill("T039 States Project");
+    await page.getByTestId("new-project-name").fill(`T039 States ${suf}`);
     await page.getByTestId("create-project-submit").click();
     await expect(page.getByTestId("projects-info")).toBeVisible();
 
     const listJson = await (await page.request.get("/api/v1/projects")).json();
-    const puid = listJson.projects[0].project_uid;
+    const puid = listJson.projects.find((p: { name: string }) => p.name === `T039 States ${suf}`)
+      .project_uid as string;
     await page.goto(`/projects/${puid}/tasks`);
     await expect(page.getByTestId("tasks-workspace")).toBeVisible({ timeout: 10000 });
 
-    // Create Task A (with past due date) and Task B
-    await page.getByTestId("new-task-title").fill("Predecessor A");
-    await page.getByTestId("new-task-due").fill("2020-01-01");
-    await page.getByTestId("create-task-btn").click();
+    // Create Task A (with past due date) and Task B via TaskQuickAdd
+    await page.getByTestId("quick-add-ungrouped-trigger").click();
+    await page.getByTestId("quick-add-ungrouped-title").fill("Predecessor A");
+    await page.getByTestId("quick-add-ungrouped-due").fill("2020-01-01");
+    await page.getByTestId("quick-add-ungrouped-submit").click();
+    await expect(page.getByTestId("tasks-list")).toContainText("Predecessor A");
+
+    await page.getByTestId("quick-add-ungrouped-title").fill("Dependent B");
+    await page.getByTestId("quick-add-ungrouped-due").fill("");
+    await page.getByTestId("quick-add-ungrouped-submit").click();
+    await expect(page.getByTestId("tasks-list")).toContainText("Dependent B");
+
+    // Open Dependent B detail drawer and add dependency on Predecessor A
+    await page.locator('[data-testid^="task-row-"]', { hasText: "Dependent B" }).click();
     await expect(page.getByTestId("task-detail-panel")).toBeVisible();
-
-    await page.getByTestId("new-task-title").fill("Dependent B");
-    await page.getByTestId("create-task-btn").click();
-    await expect(page.getByTestId("task-detail-panel")).toContainText("Dependent B");
-
-    // Add dependency: B depends on A -> incomplete predecessor warning appears
+    await page.getByTestId("task-more-props-toggle").click();
     const depSelect = page.getByTestId("dep-select");
     const optA = await depSelect.locator("option", { hasText: "Predecessor A" }).getAttribute("value");
     expect(optA).toBeTruthy();
@@ -65,39 +67,46 @@ test.describe("T039 task states, block/unblock, reopen, cancel/restore & depende
     await page.getByTestId("add-dep-btn").click();
     await expect(page.getByTestId("incomplete-pred-warning")).toBeVisible();
 
-    // Switch to Task A: todo -> in_progress -> blocked (missing reason rejected) -> blocked (valid) -> unblock (in_progress)
-    await page.getByRole("button", { name: "Predecessor A" }).click();
+    // Switch to Predecessor A: todo -> in_progress -> blocked -> unblock -> done -> reopen -> cancel -> restore
+    await page.keyboard.press("Escape");
+    await page.locator('[data-testid^="task-row-"]', { hasText: "Predecessor A" }).click();
+    await expect(page.getByTestId("task-detail-panel")).toBeVisible();
+
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-start-task").click();
     await expect(page.getByTestId("task-detail-status")).toHaveText("进行中");
 
-    // Attempt block without reason -> error alert shown
+    await page.getByTestId("task-detail-more-btn").click();
+    await page.getByTestId("btn-open-block-form").click();
     await page.getByTestId("btn-block-task").click();
     await expect(page.getByTestId("tasks-error")).toBeVisible();
 
-    // Fill reason & next step -> blocked
     await page.getByTestId("block-reason-input").fill("Waiting on API");
     await page.getByTestId("block-next-step-input").fill("Confirm schema");
     await page.getByTestId("btn-block-task").click();
     await expect(page.getByTestId("task-detail-status")).toHaveText("已阻塞");
     await expect(page.getByTestId("blocked-detail-text")).toContainText("Waiting on API");
 
-    // Unblock -> restores in_progress
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-unblock-task").click();
     await expect(page.getByTestId("task-detail-status")).toHaveText("进行中");
 
-    // Complete -> done -> reopen -> todo
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-complete-task").click();
     await expect(page.getByTestId("task-detail-status")).toHaveText("已完成");
+
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-reopen-task").click();
     await expect(page.getByTestId("task-detail-status")).toHaveText("待处理");
 
-    // Cancel -> keeps status=todo + shows cancelled badge -> restore shows overdue warning
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-cancel-task").click();
     await expect(page.getByTestId("task-detail-cancelled")).toBeVisible();
+
+    await page.getByTestId("task-detail-more-btn").click();
     await page.getByTestId("btn-restore-task").click();
     await expect(page.getByTestId("restore-warnings")).toBeVisible();
 
-    // zh-CN & en axe-core 0 violations
     await runAxe(page);
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();

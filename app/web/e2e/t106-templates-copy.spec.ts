@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/v030";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -36,27 +36,23 @@ test.describe("T106 Project Templates, Home Templates & Selective Project Copy",
       });
     }
 
-    let loggedIn = false;
-    for (const candidate of ["admin106", "admin110", "admin111", "admin114", "admin118", "admin"]) {
-      const loginRes = await page.request.post(`${BASE}/api/v1/auth/login`, {
-        data: { identifier: candidate, password: "AdminPassword123!" },
-        headers: { origin },
-      });
-      if (loginRes.status() === 200) {
-        loggedIn = true;
-        break;
-      }
-    }
-    expect(loggedIn).toBe(true);
+    const loginRes = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin106", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(loginRes.status()).toBe(200);
 
-    // 1. Open /projects and verify 6 templates + create project from finance_records template
+    // 1. Open /projects and verify 6 template cards + create project from finance_records template
+    const suf = Date.now().toString(36).slice(-4);
     await page.goto(`${BASE}/projects`);
     await page.getByTestId("open-create-project-modal").click();
     await page.getByTestId("create-tab-template").click();
-    await expect(page.getByTestId("project-templates-section")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId("template-key-select").locator("option")).toHaveCount(6);
-    await page.getByTestId("template-key-select").selectOption("finance_records");
-    await page.getByTestId("template-project-name").fill("财务模板项目E2E106");
+    const tplSection = page.getByTestId("project-templates-section");
+    await expect(tplSection).toBeVisible({ timeout: 15000 });
+    const tplCards = tplSection.locator(".nk-tpl-card");
+    await expect(tplCards).toHaveCount(6);
+    await tplCards.filter({ hasText: /财务|Finance/i }).first().click();
+    await page.getByTestId("template-project-name").fill(`财务模板项目_${suf}`);
     const tplRespP = page.waitForResponse((r) => r.url().includes("/api/v1/projects/from-template"));
     await page.getByTestId("create-from-template-submit").click();
     const tplResp = await tplRespP;
@@ -66,18 +62,20 @@ test.describe("T106 Project Templates, Home Templates & Selective Project Copy",
     await expect(page.getByTestId("home-module-grid")).toBeVisible({ timeout: 15000 });
     const srcUrl = page.url();
 
-    // 2. Save current home layout as a reusable home template
-    await page.getByTestId("home-template-name").fill("财务标准主页模板106");
+    // 2. Toggle home editor bar and save current home layout as a reusable home template
+    await page.getByTestId("toggle-home-edit-btn").click();
+    await page.getByTestId("home-template-name").fill(`财务主页模板_${suf}`);
     await page.getByTestId("save-home-template-btn").click();
     await expect(page.getByTestId("home-layout-info")).toBeVisible();
 
-    // 3. Open Selective Copy panel, verify exclusion notice & structure-only defaults, then copy
+    // 3. Open Selective Copy panel via project-more-btn, verify exclusion notice, then copy
+    await page.getByTestId("project-more-btn").click();
     await page.getByTestId("open-copy-project-btn").click();
     await expect(page.getByTestId("copy-project-panel")).toBeVisible();
     await expect(page.getByTestId("copy-excluded-notice")).toBeVisible();
     await runAxe(page);
 
-    await page.getByTestId("copy-new-name").fill("财务结构副本E2E106");
+    await page.getByTestId("copy-new-name").fill(`财务结构副本_${suf}`);
     await page.getByTestId("copy-project-submit").click();
 
     // Navigates to brand-new copied project URL (different UID!)
@@ -88,6 +86,7 @@ test.describe("T106 Project Templates, Home Templates & Selective Project Copy",
     await page.getByTestId("tool-avatar").click();
     await page.getByRole("button", { name: "English" }).click();
     await page.getByTestId("tool-avatar").click();
+    await page.getByTestId("project-more-btn").click();
     await expect(page.getByTestId("open-copy-project-btn")).toContainText("Copy project");
     await page.getByTestId("open-copy-project-btn").click();
     await expect(page.getByTestId("copy-project-submit")).toContainText("Confirm copy");

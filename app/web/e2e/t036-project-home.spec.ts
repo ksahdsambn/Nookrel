@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,17 +15,7 @@ test.describe("T036 project homepage, 7 internal nav entries, module layout & pe
     const ctxAdmin = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const pageAdmin = await ctxAdmin.newPage();
 
-    await pageAdmin.goto("/");
-    await pageAdmin.fill("#nk-setup-token", initToken);
-    await pageAdmin.fill("#nk-setup-team", "Home Team");
-    await pageAdmin.fill("#nk-setup-user", "home_admin");
-    await pageAdmin.fill("#nk-setup-pwd", "HomeAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "完成初始化" }).click();
-    await pageAdmin.getByRole("button", { name: "前往登录" }).click();
-
-    await pageAdmin.fill("#nk-login-id", "home_admin");
-    await pageAdmin.fill("#nk-login-pwd", "HomeAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(pageAdmin, { initToken: initToken, teamName: "Home Team", username: "home_admin", password: "HomeAdminPass!2026", locale: "zh-CN" });
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create project & grant viewer member

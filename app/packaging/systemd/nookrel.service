@@ -7,18 +7,26 @@ Wants=network-online.target
 Type=simple
 User=nookrel
 Group=nookrel
-EnvironmentFile=-/etc/nookrel/nookrel.env
+EnvironmentFile=/etc/nookrel/nookrel.env
 ExecStart=/usr/local/bin/nookrel
 Restart=on-failure
 RestartSec=3s
 TimeoutStopSec=20s
 KillSignal=SIGTERM
+UMask=0077
 
 # Security & filesystem isolation (PRD 13.3)
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
 ReadWritePaths=/var/lib/nookrel/data /var/lib/nookrel/backups
 ReadOnlyPaths=/etc/nookrel
 CapabilityBoundingSet=

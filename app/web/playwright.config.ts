@@ -1,6 +1,10 @@
 import { defineConfig } from "@playwright/test";
 
 const externalUrl = process.env.NOOKREL_E2E_BASE_URL;
+const resolvedBaseUrl = externalUrl || "http://127.0.0.1:18080";
+process.env.NOOKREL_E2E_BASE_URL = resolvedBaseUrl;
+process.env.NOOKREL_E2E_INIT_TOKEN ||= "e2e-owner-init-token-2026";
+
 const multiEngine = process.env.NOOKREL_E2E_MULTI_ENGINE === "1";
 const requestedBrowser = process.env.NOOKREL_E2E_BROWSER as
   | "chromium"
@@ -10,11 +14,12 @@ const requestedBrowser = process.env.NOOKREL_E2E_BROWSER as
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 45_000,
+  timeout: 60_000,
+  workers: 1,
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: externalUrl || "http://127.0.0.1:4173",
+    baseURL: resolvedBaseUrl,
     headless: true,
   },
   ...(multiEngine
@@ -34,10 +39,10 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: "npx vite preview --host 127.0.0.1 --port 4173 --strictPort",
-          url: "http://127.0.0.1:4173",
+          command: "node ./e2e/start-e2e-server.mjs",
+          url: "http://127.0.0.1:18080/health/ready",
           reuseExistingServer: false,
-          timeout: 15_000,
+          timeout: 180_000,
         },
       }),
 });

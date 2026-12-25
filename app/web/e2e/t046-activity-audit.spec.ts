@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,17 +24,7 @@ test.describe("T046 activity feed (reverse order, single batch expansion) & root
     const adminCtx = await browser.newContext();
     const page = await adminCtx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "Activity Team");
-    await page.fill("#nk-setup-user", "act_admin");
-    await page.fill("#nk-setup-pwd", "ActAdminPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
-
-    await page.fill("#nk-login-id", "act_admin");
-    await page.fill("#nk-login-pwd", "ActAdminPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(page, { initToken: initToken, teamName: "Activity Team", username: "act_admin", password: "ActAdminPass!2026", locale: "zh-CN" });
     await expect(page).toHaveURL(/\/projects$/);
 
     const origin = new URL(page.url()).origin;

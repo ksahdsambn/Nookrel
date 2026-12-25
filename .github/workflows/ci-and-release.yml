@@ -12,58 +12,182 @@ permissions:
 
 jobs:
   web:
-    name: Frontend Check & Unit Tests
+    name: WASM, Frontend Check, Unit Tests & Precompress
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: app/web
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: wasm
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
-          cache: "npm"
+          node-version-file: app/web/.nvmrc
+          cache: npm
           cache-dependency-path: app/web/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm run test
-      - run: npm run build
+      - name: Build nookrel-domain WASM core
+        run: node scripts/build-wasm.mjs
+      - name: Install frontend dependencies
+        working-directory: app/web
+        run: npm ci
+      - name: Typecheck Svelte & TypeScript
+        working-directory: app/web
+        run: npm run check
+      - name: Run Vitest unit tests
+        working-directory: app/web
+        run: npm test
+      - name: Check bilingual i18n parity
+        run: node scripts/check-i18n.mjs
+      - name: Build frontend bundle
+        working-directory: app/web
+        run: npm run build
+      - name: Precompress embedded web assets
+        run: node scripts/precompress-web.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: embedded-web-assets
+          path: app/crates/nookrel-web/embedded/
+          if-no-files-found: error
+          retention-days: 3
 
   rust:
-    name: Rust Lint & Workspace Tests
+    name: Rust Lint, License Audit, Workspace Tests & Playwright E2E
+    needs: [web]
     runs-on: ubuntu-latest
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-    defaults:
-      run:
-        working-directory: app
     steps:
       - uses: actions/checkout@v4
-      - name: Free unused runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
-      - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake make
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: app/web/.nvmrc
+          cache: npm
+          cache-dependency-path: app/web/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-web-assets
+          path: app/crates/nookrel-web/embedded
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace --locked --jobs 2
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - name: Check Rust formatting
+        working-directory: app
+        run: cargo fmt --all -- --check
+      - name: Run Clippy on workspace & wasm32 target
+        working-directory: app
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy -p nookrel-domain --target wasm32-unknown-unknown -- -D warnings
+      - name: Verify third-party license compliance
+        run: node scripts/check-licenses.mjs
+      - name: Run consolidated workspace tests
+        working-directory: app
+        run: cargo test --workspace --locked
+      - name: Build release binary & run Playwright smoke E2E
+        run: |
+          cargo build --manifest-path app/Cargo.toml --release --locked --bin nookrel
+          cd app/web
+          npm ci
+          npx playwright install --with-deps chromium
+          NOOKREL_BIN="$GITHUB_WORKSPACE/app/target/release/nookrel" npx playwright test \
+            e2e/a11y.spec.ts \
+            e2e/t030-auth.spec.ts \
+            e2e/t031-nav-shell.spec.ts \
+            e2e/t038-tasks-core.spec.ts \
+            e2e/t058-doc-pdf.spec.ts \
+            e2e/t059-tables-core.spec.ts
 
-  release-image:
-    name: Publish Zero-Secret Multi-Arch Image (GHCR)
+  docker-check:
+    name: Verify Dockerfile.source Container Build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: app/packaging/Dockerfile.source
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release-binaries:
+    name: Build Native Linux Binaries (AMD64 & ARM64)
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [web, rust]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-web-assets
+          path: app/crates/nookrel-web/embedded
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+          key: release-${{ matrix.arch }}
+      - name: Build release binary
+        working-directory: app
+        run: |
+          cargo build --release --locked --bin nookrel
+          cp target/release/nookrel "../nookrel-linux-${{ matrix.arch }}"
+          chmod 0755 "../nookrel-linux-${{ matrix.arch }}"
+          "../nookrel-linux-${{ matrix.arch }}" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.arch }}
+          path: nookrel-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release & Multi-Arch GHCR Image
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release-binaries]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binary-linux-*
+          path: dist-binaries
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-binaries
+        run: |
+          chmod 0755 nookrel-linux-amd64 nookrel-linux-arm64
+          sha256sum nookrel-linux-amd64 nookrel-linux-arm64 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Upload binaries & checksums to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-binaries/nookrel-linux-amd64
+            dist-binaries/nookrel-linux-arm64
+            dist-binaries/SHA256SUMS.txt
+          generate_release_notes: true
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -87,3 +211,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

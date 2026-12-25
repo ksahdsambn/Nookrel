@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,17 +15,7 @@ test.describe("T035 project starring, groups, search, recent, card/list toggle &
     const ctxAdmin = await browser.newContext();
     const pageAdmin = await ctxAdmin.newPage();
 
-    await pageAdmin.goto("/");
-    await pageAdmin.fill("#nk-setup-token", initToken);
-    await pageAdmin.fill("#nk-setup-team", "List Team");
-    await pageAdmin.fill("#nk-setup-user", "l_admin");
-    await pageAdmin.fill("#nk-setup-pwd", "ListAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "完成初始化" }).click();
-    await pageAdmin.getByRole("button", { name: "前往登录" }).click();
-
-    await pageAdmin.fill("#nk-login-id", "l_admin");
-    await pageAdmin.fill("#nk-login-pwd", "ListAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(pageAdmin, { initToken: initToken, teamName: "List Team", username: "l_admin", password: "ListAdminPass!2026", locale: "zh-CN" });
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create 3 projects in groups

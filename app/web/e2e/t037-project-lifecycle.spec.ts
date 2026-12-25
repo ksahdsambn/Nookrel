@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,17 +15,7 @@ test.describe("T037 project archive, readonly enforcement, restore & delete impa
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
 
-    await page.goto("/");
-    await page.fill("#nk-setup-token", initToken);
-    await page.fill("#nk-setup-team", "LC Team");
-    await page.fill("#nk-setup-user", "lc_owner");
-    await page.fill("#nk-setup-pwd", "LcOwnerPass!2026");
-    await page.getByRole("button", { name: "完成初始化" }).click();
-    await page.getByRole("button", { name: "前往登录" }).click();
-
-    await page.fill("#nk-login-id", "lc_owner");
-    await page.fill("#nk-login-pwd", "LcOwnerPass!2026");
-    await page.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(page, { initToken: initToken, teamName: "LC Team", username: "lc_owner", password: "LcOwnerPass!2026", locale: "zh-CN" });
     await expect(page).toHaveURL(/\/projects$/);
 
     await page.getByTestId("open-create-project-modal").click();

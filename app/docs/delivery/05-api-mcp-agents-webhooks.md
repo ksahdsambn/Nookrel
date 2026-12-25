@@ -31,7 +31,7 @@
 
 Nookrel 架构锁定（[app/docs/architecture/mcp.json](../architecture/mcp.json)）：
 
-- **SDK 与协议**：`rmcp =3.13.0`（`transport-streamable-http-server` / `transport-streamable-http-client`），支持 MCP 协议版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`。
+- **传输与协议**：原生纯 Rust Streamable HTTP JSON-RPC + SSE 实现，支持 MCP 协议版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`。
 - **单端口挂载**：挂载于同一 HTTP/HTTPS 端口的 `/mcp`（[mcp_api.rs](../../crates/nookrel-web/src/mcp_api.rs)），支持 `POST /mcp` JSON-RPC 与 `GET /mcp` SSE 流式事件及取消令牌 (`McpCancelToken`)。
 - **鉴权模式**：同时支持独立 MCP Bearer Token（`nka_mcp_*`）与 **OAuth 2.1 + PKCE `S256` 资源服务器模式**（RFC 9728 受保护资源元数据 `/.well-known/oauth-protected-resource` 与授权服务器元数据 `/.well-known/oauth-authorization-server`）。
 - **工具目录总览**：全量 **81 个** `nookrel.*` 工具（**75 个** PRD §11.2 业务工具覆盖全部 7 大功能组 + **6 个** 只读诊断探针 `nookrel.diag.*`），按当前调用者项目授权动态裁剪 `tools/list`：
@@ -110,10 +110,10 @@ pending -> claimed (租约开始) -> running / in_progress
 
 ## 6. 开放集成与跨渠道验收证据索引
 
-| 任务 | 验收主题 | 归档证据路径 |
+| 主题 | 验收范围 | 随仓回归套件路径 |
 | --- | --- | --- |
-| T129–T134 | REST API v1 网关、OpenAPI 3.1、任务/文档/数据表/工作簿/文件/执行审批全套接口 | T129 (`.nk-work/T129/`) – T134 (`.nk-work/T134/`) |
-| T135–T138 | MCP Streamable HTTP 远端接入、OAuth 2.1 + PKCE、7 组 REST/MCP 对等与安全加固 | T135 (`.nk-work/T135/`)、T136 (`.nk-work/T136/`)、T138 (`.nk-work/T138/`) |
-| T139–T142 | Agent 向导、凭据隔离、任务派发/认领/续租、生命周期控制与交付审阅闭环 | T139 (`.nk-work/T139/`) – T142 (`.nk-work/T142/`) |
-| T143–T146 | Webhook 签名/重试/入站、项目自动化、项目模板与交接副本 | T143 (`.nk-work/T143/`) – T146 (`.nk-work/T146/`) |
-| T152 | 跨渠道权限隔离、敏感列防泄露、凭据吊销即时生效专项安全审计 | T152 证据 (`.nk-work/T152/`) |
+| REST API v1 | OpenAPI 3.1、任务/文档/数据表/工作簿/文件/执行审批全套接口 | `app/crates/nookrel-web/tests/suites/t129_rest_gateway.rs` – `t134_rest_files_exec.rs` |
+| MCP & OAuth 2.1 | MCP Streamable HTTP 远端接入、OAuth 2.1 + PKCE、REST/MCP 对等与安全加固 | `app/crates/nookrel-web/tests/suites/t135_mcp_streamable_http.rs` – `t138_mcp_rest_parity_data_exec.rs` |
+| Agent 派发闭环 | Agent 向导、凭据隔离、任务派发/认领/续租、生命周期控制与交付审阅闭环 | `app/crates/nookrel-web/tests/suites/t139_agent_api_mgmt.rs` – `t142_agent_delivery_http.rs` |
+| Webhook 与自动化 | Webhook 签名/重试/入站、项目自动化、项目模板与交接副本 | `app/crates/nookrel-web/tests/suites/t143_webhooks_http.rs` – `t146_integration_handover_copy_http.rs` |
+| 跨渠道安全审计 | 跨渠道权限隔离、敏感列防泄露、凭据吊销即时生效专项安全审计 | `app/crates/nookrel-web/tests/suites/t152_cross_channel_security_audit.rs` |

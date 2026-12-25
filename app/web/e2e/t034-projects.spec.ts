@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,17 +15,7 @@ test.describe("T034 blank projects, duplicate names, private isolation & invite 
     const ctxAdmin = await browser.newContext();
     const pageAdmin = await ctxAdmin.newPage();
 
-    await pageAdmin.goto("/");
-    await pageAdmin.fill("#nk-setup-token", initToken);
-    await pageAdmin.fill("#nk-setup-team", "Projects Team");
-    await pageAdmin.fill("#nk-setup-user", "p_admin");
-    await pageAdmin.fill("#nk-setup-pwd", "ProjAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "完成初始化" }).click();
-    await pageAdmin.getByRole("button", { name: "前往登录" }).click();
-
-    await pageAdmin.fill("#nk-login-id", "p_admin");
-    await pageAdmin.fill("#nk-login-pwd", "ProjAdminPass!2026");
-    await pageAdmin.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(pageAdmin, { initToken: initToken, teamName: "Projects Team", username: "p_admin", password: "ProjAdminPass!2026", locale: "zh-CN" });
     await expect(pageAdmin).toHaveURL(/\/projects$/);
 
     // Create two projects with the EXACT same name

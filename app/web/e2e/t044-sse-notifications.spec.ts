@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } 
 import fs from "node:fs";
 import path from "node:path";
 
@@ -24,17 +24,7 @@ test.describe("T044 Axum SSE real-time notifications, mute/read & zero leaked co
     const aliceCtx = await browser.newContext();
     const alicePage = await aliceCtx.newPage();
 
-    await alicePage.goto("/");
-    await alicePage.fill("#nk-setup-token", initToken);
-    await alicePage.fill("#nk-setup-team", "SSE Team");
-    await alicePage.fill("#nk-setup-user", "sse_alice");
-    await alicePage.fill("#nk-setup-pwd", "SseAlicePass!2026");
-    await alicePage.getByRole("button", { name: "完成初始化" }).click();
-    await alicePage.getByRole("button", { name: "前往登录" }).click();
-
-    await alicePage.fill("#nk-login-id", "sse_alice");
-    await alicePage.fill("#nk-login-pwd", "SseAlicePass!2026");
-    await alicePage.getByRole("button", { name: "登录" }).click();
+    await ensureUserAndLoginUi(alicePage, { initToken: initToken, teamName: "SSE Team", username: "sse_alice", password: "SseAlicePass!2026", locale: "zh-CN" });
     await expect(alicePage).toHaveURL(/\/projects$/);
 
     const origin = new URL(alicePage.url()).origin;
