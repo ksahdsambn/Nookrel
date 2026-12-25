@@ -1245,16 +1245,16 @@ impl AiFileAnalysisService {
             )));
         }
 
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
         let timeout_ms = u64::try_from(model.timeout_ms)
             .unwrap_or(15_000)
             .clamp(1_000, 60_000);
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_millis(timeout_ms))
-            .build()
-            .map_err(|e| AiFileAnalysisError::OutboundDenied(redact_secrets(&e.to_string())))?;
+        let client = crate::ai_models::build_pinned_http_client(
+            &host,
+            port,
+            &ips,
+            Duration::from_millis(timeout_ms),
+        )
+        .map_err(|e| AiFileAnalysisError::OutboundDenied(redact_secrets(&e)))?;
 
         let payload_bytes = serde_json::to_vec(&body).unwrap_or_default();
         let mut req = client

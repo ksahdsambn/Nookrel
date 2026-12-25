@@ -335,11 +335,10 @@ async fn list_my_pending_approvals(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_approvals
@@ -386,11 +385,10 @@ async fn list_project_approvals(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_approvals
@@ -431,11 +429,10 @@ async fn get_approval(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_approvals
@@ -477,11 +474,10 @@ async fn approve_plan(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -532,11 +528,10 @@ async fn reject_approval(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -587,11 +582,10 @@ async fn revoke_approval(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services

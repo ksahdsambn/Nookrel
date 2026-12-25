@@ -21,7 +21,7 @@ use crate::rest_ext_api::{
     attach_standard_ext_headers, extract_bearer_token, extract_request_lang,
     has_web_session_cookie, set_header_str,
 };
-use crate::{PeerAddr, WebState, resolve_forwarded_proto};
+use crate::{PeerAddr, WebState, resolve_effective_proto};
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{Extensions, HeaderMap, StatusCode, header};
@@ -33,7 +33,8 @@ use nookrel_adapters::external_ops::{
     ExternalCaller, ExternalOpsError, ExternalOpsService, RateLimitStatus,
 };
 use nookrel_adapters::mcp_server::{
-    McpHttpDispatch, McpProgressEvent, build_www_authenticate_header, validate_mcp_protocol_header,
+    MCP_SESSION_IDLE_TTL_MS, McpHttpDispatch, McpProgressEvent, build_www_authenticate_header,
+    validate_mcp_protocol_header,
 };
 use nookrel_adapters::observability::record_denied_audit;
 use nookrel_contracts::Locale;
@@ -47,9 +48,6 @@ use tokio_stream::wrappers::{ReceiverStream, UnboundedReceiverStream};
 
 /// Mount `/mcp` (`POST`, `GET`, `DELETE`) on the single-port Axum router.
 pub fn mcp_routes() -> Router<WebState> {
-    let _ = core::any::type_name::<
-        rmcp::transport::streamable_http_server::StreamableHttpServerConfig,
-    >();
     Router::new().route("/mcp", post(mcp_post).get(mcp_get).delete(mcp_delete))
 }
 
@@ -79,7 +77,7 @@ pub(crate) fn resolve_request_origin(
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(addr)| addr.ip())
         });
-    let proto = resolve_forwarded_proto(headers, peer, &state.trusted_proxies);
+    let proto = resolve_effective_proto(headers, peer, &state.trusted_proxies, services.direct_tls);
     let host = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
@@ -329,12 +327,14 @@ async fn mcp_post(
     let method = body.get("method").and_then(Value::as_str).unwrap_or("");
     let resp_locale = effective_response_locale(&auth.caller, &body);
 
-    // If a client supplies an `Mcp-Session-Id` on a non-initialize call, verify it is still active.
+    // If a client supplies an `Mcp-Session-Id` on a non-initialize call, verify it is still active
+    // and bound to BOTH `agent_uid` and `token_uid`.
     if method != "initialize"
         && let Some(ref sid) = session_id
-        && !services
+        && services
             .mcp_server
-            .validate_session(sid, &auth.caller.agent_uid)
+            .validate_session_for_caller(sid, &auth.caller)
+            .is_none()
     {
         return mcp_error_response(
             ExternalOpsError::NotFound("MCP session not found or closed".to_owned()),
@@ -513,10 +513,10 @@ async fn mcp_get(
         );
     };
 
-    if !services
+    let Some(closed_token) = services
         .mcp_server
-        .validate_session(&sid, &auth.caller.agent_uid)
-    {
+        .validate_session_for_caller(&sid, &auth.caller)
+    else {
         return mcp_error_response(
             ExternalOpsError::NotFound("MCP session not found or closed".to_owned()),
             auth.caller.effective_locale,
@@ -524,7 +524,7 @@ async fn mcp_get(
             Some(auth.rate_limit),
             None,
         );
-    }
+    };
 
     if !accepts_event_stream(&headers) {
         let mut resp = StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -538,9 +538,6 @@ async fn mcp_get(
     }
 
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(8);
-    let mcp_svc = services.mcp_server.clone();
-    let sid_task = sid.clone();
-    let agent_uid = auth.caller.agent_uid.clone();
 
     tokio::spawn(async move {
         if tx
@@ -550,15 +547,12 @@ async fn mcp_get(
         {
             return;
         }
-        loop {
-            tokio::select! {
-                _ = tx.closed() => break,
-                _ = tokio::time::sleep(Duration::from_millis(250)) => {
-                    if !mcp_svc.validate_session(&sid_task, &agent_uid) {
-                        break;
-                    }
-                }
-            }
+        // Event-driven close notification (zero 250ms polling loop): wakes immediately on client
+        // disconnect, `DELETE /mcp`, idle TTL eviction, or `emergency_revoke_agent`.
+        tokio::select! {
+            _ = tx.closed() => {}
+            _ = closed_token.cancelled() => {}
+            _ = tokio::time::sleep(Duration::from_millis(MCP_SESSION_IDLE_TTL_MS as u64)) => {}
         }
     });
 

@@ -1,14 +1,16 @@
 //! HTTP authentication, onboarding, password/identifier management, session management,
 //! and host-local restricted owner recovery routes (T030).
 
-use crate::{PeerAddr, WebState, resolve_forwarded_proto, with_private_headers};
+use crate::{PeerAddr, WebState, resolve_effective_proto, with_private_headers};
 use axum::extract::{ConnectInfo, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::extract::cookie::CookieJar;
-use nookrel_adapters::account_recovery::{AccountRecoveryService, RecoveryError, SmtpConfig};
+use nookrel_adapters::account_recovery::{
+    AccountRecoveryService, AdminUpdateSmtpInput, RecoveryError, SmtpConfig,
+};
 use nookrel_adapters::activity::ActivityService;
 use nookrel_adapters::agent_dispatch::AgentDispatchService;
 use nookrel_adapters::agent_management::AgentManagementService;
@@ -31,13 +33,14 @@ use nookrel_adapters::ai_table_ops::AiTableOpsService;
 use nookrel_adapters::ai_tools::AiToolService;
 use nookrel_adapters::ai_workbooks::AiWorkbookService;
 use nookrel_adapters::auth::{AuthError, AuthService, LoginRateLimiter, RateLimitConfig};
+use nookrel_adapters::authz::is_active_human_root_admin;
 use nookrel_adapters::automations::AutomationService;
 use nookrel_adapters::backup_service::{
     BackupService, ephemeral_backup_keyring, load_backup_keyring_from_file,
 };
 use nookrel_adapters::bootstrap::{BootstrapError, BootstrapService, InitRequest};
 use nookrel_adapters::comments::CommentService;
-use nookrel_adapters::config::ResourceBudget;
+use nookrel_adapters::config::{Environment, ResourceBudget};
 use nookrel_adapters::credentials::{CredentialService, MasterKeyRing};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::doc_org::DocOrgService;
@@ -78,16 +81,81 @@ use nookrel_adapters::volume_migration::VolumeMigrationService;
 use nookrel_adapters::webhooks::WebhookService;
 use nookrel_contracts::Locale;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use time::OffsetDateTime;
 
 const DEFAULT_SESSION_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
 const DEFAULT_REAUTH_MAX_AGE_MS: i64 = 10 * 60 * 1_000;
 const DEFAULT_INVITE_TTL_MS: i64 = 24 * 60 * 60 * 1_000;
+const ACTION_MAIL_WINDOW_MS: i64 = 10 * 60 * 1_000;
+const ACTION_MAIL_MAX_PER_IP: usize = 8;
+const ACTION_MAIL_MAX_PER_TARGET: usize = 3;
+
+#[derive(Default)]
+struct ActionMailBuckets {
+    by_ip: HashMap<String, VecDeque<i64>>,
+    by_target: HashMap<String, VecDeque<i64>>,
+}
+
+#[derive(Clone, Default)]
+pub struct ActionMailRateLimiter {
+    inner: Arc<Mutex<ActionMailBuckets>>,
+}
+
+impl ActionMailRateLimiter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn check_and_record_map(
+        map: &mut HashMap<String, VecDeque<i64>>,
+        key: &str,
+        max_hits: usize,
+        now_ms: i64,
+    ) -> Result<(), i64> {
+        if map.len() >= 4096 {
+            map.retain(|_, q| {
+                q.back()
+                    .is_some_and(|&ts| now_ms.saturating_sub(ts) <= ACTION_MAIL_WINDOW_MS)
+            });
+        }
+        let q = map.entry(key.to_owned()).or_default();
+        while let Some(&front) = q.front() {
+            if now_ms.saturating_sub(front) > ACTION_MAIL_WINDOW_MS {
+                q.pop_front();
+            } else {
+                break;
+            }
+        }
+        if q.len() >= max_hits {
+            let oldest = q.front().copied().unwrap_or(now_ms);
+            let retry = (ACTION_MAIL_WINDOW_MS - now_ms.saturating_sub(oldest)).max(1_000);
+            return Err(retry);
+        }
+        q.push_back(now_ms);
+        Ok(())
+    }
+
+    pub fn check_ip(&self, ip_key: &str, now_ms: i64) -> Result<(), i64> {
+        let mut guard = self.inner.lock().expect("mail limiter lock");
+        Self::check_and_record_map(&mut guard.by_ip, ip_key, ACTION_MAIL_MAX_PER_IP, now_ms)
+    }
+
+    pub fn check_target(&self, target_key: &str, now_ms: i64) -> Result<(), i64> {
+        let mut guard = self.inner.lock().expect("mail limiter lock");
+        Self::check_and_record_map(
+            &mut guard.by_target,
+            target_key,
+            ACTION_MAIL_MAX_PER_TARGET,
+            now_ms,
+        )
+    }
+}
 
 /// Shared application service runtime wired into Axum `WebState`.
 #[derive(Clone)]
@@ -160,11 +228,13 @@ pub struct AppServices {
     pub governance: GovernanceService,
     pub smtp: Option<SmtpConfig>,
     pub secure_cookies: bool,
+    pub direct_tls: bool,
     pub external_origin: Option<String>,
     pub session_ttl_ms: i64,
     pub reauth_max_age_ms: i64,
     pub active_http_requests: Arc<AtomicUsize>,
     pub last_activity_ms: Arc<AtomicI64>,
+    pub mail_rate_limiter: ActionMailRateLimiter,
 }
 
 fn env_storage_quota_bytes() -> Option<u64> {
@@ -232,6 +302,40 @@ impl AppServices {
         budget: ResourceBudget,
         storage_quota_bytes: Option<u64>,
         backup_dir_override: Option<PathBuf>,
+    ) -> Result<Self, String> {
+        Self::new_with_budget_and_keys(
+            pool,
+            state_dir,
+            owner_init_token,
+            secure_cookies,
+            external_origin,
+            smtp,
+            master_keyring,
+            budget,
+            storage_quota_bytes,
+            backup_dir_override,
+            None,
+            None,
+            false,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn new_with_budget_and_keys(
+        pool: Arc<DbPool>,
+        state_dir: impl AsRef<Path>,
+        owner_init_token: Option<&str>,
+        secure_cookies: bool,
+        external_origin: Option<String>,
+        smtp: Option<SmtpConfig>,
+        master_keyring: MasterKeyRing,
+        budget: ResourceBudget,
+        storage_quota_bytes: Option<u64>,
+        backup_dir_override: Option<PathBuf>,
+        backup_key_file_override: Option<PathBuf>,
+        runtime_env_override: Option<Environment>,
+        direct_tls: bool,
     ) -> Result<Self, String> {
         let hasher = BoundedArgon2Hasher::new(budget.password_hash_concurrency.max(1), 32);
         let bootstrap = BootstrapService::new(pool.clone(), hasher.clone(), owner_init_token);
@@ -350,18 +454,36 @@ impl AppServices {
             .with_ai_runtime(ai_runtime.clone());
         let agent_management = AgentManagementService::new(pool.clone(), credentials.clone());
         let agent_dispatch = AgentDispatchService::new(pool.clone());
-        let webhooks = WebhookService::new(pool.clone(), credentials.clone(), ai_keyring);
+        let webhooks = WebhookService::new(pool.clone(), credentials.clone(), ai_keyring.clone());
         let automations = AutomationService::new(pool.clone()).with_webhooks(webhooks.clone());
         let project_export =
             ProjectExportService::new(pool.clone(), file_store.clone(), state_dir.as_ref());
         let mcp_server = McpServerService::new(pool.clone(), external_ops.clone());
+        {
+            let mcp_for_revoke = mcp_server.clone();
+            credentials.register_revoke_listener(move |ag_uid| {
+                let _ = mcp_for_revoke.purge_agent_sessions(ag_uid);
+            });
+        }
         let oauth = OAuthService::new(pool.clone());
+        let default_mail_base_url = external_origin
+            .clone()
+            .or_else(|| smtp.as_ref().map(|c| c.base_url.clone()))
+            .unwrap_or_else(|| {
+                if direct_tls || secure_cookies {
+                    "https://127.0.0.1:8080".to_owned()
+                } else {
+                    "http://127.0.0.1:8080".to_owned()
+                }
+            });
         let recovery = AccountRecoveryService::new(
             pool.clone(),
             hasher.clone(),
             sessions.clone(),
             smtp.clone(),
-        );
+        )
+        .with_encrypted_settings(credentials.clone(), ai_keyring, default_mail_base_url);
+        let _ = recovery.ensure_smtp_settings_table().await;
         let governance = GovernanceService::new(
             pool.clone(),
             hasher.clone(),
@@ -388,32 +510,72 @@ impl AppServices {
         let effective_backup_dir = backup_dir_env
             .clone()
             .unwrap_or_else(|| state_dir.as_ref().join("backups"));
+        let data_root = pool
+            .path()
+            .parent()
+            .unwrap_or_else(|| state_dir.as_ref())
+            .to_path_buf();
         if let Some(quota) = storage_quota_bytes {
-            let data_root = pool
-                .path()
-                .parent()
-                .unwrap_or_else(|| state_dir.as_ref())
-                .to_path_buf();
             governor.configure_live_storage(LiveStorageConfig {
-                data_dir: data_root,
+                data_dir: data_root.clone(),
                 state_dir: state_dir.as_ref().to_path_buf(),
                 backup_dir: Some(effective_backup_dir.clone()),
                 quota_bytes: Some(quota),
                 refresh_interval: Duration::from_millis(500),
             });
         }
-        let backup_keyring = match std::env::var("NOOKREL_BACKUP_KEY_FILE")
-            .ok()
-            .map(|v| v.trim().to_owned())
-            .filter(|v| !v.is_empty())
-        {
-            Some(key_file) => load_backup_keyring_from_file(
-                Path::new(&key_file),
-                state_dir.as_ref(),
-                &effective_backup_dir,
-            )
-            .map_err(|e| format!("failed to load NOOKREL_BACKUP_KEY_FILE: {e}"))?,
-            None => ephemeral_backup_keyring().map_err(|e| e.to_string())?,
+        let resolved_backup_key_path = backup_key_file_override.or_else(|| {
+            std::env::var("NOOKREL_BACKUP_KEY_FILE")
+                .ok()
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        });
+        let effective_env = match runtime_env_override {
+            Some(e) => Some(e),
+            None => match std::env::var("NOOKREL_ENV")
+                .ok()
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+            {
+                Some(raw) => Some(Environment::parse(&raw).map_err(|e| e.to_string())?),
+                None => None,
+            },
+        };
+        let backup_keyring = match resolved_backup_key_path {
+            Some(key_file) => {
+                if let Some(mk_raw) = std::env::var("NOOKREL_MASTER_KEY_FILE")
+                    .ok()
+                    .map(|v| v.trim().to_owned())
+                    .filter(|v| !v.is_empty())
+                {
+                    let mk_path = Path::new(&mk_raw);
+                    if key_file == mk_path
+                        || (std::fs::canonicalize(&key_file).ok().is_some()
+                            && std::fs::canonicalize(&key_file).ok()
+                                == std::fs::canonicalize(mk_path).ok())
+                    {
+                        return Err(
+                            "NOOKREL_BACKUP_KEY_FILE must be distinct from NOOKREL_MASTER_KEY_FILE"
+                                .to_owned(),
+                        );
+                    }
+                }
+                load_backup_keyring_from_file(&key_file, &data_root, &effective_backup_dir)
+                    .map_err(|e| format!("failed to load NOOKREL_BACKUP_KEY_FILE: {e}"))?
+            }
+            None => {
+                if matches!(
+                    effective_env,
+                    Some(Environment::Production | Environment::Staging)
+                ) {
+                    return Err(
+                        "NOOKREL_BACKUP_KEY_FILE is required in production and staging; refusing ephemeral backup key fallback"
+                            .to_owned(),
+                    );
+                }
+                ephemeral_backup_keyring().map_err(|e| e.to_string())?
+            }
         };
         let backups = BackupService::new(
             pool.clone(),
@@ -521,12 +683,19 @@ impl AppServices {
             governance,
             smtp,
             secure_cookies,
+            direct_tls,
             external_origin,
             session_ttl_ms: DEFAULT_SESSION_TTL_MS,
             reauth_max_age_ms: DEFAULT_REAUTH_MAX_AGE_MS,
             active_http_requests,
             last_activity_ms,
+            mail_rate_limiter: ActionMailRateLimiter::new(),
         })
+    }
+
+    pub fn with_direct_tls(mut self, enabled: bool) -> Self {
+        self.direct_tls = enabled;
+        self
     }
 
     pub fn active_http_request_count(&self) -> usize {
@@ -549,6 +718,10 @@ impl AppServices {
     ) -> Self {
         self.external_ops = self.external_ops.with_rate_limit(cfg);
         self.mcp_server = McpServerService::new(self.pool.clone(), self.external_ops.clone());
+        let mcp_for_revoke = self.mcp_server.clone();
+        self.credentials.register_revoke_listener(move |ag_uid| {
+            let _ = mcp_for_revoke.purge_agent_sessions(ag_uid);
+        });
         self
     }
 
@@ -583,6 +756,43 @@ fn peer_ip(extensions: &Extensions) -> Option<IpAddr> {
         })
 }
 
+/// Resolve client IP honoring `X-Forwarded-For` / `X-Real-IP` ONLY when `peer_ip` is in `trusted_proxies`.
+pub fn resolve_client_ip(
+    headers: &HeaderMap,
+    peer_ip: Option<IpAddr>,
+    trusted_proxies: &[IpAddr],
+) -> String {
+    let trusted = peer_ip.is_some_and(|ip| trusted_proxies.contains(&ip));
+    if trusted {
+        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+            let parsed_chain: Vec<IpAddr> = xff
+                .split(',')
+                .filter_map(|s| s.trim().parse::<IpAddr>().ok())
+                .collect();
+            if let Some(untrusted_client) = parsed_chain
+                .iter()
+                .rev()
+                .find(|ip| !trusted_proxies.contains(ip))
+            {
+                return untrusted_client.to_string();
+            }
+            if let Some(first) = parsed_chain.first() {
+                return first.to_string();
+            }
+        }
+        if let Some(real_ip) = headers
+            .get("x-real-ip")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<IpAddr>().ok())
+        {
+            return real_ip.to_string();
+        }
+    }
+    peer_ip
+        .map(|i| i.to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_owned())
+}
+
 pub(crate) fn effective_allowed_origin(
     state: &WebState,
     svc: &AppServices,
@@ -594,7 +804,12 @@ pub(crate) fn effective_allowed_origin(
     {
         return ext.trim().trim_end_matches('/').to_owned();
     }
-    let proto = resolve_forwarded_proto(headers, peer_ip(extensions), &state.trusted_proxies);
+    let proto = resolve_effective_proto(
+        headers,
+        peer_ip(extensions),
+        &state.trusted_proxies,
+        svc.direct_tls,
+    );
     let host = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
@@ -917,12 +1132,13 @@ async fn auth_status(
         user = Some(SessionUserDto::from(profile));
     }
 
+    let mail_enabled = svc.recovery.is_mail_enabled().await;
     with_private_headers(
         (
             StatusCode::OK,
             Json(AuthStatusResponse {
                 initialized,
-                mail_enabled: svc.smtp.is_some(),
+                mail_enabled,
                 default_locale: Locale::DEFAULT.as_tag(),
                 public_registration_enabled: svc.onboarding.public_registration_enabled(),
                 authenticated,
@@ -1051,9 +1267,7 @@ async fn auth_login(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let ip = peer_ip(&extensions)
-        .map(|i| i.to_string())
-        .unwrap_or_else(|| "127.0.0.1".to_owned());
+    let ip = resolve_client_ip(&headers, peer_ip(&extensions), &state.trusted_proxies);
     let device = body
         .device_label
         .filter(|s| !s.trim().is_empty())
@@ -1356,9 +1570,7 @@ async fn auth_reauth(
             Ok(v) => v,
             Err(r) => return r,
         };
-    let ip = peer_ip(&extensions)
-        .map(|i| i.to_string())
-        .unwrap_or_else(|| "127.0.0.1".to_owned());
+    let ip = resolve_client_ip(&headers, peer_ip(&extensions), &state.trusted_proxies);
     match svc
         .sessions
         .reauthenticate(&svc.auth, &sess, &rid, &body.password, &ip, now_ms())
@@ -1495,19 +1707,10 @@ async fn admin_list_users(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
-        Ok(Some(p)) => p,
-        _ => {
-            return api_err(
-                StatusCode::FORBIDDEN,
-                "FORBIDDEN",
-                "auth.error.forbidden",
-                "forbidden",
-                rid,
-            );
-        }
-    };
-    if me.team_role != "root_admin" {
+    if !is_active_human_root_admin(&svc.pool, &sess.user_uid)
+        .await
+        .unwrap_or(false)
+    {
         return api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",
@@ -1632,7 +1835,7 @@ async fn admin_create_invite(
     let mut mail_sent = false;
     if body.send_email.unwrap_or(false)
         && let Some(ref email) = issued.target_email_norm
-        && svc.smtp.is_some()
+        && svc.recovery.is_mail_enabled().await
     {
         let loc = body
             .mail_locale
@@ -1904,9 +2107,7 @@ async fn auth_change_password(
             Ok(v) => v,
             Err(r) => return r,
         };
-    let ip = peer_ip(&extensions)
-        .map(|i| i.to_string())
-        .unwrap_or_else(|| "127.0.0.1".to_owned());
+    let ip = resolve_client_ip(&headers, peer_ip(&extensions), &state.trusted_proxies);
     match svc
         .recovery
         .change_password(
@@ -2024,9 +2225,35 @@ async fn auth_email_verify_request(
             Ok(v) => v,
             Err(r) => return r,
         };
+    let now = now_ms();
+    let client_ip = resolve_client_ip(&headers, peer_ip(&extensions), &state.trusted_proxies);
+    if let Err(retry_ms) = svc
+        .mail_rate_limiter
+        .check_ip(&format!("verify:{client_ip}"), now)
+    {
+        return api_err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            "auth.error.rate_limited",
+            format!("retry_after_ms={retry_ms}"),
+            rid,
+        );
+    }
+    if let Err(retry_ms) = svc
+        .mail_rate_limiter
+        .check_target(&format!("verify_user:{}", sess.user_uid), now)
+    {
+        return api_err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            "auth.error.rate_limited",
+            format!("retry_after_ms={retry_ms}"),
+            rid,
+        );
+    }
     match svc
         .recovery
-        .request_email_verification(sess.user_id, 30 * 60 * 1_000, now_ms())
+        .request_email_verification(sess.user_id, 30 * 60 * 1_000, now)
         .await
     {
         Ok((token, mailed)) => with_private_headers(
@@ -2090,6 +2317,7 @@ struct PasswordResetRequestBody {
 
 async fn auth_password_reset_request(
     State(state): State<WebState>,
+    extensions: Extensions,
     headers: HeaderMap,
     Json(body): Json<PasswordResetRequestBody>,
 ) -> Response {
@@ -2098,10 +2326,37 @@ async fn auth_password_reset_request(
         Ok(s) => s,
         Err(r) => return r,
     };
-    let _ = svc
-        .recovery
-        .request_password_reset_by_email(&body.email, 30 * 60 * 1_000, now_ms())
-        .await;
+    let now = now_ms();
+    let client_ip = resolve_client_ip(&headers, peer_ip(&extensions), &state.trusted_proxies);
+    if let Err(retry_ms) = svc
+        .mail_rate_limiter
+        .check_ip(&format!("reset:{client_ip}"), now)
+    {
+        return api_err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            "auth.error.rate_limited",
+            format!("retry_after_ms={retry_ms}"),
+            rid,
+        );
+    }
+    let email_clean = body.email.trim().to_ascii_lowercase();
+    let email_allowed = !email_clean.is_empty()
+        && svc
+            .mail_rate_limiter
+            .check_target(&format!("reset_email:{email_clean}"), now)
+            .is_ok();
+    if email_allowed {
+        let recovery = svc.recovery.clone();
+        let email_task = body.email;
+        // Spawn SMTP token generation + delivery asynchronously so response latency never leaks
+        // whether `email` exists or has verified SMTP enabled (`SEC-05`).
+        tokio::spawn(async move {
+            let _ = recovery
+                .request_password_reset_by_email(&email_task, 30 * 60 * 1_000, now)
+                .await;
+        });
+    }
     // Always return uniform response to avoid account enumeration.
     with_private_headers(
         (
@@ -2389,7 +2644,11 @@ async fn admin_update_member_role(
             Err(r) => return r,
         };
     let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
-        Ok(Some(p)) if p.team_role == "root_admin" => p,
+        Ok(Some(p))
+            if p.team_role == "root_admin" && p.account_kind == "human" && p.status == "active" =>
+        {
+            p
+        }
         _ => {
             return api_err(
                 StatusCode::FORBIDDEN,
@@ -2557,7 +2816,11 @@ async fn admin_disable_member(
             Err(r) => return r,
         };
     let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
-        Ok(Some(p)) if p.team_role == "root_admin" => p,
+        Ok(Some(p))
+            if p.team_role == "root_admin" && p.account_kind == "human" && p.status == "active" =>
+        {
+            p
+        }
         _ => {
             return api_err(
                 StatusCode::FORBIDDEN,
@@ -2615,12 +2878,193 @@ async fn admin_disable_member(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct AdminTestSmtpBody {
+    to_addr: String,
+}
+
+async fn admin_get_smtp(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &svc,
+        &jar,
+        &headers,
+        &extensions,
+        false,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match svc
+        .recovery
+        .get_admin_smtp_settings(&sess.user_uid, &rid)
+        .await
+    {
+        Ok(view) => with_private_headers((StatusCode::OK, Json(view)).into_response()),
+        Err(RecoveryError::Forbidden) => api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "auth.error.forbidden",
+            "administrator privilege required",
+            rid,
+        ),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "system.error.internal",
+            e.to_string(),
+            rid,
+        ),
+    }
+}
+
+async fn admin_put_smtp(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<AdminUpdateSmtpInput>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    match svc
+        .recovery
+        .update_admin_smtp_settings(&sess, body, &rid, now_ms(), svc.reauth_max_age_ms)
+        .await
+    {
+        Ok(view) => with_private_headers((StatusCode::OK, Json(view)).into_response()),
+        Err(RecoveryError::Forbidden) => api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "auth.error.forbidden",
+            "administrator privilege required",
+            rid,
+        ),
+        Err(RecoveryError::Session(se)) => map_session_err(&se, rid),
+        Err(RecoveryError::InvalidInput(msg)) => api_err(
+            StatusCode::BAD_REQUEST,
+            "INVALID_INPUT",
+            "auth.error.invalid_input",
+            msg,
+            rid,
+        ),
+        Err(RecoveryError::Identity(ie)) => map_identity_err(&ie, rid),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "system.error.internal",
+            e.to_string(),
+            rid,
+        ),
+    }
+}
+
+async fn admin_test_smtp(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<AdminTestSmtpBody>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    let origin = effective_allowed_origin(&state, &svc, &headers, &extensions);
+    match svc
+        .recovery
+        .send_admin_test_smtp_mail(
+            &sess.user_uid,
+            &body.to_addr,
+            Some(&sess.locale),
+            Some(&origin),
+            &rid,
+            now_ms(),
+        )
+        .await
+    {
+        Ok(msg) => with_private_headers(
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "message": msg })),
+            )
+                .into_response(),
+        ),
+        Err(RecoveryError::Forbidden) => api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "auth.error.forbidden",
+            "administrator privilege required",
+            rid,
+        ),
+        Err(RecoveryError::InvalidInput(msg)) => api_err(
+            StatusCode::BAD_REQUEST,
+            "INVALID_INPUT",
+            "auth.error.invalid_input",
+            msg,
+            rid,
+        ),
+        Err(RecoveryError::Identity(ie)) => map_identity_err(&ie, rid),
+        Err(RecoveryError::Smtp(msg)) => api_err(
+            StatusCode::BAD_GATEWAY,
+            "SMTP_ERROR",
+            "auth.error.smtp_failed",
+            msg,
+            rid,
+        ),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "system.error.internal",
+            e.to_string(),
+            rid,
+        ),
+    }
+}
+
 pub fn auth_routes() -> Router<WebState> {
     Router::new()
         .route(
             "/api/v1/preferences",
             get(get_preferences).post(update_preferences),
         )
+        .route(
+            "/api/v1/admin/smtp",
+            get(admin_get_smtp).put(admin_put_smtp),
+        )
+        .route("/api/v1/admin/smtp/test", post(admin_test_smtp))
         .route("/api/v1/admin/members/role", post(admin_update_member_role))
         .route("/api/v1/admin/members/disable", post(admin_disable_member))
         .route("/api/v1/auth/status", get(auth_status))
@@ -2657,11 +3101,19 @@ pub fn auth_routes() -> Router<WebState> {
             post(auth_email_verify_request),
         )
         .route(
+            "/api/v1/auth/email/verify/request",
+            post(auth_email_verify_request),
+        )
+        .route(
             "/api/v1/auth/email/verify-confirm",
             post(auth_email_verify_confirm),
         )
         .route(
             "/api/v1/auth/password/reset-request",
+            post(auth_password_reset_request),
+        )
+        .route(
+            "/api/v1/auth/password/reset/request",
             post(auth_password_reset_request),
         )
         .route(

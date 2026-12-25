@@ -118,33 +118,127 @@ fn expected_mime_for_ext(file_name: &str) -> Option<&'static str> {
     }
 }
 
-/// Strip dangerous active content (`<script>`, `<iframe>`, `<object>`, `on*=` handlers,
-/// `javascript:` URIs, `<!ENTITY>` XXE, and external `http://`/`https://` references).
+fn decode_html_entities_for_scan(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let bytes = input.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'&'
+            && let Some(rel_semi) = input[i..].find(';').filter(|&r| r <= 16)
+        {
+            let entity = &input[i + 1..i + rel_semi];
+            let decoded_char = if let Some(hex) = entity
+                .strip_prefix("#x")
+                .or_else(|| entity.strip_prefix("#X"))
+            {
+                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+            } else if let Some(dec) = entity.strip_prefix('#') {
+                dec.parse::<u32>().ok().and_then(char::from_u32)
+            } else {
+                match entity.to_ascii_lowercase().as_str() {
+                    "colon" => Some(':'),
+                    "tab" => Some('\t'),
+                    "newline" => Some('\n'),
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    _ => None,
+                }
+            };
+            if let Some(ch) = decoded_char {
+                out.push(ch);
+                i += rel_semi + 1;
+                continue;
+            }
+        }
+        let ch = input[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8().max(1);
+    }
+    out
+}
+
+fn contains_obfuscated_dangerous_scheme(raw_val: &str) -> bool {
+    let entity_decoded = decode_html_entities_for_scan(raw_val);
+    let compact: String = entity_decoded
+        .chars()
+        .filter(|c| !c.is_control() && !c.is_whitespace())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    compact.contains("javascript:")
+        || compact.contains("vbscript:")
+        || compact.contains("data:text/html")
+        || compact.contains("data:image/svg+xml")
+        || compact.contains("data:application/xhtml+xml")
+}
+
+/// Strip dangerous active content (`<script>`, `<iframe>`, `<object>`, active SVG SMIL/handler
+/// elements, arbitrary `on*=` event handlers, encoded/obfuscated `javascript:`/`vbscript:`/`data:`
+/// URIs, `<!ENTITY>` XXE, and external `http://`/`https://` references).
 pub fn sanitize_markup(input: &str) -> (String, usize, usize) {
     let mut s = input.to_owned();
     let mut scripts_stripped = 0usize;
     let mut ext_refs_blocked = 0usize;
 
-    // Remove <script ...>...</script>, <iframe ...>...</iframe>, <foreignObject ...>...</foreignObject>
-    for tag in ["script", "iframe", "object", "embed", "foreignobject"] {
+    // 1. Remove active HTML & SVG elements (matching exact tag boundary: whitespace, '>', or '/')
+    const DANGEROUS_TAGS: &[&str] = &[
+        "script",
+        "iframe",
+        "object",
+        "embed",
+        "applet",
+        "base",
+        "meta",
+        "link",
+        "foreignobject",
+        "animate",
+        "animatemotion",
+        "animatetransform",
+        "animatecolor",
+        "set",
+        "handler",
+        "listener",
+    ];
+    for tag in DANGEROUS_TAGS {
+        let mut search_from = 0usize;
         loop {
             let lower = s.to_ascii_lowercase();
             let open_pat = format!("<{tag}");
-            let Some(start) = lower.find(&open_pat) else {
+            let Some(rel_pos) = lower[search_from..].find(&open_pat) else {
                 break;
             };
+            let start = search_from + rel_pos;
+            let after_idx = start + open_pat.len();
+            let valid_boundary = match lower.as_bytes().get(after_idx) {
+                None => true,
+                Some(&b) => b.is_ascii_whitespace() || b == b'>' || b == b'/',
+            };
+            if !valid_boundary {
+                search_from = after_idx;
+                continue;
+            }
             let close_pat = format!("</{tag}>");
-            let end = lower[start..]
-                .find(&close_pat)
-                .map(|rel| start + rel + close_pat.len())
-                .or_else(|| lower[start..].find('>').map(|rel| start + rel + 1))
-                .unwrap_or(s.len());
+            let self_close_end = lower[start..].find('>').map(|rel| start + rel + 1);
+            let is_self_closing = self_close_end
+                .is_some_and(|gt_end| lower[start..gt_end - 1].trim_end().ends_with('/'));
+            let end = if is_self_closing {
+                self_close_end.unwrap_or(s.len())
+            } else {
+                lower[start..]
+                    .find(&close_pat)
+                    .map(|rel| start + rel + close_pat.len())
+                    .or(self_close_end)
+                    .unwrap_or(s.len())
+            };
             s.replace_range(start..end, "");
             scripts_stripped += 1;
+            search_from = start;
         }
     }
 
-    // Neutralize <!ENTITY ...> and <!DOCTYPE ...>
+    // 2. Neutralize <!ENTITY ...> and <!DOCTYPE ...>
     for decl in ["<!entity", "<!doctype"] {
         loop {
             let lower = s.to_ascii_lowercase();
@@ -160,14 +254,53 @@ pub fn sanitize_markup(input: &str) -> (String, usize, usize) {
         }
     }
 
-    // Neutralize javascript: and inline on*= handlers
+    // 3. Strip ANY inline `on<event>\s*=` attribute across tags (e.g. onload=, onerror=,
+    //    onanimationstart=, onfocus=, onbegin=, onpointerover=, etc.)
+    {
+        let mut idx = 0usize;
+        while idx < s.len() {
+            let bytes = s.as_bytes();
+            let is_boundary = idx == 0
+                || bytes[idx - 1].is_ascii_whitespace()
+                || matches!(bytes[idx - 1], b'<' | b'"' | b'\'' | b'/');
+            if is_boundary
+                && idx + 3 < bytes.len()
+                && bytes[idx].eq_ignore_ascii_case(&b'o')
+                && bytes[idx + 1].eq_ignore_ascii_case(&b'n')
+                && bytes[idx + 2].is_ascii_alphabetic()
+            {
+                let mut cur = idx + 3;
+                while cur < bytes.len()
+                    && (bytes[cur].is_ascii_alphanumeric()
+                        || bytes[cur] == b'_'
+                        || bytes[cur] == b'-')
+                {
+                    cur += 1;
+                }
+                let name_end = cur;
+                while cur < bytes.len() && bytes[cur].is_ascii_whitespace() {
+                    cur += 1;
+                }
+                if cur < bytes.len() && bytes[cur] == b'=' && name_end > idx + 2 {
+                    s.replace_range(idx..cur + 1, "data-blocked-event=");
+                    scripts_stripped += 1;
+                    idx += "data-blocked-event=".len();
+                    continue;
+                }
+            }
+            let ch_len = s[idx..].chars().next().map_or(1, char::len_utf8);
+            idx += ch_len;
+        }
+    }
+
+    // 4. Neutralize plain and HTML-entity/whitespace-encoded `javascript:`, `vbscript:`, and
+    //    active `data:text/html` / `data:image/svg+xml` inside URI attributes & text
     for bad in [
         "javascript:",
         "vbscript:",
-        "onload=",
-        "onerror=",
-        "onclick=",
-        "onmouseover=",
+        "data:text/html",
+        "data:image/svg+xml",
+        "data:application/xhtml+xml",
     ] {
         loop {
             let lower = s.to_ascii_lowercase();
@@ -179,7 +312,33 @@ pub fn sanitize_markup(input: &str) -> (String, usize, usize) {
         }
     }
 
-    // Neutralize external http:// and https:// references inside markup/SVG
+    // Scan quoted attribute values for entity-encoded or whitespace-smuggled dangerous schemes
+    // (e.g., `href="&#x6a;avascript:alert(1)"` or `xlink:href="java&#09;script:alert(1)"`)
+    {
+        let mut idx = 0usize;
+        while idx < s.len() {
+            let b = s.as_bytes()[idx];
+            if b == b'"' || b == b'\'' {
+                let quote = b as char;
+                if let Some(rel_end) = s[idx + 1..].find(quote) {
+                    let val_start = idx + 1;
+                    let val_end = val_start + rel_end;
+                    if contains_obfuscated_dangerous_scheme(&s[val_start..val_end]) {
+                        s.replace_range(val_start..val_end, "blocked-uri");
+                        scripts_stripped += 1;
+                        idx = val_start + "blocked-uri".len() + 1;
+                        continue;
+                    }
+                    idx = val_end + 1;
+                    continue;
+                }
+            }
+            let ch_len = s[idx..].chars().next().map_or(1, char::len_utf8);
+            idx += ch_len;
+        }
+    }
+
+    // 5. Neutralize external http:// and https:// references inside markup/SVG
     for scheme in ["https://", "http://"] {
         loop {
             let lower = s.to_ascii_lowercase();
@@ -956,5 +1115,29 @@ pub fn inspect_and_sanitize_file(
             active_scripts_stripped: 0,
             isolated_csp: ISOLATED_PREVIEW_CSP.to_owned(),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sec10_sanitize_markup_strips_arbitrary_on_events_active_svg_and_encoded_js() {
+        let malicious = r#"<svg xmlns="http://www.w3.org/2000/svg" onanimationstart="alert(1)" onfocus = "evil()">
+            <set attributeName="onmouseover" to="alert(2)"/>
+            <animate attributeName="href" values="javascript:alert(3)"/>
+            <a href="&#x6a;avascript:alert(4)" xlink:href="java&#09;script:alert(5)">link</a>
+            <rect width="10" height="10"/>
+        </svg>"#;
+        let (clean, scripts_stripped, _ext_blocked) = sanitize_markup(malicious);
+        assert!(scripts_stripped >= 5);
+        assert!(!clean.contains("onanimationstart="));
+        assert!(!clean.contains("onfocus"));
+        assert!(!clean.contains("<set"));
+        assert!(!clean.contains("<animate"));
+        assert!(!clean.contains("&#x6a;avascript"));
+        assert!(!clean.contains("java&#09;script"));
+        assert!(clean.contains("<rect"));
     }
 }

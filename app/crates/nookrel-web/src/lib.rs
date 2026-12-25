@@ -75,6 +75,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tower::limit::ConcurrencyLimitLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 
 const PRIVATE_NO_STORE: &str = "private, no-store, max-age=0";
@@ -158,11 +159,13 @@ async fn health_ready(State(state): State<WebState>) -> Response {
     with_private_headers((code, Json(body)).into_response())
 }
 
-/// Resolve client protocol honoring `X-Forwarded-Proto` ONLY when `peer_ip` is a trusted proxy.
-pub fn resolve_forwarded_proto(
+/// Resolve client protocol honoring `X-Forwarded-Proto` ONLY when `peer_ip` is a trusted proxy,
+/// defaulting to `"https"` when `default_https` is true (e.g. direct-TLS listener).
+pub fn resolve_effective_proto(
     headers: &HeaderMap,
     peer_ip: Option<IpAddr>,
     trusted_proxies: &[IpAddr],
+    default_https: bool,
 ) -> String {
     let trusted = peer_ip.is_some_and(|ip| trusted_proxies.contains(&ip));
     if trusted
@@ -175,7 +178,20 @@ pub fn resolve_forwarded_proto(
             return lower;
         }
     }
-    "http".to_owned()
+    if default_https {
+        "https".to_owned()
+    } else {
+        "http".to_owned()
+    }
+}
+
+/// Resolve client protocol honoring `X-Forwarded-Proto` ONLY when `peer_ip` is a trusted proxy.
+pub fn resolve_forwarded_proto(
+    headers: &HeaderMap,
+    peer_ip: Option<IpAddr>,
+    trusted_proxies: &[IpAddr],
+) -> String {
+    resolve_effective_proto(headers, peer_ip, trusted_proxies, false)
 }
 
 /// Remote TCP peer address extracted from both plain TCP and direct-TLS listeners.
@@ -212,7 +228,14 @@ async fn api_meta(
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(addr)| addr.ip())
         });
-    let effective_proto = resolve_forwarded_proto(&headers, peer, &state.trusted_proxies);
+    let default_https = state.services.as_ref().is_some_and(|s| {
+        s.direct_tls
+            || s.external_origin
+                .as_deref()
+                .is_some_and(|u| u.trim().starts_with("https://"))
+    });
+    let effective_proto =
+        resolve_effective_proto(&headers, peer, &state.trusted_proxies, default_https);
     let body = MetaResponse {
         version: env!("CARGO_PKG_VERSION"),
         default_locale: Locale::DEFAULT.as_tag(),
@@ -252,6 +275,24 @@ fn encoding_quality(accept_encoding: &str, target: &str) -> Option<f32> {
     found
 }
 
+fn if_none_match_hit(if_none_match: &str, etag: &str) -> bool {
+    for raw_tag in if_none_match.split(',') {
+        let candidate = raw_tag.trim();
+        if candidate == "*" {
+            return true;
+        }
+        let normalized = candidate
+            .strip_prefix("W/")
+            .or_else(|| candidate.strip_prefix("w/"))
+            .unwrap_or(candidate)
+            .trim();
+        if normalized == etag {
+            return true;
+        }
+    }
+    false
+}
+
 fn serve_asset(asset: &'static generated_assets::EmbeddedAsset, headers: &HeaderMap) -> Response {
     let accept = headers
         .get(header::ACCEPT_ENCODING)
@@ -260,14 +301,17 @@ fn serve_asset(asset: &'static generated_assets::EmbeddedAsset, headers: &Header
 
     let br_q = encoding_quality(accept, "br").unwrap_or(0.0);
     let gz_q = encoding_quality(accept, "gzip").unwrap_or(0.0);
+    let has_br = !asset.br.is_empty();
+    let has_gz = !asset.gz.is_empty();
 
-    let (bytes, encoding): (&'static [u8], Option<&'static str>) = if br_q > 0.0 && br_q >= gz_q {
-        (asset.br, Some("br"))
-    } else if gz_q > 0.0 {
-        (asset.gz, Some("gzip"))
-    } else {
-        (asset.raw, None)
-    };
+    let (bytes, encoding): (&'static [u8], Option<&'static str>) =
+        if has_br && br_q > 0.0 && (br_q >= gz_q || !has_gz) {
+            (asset.br, Some("br"))
+        } else if has_gz && gz_q > 0.0 {
+            (asset.gz, Some("gzip"))
+        } else {
+            (asset.raw, None)
+        };
 
     let cache = if asset.fingerprinted {
         IMMUTABLE_CACHE
@@ -275,10 +319,29 @@ fn serve_asset(asset: &'static generated_assets::EmbeddedAsset, headers: &Header
         ENTRY_NO_CACHE
     };
 
+    let raw_hash = nookrel_domain::blake3_hex(asset.raw);
+    let enc_suffix = encoding.unwrap_or("raw");
+    let etag = format!("\"{}-{enc_suffix}\"", &raw_hash[..24]);
+
+    if let Some(inm) = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        && if_none_match_hit(inm, &etag)
+    {
+        return Response::builder()
+            .status(StatusCode::NOT_MODIFIED)
+            .header(header::CACHE_CONTROL, cache)
+            .header(header::ETAG, &etag)
+            .header(header::VARY, "Accept-Encoding")
+            .body(Body::empty())
+            .unwrap_or_else(|_| StatusCode::NOT_MODIFIED.into_response());
+    }
+
     let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, asset.content_type)
         .header(header::CACHE_CONTROL, cache)
+        .header(header::ETAG, &etag)
         .header(header::VARY, "Accept-Encoding");
 
     if let Some(enc) = encoding {
@@ -365,10 +428,19 @@ fn is_browser_agent_write_allowlisted(path: &str) -> bool {
     false
 }
 
-/// Unified Browser-Agent Write Gate (T121):
-/// Routes every `/api/v1/*` mutating call from an `account_kind == 'agent'` web session
-/// through the unified approval / pre-authorization service (`403 AGENT_APPROVAL_REQUIRED`
-/// + denied audit `agent.browser_write_denied` when unapproved).
+fn is_gated_backend_path(path: &str) -> bool {
+    path.starts_with("/api/v1/")
+        || path == "/mcp"
+        || path.starts_with("/mcp/")
+        || (path.starts_with("/oauth/") && path != "/oauth/authorize")
+        || path.starts_with("/.well-known/oauth-")
+}
+
+/// Unified Browser-Agent Write Gate & Global Maintenance Write-Freeze Gate (`T121` / `P0-3`):
+/// - Blocks mutating requests across `/api/v1/*`, `/mcp`, and `/oauth/*` during whole-site
+///   restore or volume migration write freezes.
+/// - Routes `/api/v1/*` mutating calls from `account_kind == 'agent'` web sessions through the
+///   unified approval / pre-authorization service.
 async fn browser_agent_write_gate(
     State(state): State<WebState>,
     req: Request,
@@ -379,7 +451,7 @@ async fn browser_agent_write_gate(
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
     );
     let path = req.uri().path().to_owned();
-    if !is_mutation || !path.starts_with("/api/v1/") {
+    if !is_mutation || !is_gated_backend_path(&path) {
         return next.run(req).await;
     }
     if let Some(ref svc) = state.services
@@ -401,7 +473,10 @@ async fn browser_agent_write_gate(
             rid,
         );
     }
-    if path.starts_with("/api/v1/ext/") || is_browser_agent_write_allowlisted(&path) {
+    if !path.starts_with("/api/v1/")
+        || path.starts_with("/api/v1/ext/")
+        || is_browser_agent_write_allowlisted(&path)
+    {
         return next.run(req).await;
     }
     let Some(ref svc) = state.services else {
@@ -452,6 +527,37 @@ async fn browser_agent_write_gate(
     }
 }
 
+fn is_known_readonly_query_post_path(path: &str) -> bool {
+    if path == "/api/v1/ai/embeddings/search" {
+        return true;
+    }
+    if let Some(rest) = path.strip_prefix("/api/v1/projects/")
+        && let Some((_proj, tail)) = rest.split_once('/')
+    {
+        if let Some(tbl_rest) = tail.strip_prefix("tables/")
+            && let Some((_tbl, tbl_tail)) = tbl_rest.split_once('/')
+        {
+            return matches!(
+                tbl_tail,
+                "records/query" | "views/kanban/query" | "views/calendar/query"
+            );
+        }
+        if let Some(ai_tbl_rest) = tail.strip_prefix("ai/tables/")
+            && let Some((_tbl, ai_tail)) = ai_tbl_rest.split_once('/')
+        {
+            return ai_tail == "query";
+        }
+    }
+    if let Some(rest) = path.strip_prefix("/api/v1/ext/projects/")
+        && let Some((_proj, tail)) = rest.split_once('/')
+        && let Some(tbl_rest) = tail.strip_prefix("tables/")
+        && let Some((_tbl, tbl_tail)) = tbl_rest.split_once('/')
+    {
+        return tbl_tail == "records/query";
+    }
+    false
+}
+
 fn is_heavy_non_critical_compute_path(method: &Method, path: &str) -> bool {
     if path.starts_with("/api/v1/admin/backups/")
         || path.starts_with("/api/v1/admin/status")
@@ -462,14 +568,17 @@ fn is_heavy_non_critical_compute_path(method: &Method, path: &str) -> bool {
     {
         return false;
     }
-    path.ends_with("/export/pdf")
+    path.ends_with("/export")
+        || path.ends_with("/export/pdf")
         || path.ends_with("/export/docx")
+        || path.contains("/export/")
         || path.ends_with("/preview-pages")
         || path.contains("/recalc")
         || path.contains("/print")
         || path.starts_with("/api/v1/ai/embeddings/rebuild")
         || path.starts_with("/api/v1/ai/embeddings/index")
         || path.contains("/ai/autofill")
+        || (path.starts_with("/api/v1/ext/") && path.contains("/autofill"))
         || path.contains("/ai/insights")
         || path.contains("/ai/file-analysis")
         || path.ends_with("/search/rebuild")
@@ -488,6 +597,7 @@ fn is_heavy_non_critical_compute_path(method: &Method, path: &str) -> bool {
 
 fn is_safe_readonly_allowlisted_path(method: &Method, path: &str) -> bool {
     path.starts_with("/api/v1/auth/")
+        || path == "/oauth/revoke"
         || path.starts_with("/api/v1/admin/backups/restore/")
         || (path.starts_with("/api/v1/admin/backups/")
             && (path.ends_with("/restore-drill")
@@ -500,9 +610,70 @@ fn is_safe_readonly_allowlisted_path(method: &Method, path: &str) -> bool {
         || path.starts_with("/api/v1/admin/alerts")
         || path == "/api/v1/uploads/cleanup-expired"
         || (path.contains("/uploads/") && path.ends_with("/cancel"))
-        || (*method == Method::POST
-            && (path.ends_with("/query") || path == "/api/v1/ai/embeddings/search"))
+        || (*method == Method::POST && is_known_readonly_query_post_path(path))
         || *method == Method::DELETE
+}
+
+fn is_mcp_readonly_or_cleanup_payload(rpc: &serde_json::Value) -> bool {
+    let rpc_method = rpc.get("method").and_then(|v| v.as_str()).unwrap_or("");
+    if matches!(
+        rpc_method,
+        "initialize"
+            | "notifications/initialized"
+            | "notifications/cancelled"
+            | "ping"
+            | "tools/list"
+    ) {
+        return true;
+    }
+    if rpc_method == "tools/call" {
+        let tool_name = rpc
+            .get("params")
+            .and_then(|p| p.get("name"))
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .trim();
+        if tool_name.starts_with("nookrel.diag.")
+            || tool_name == "nookrel.files.upload.cancel"
+            || tool_name.ends_with(".list")
+            || tool_name.ends_with(".get")
+            || tool_name.ends_with(".read")
+            || tool_name.ends_with(".read_blocks")
+            || tool_name.ends_with(".read_range")
+            || tool_name.ends_with(".query")
+            || tool_name.ends_with(".search")
+            || tool_name.ends_with(".poll")
+            || tool_name.ends_with(".diff_preview")
+            || tool_name.ends_with(".progress")
+            || tool_name.ends_with(".activity")
+            || tool_name.ends_with(".versions")
+            || tool_name.ends_with(".deliveries")
+            || tool_name.ends_with(".download")
+            || tool_name.ends_with(".export")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_mcp_heavy_compute_payload(rpc: &serde_json::Value) -> bool {
+    let rpc_method = rpc.get("method").and_then(|v| v.as_str()).unwrap_or("");
+    if rpc_method != "tools/call" {
+        return false;
+    }
+    let tool_name = rpc
+        .get("params")
+        .and_then(|p| p.get("name"))
+        .and_then(|n| n.as_str())
+        .unwrap_or("")
+        .trim();
+    tool_name.ends_with(".export")
+        || tool_name.contains(".recalc")
+        || tool_name.contains(".autofill")
+        || tool_name.contains(".print")
+        || tool_name.ends_with(".records.batch")
+        || tool_name.contains(".upload_chunk")
 }
 
 struct ActiveHttpGuard {
@@ -530,15 +701,16 @@ impl Drop for ActiveHttpGuard {
     }
 }
 
-/// Telemetry recording + live safe read-only / memory-pressure / degraded-compute guard (T151/T157).
+/// Telemetry recording + live safe read-only / memory-pressure / degraded-compute guard (T151/T157/P0-3).
+/// Covers `/api/v1/*`, `/mcp`, and `/oauth/*`.
 async fn ops_telemetry_and_degraded_gate(
     State(state): State<WebState>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_owned();
     let _active_guard = state.services.as_deref().map(ActiveHttpGuard::new);
-    if !path.starts_with("/api/v1/") {
+    if !is_gated_backend_path(&path) {
         return next.run(req).await;
     }
     let method = req.method().clone();
@@ -549,10 +721,41 @@ async fn ops_telemetry_and_degraded_gate(
         method,
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
     );
-    if let Some(ref svc) = state.services
+
+    let readonly_reason = state
+        .services
+        .as_ref()
+        .and_then(|svc| svc.ops_status.safe_read_only_reason());
+    let degraded_reason = state
+        .services
+        .as_ref()
+        .and_then(|svc| svc.ops_status.compute_degradation_reason());
+
+    let mut mcp_parsed_rpc: Option<serde_json::Value> = None;
+    if path == "/mcp"
+        && method == Method::POST
+        && (readonly_reason.is_some() || degraded_reason.is_some())
+    {
+        let (parts, body) = req.into_parts();
+        if let Ok(bytes) = axum::body::to_bytes(body, 5 * 1024 * 1024).await {
+            mcp_parsed_rpc = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+            req = Request::from_parts(parts, Body::from(bytes));
+        } else {
+            req = Request::from_parts(parts, Body::empty());
+        }
+    }
+
+    let allowlisted_in_readonly = if path == "/mcp" && method == Method::POST {
+        mcp_parsed_rpc
+            .as_ref()
+            .is_some_and(is_mcp_readonly_or_cleanup_payload)
+    } else {
+        is_safe_readonly_allowlisted_path(&method, &path)
+    };
+
+    if let (Some(svc), Some((code, detail))) = (state.services.as_ref(), readonly_reason)
         && is_mutation
-        && !is_safe_readonly_allowlisted_path(&method, &path)
-        && let Some((code, detail)) = svc.ops_status.safe_read_only_reason()
+        && !allowlisted_in_readonly
     {
         let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
         svc.ops_status.record_http_request(
@@ -587,9 +790,16 @@ async fn ops_telemetry_and_degraded_gate(
         return resp;
     }
 
-    if let Some(ref svc) = state.services
-        && is_heavy_non_critical_compute_path(&method, &path)
-        && let Some((code, detail)) = svc.ops_status.compute_degradation_reason()
+    let is_heavy_request = if path == "/mcp" && method == Method::POST {
+        mcp_parsed_rpc
+            .as_ref()
+            .is_none_or(is_mcp_heavy_compute_payload)
+    } else {
+        is_heavy_non_critical_compute_path(&method, &path)
+    };
+
+    if let (Some(svc), Some((code, detail))) = (state.services.as_ref(), degraded_reason)
+        && is_heavy_request
     {
         let dur_ms = started.elapsed().as_secs_f64() * 1000.0;
         svc.ops_status.record_http_request(
@@ -670,6 +880,45 @@ async fn ops_telemetry_and_degraded_gate(
     resp
 }
 
+fn is_sse_streaming_request(req: &Request) -> bool {
+    let path = req.uri().path();
+    if path == "/api/v1/events/stream" || path.ends_with("/runs/stream") {
+        return true;
+    }
+    if path == "/mcp" {
+        if *req.method() == Method::GET {
+            return true;
+        }
+        if *req.method() == Method::POST
+            && req
+                .headers()
+                .get(header::ACCEPT)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|a| a.to_ascii_lowercase().contains("text/event-stream"))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+async fn request_timeout_guard(req: Request, next: Next) -> Response {
+    if is_sse_streaming_request(&req) {
+        return next.run(req).await;
+    }
+    let rid = auth_api::request_id(req.headers());
+    match tokio::time::timeout(std::time::Duration::from_secs(120), next.run(req)).await {
+        Ok(resp) => resp,
+        Err(_) => auth_api::api_err(
+            StatusCode::GATEWAY_TIMEOUT,
+            "REQUEST_TIMEOUT",
+            "system.error.timeout",
+            "request timed out",
+            rid,
+        ),
+    }
+}
+
 /// Build the single-port application router with explicit `WebState`.
 pub fn build_router_with_state(state: WebState) -> Router {
     let _ = (
@@ -740,6 +989,8 @@ pub fn build_router_with_state(state: WebState) -> Router {
             telemetry_state,
             ops_telemetry_and_degraded_gate,
         ))
+        .layer(middleware::from_fn(request_timeout_guard))
+        .layer(ConcurrencyLimitLayer::new(256))
         .layer(RequestBodyLimitLayer::new(5 * 1024 * 1024))
 }
 
@@ -1014,5 +1265,115 @@ impl axum::serve::Listener for TlsListener {
 
     fn local_addr(&self) -> std::io::Result<Self::Addr> {
         self.inner.local_addr()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::Request;
+    use tower::ServiceExt as _;
+
+    #[test]
+    fn sec06_resolve_client_ip_and_effective_proto_honor_trusted_proxies_and_direct_tls() {
+        let proxy: IpAddr = "10.0.0.1".parse().unwrap();
+        let untrusted_peer: IpAddr = "198.51.100.7".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.44, 10.0.0.1"),
+        );
+        headers.insert("x-forwarded-proto", HeaderValue::from_static("https"));
+
+        // Untrusted peer spoofing X-Forwarded-For / X-Forwarded-Proto -> ignored!
+        assert_eq!(
+            auth_api::resolve_client_ip(&headers, Some(untrusted_peer), &[proxy]),
+            "198.51.100.7"
+        );
+        assert_eq!(
+            resolve_effective_proto(&headers, Some(untrusted_peer), &[proxy], false),
+            "http"
+        );
+        // Direct TLS defaults to https even without trusted proxy!
+        assert_eq!(
+            resolve_effective_proto(&HeaderMap::new(), Some(untrusted_peer), &[], true),
+            "https"
+        );
+
+        // Trusted proxy -> extracts rightmost non-proxy client IP & forwarded https!
+        assert_eq!(
+            auth_api::resolve_client_ip(&headers, Some(proxy), &[proxy]),
+            "203.0.113.44"
+        );
+        assert_eq!(
+            resolve_effective_proto(&headers, Some(proxy), &[proxy], false),
+            "https"
+        );
+    }
+
+    #[tokio::test]
+    async fn p0_3_asset_etag_304_not_modified_and_readonly_compute_path_tightening() {
+        let app = build_router();
+        let r1 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .header(header::ACCEPT_ENCODING, "br")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r1.status(), StatusCode::OK);
+        let etag = r1
+            .headers()
+            .get(header::ETAG)
+            .expect("etag header present")
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(etag.starts_with('"') && etag.ends_with('"'));
+
+        let r2 = app
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .header(header::ACCEPT_ENCODING, "br")
+                    .header(header::IF_NONE_MATCH, &etag)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(r2.status(), StatusCode::NOT_MODIFIED);
+
+        // Arbitrary unknown `/query` paths are NOT allowlisted in SafeReadOnly, while real table queries are
+        assert!(is_safe_readonly_allowlisted_path(
+            &Method::POST,
+            "/api/v1/projects/p1/tables/t1/records/query"
+        ));
+        assert!(is_safe_readonly_allowlisted_path(
+            &Method::POST,
+            "/api/v1/ext/projects/p1/tables/t1/records/query"
+        ));
+        assert!(!is_safe_readonly_allowlisted_path(
+            &Method::POST,
+            "/api/v1/projects/p1/unknown-mutation/query"
+        ));
+
+        // Table /export and /api/v1/ext/.../export are classified as heavy compute
+        assert!(is_heavy_non_critical_compute_path(
+            &Method::GET,
+            "/api/v1/projects/p1/tables/t1/export"
+        ));
+        assert!(is_heavy_non_critical_compute_path(
+            &Method::POST,
+            "/api/v1/ext/projects/p1/tables/t1/export"
+        ));
+        assert!(is_gated_backend_path("/mcp"));
+        assert!(is_gated_backend_path("/oauth/register"));
+        assert!(is_gated_backend_path("/oauth/token"));
+        assert!(!is_gated_backend_path("/oauth/authorize"));
     }
 }

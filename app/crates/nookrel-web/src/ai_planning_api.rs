@@ -221,11 +221,10 @@ async fn get_project_plan(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_project_planning
@@ -271,11 +270,10 @@ async fn patch_project_plan_items(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     match services
         .ai_project_planning
@@ -328,16 +326,24 @@ async fn commit_project_plan(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let mut input = body.map(|Json(v)| v).unwrap_or(CommitProjectPlanInput {
         idempotency_key: None,
         confirmed: true,
         simulate_fail_task_key: None,
     });
+    if input.simulate_fail_task_key.is_some() && !state.allow_test_fault_injection {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "TEST_HOOK_DISABLED",
+            "ui.state.error",
+            "simulate_fail_task_key is disabled in production",
+            rid,
+        );
+    }
     if input
         .idempotency_key
         .as_deref()
@@ -406,11 +412,10 @@ async fn preview_doc_to_tasks(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services
@@ -458,11 +463,10 @@ async fn preview_session_to_tasks(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let input = body.map(|Json(v)| v).unwrap_or_default();
 
     match services

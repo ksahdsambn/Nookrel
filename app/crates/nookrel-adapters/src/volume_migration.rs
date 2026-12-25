@@ -980,6 +980,20 @@ pub async fn run_migrate_volume_cli_json(args: &[String]) -> Result<String, Stri
     let fault = MigrationFaultInjection::parse(&fault_raw).map_err(|e| {
         serde_json::json!({"ok":false,"code":e.code(),"error":e.to_string()}).to_string()
     })?;
+    let allow_test_hooks = std::env::var("NOOKREL_ALLOW_TEST_FAULT_INJECTION")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+        || std::env::var("NOOKREL_ENV")
+            .ok()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("test"));
+    if (fault != MigrationFaultInjection::None || now_ms.is_some()) && !allow_test_hooks {
+        return Err(serde_json::json!({
+            "ok": false,
+            "code": "FORBIDDEN",
+            "error": "--fault-inject and --now-ms test hooks are disabled in production"
+        })
+        .to_string());
+    }
 
     let req = VolumeMigrationRequest {
         source_data_dir,

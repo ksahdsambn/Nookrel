@@ -11,9 +11,10 @@ use crate::credentials::{CredentialError, CredentialService, MasterKeyRing};
 use crate::db::{DbError, DbPool};
 use crate::limits::ResourceGovernor;
 use crate::observability::{record_denied_audit, redact_secrets};
+pub use crate::outbound::is_cloud_metadata_host;
 use crate::outbound::{
-    ApprovedTarget, OutboundError, OutboundPolicy, validate_outbound_target,
-    validate_redirect_chain,
+    ApprovedTarget, OutboundError, OutboundPolicy, is_private_or_special_ip,
+    validate_outbound_target, validate_redirect_chain,
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -264,70 +265,6 @@ fn gen_uid(prefix: &str) -> Result<String, AiModelError> {
         let _ = write!(&mut hex, "{b:02x}");
     }
     Ok(format!("{prefix}-{hex}"))
-}
-
-fn is_cloud_metadata_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            v4 == Ipv4Addr::new(169, 254, 169, 254) || v4 == Ipv4Addr::new(100, 100, 100, 200)
-        }
-        IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_cloud_metadata_ip(IpAddr::V4(mapped));
-            }
-            v6 == "fd00:ec2::254".parse::<Ipv6Addr>().unwrap()
-        }
-    }
-}
-
-fn is_private_or_special_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64)
-        }
-        IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return is_private_or_special_ip(IpAddr::V4(mapped));
-            }
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (v6.segments()[0] & 0xfe00) == 0xfc00
-                || (v6.segments()[0] & 0xffc0) == 0xfe80
-        }
-    }
-}
-
-pub fn is_cloud_metadata_host(host: &str) -> bool {
-    let norm = host
-        .trim()
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .trim_end_matches('.')
-        .to_ascii_lowercase();
-    if matches!(
-        norm.as_str(),
-        "169.254.169.254"
-            | "100.100.100.200"
-            | "fd00:ec2::254"
-            | "metadata.google.internal"
-            | "metadata.goog"
-            | "metadata.azure.internal"
-            | "instance-data"
-            | "instance-data.ec2.internal"
-    ) {
-        return true;
-    }
-    if let Ok(ip) = norm.parse::<IpAddr>() {
-        return is_cloud_metadata_ip(ip);
-    }
-    false
 }
 
 fn normalize_host(raw: &str) -> Result<String, AiModelError> {

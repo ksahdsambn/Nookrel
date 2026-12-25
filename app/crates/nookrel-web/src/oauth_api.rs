@@ -17,11 +17,13 @@
 //! Note: `GET /oauth/authorize` is served by the existing SPA fallback (`/index.html`),
 //! mounting the lazy-loaded bilingual `OAuthConsentView.svelte` page.
 
-use crate::auth_api::{api_err, request_id, require_active_session, require_services};
+use crate::auth_api::{
+    api_err, now_ms, request_id, require_active_session, require_services, resolve_client_ip,
+};
 use crate::mcp_api::resolve_request_origin;
-use crate::{WebState, with_private_headers};
+use crate::{PeerAddr, WebState, with_private_headers};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{Extensions, HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -33,7 +35,50 @@ use nookrel_adapters::oauth_service::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Mutex, OnceLock};
+
+const DCR_RATE_LIMIT_WINDOW_MS: i64 = 60_000;
+const DCR_RATE_LIMIT_MAX_PER_IP: usize = 10;
+
+fn check_dcr_ip_rate_limit(client_ip: &str, now: i64) -> Result<(), i64> {
+    static DCR_LIMITER: OnceLock<Mutex<HashMap<String, VecDeque<i64>>>> = OnceLock::new();
+    let map_mutex = DCR_LIMITER.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = map_mutex.lock().expect("dcr rate limiter lock");
+    if map.len() >= 4096 {
+        map.retain(|_, q| {
+            q.back()
+                .is_some_and(|&ts| now.saturating_sub(ts) <= DCR_RATE_LIMIT_WINDOW_MS)
+        });
+    }
+    let q = map.entry(client_ip.to_owned()).or_default();
+    while let Some(&front) = q.front() {
+        if now.saturating_sub(front) > DCR_RATE_LIMIT_WINDOW_MS {
+            q.pop_front();
+        } else {
+            break;
+        }
+    }
+    if q.len() >= DCR_RATE_LIMIT_MAX_PER_IP {
+        let oldest = q.front().copied().unwrap_or(now);
+        let retry_ms = (DCR_RATE_LIMIT_WINDOW_MS - now.saturating_sub(oldest)).max(1_000);
+        return Err(retry_ms);
+    }
+    q.push_back(now);
+    Ok(())
+}
+
+fn extract_peer_ip(extensions: &Extensions) -> Option<IpAddr> {
+    extensions
+        .get::<ConnectInfo<PeerAddr>>()
+        .map(|ConnectInfo(PeerAddr(addr))| addr.ip())
+        .or_else(|| {
+            extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|ConnectInfo(addr)| addr.ip())
+        })
+}
 
 pub fn oauth_routes() -> Router<WebState> {
     Router::new()
@@ -219,12 +264,8 @@ async fn get_authorization_server_metadata(
 
 #[derive(Debug, Deserialize)]
 struct RegisterClientHttpBody {
-    #[serde(default)]
-    client_id: Option<String>,
     #[serde(alias = "name")]
     client_name: String,
-    #[serde(default)]
-    registration_kind: Option<String>,
     redirect_uris: Vec<String>,
     #[serde(default)]
     allowed_scopes: Vec<String>,
@@ -236,6 +277,7 @@ struct RegisterClientHttpBody {
 
 async fn register_oauth_client(
     State(state): State<WebState>,
+    extensions: Extensions,
     headers: HeaderMap,
     raw_body: Bytes,
 ) -> Response {
@@ -244,6 +286,33 @@ async fn register_oauth_client(
         Ok(s) => s,
         Err(r) => return r,
     };
+    let now = now_ms();
+    let client_ip = resolve_client_ip(
+        &headers,
+        extract_peer_ip(&extensions),
+        &state.trusted_proxies,
+    );
+    if let Err(retry_ms) = check_dcr_ip_rate_limit(&client_ip, now) {
+        let retry_secs = ((retry_ms + 999) / 1_000).max(1);
+        let mut resp = with_private_headers(
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "error": "temporarily_unavailable",
+                    "error_description": "too many dynamic client registrations from this IP; please retry later",
+                    "code": "RATE_LIMITED",
+                    "retry_after_ms": retry_ms,
+                    "request_id": rid,
+                })),
+            )
+                .into_response(),
+        );
+        if let Ok(hv) = axum::http::HeaderValue::from_str(&retry_secs.to_string()) {
+            resp.headers_mut().insert(header::RETRY_AFTER, hv);
+        }
+        return resp;
+    }
+
     let parsed: RegisterClientHttpBody = match serde_json::from_slice(&raw_body) {
         Ok(b) => b,
         Err(e) => {
@@ -264,10 +333,12 @@ async fn register_oauth_client(
             .map(str::to_owned)
             .collect();
     }
+    // Security invariant (`SEC-04`): unauthenticated HTTP DCR ALWAYS forces server-generated
+    // `client_id` and `registration_kind = "dynamic"` (ignoring any caller-supplied overrides).
     let input = OAuthRegisterClientInput {
-        client_id: parsed.client_id,
+        client_id: None,
         client_name: parsed.client_name,
-        registration_kind: parsed.registration_kind,
+        registration_kind: Some("dynamic".to_owned()),
         redirect_uris: parsed.redirect_uris,
         allowed_scopes,
         linked_agent_uid: parsed.linked_agent_uid,

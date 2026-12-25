@@ -7,8 +7,16 @@ use nookrel_domain::sha256_b64url;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use thiserror::Error;
+
+fn zeroize_slice(buf: &mut [u8]) {
+    for b in buf {
+        // SAFETY: `b` is a valid mutable reference to an owned byte in `buf`.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum CredentialError {
@@ -81,10 +89,19 @@ pub struct VerifiedAgentToken {
 }
 
 /// External master key ring (held in memory from restricted host key files, NEVER stored in SQLite).
+/// Zeroizes all key bytes in memory on `Drop`, overwrite, or removal.
 #[derive(Clone)]
 pub struct MasterKeyRing {
     active_version: u32,
     keys: BTreeMap<u32, [u8; 32]>,
+}
+
+impl Drop for MasterKeyRing {
+    fn drop(&mut self) {
+        for key in self.keys.values_mut() {
+            zeroize_slice(key);
+        }
+    }
 }
 
 impl MasterKeyRing {
@@ -98,14 +115,18 @@ impl MasterKeyRing {
     }
 
     pub fn add_key(&mut self, version: u32, key: [u8; 32], make_active: bool) {
-        self.keys.insert(version, key);
+        if let Some(mut old) = self.keys.insert(version, key) {
+            zeroize_slice(&mut old);
+        }
         if make_active {
             self.active_version = version;
         }
     }
 
     pub fn remove_key(&mut self, version: u32) {
-        self.keys.remove(&version);
+        if let Some(mut old) = self.keys.remove(&version) {
+            zeroize_slice(&mut old);
+        }
     }
 
     pub fn active_version(&self) -> u32 {
@@ -194,6 +215,35 @@ fn fingerprint_of(raw: &str) -> String {
     format!("sha256:{}", &digest[..12])
 }
 
+fn dek_wrap_aad_v2(version: u32, secret_uid: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(4 + 1 + secret_uid.len());
+    aad.extend_from_slice(&version.to_be_bytes());
+    aad.push(b':');
+    aad.extend_from_slice(secret_uid.as_bytes());
+    aad
+}
+
+fn unwrap_dek_compat(
+    master_key: &[u8; 32],
+    version: u32,
+    secret_uid: &str,
+    wrapped_dek: &str,
+) -> Result<[u8; 32], CredentialError> {
+    let aad_v2 = dek_wrap_aad_v2(version, secret_uid);
+    let mut dek_vec = match aead_open(master_key, &aad_v2, wrapped_dek) {
+        Ok(v) => v,
+        Err(_) => aead_open(master_key, &version.to_be_bytes(), wrapped_dek)?,
+    };
+    let dek_res: Result<[u8; 32], CredentialError> = dek_vec
+        .as_slice()
+        .try_into()
+        .map_err(|_| CredentialError::Crypto("unwrapped dek length".to_owned()));
+    zeroize_slice(&mut dek_vec);
+    dek_res
+}
+
+pub type AgentRevokeListener = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderSecretSummary {
     pub secret_uid: String,
@@ -205,11 +255,26 @@ pub struct ProviderSecretSummary {
 #[derive(Clone)]
 pub struct CredentialService {
     pool: Arc<DbPool>,
+    revoke_listeners: Arc<Mutex<Vec<AgentRevokeListener>>>,
 }
 
 impl CredentialService {
     pub fn new(pool: Arc<DbPool>) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            revoke_listeners: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    /// Register an in-memory callback invoked immediately whenever an Agent is emergency-revoked
+    /// (e.g., purging active MCP sessions and cancelling inflight MCP streams).
+    pub fn register_revoke_listener<F>(&self, listener: F)
+    where
+        F: Fn(&str) + Send + Sync + 'static,
+    {
+        if let Ok(mut guard) = self.revoke_listeners.lock() {
+            guard.push(Arc::new(listener));
+        }
     }
 
     /// Issue a channel-bound Agent token. Raw secret is returned ONCE; DB stores only hash & fingerprint.
@@ -391,7 +456,7 @@ impl CredentialService {
         now_ms: i64,
     ) -> Result<usize, CredentialError> {
         let actor = actor_uid.to_owned();
-        let revoked = self
+        let (revoked, revoked_agent_uid) = self
             .pool
             .write(move |conn| {
                 let tx = conn.unchecked_transaction()?;
@@ -411,7 +476,9 @@ impl CredentialService {
                             web_login_enabled = 0, updated_at_ms = ?1 WHERE id = ?2",
                     params![now_ms, agent_id],
                 )?;
+                let mut revoked_uid = None;
                 if let Some((ref ag_uid, web_uid)) = agent_meta {
+                    revoked_uid = Some(ag_uid.clone());
                     if let Some(u) = web_uid {
                         tx.execute(
                             "UPDATE sessions SET revoked_at_ms = ?1 WHERE user_id = ?2 AND revoked_at_ms IS NULL",
@@ -462,13 +529,25 @@ impl CredentialService {
                     params![format!("agent#{agent_id}"), gen_val, actor, now_ms],
                 )?;
                 tx.commit()?;
-                Ok(n)
+                Ok((n, revoked_uid))
             })
             .await?;
+
+        if let Some(ref ag_uid) = revoked_agent_uid {
+            let listeners: Vec<AgentRevokeListener> = self
+                .revoke_listeners
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            for cb in listeners {
+                cb(ag_uid);
+            }
+        }
         Ok(revoked)
     }
 
     /// Envelope-encrypt a provider secret using a fresh 256-bit DEK wrapped by the active external master key.
+    /// Binds `secret_uid` into both DEK-wrap AAD (`version || ':' || secret_uid`) and ciphertext AAD.
     pub async fn store_provider_secret(
         &self,
         keyring: &MasterKeyRing,
@@ -480,12 +559,28 @@ impl CredentialService {
         let master_key = keyring.get(version)?;
         let secret_uid = format!("psec-{}", encode_hex(&random_bytes(10)?));
 
-        let dek_vec = random_bytes(32)?;
-        let dek: [u8; 32] = dek_vec
+        let mut dek_vec = random_bytes(32)?;
+        let mut dek: [u8; 32] = dek_vec
+            .as_slice()
             .try_into()
             .map_err(|_| CredentialError::Crypto("dek length".to_owned()))?;
-        let wrapped_dek = aead_seal(master_key, &version.to_be_bytes(), &dek)?;
-        let ciphertext = aead_seal(&dek, secret_uid.as_bytes(), plaintext_secret.as_bytes())?;
+        zeroize_slice(&mut dek_vec);
+        let wrap_aad = dek_wrap_aad_v2(version, &secret_uid);
+        let wrapped_dek = match aead_seal(master_key, &wrap_aad, &dek) {
+            Ok(w) => w,
+            Err(e) => {
+                zeroize_slice(&mut dek);
+                return Err(e);
+            }
+        };
+        let ciphertext = match aead_seal(&dek, secret_uid.as_bytes(), plaintext_secret.as_bytes()) {
+            Ok(c) => c,
+            Err(e) => {
+                zeroize_slice(&mut dek);
+                return Err(e);
+            }
+        };
+        zeroize_slice(&mut dek);
         let fp = fingerprint_of(plaintext_secret);
 
         let suid = secret_uid.clone();
@@ -520,7 +615,22 @@ impl CredentialService {
         })
     }
 
+    /// Delete a stored provider secret row by `secret_uid`.
+    pub async fn delete_provider_secret(&self, secret_uid: &str) -> Result<bool, CredentialError> {
+        let suid = secret_uid.to_owned();
+        let removed = self
+            .pool
+            .write(move |conn| {
+                let n =
+                    conn.execute("DELETE FROM provider_secrets WHERE secret_uid = ?1", [suid])?;
+                Ok(n > 0)
+            })
+            .await?;
+        Ok(removed)
+    }
+
     /// Decrypt a provider secret using the matching external master key version.
+    /// Supports v2 DEK-wrap AAD (`version || ':' || secret_uid`) with automatic v1 AAD fallback.
     /// Refuses with `MissingMasterKey` if the required key version is not loaded!
     pub async fn decrypt_provider_secret(
         &self,
@@ -547,16 +657,15 @@ impl CredentialService {
         let version = u32::try_from(ver_i64)
             .map_err(|_| CredentialError::Crypto(format!("invalid key_version {ver_i64}")))?;
         let master_key = keyring.get(version)?;
-        let dek_vec = aead_open(master_key, &version.to_be_bytes(), &wrapped_dek)?;
-        let mut dek: [u8; 32] = dek_vec
-            .try_into()
-            .map_err(|_| CredentialError::Crypto("unwrapped dek length".to_owned()))?;
-        let plain_bytes = aead_open(&dek, secret_uid.as_bytes(), &ciphertext)?;
-        dek.fill(0);
+        let mut dek = unwrap_dek_compat(master_key, version, secret_uid, &wrapped_dek)?;
+        let plain_res = aead_open(&dek, secret_uid.as_bytes(), &ciphertext);
+        zeroize_slice(&mut dek);
+        let plain_bytes = plain_res?;
         String::from_utf8(plain_bytes).map_err(|e| CredentialError::Crypto(e.to_string()))
     }
 
-    /// Re-wrap all stored provider secrets' DEKs to the active master key version atomically.
+    /// Re-wrap all stored provider secrets' DEKs to the active master key version atomically,
+    /// upgrading DEK-wrap AAD to bind `secret_uid`.
     pub async fn rotate_provider_secrets(
         &self,
         keyring: &MasterKeyRing,
@@ -568,7 +677,7 @@ impl CredentialService {
         let count_res: Result<usize, CredentialError> = self
             .pool
             .write(move |conn| {
-                let target_key = match keyring_clone.get(target_ver) {
+                let mut target_key = match keyring_clone.get(target_ver) {
                     Ok(k) => *k,
                     Err(e) => return Ok(Err(e)),
                 };
@@ -586,6 +695,7 @@ impl CredentialService {
                     let old_ver = match u32::try_from(old_ver_i64) {
                         Ok(v) => v,
                         Err(_) => {
+                            zeroize_slice(&mut target_key);
                             return Ok(Err(CredentialError::Crypto(format!(
                                 "invalid key_version {old_ver_i64}"
                             ))));
@@ -596,24 +706,28 @@ impl CredentialService {
                     }
                     let old_key = match keyring_clone.get(old_ver) {
                         Ok(k) => k,
-                        Err(e) => return Ok(Err(e)),
-                    };
-                    let dek_vec = match aead_open(old_key, &old_ver.to_be_bytes(), &old_wrapped) {
-                        Ok(v) => v,
-                        Err(e) => return Ok(Err(e)),
-                    };
-                    let mut dek: [u8; 32] = match dek_vec.try_into() {
-                        Ok(d) => d,
-                        Err(_) => return Ok(Err(CredentialError::Crypto("dek length".to_owned()))),
-                    };
-                    let new_wrapped = match aead_seal(&target_key, &target_ver.to_be_bytes(), &dek) {
-                        Ok(w) => w,
                         Err(e) => {
-                            dek.fill(0);
+                            zeroize_slice(&mut target_key);
                             return Ok(Err(e));
                         }
                     };
-                    dek.fill(0);
+                    let mut dek = match unwrap_dek_compat(old_key, old_ver, &suid, &old_wrapped) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            zeroize_slice(&mut target_key);
+                            return Ok(Err(e));
+                        }
+                    };
+                    let new_wrap_aad = dek_wrap_aad_v2(target_ver, &suid);
+                    let new_wrapped = match aead_seal(&target_key, &new_wrap_aad, &dek) {
+                        Ok(w) => w,
+                        Err(e) => {
+                            zeroize_slice(&mut dek);
+                            zeroize_slice(&mut target_key);
+                            return Ok(Err(e));
+                        }
+                    };
+                    zeroize_slice(&mut dek);
                     let updated = tx.execute(
                         "UPDATE provider_secrets
                          SET key_version = ?1, wrapped_dek_hex = ?2, updated_at_ms = ?3
@@ -628,6 +742,7 @@ impl CredentialService {
                     )?;
                     count += updated;
                 }
+                zeroize_slice(&mut target_key);
                 if count > 0 {
                     tx.execute(
                         "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
@@ -643,5 +758,27 @@ impl CredentialService {
             })
             .await?;
         count_res
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sec10_dek_wrap_v2_binds_secret_uid_and_falls_back_to_v1_compat() {
+        let mk = [0x42u8; 32];
+        let dek = [0x77u8; 32];
+        let suid_a = "psec-aaaa1111";
+        let suid_b = "psec-bbbb2222";
+
+        // v2 wrap bound to suid_a cannot be unwrapped under suid_b (prevents cross-row DEK swap!)
+        let wrapped_v2 = aead_seal(&mk, &dek_wrap_aad_v2(1, suid_a), &dek).unwrap();
+        assert_eq!(unwrap_dek_compat(&mk, 1, suid_a, &wrapped_v2).unwrap(), dek);
+        assert!(unwrap_dek_compat(&mk, 1, suid_b, &wrapped_v2).is_err());
+
+        // Legacy v1 wrap (bound only to version bytes) still unwraps cleanly via compat fallback
+        let wrapped_v1 = aead_seal(&mk, &1u32.to_be_bytes(), &dek).unwrap();
+        assert_eq!(unwrap_dek_compat(&mk, 1, suid_a, &wrapped_v1).unwrap(), dek);
     }
 }

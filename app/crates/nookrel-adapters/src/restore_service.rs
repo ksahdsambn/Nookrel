@@ -1777,20 +1777,108 @@ impl RestoreService {
             ));
         }
 
-        let new_pw_hash = match req
+        let clean_new_pw = req
             .new_password
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-        {
-            Some(pw) => {
-                validate_password(pw)?;
-                Some(self.hasher.hash_password(pw).await?)
-            }
+            .map(str::to_owned);
+        if let Some(ref pw) = clean_new_pw {
+            validate_password(pw)?;
+        }
+
+        // Security invariant (`SEC-06` / `SEC-4`): verify recovery quarantine state, constant-time
+        // recovery code hash, and owner identifier in SQLite BEFORE running expensive 19 MiB Argon2id!
+        let provided_hash = sha256_b64url(code.as_bytes());
+        if clean_new_pw.is_some() {
+            let pre_hash = provided_hash.clone();
+            let pre_ident = ident.clone();
+            let pre_rid = rid.to_owned();
+            self.pool
+                .write(move |conn| {
+                    let tx = conn.transaction()?;
+                    let q: Option<(i64, Option<i64>, Option<String>, i64)> = tx
+                        .query_row(
+                            "SELECT quarantine_active, owner_user_id, owner_recovery_code_hash, owner_recovery_used
+                             FROM site_restore_quarantine WHERE id = 1",
+                            [],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                        )
+                        .optional()?;
+                    let Some((_qa, owner_user_id, code_hash, used)) = q else {
+                        return Ok(Err(RestoreError::Unauthorized(
+                            "no active post-restore owner recovery pending".to_owned(),
+                        )));
+                    };
+                    if used != 0 {
+                        let _ = record_denied_audit(
+                            &tx,
+                            &pre_rid,
+                            &pre_ident,
+                            "site_restore.owner_recover",
+                            "recovery code already used",
+                        );
+                        tx.commit()?;
+                        return Ok(Err(RestoreError::Conflict(
+                            "owner recovery code has already been used".to_owned(),
+                        )));
+                    }
+                    let (Some(owner_id), Some(expected_hash)) = (owner_user_id, code_hash) else {
+                        return Ok(Err(RestoreError::Unauthorized(
+                            "no owner recovery credential active".to_owned(),
+                        )));
+                    };
+                    if !digests_equal(pre_hash.as_bytes(), expected_hash.as_bytes()) {
+                        let _ = record_denied_audit(
+                            &tx,
+                            &pre_rid,
+                            &pre_ident,
+                            "site_restore.owner_recover",
+                            "invalid owner recovery code",
+                        );
+                        tx.commit()?;
+                        return Ok(Err(RestoreError::Unauthorized(
+                            "invalid owner recovery credential".to_owned(),
+                        )));
+                    }
+                    let owner_row: Option<(String, Option<String>)> = tx
+                        .query_row(
+                            "SELECT username_norm, email_norm FROM users
+                             WHERE id = ?1 AND account_kind = 'human'",
+                            params![owner_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    let Some((uname_norm, email_norm)) = owner_row else {
+                        return Ok(Err(RestoreError::NotFound(
+                            "instance owner account not found".to_owned(),
+                        )));
+                    };
+                    let ident_matches = uname_norm == pre_ident
+                        || email_norm.as_deref().is_some_and(|e| e == pre_ident);
+                    if !ident_matches {
+                        let _ = record_denied_audit(
+                            &tx,
+                            &pre_rid,
+                            &pre_ident,
+                            "site_restore.owner_recover",
+                            "identifier does not match instance owner",
+                        );
+                        tx.commit()?;
+                        return Ok(Err(RestoreError::Unauthorized(
+                            "recovery is restricted to the instance owner".to_owned(),
+                        )));
+                    }
+                    Ok(Ok(()))
+                })
+                .await??;
+        }
+
+        let new_pw_hash = match clean_new_pw {
+            Some(ref pw) => Some(self.hasher.hash_password(pw).await?),
             None => None,
         };
 
-        let provided_hash = sha256_b64url(code.as_bytes());
         let rid_s = rid.to_owned();
 
         struct OwnerRecoveredRow {

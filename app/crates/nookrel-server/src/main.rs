@@ -2,10 +2,14 @@
 
 use nookrel_adapters::account_recovery::SmtpConfig;
 use nookrel_adapters::ai_models::master_keyring_from_material;
-use nookrel_adapters::config::{RuntimeConfig, load_restricted_master_key, verify_and_lock_volume};
+use nookrel_adapters::config::{
+    FileConfig, RuntimeConfig, load_restricted_master_key, validate_and_load_backup_key,
+    verify_and_lock_volume,
+};
 use nookrel_adapters::db::DbPool;
 use nookrel_adapters::limits::LiveStorageConfig;
 use nookrel_adapters::object_gc::run_gc_objects_cli_json;
+use nookrel_adapters::observability::redact_secrets;
 use nookrel_adapters::sqlite_version;
 use nookrel_adapters::volume_migration::run_migrate_volume_cli_json;
 use nookrel_contracts::Locale;
@@ -15,7 +19,7 @@ use nookrel_web::{
     PeerAddr, TlsListener, WebState, build_router_with_state, load_tls_server_config,
 };
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream};
 use std::path::Path;
 use std::process::ExitCode;
@@ -118,6 +122,66 @@ fn tune_glibc_allocator_for_low_rss() {
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 fn tune_glibc_allocator_for_low_rss() {}
 
+struct RedactingStderrWriter {
+    buf: Vec<u8>,
+}
+
+impl Write for RedactingStderrWriter {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        self.buf.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        if !self.buf.is_empty() {
+            let text = String::from_utf8_lossy(&self.buf);
+            let sanitized = redact_secrets(&text);
+            let mut err = io::stderr().lock();
+            err.write_all(sanitized.as_bytes())?;
+            err.flush()?;
+            self.buf.clear();
+        }
+        Ok(())
+    }
+}
+
+impl Drop for RedactingStderrWriter {
+    fn drop(&mut self) {
+        let _ = self.flush();
+    }
+}
+
+fn init_tracing_subscriber(log_level: &str) {
+    let filter_spec = log_level.trim();
+    let env_filter = tracing_subscriber::EnvFilter::try_new(if filter_spec.is_empty() {
+        "warn"
+    } else {
+        filter_spec
+    })
+    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(env_filter)
+        .with_target(false)
+        .with_ansi(false)
+        .with_writer(|| RedactingStderrWriter {
+            buf: Vec::with_capacity(256),
+        })
+        .try_init();
+}
+
+fn generate_one_time_bootstrap_token() -> Result<String, String> {
+    let mut raw = [0u8; 24];
+    nookrel_adapters::fill_random(&mut raw)
+        .map_err(|e| format!("CSPRNG failed generating bootstrap token: {e}"))?;
+    let mut out = String::with_capacity(7 + 48);
+    out.push_str("nkinit_");
+    for b in raw {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    Ok(out)
+}
+
 fn main() -> ExitCode {
     disable_transparent_hugepages();
     tune_glibc_allocator_for_low_rss();
@@ -181,24 +245,27 @@ fn main() -> ExitCode {
         };
     }
 
-    let _ = (
-        core::any::type_name::<tracing::Span>(),
-        core::any::type_name::<tracing_subscriber::EnvFilter>(),
-        blake3_hex(b""),
-    );
+    let _ = blake3_hex(b"");
 
     let env_map: BTreeMap<String, String> = std::env::vars().collect();
-    let cfg = match env_map.get("NOOKREL_CONFIG_FILE") {
-        Some(p) => RuntimeConfig::load_from_json_file(Path::new(p), &env_map),
-        None => RuntimeConfig::load(None, &env_map),
+    let file_cfg: Option<FileConfig> = match env_map.get("NOOKREL_CONFIG_FILE") {
+        Some(p) => match FileConfig::load_file(Path::new(p)) {
+            Ok(fc) => Some(fc),
+            Err(e) => {
+                eprintln!("nookrel startup config error: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => None,
     };
-    let cfg = match cfg {
+    let cfg = match RuntimeConfig::load(file_cfg.as_ref(), &env_map) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("nookrel startup config error: {e}");
             return ExitCode::FAILURE;
         }
     };
+    init_tracing_subscriber(&cfg.log_level);
 
     let master_key_material =
         match load_restricted_master_key(&cfg.master_key_file, &cfg.data_dir, &cfg.backup_dir) {
@@ -208,6 +275,16 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+    if let Err(e) = validate_and_load_backup_key(
+        cfg.backup_key_file.as_deref(),
+        &cfg.master_key_file,
+        &cfg.data_dir,
+        &cfg.backup_dir,
+        cfg.environment,
+    ) {
+        eprintln!("nookrel startup backup key error: {e}");
+        return ExitCode::FAILURE;
+    }
     let master_keyring = master_keyring_from_material(&master_key_material);
 
     // Optional direct TLS certificate configuration (both cert & key must be set together).
@@ -263,42 +340,99 @@ fn main() -> ExitCode {
         }
     };
 
+    let direct_tls = tls_config.is_some();
+    let has_explicit_ext_url =
+        RuntimeConfig::has_explicit_external_url(file_cfg.as_ref(), &env_map);
+    let default_proto = if direct_tls { "https" } else { "http" };
+    let effective_base_url = if has_explicit_ext_url {
+        cfg.external_url.trim().trim_end_matches('/').to_owned()
+    } else {
+        format!("{default_proto}://{}", cfg.listen_addr)
+    };
+
     let smtp_cfg = env_map.get("NOOKREL_SMTP_HOST").and_then(|host| {
         let host = host.trim();
         if host.is_empty() {
             return None;
         }
+        let tls_mode = env_map
+            .get("NOOKREL_SMTP_TLS_MODE")
+            .map(|m| m.trim().to_ascii_lowercase())
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| "none".to_owned());
+        let default_port = match tls_mode.as_str() {
+            "smtps" | "tls" | "ssl" => 465,
+            "starttls" => 587,
+            _ => 1025,
+        };
         let port = env_map
             .get("NOOKREL_SMTP_PORT")
             .and_then(|p| p.trim().parse::<u16>().ok())
-            .unwrap_or(1025);
+            .unwrap_or(default_port);
         let from_addr = env_map
             .get("NOOKREL_SMTP_FROM")
             .cloned()
             .unwrap_or_else(|| "noreply@nookrel.local".to_owned());
-        let base_url = env_map
-            .get("NOOKREL_EXTERNAL_URL")
+        let username = env_map
+            .get("NOOKREL_SMTP_USERNAME")
+            .or_else(|| env_map.get("NOOKREL_SMTP_USER"))
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        let password = env_map
+            .get("NOOKREL_SMTP_PASSWORD")
+            .or_else(|| env_map.get("NOOKREL_SMTP_PASS"))
             .cloned()
-            .unwrap_or_else(|| format!("http://{}", cfg.listen_addr));
+            .filter(|s| !s.is_empty());
         Some(SmtpConfig {
             host: host.to_owned(),
             port,
             from_addr,
-            base_url,
+            base_url: effective_base_url.clone(),
+            tls_mode,
+            username,
+            password,
         })
     });
-    let owner_init_token = env_map
+
+    let env_init_token = env_map
         .get("NOOKREL_OWNER_INIT_TOKEN")
-        .map(String::as_str)
-        .filter(|s| !s.trim().is_empty());
-    let secure_cookies = tls_config.is_some()
-        || env_map
-            .get("NOOKREL_EXTERNAL_URL")
-            .is_some_and(|u| u.trim().starts_with("https://"));
-    let external_origin = env_map
-        .get("NOOKREL_EXTERNAL_URL")
-        .map(|s| s.trim().trim_end_matches('/').to_owned())
+        .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
+    let is_already_initialized = rt
+        .block_on(db_pool.read(|conn| {
+            let n: i64 = conn
+                .query_row("SELECT COUNT(*) FROM teams WHERE id = 1", [], |r| r.get(0))
+                .unwrap_or(0);
+            Ok(n > 0)
+        }))
+        .unwrap_or(false);
+    let generated_init_token = if env_init_token.is_none() && !is_already_initialized {
+        match generate_one_time_bootstrap_token() {
+            Ok(tok) => {
+                println!(
+                    "nookrel first-time setup: instance is uninitialized; one-time owner init token: {tok}"
+                );
+                Some(tok)
+            }
+            Err(e) => {
+                eprintln!("nookrel startup bootstrap token error: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+    let effective_owner_init_token = env_init_token
+        .as_deref()
+        .or(generated_init_token.as_deref());
+
+    let secure_cookies =
+        direct_tls || (has_explicit_ext_url && cfg.external_url.trim().starts_with("https://"));
+    let external_origin = if has_explicit_ext_url {
+        Some(cfg.external_url.trim().trim_end_matches('/').to_owned())
+    } else {
+        None
+    };
 
     let storage_quota_bytes = env_map
         .get("NOOKREL_STORAGE_QUOTA_BYTES")
@@ -312,10 +446,10 @@ fn main() -> ExitCode {
 
     let db_arc = db_pool;
     let state_dir = cfg.data_dir.join("state");
-    let services = match rt.block_on(AppServices::new_with_budget(
+    let services = match rt.block_on(AppServices::new_with_budget_and_keys(
         db_arc.clone(),
         &state_dir,
-        owner_init_token,
+        effective_owner_init_token,
         secure_cookies,
         external_origin,
         smtp_cfg,
@@ -323,6 +457,9 @@ fn main() -> ExitCode {
         cfg.budget.clone(),
         storage_quota_bytes,
         Some(cfg.backup_dir.clone()),
+        cfg.backup_key_file.clone(),
+        Some(cfg.environment),
+        direct_tls,
     )) {
         Ok(s) => Arc::new(s),
         Err(e) => {
@@ -484,5 +621,35 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {},
         _ = terminate => {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bootstrap_token_has_24_byte_csprng_entropy_and_redaction_strips_secrets() {
+        let t1 = generate_one_time_bootstrap_token().expect("token 1");
+        let t2 = generate_one_time_bootstrap_token().expect("token 2");
+        assert!(t1.starts_with("nkinit_"));
+        assert_eq!(t1.len(), 7 + 48);
+        assert_ne!(t1, t2);
+
+        let line = "Authorization: Bearer nk_secret_1234567890abcdef password=supersecret";
+        let redacted = redact_secrets(line);
+        assert!(!redacted.contains("nk_secret_1234567890abcdef"));
+        assert!(!redacted.contains("supersecret"));
+    }
+
+    #[test]
+    fn trusted_proxies_parses_comma_separated_ips() {
+        let mut env = BTreeMap::new();
+        env.insert(
+            "NOOKREL_TRUSTED_PROXIES".to_owned(),
+            "127.0.0.1, ::1, invalid".to_owned(),
+        );
+        let proxies = parse_trusted_proxies(&env);
+        assert_eq!(proxies.len(), 2);
     }
 }

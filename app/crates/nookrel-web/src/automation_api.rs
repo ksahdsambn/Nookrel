@@ -284,6 +284,15 @@ async fn simulate_automation(
         Ok(v) => v,
         Err(r) => return r,
     };
+    if body.now_ms.is_some() && !state.allow_test_fault_injection {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "TEST_CLOCK_OVERRIDE_DISABLED",
+            "ui.state.error",
+            "client-supplied now_ms clock override is disabled in production",
+            rid,
+        );
+    }
     let ts = body.now_ms.unwrap_or_else(now_ms);
     match svc
         .automations
@@ -319,6 +328,15 @@ async fn backfill_automation(
         Ok(v) => v,
         Err(r) => return r,
     };
+    if body.now_ms.is_some() && !state.allow_test_fault_injection {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "TEST_CLOCK_OVERRIDE_DISABLED",
+            "ui.state.error",
+            "client-supplied now_ms clock override is disabled in production",
+            rid,
+        );
+    }
     let mut targets = body.target_keys;
     if let Some(single) = body.target_key {
         let trimmed = single.trim();
@@ -507,6 +525,15 @@ async fn dispatch_project_event(
         .await
     {
         return map_automation_err(e, rid);
+    }
+    if body.now_ms.is_some() && !state.allow_test_fault_injection {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "TEST_CLOCK_OVERRIDE_DISABLED",
+            "ui.state.error",
+            "client-supplied now_ms clock override is disabled in production",
+            rid,
+        );
     }
     let ts = body.now_ms.unwrap_or_else(now_ms);
     let src = if body.trigger_source.trim().is_empty() {

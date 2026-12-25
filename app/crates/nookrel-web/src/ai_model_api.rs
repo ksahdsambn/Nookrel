@@ -155,11 +155,10 @@ async fn require_root_admin(
         rid,
     )
     .await?;
-    let is_admin = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_admin =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     if !is_admin {
         return Err(api_err(
             StatusCode::FORBIDDEN,
@@ -268,11 +267,10 @@ async fn list_models(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_admin = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_admin =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_models
         .list_models(&active.user_uid, is_admin)
@@ -470,11 +468,10 @@ async fn list_routing(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_models
         .list_routing_for_actor(&active.user_uid, is_root)
@@ -515,11 +512,10 @@ async fn upsert_routing(
         Err(r) => return r,
     };
 
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
 
     if body.scope_type.trim() == "project" {
         let proj = body.project_uid.trim();
@@ -588,11 +584,10 @@ async fn resolve_routing(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_models
         .resolve_routing(
@@ -829,11 +824,10 @@ async fn stream_run(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     let wants_sse = headers
         .get(header::ACCEPT)
         .and_then(|v| v.to_str().ok())
@@ -976,11 +970,10 @@ async fn stop_run(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_runtime
         .stop_run(&active.user_uid, is_root, &run_uid)
@@ -1020,11 +1013,10 @@ async fn retry_run(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_runtime
         .retry_run(&active.user_uid, is_root, &rid, &run_uid)
@@ -1072,11 +1064,10 @@ async fn get_run(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_runtime
         .get_run(&active.user_uid, is_root, &run_uid)
@@ -1115,11 +1106,10 @@ async fn get_usage(
         Ok(a) => a,
         Err(r) => return r,
     };
-    let is_root = services
-        .search_index
-        .is_root_admin(&active.user_uid)
-        .await
-        .unwrap_or(false);
+    let is_root =
+        nookrel_adapters::authz::is_active_human_root_admin(&services.pool, &active.user_uid)
+            .await
+            .unwrap_or(false);
     match services
         .ai_runtime
         .get_usage(&active.user_uid, is_root)

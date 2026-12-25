@@ -204,6 +204,15 @@ async fn simulate_anomaly(
     body: Bytes,
 ) -> Response {
     let rid = request_id(&headers);
+    if !state.allow_test_fault_injection {
+        return api_err(
+            StatusCode::FORBIDDEN,
+            "TEST_HOOK_DISABLED",
+            "auth.error.forbidden",
+            "anomaly simulation endpoint is disabled in production",
+            rid,
+        );
+    }
     let svc = match require_services(&state, &rid) {
         Ok(s) => s,
         Err(r) => return r,

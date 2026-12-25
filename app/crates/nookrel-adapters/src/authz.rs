@@ -694,3 +694,40 @@ fn parse_action(s: &str) -> Option<Action> {
         _ => None,
     }
 }
+
+/// Canonical SQLite check verifying whether `user_uid` is an active human `root_admin`.
+/// Enforces `u.status = 'active' AND u.account_kind = 'human' AND tm.role = 'root_admin'`.
+pub fn is_active_human_root_admin_conn(
+    conn: &Connection,
+    user_uid: &str,
+) -> Result<bool, rusqlite::Error> {
+    let clean = user_uid.trim();
+    if clean.is_empty() {
+        return Ok(false);
+    }
+    let found: Option<i64> = conn
+        .query_row(
+            "SELECT 1
+             FROM users u
+             JOIN team_memberships tm ON tm.user_id = u.id
+             WHERE u.user_uid = ?1
+               AND u.status = 'active'
+               AND u.account_kind = 'human'
+               AND tm.role = 'root_admin'
+             LIMIT 1",
+            params![clean],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
+}
+
+/// Async canonical `DbPool` check verifying whether `user_uid` is an active human `root_admin`.
+pub async fn is_active_human_root_admin(pool: &DbPool, user_uid: &str) -> Result<bool, DbError> {
+    let uid = user_uid.trim().to_owned();
+    if uid.is_empty() {
+        return Ok(false);
+    }
+    pool.read(move |conn| is_active_human_root_admin_conn(conn, &uid).map_err(DbError::from))
+        .await
+}

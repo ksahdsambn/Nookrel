@@ -36,6 +36,7 @@ pub const OAUTH_AUTH_CODE_TTL_SECS: i64 = 300;
 pub const OAUTH_ACCESS_TOKEN_TTL_SECS: i64 = 900;
 pub const OAUTH_REFRESH_TOKEN_TTL_SECS: i64 = 7 * 24 * 3600;
 pub const OAUTH_DELEGATION_TTL_SECS: i64 = 7 * 24 * 3600;
+pub const MAX_ACTIVE_DYNAMIC_OAUTH_CLIENTS: i64 = 256;
 
 pub const OAUTH_SUPPORTED_SCOPES: &[&str] = &[
     "mcp:read",
@@ -367,15 +368,81 @@ fn describe_scope(scope: &str) -> OAuthScopeDescriptor {
     }
 }
 
-fn validate_redirect_uri_format(uri: &str) -> bool {
+/// Strict OAuth 2.1 `redirect_uri` format validator (`SEC-04`):
+/// - Rejects fragments (`#`), backslashes (`\`), whitespace/control characters, and `@` userinfo.
+/// - Allows `https://` for valid non-empty hosts (with optional valid `:port` 1..=65535).
+/// - Allows `http://` ONLY when the exact parsed host is `localhost`, `127.0.0.1`, or `[::1]`
+///   followed immediately by `:port`, `/`, `?`, or end-of-string (blocking `http://localhost.attacker.com`).
+pub fn validate_redirect_uri_format(uri: &str) -> bool {
     let u = uri.trim();
-    if u.is_empty() || u.contains('#') || u.chars().any(char::is_whitespace) {
+    if u.is_empty()
+        || u.contains('#')
+        || u.contains('\\')
+        || u.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return false;
     }
-    u.starts_with("https://")
-        || u.starts_with("http://127.0.0.1")
-        || u.starts_with("http://localhost")
-        || u.starts_with("http://[::1]")
+    let Some((scheme_raw, rest)) = u.split_once("://") else {
+        return false;
+    };
+    let scheme = scheme_raw.to_ascii_lowercase();
+    if scheme != "https" && scheme != "http" {
+        return false;
+    }
+    let auth_end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let authority = &rest[..auth_end];
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+    let host = if authority.starts_with('[') {
+        let Some(close_idx) = authority.find(']') else {
+            return false;
+        };
+        let bracket_host = &authority[..=close_idx];
+        let inner = &bracket_host[1..close_idx];
+        if inner.is_empty() || inner.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        let tail = &authority[close_idx + 1..];
+        if !tail.is_empty() {
+            let Some(port_str) = tail.strip_prefix(':') else {
+                return false;
+            };
+            let Ok(port) = port_str.parse::<u16>() else {
+                return false;
+            };
+            if port == 0 {
+                return false;
+            }
+        }
+        bracket_host.to_ascii_lowercase()
+    } else if let Some((h, port_str)) = authority.split_once(':') {
+        if h.is_empty() || h.contains(':') || h.contains('[') || h.contains(']') {
+            return false;
+        }
+        let Ok(port) = port_str.parse::<u16>() else {
+            return false;
+        };
+        if port == 0 {
+            return false;
+        }
+        h.to_ascii_lowercase()
+    } else {
+        if authority.contains('[') || authority.contains(']') {
+            return false;
+        }
+        authority.to_ascii_lowercase()
+    };
+
+    if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.contains("..") {
+        return false;
+    }
+
+    if scheme == "https" {
+        true
+    } else {
+        matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+    }
 }
 
 fn percent_encode_query_component(raw: &str) -> String {
@@ -841,6 +908,22 @@ impl OAuthService {
 
         self.pool
             .write(move |conn| -> Result<Result<OAuthClientRecord, OAuthError>, DbError> {
+                if kind == "dynamic" {
+                    let active_dynamic: i64 = conn
+                        .query_row(
+                            "SELECT COUNT(*) FROM oauth_clients
+                             WHERE registration_kind = 'dynamic' AND status = 'active'",
+                            [],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(0);
+                    if active_dynamic >= MAX_ACTIVE_DYNAMIC_OAUTH_CLIENTS {
+                        return Ok(Err(OAuthError::AccessDenied(format!(
+                            "maximum active dynamic OAuth clients ({MAX_ACTIVE_DYNAMIC_OAUTH_CLIENTS}) reached"
+                        ))));
+                    }
+                }
+
                 let exists: Option<i64> = conn
                     .query_row(
                         "SELECT 1 FROM oauth_clients WHERE client_id = ?1 LIMIT 1",
@@ -2233,5 +2316,55 @@ impl OAuthService {
                 },
             )
             .await?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sec04_redirect_uri_strict_host_and_userinfo_validation() {
+        // Legitimate loopback HTTP & HTTPS URIs allowed
+        assert!(validate_redirect_uri_format("http://localhost/cb"));
+        assert!(validate_redirect_uri_format(
+            "http://localhost:8787/oauth/cb?mode=1"
+        ));
+        assert!(validate_redirect_uri_format(
+            "http://127.0.0.1:19999/oauth-cb"
+        ));
+        assert!(validate_redirect_uri_format("http://[::1]:3000/cb"));
+        assert!(validate_redirect_uri_format(
+            "https://client.example.com/oauth/cb"
+        ));
+        assert!(validate_redirect_uri_format(
+            "https://client.example.com:8443/cb"
+        ));
+
+        // Prefix-spoofed hosts, @ userinfo, backslashes, fragments, and non-loopback HTTP rejected
+        assert!(!validate_redirect_uri_format(
+            "http://localhost.attacker.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format(
+            "http://127.0.0.1.attacker.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format(
+            "http://127.0.0.1@attacker.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format(
+            "http://localhost@attacker.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format(
+            "https://user@client.example.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format(
+            "https://client.example.com\\@attacker.com/cb"
+        ));
+        assert!(!validate_redirect_uri_format("http://192.168.1.10:8080/cb"));
+        assert!(!validate_redirect_uri_format(
+            "https://client.example.com/cb#frag"
+        ));
+        assert!(!validate_redirect_uri_format("http://localhost:0/cb"));
+        assert!(!validate_redirect_uri_format("http://[::1]evil/cb"));
     }
 }
