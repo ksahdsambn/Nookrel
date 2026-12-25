@@ -1231,6 +1231,9 @@ pub struct ExternalOpsService {
     credentials: CredentialService,
     file_store: FileStore,
     ai_runtime: Option<crate::ai_runtime::AiRuntimeService>,
+    notifications: Option<crate::notifications::NotificationService>,
+    automations: Option<crate::automations::AutomationService>,
+    webhooks: Option<crate::webhooks::WebhookService>,
     rate_limit: RateLimitConfig,
     rate_windows: Arc<Mutex<HashMap<String, VecDeque<i64>>>>,
 }
@@ -1244,6 +1247,9 @@ impl ExternalOpsService {
             credentials,
             file_store: default_store,
             ai_runtime: None,
+            notifications: None,
+            automations: None,
+            webhooks: None,
             rate_limit: RateLimitConfig::from_env(),
             rate_windows: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -1256,6 +1262,24 @@ impl ExternalOpsService {
 
     pub fn with_ai_runtime(mut self, runtime: crate::ai_runtime::AiRuntimeService) -> Self {
         self.ai_runtime = Some(runtime);
+        self
+    }
+
+    pub fn with_notifications(
+        mut self,
+        notifications: crate::notifications::NotificationService,
+    ) -> Self {
+        self.notifications = Some(notifications);
+        self
+    }
+
+    pub fn with_automations(mut self, automations: crate::automations::AutomationService) -> Self {
+        self.automations = Some(automations);
+        self
+    }
+
+    pub fn with_webhooks(mut self, webhooks: crate::webhooks::WebhookService) -> Self {
+        self.webhooks = Some(webhooks);
         self
     }
 
@@ -3559,7 +3583,11 @@ impl ExternalOpsService {
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
 
-        self.pool
+        let enqueue_wh_in_tx = self.webhooks.is_none();
+        let puid_after = puid.clone();
+        let agent_after = agent_uid.clone();
+        let created_res = self
+            .pool
             .write(move |conn| -> Result<Result<ExtTaskRecord, ExternalOpsError>, DbError> {
                 let project_id = match verify_project_category_access(
                     conn,
@@ -3610,14 +3638,32 @@ impl ExternalOpsService {
                     None
                 };
 
+                if status == "done" && assignee_kind.as_deref() == Some("agent") {
+                    let _ = record_denied_audit(
+                        conn,
+                        &rid,
+                        &agent_uid,
+                        "ext.task_complete_agent_blocked",
+                        &format!("task_uid={new_tuid} reason=agent_task_requires_delivery_flow"),
+                    );
+                    return Ok(Err(ExternalOpsError::AgentTaskRequiresDeliveryFlow(
+                        "agent-assigned task must use delivery & human review flow".to_owned(),
+                    )));
+                }
+
                 let completed_at = if status == "done" { Some(now) } else { None };
+                let agent_exec_state = if assignee_kind.as_deref() == Some("agent") {
+                    Some("awaiting_claim")
+                } else {
+                    None
+                };
                 let tx = conn.unchecked_transaction()?;
                 tx.execute(
                     "INSERT INTO tasks (
                         task_uid, project_id, title, description, status, priority,
-                        assignee_uid, assignee_kind, due_date, completed_at_ms,
+                        assignee_uid, assignee_kind, agent_exec_state, due_date, completed_at_ms,
                         created_by_uid, updated_by_uid, created_at_ms, updated_at_ms, version
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?12, 1)",
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?13, 1)",
                     params![
                         &new_tuid,
                         project_id,
@@ -3627,6 +3673,7 @@ impl ExternalOpsService {
                         &priority,
                         assignee_opt.as_deref(),
                         assignee_kind.as_deref(),
+                        agent_exec_state,
                         due_date.as_deref(),
                         completed_at,
                         &agent_uid,
@@ -3636,6 +3683,23 @@ impl ExternalOpsService {
                 if let Err(e) = consume_ext_write_auth_tx(&tx, &auth_tok, &rid, now)? {
                     return Ok(Err(e));
                 }
+                record_ext_task_version_and_events_tx(
+                    &tx,
+                    &puid,
+                    &new_tuid,
+                    1,
+                    &title,
+                    &description,
+                    &status,
+                    &priority,
+                    assignee_opt.as_deref(),
+                    due_date.as_deref(),
+                    &agent_uid,
+                    &rid,
+                    "task.created",
+                    enqueue_wh_in_tx,
+                    now,
+                )?;
                 record_ext_activity_tx(
                     &tx,
                     project_id,
@@ -3665,7 +3729,19 @@ impl ExternalOpsService {
                     .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
                 Ok(Ok(created))
             })
-            .await?
+            .await??;
+
+        self.emit_ext_task_side_effects(
+            &puid_after,
+            &created_res,
+            None,
+            &agent_after,
+            "task.created",
+            true,
+            now,
+        )
+        .await;
+        Ok(created_res)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -3717,164 +3793,240 @@ impl ExternalOpsService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        let enqueue_wh_in_tx = self.webhooks.is_none();
+        let puid_after = puid.clone();
+        let agent_after = agent_uid.clone();
 
-        self.pool
-            .write(move |conn| -> Result<Result<ExtTaskRecord, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "tasks",
-                    true,
-                    Some(&rid),
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let auth_tok = match check_ext_write_auth(
-                    conn,
-                    project_id,
-                    &agent_uid,
-                    &channel,
-                    "task.update",
-                    "tasks",
-                    apr_opt.as_deref(),
-                    pre_opt.as_deref(),
-                    &rid,
-                    now,
-                )? {
-                    Ok(tok) => tok,
-                    Err(e) => return Ok(Err(e)),
-                };
-
-                let Some(cur) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
-                };
-                if cur.version != input.expected_version {
-                    return Ok(Err(ExternalOpsError::VersionConflict {
-                        current_version: cur.version,
-                    }));
-                }
-
-                // Prevent closing an Agent-assigned task via status='done' on update_task too!
-                let new_status = input
-                    .status
-                    .as_deref()
-                    .map(str::trim)
-                    .unwrap_or(&cur.status)
-                    .to_owned();
-                if new_status == "done" && cur.assignee_kind.as_deref() == Some("agent") {
-                    let _ = record_denied_audit(
+        let (saved_res, prev_status) = self
+            .pool
+            .write(
+                move |conn| -> Result<Result<(ExtTaskRecord, String), ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
                         conn,
-                        &rid,
                         &agent_uid,
-                        "ext.task_complete_agent_blocked",
-                        &format!("task_uid={tuid} reason=agent_task_requires_delivery_flow"),
-                    );
-                    return Ok(Err(ExternalOpsError::AgentTaskRequiresDeliveryFlow(
-                        "agent-assigned task must use delivery & human review flow".to_owned(),
-                    )));
-                }
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "tasks",
+                        true,
+                        Some(&rid),
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let auth_tok = match check_ext_write_auth(
+                        conn,
+                        project_id,
+                        &agent_uid,
+                        &channel,
+                        "task.update",
+                        "tasks",
+                        apr_opt.as_deref(),
+                        pre_opt.as_deref(),
+                        &rid,
+                        now,
+                    )? {
+                        Ok(tok) => tok,
+                        Err(e) => return Ok(Err(e)),
+                    };
 
-                let new_title = input
-                    .title
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(&cur.title)
-                    .to_owned();
-                let new_desc = input.description.unwrap_or(cur.description);
-                let new_prio = input
-                    .priority
-                    .as_deref()
-                    .map(str::trim)
-                    .unwrap_or(&cur.priority)
-                    .to_owned();
-                let new_due = match input.due_date {
-                    Some(d) => {
-                        let t = d.trim();
-                        if t.is_empty() {
-                            None
-                        } else {
-                            Some(t.to_owned())
-                        }
+                    if is_ext_task_cancelled(conn, project_id, &tuid)? {
+                        return Ok(Err(ExternalOpsError::Conflict(
+                            "cannot update a cancelled task".to_owned(),
+                        )));
                     }
-                    None => cur.due_date,
-                };
-                let next_ver = cur.version + 1;
-                let completed_at = if new_status == "done" {
-                    Some(cur.completed_at_ms.unwrap_or(now))
-                } else {
-                    None
-                };
+                    let Some(cur) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
+                        return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
+                    };
+                    if cur.version != input.expected_version {
+                        return Ok(Err(ExternalOpsError::VersionConflict {
+                            current_version: cur.version,
+                        }));
+                    }
 
-                let tx = conn.unchecked_transaction()?;
-                let updated = tx.execute(
-                    "UPDATE tasks
-                     SET title = ?1,
-                         description = ?2,
-                         status = ?3,
-                         priority = ?4,
-                         due_date = ?5,
-                         completed_at_ms = ?6,
-                         updated_by_uid = ?7,
-                         updated_at_ms = ?8,
-                         version = ?9
-                     WHERE project_id = ?10 AND task_uid = ?11 AND version = ?12 AND deleted_at_ms IS NULL",
-                    params![
+                    let old_status = cur.status.clone();
+                    // Prevent closing an Agent-assigned task via status='done' on update_task too!
+                    let new_status = input
+                        .status
+                        .as_deref()
+                        .map(str::trim)
+                        .unwrap_or(&cur.status)
+                        .to_owned();
+                    if new_status == "done" && cur.assignee_kind.as_deref() == Some("agent") {
+                        let _ = record_denied_audit(
+                            conn,
+                            &rid,
+                            &agent_uid,
+                            "ext.task_complete_agent_blocked",
+                            &format!("task_uid={tuid} reason=agent_task_requires_delivery_flow"),
+                        );
+                        return Ok(Err(ExternalOpsError::AgentTaskRequiresDeliveryFlow(
+                            "agent-assigned task must use delivery & human review flow".to_owned(),
+                        )));
+                    }
+                    // Enforce tasks.rs blocking dependency invariant when transitioning to 'done'!
+                    if new_status == "done"
+                        && old_status != "done"
+                        && let Err(e) = ensure_ext_task_predecessors_done(
+                            conn, cur.id, &tuid, &rid, &agent_uid,
+                        )?
+                    {
+                        return Ok(Err(e));
+                    }
+
+                    let new_title = input
+                        .title
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&cur.title)
+                        .to_owned();
+                    let new_desc = input.description.unwrap_or(cur.description);
+                    let new_prio = input
+                        .priority
+                        .as_deref()
+                        .map(str::trim)
+                        .unwrap_or(&cur.priority)
+                        .to_owned();
+                    let new_due = match input.due_date {
+                        Some(d) => {
+                            let t = d.trim();
+                            if t.is_empty() {
+                                None
+                            } else {
+                                Some(t.to_owned())
+                            }
+                        }
+                        None => cur.due_date,
+                    };
+                    let next_ver = cur.version + 1;
+                    let completed_at = if new_status == "done" {
+                        Some(cur.completed_at_ms.unwrap_or(now))
+                    } else {
+                        None
+                    };
+                    let clear_blocked = i64::from(old_status == "blocked" && new_status != "blocked");
+                    let enter_blocked = i64::from(old_status != "blocked" && new_status == "blocked");
+
+                    let tx = conn.unchecked_transaction()?;
+                    let updated = tx.execute(
+                        "UPDATE tasks
+                         SET title = ?1,
+                             description = ?2,
+                             status = ?3,
+                             priority = ?4,
+                             due_date = ?5,
+                             completed_at_ms = ?6,
+                             blocked_reason = CASE WHEN ?13 = 1 THEN '' ELSE blocked_reason END,
+                             blocked_next_step = CASE WHEN ?13 = 1 THEN '' ELSE blocked_next_step END,
+                             prior_status = CASE
+                                 WHEN ?13 = 1 THEN NULL
+                                 WHEN ?14 = 1 THEN COALESCE(prior_status, status)
+                                 ELSE prior_status
+                             END,
+                             updated_by_uid = ?7,
+                             updated_at_ms = ?8,
+                             version = ?9
+                         WHERE project_id = ?10 AND task_uid = ?11 AND version = ?12 AND deleted_at_ms IS NULL AND is_cancelled = 0",
+                        params![
+                            &new_title,
+                            &new_desc,
+                            &new_status,
+                            &new_prio,
+                            new_due.as_deref(),
+                            completed_at,
+                            &agent_uid,
+                            now,
+                            next_ver,
+                            project_id,
+                            &tuid,
+                            cur.version,
+                            clear_blocked,
+                            enter_blocked,
+                        ],
+                    )?;
+                    if updated == 0 {
+                        return Ok(Err(ExternalOpsError::VersionConflict {
+                            current_version: cur.version,
+                        }));
+                    }
+                    if new_status == "done" && old_status != "done" {
+                        let _ = maybe_spawn_ext_after_completion_tx(
+                            &tx, project_id, &tuid, &agent_uid, now,
+                        )?;
+                    }
+                    if let Err(e) = consume_ext_write_auth_tx(&tx, &auth_tok, &rid, now)? {
+                        return Ok(Err(e));
+                    }
+                    let ev_name = if new_status == "done" && old_status != "done" {
+                        "task.completed"
+                    } else {
+                        "task.updated"
+                    };
+                    record_ext_task_version_and_events_tx(
+                        &tx,
+                        &puid,
+                        &tuid,
+                        next_ver,
                         &new_title,
                         &new_desc,
                         &new_status,
                         &new_prio,
+                        cur.assignee_uid.as_deref(),
                         new_due.as_deref(),
-                        completed_at,
                         &agent_uid,
-                        now,
-                        next_ver,
-                        project_id,
-                        &tuid,
-                        cur.version,
-                    ],
-                )?;
-                if updated == 0 {
-                    return Ok(Err(ExternalOpsError::VersionConflict {
-                        current_version: cur.version,
-                    }));
-                }
-                if let Err(e) = consume_ext_write_auth_tx(&tx, &auth_tok, &rid, now)? {
-                    return Ok(Err(e));
-                }
-                record_ext_activity_tx(
-                    &tx,
-                    project_id,
-                    &puid,
-                    &agent_uid,
-                    &channel,
-                    "task.updated",
-                    "task",
-                    &tuid,
-                    next_ver,
-                    &format!("Agent updated task: {new_title}"),
-                    now,
-                )?;
-                tx.execute(
-                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
-                     VALUES (?1, ?2, 'ext.task_updated', 'allowed', ?3, ?4)",
-                    params![
                         &rid,
+                        ev_name,
+                        enqueue_wh_in_tx,
+                        now,
+                    )?;
+                    record_ext_activity_tx(
+                        &tx,
+                        project_id,
+                        &puid,
                         &agent_uid,
-                        format!("channel={channel} project_uid={puid} task_uid={tuid} ver={next_ver}"),
-                        now.to_string(),
-                    ],
-                )?;
-                tx.commit()?;
+                        &channel,
+                        "task.updated",
+                        "task",
+                        &tuid,
+                        next_ver,
+                        &format!("Agent updated task: {new_title}"),
+                        now,
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'ext.task_updated', 'allowed', ?3, ?4)",
+                        params![
+                            &rid,
+                            &agent_uid,
+                            format!("channel={channel} project_uid={puid} task_uid={tuid} ver={next_ver}"),
+                            now.to_string(),
+                        ],
+                    )?;
+                    tx.commit()?;
 
-                let saved = load_ext_task_by_uid(conn, project_id, &puid, &tuid)?
-                    .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-                Ok(Ok(saved))
-            })
-            .await?
+                    let saved = load_ext_task_by_uid(conn, project_id, &puid, &tuid)?
+                        .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+                    Ok(Ok((saved, old_status)))
+                },
+            )
+            .await??;
+
+        let ev_kind = if saved_res.status == "done" && prev_status != "done" {
+            "task.completed"
+        } else {
+            "task.updated"
+        };
+        self.emit_ext_task_side_effects(
+            &puid_after,
+            &saved_res,
+            Some(prev_status.as_str()),
+            &agent_after,
+            ev_kind,
+            false,
+            now,
+        )
+        .await;
+        Ok(saved_res)
     }
 
     /// Normal task completion endpoint (`R11/11.2#6a`).
@@ -3915,114 +4067,298 @@ impl ExternalOpsService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        let enqueue_wh_in_tx = self.webhooks.is_none();
+        let puid_after = puid.clone();
+        let agent_after = agent_uid.clone();
 
-        self.pool
-            .write(move |conn| -> Result<Result<ExtTaskRecord, ExternalOpsError>, DbError> {
-                let project_id = match verify_project_category_access(
-                    conn,
-                    &agent_uid,
-                    scoped_puid.as_deref(),
-                    &puid,
-                    "tasks",
-                    true,
-                    Some(&rid),
-                )? {
-                    Ok(pid) => pid,
-                    Err(e) => return Ok(Err(e)),
-                };
-                let auth_tok = match check_ext_write_auth(
-                    conn,
-                    project_id,
-                    &agent_uid,
-                    &channel,
-                    "task.complete",
-                    "tasks",
-                    apr_opt.as_deref(),
-                    pre_opt.as_deref(),
-                    &rid,
-                    now,
-                )? {
-                    Ok(tok) => tok,
-                    Err(e) => return Ok(Err(e)),
-                };
-
-                let Some(cur) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
-                    return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
-                };
-
-                // HARD GUARD (R11/11.2#6a): Agent-assigned tasks CANNOT use normal complete!
-                if cur.assignee_kind.as_deref() == Some("agent") {
-                    let _ = record_denied_audit(
+        let (saved_res, prev_status) = self
+            .pool
+            .write(
+                move |conn| -> Result<Result<(ExtTaskRecord, String), ExternalOpsError>, DbError> {
+                    let project_id = match verify_project_category_access(
                         conn,
-                        &rid,
                         &agent_uid,
-                        "ext.task_complete_agent_blocked",
-                        &format!(
-                            "channel={channel} project_uid={puid} task_uid={tuid} assignee={}",
-                            cur.assignee_uid.as_deref().unwrap_or("")
-                        ),
-                    );
-                    return Ok(Err(ExternalOpsError::AgentTaskRequiresDeliveryFlow(
-                        "agent-assigned task must use delivery & human review flow".to_owned(),
-                    )));
-                }
+                        scoped_puid.as_deref(),
+                        &puid,
+                        "tasks",
+                        true,
+                        Some(&rid),
+                    )? {
+                        Ok(pid) => pid,
+                        Err(e) => return Ok(Err(e)),
+                    };
+                    let auth_tok = match check_ext_write_auth(
+                        conn,
+                        project_id,
+                        &agent_uid,
+                        &channel,
+                        "task.complete",
+                        "tasks",
+                        apr_opt.as_deref(),
+                        pre_opt.as_deref(),
+                        &rid,
+                        now,
+                    )? {
+                        Ok(tok) => tok,
+                        Err(e) => return Ok(Err(e)),
+                    };
 
-                if cur.version != input.expected_version {
-                    return Ok(Err(ExternalOpsError::VersionConflict {
-                        current_version: cur.version,
-                    }));
-                }
+                    if is_ext_task_cancelled(conn, project_id, &tuid)? {
+                        return Ok(Err(ExternalOpsError::Conflict(
+                            "cannot complete a cancelled task".to_owned(),
+                        )));
+                    }
+                    let Some(cur) = load_ext_task_by_uid(conn, project_id, &puid, &tuid)? else {
+                        return Ok(Err(ExternalOpsError::NotFound("task not found".to_owned())));
+                    };
 
-                let next_ver = cur.version + 1;
-                let tx = conn.unchecked_transaction()?;
-                let updated = tx.execute(
-                    "UPDATE tasks
-                     SET status = 'done',
-                         completed_at_ms = COALESCE(completed_at_ms, ?1),
-                         updated_by_uid = ?2,
-                         updated_at_ms = ?1,
-                         version = ?3
-                     WHERE project_id = ?4 AND task_uid = ?5 AND version = ?6 AND deleted_at_ms IS NULL",
-                    params![now, &agent_uid, next_ver, project_id, &tuid, cur.version],
-                )?;
-                if updated == 0 {
-                    return Ok(Err(ExternalOpsError::VersionConflict {
-                        current_version: cur.version,
-                    }));
-                }
-                if let Err(e) = consume_ext_write_auth_tx(&tx, &auth_tok, &rid, now)? {
-                    return Ok(Err(e));
-                }
-                record_ext_activity_tx(
-                    &tx,
-                    project_id,
-                    &puid,
-                    &agent_uid,
-                    &channel,
-                    "task.completed",
+                    // HARD GUARD (R11/11.2#6a): Agent-assigned tasks CANNOT use normal complete!
+                    if cur.assignee_kind.as_deref() == Some("agent") {
+                        let _ = record_denied_audit(
+                            conn,
+                            &rid,
+                            &agent_uid,
+                            "ext.task_complete_agent_blocked",
+                            &format!(
+                                "channel={channel} project_uid={puid} task_uid={tuid} assignee={}",
+                                cur.assignee_uid.as_deref().unwrap_or("")
+                            ),
+                        );
+                        return Ok(Err(ExternalOpsError::AgentTaskRequiresDeliveryFlow(
+                            "agent-assigned task must use delivery & human review flow".to_owned(),
+                        )));
+                    }
+
+                    if cur.version != input.expected_version {
+                        return Ok(Err(ExternalOpsError::VersionConflict {
+                            current_version: cur.version,
+                        }));
+                    }
+
+                    if cur.status != "done"
+                        && let Err(e) = ensure_ext_task_predecessors_done(
+                            conn, cur.id, &tuid, &rid, &agent_uid,
+                        )?
+                    {
+                        return Ok(Err(e));
+                    }
+
+                    let old_status = cur.status.clone();
+                    let next_ver = cur.version + 1;
+                    let tx = conn.unchecked_transaction()?;
+                    let updated = tx.execute(
+                        "UPDATE tasks
+                         SET status = 'done',
+                             completed_at_ms = COALESCE(completed_at_ms, ?1),
+                             blocked_reason = '',
+                             blocked_next_step = '',
+                             prior_status = NULL,
+                             updated_by_uid = ?2,
+                             updated_at_ms = ?1,
+                             version = ?3
+                         WHERE project_id = ?4 AND task_uid = ?5 AND version = ?6 AND deleted_at_ms IS NULL AND is_cancelled = 0",
+                        params![now, &agent_uid, next_ver, project_id, &tuid, cur.version],
+                    )?;
+                    if updated == 0 {
+                        return Ok(Err(ExternalOpsError::VersionConflict {
+                            current_version: cur.version,
+                        }));
+                    }
+                    if old_status != "done" {
+                        let _ = maybe_spawn_ext_after_completion_tx(
+                            &tx, project_id, &tuid, &agent_uid, now,
+                        )?;
+                    }
+                    if let Err(e) = consume_ext_write_auth_tx(&tx, &auth_tok, &rid, now)? {
+                        return Ok(Err(e));
+                    }
+                    record_ext_task_version_and_events_tx(
+                        &tx,
+                        &puid,
+                        &tuid,
+                        next_ver,
+                        &cur.title,
+                        &cur.description,
+                        "done",
+                        &cur.priority,
+                        cur.assignee_uid.as_deref(),
+                        cur.due_date.as_deref(),
+                        &agent_uid,
+                        &rid,
+                        "task.completed",
+                        enqueue_wh_in_tx,
+                        now,
+                    )?;
+                    record_ext_activity_tx(
+                        &tx,
+                        project_id,
+                        &puid,
+                        &agent_uid,
+                        &channel,
+                        "task.completed",
+                        "task",
+                        &tuid,
+                        next_ver,
+                        &format!("Agent completed task: {}", cur.title),
+                        now,
+                    )?;
+                    tx.execute(
+                        "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                         VALUES (?1, ?2, 'ext.task_completed', 'allowed', ?3, ?4)",
+                        params![
+                            &rid,
+                            &agent_uid,
+                            format!("channel={channel} project_uid={puid} task_uid={tuid} ver={next_ver}"),
+                            now.to_string(),
+                        ],
+                    )?;
+                    tx.commit()?;
+
+                    let saved = load_ext_task_by_uid(conn, project_id, &puid, &tuid)?
+                        .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+                    Ok(Ok((saved, old_status)))
+                },
+            )
+            .await??;
+
+        self.emit_ext_task_side_effects(
+            &puid_after,
+            &saved_res,
+            Some(prev_status.as_str()),
+            &agent_after,
+            "task.completed",
+            false,
+            now,
+        )
+        .await;
+        Ok(saved_res)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn emit_ext_task_side_effects(
+        &self,
+        project_uid: &str,
+        task: &ExtTaskRecord,
+        prev_status: Option<&str>,
+        actor_uid: &str,
+        event_type: &str,
+        notify_assignee_on_create: bool,
+        now_ms: i64,
+    ) {
+        let notif_svc = self
+            .notifications
+            .clone()
+            .unwrap_or_else(|| crate::notifications::NotificationService::new(self.pool.clone()));
+        let sse_payload = json!({
+            "event_type": event_type,
+            "project_uid": project_uid,
+            "resource_type": "task",
+            "resource_uid": task.task_uid,
+            "version": task.version,
+            "status": task.status,
+            "actor_uid": actor_uid,
+        })
+        .to_string();
+        let _ = notif_svc
+            .publish_stream_event(
+                Some(project_uid.to_owned()),
+                None,
+                event_type.to_owned(),
+                sse_payload,
+            )
+            .await;
+
+        if notify_assignee_on_create
+            && task.assignee_kind.as_deref() == Some("human")
+            && let Some(ref auid) = task.assignee_uid
+            && auid != actor_uid
+        {
+            let _ = notif_svc
+                .notify(crate::notifications::NotifyInput {
+                    recipient_uid: auid.clone(),
+                    project_uid: Some(project_uid.to_owned()),
+                    kind: "assign".to_owned(),
+                    resource_type: "task".to_owned(),
+                    resource_uid: task.task_uid.clone(),
+                    actor_uid: actor_uid.to_owned(),
+                    title: task.title.clone(),
+                    detail: "task_assigned".to_owned(),
+                })
+                .await;
+        }
+
+        if let Some(ref wh) = self.webhooks {
+            let _ = wh
+                .enqueue_event(
+                    event_type,
+                    Some(project_uid),
                     "task",
-                    &tuid,
-                    next_ver,
-                    &format!("Agent completed task: {}", cur.title),
-                    now,
-                )?;
-                tx.execute(
-                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
-                     VALUES (?1, ?2, 'ext.task_completed', 'allowed', ?3, ?4)",
-                    params![
-                        &rid,
-                        &agent_uid,
-                        format!("channel={channel} project_uid={puid} task_uid={tuid} ver={next_ver}"),
-                        now.to_string(),
-                    ],
-                )?;
-                tx.commit()?;
+                    &task.task_uid,
+                    Some(actor_uid),
+                    event_type,
+                    now_ms,
+                )
+                .await;
+        }
 
-                let saved = load_ext_task_by_uid(conn, project_id, &puid, &tuid)?
-                    .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-                Ok(Ok(saved))
-            })
-            .await?
+        let auto_svc = self.automations.clone().unwrap_or_else(|| {
+            let mut s = crate::automations::AutomationService::new(self.pool.clone());
+            if let Some(ref wh) = self.webhooks {
+                s = s.with_webhooks(wh.clone());
+            }
+            s
+        });
+        let ev_payload = json!({
+            "event_type": event_type,
+            "project_uid": project_uid,
+            "task_uid": task.task_uid,
+            "status": task.status,
+            "previous_status": prev_status,
+            "priority": task.priority,
+            "assignee_uid": task.assignee_uid,
+        });
+        let trigger_src = format!("ext:{actor_uid}");
+        if event_type == "task.created" {
+            let _ = auto_svc
+                .dispatch_project_event(
+                    project_uid,
+                    "task_created",
+                    &task.task_uid,
+                    None,
+                    ev_payload,
+                    &trigger_src,
+                    0,
+                    now_ms,
+                )
+                .await;
+        } else if prev_status != Some(task.status.as_str()) {
+            let _ = auto_svc
+                .dispatch_project_event(
+                    project_uid,
+                    "task_status_changed",
+                    &task.task_uid,
+                    None,
+                    ev_payload.clone(),
+                    &trigger_src,
+                    0,
+                    now_ms,
+                )
+                .await;
+            if task.status == "done" {
+                let _ = auto_svc
+                    .dispatch_project_event(
+                        project_uid,
+                        "task_completed",
+                        &task.task_uid,
+                        None,
+                        ev_payload,
+                        &trigger_src,
+                        0,
+                        now_ms,
+                    )
+                    .await;
+            }
+        }
     }
 
     pub async fn list_task_comments(
@@ -5411,6 +5747,378 @@ fn load_ext_task_by_uid(
         |r| map_ext_task_row(r, project_uid),
     )
     .optional()
+}
+
+fn is_ext_task_cancelled(
+    conn: &Connection,
+    project_id: i64,
+    task_uid: &str,
+) -> Result<bool, rusqlite::Error> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM tasks
+             WHERE project_id = ?1 AND task_uid = ?2 AND deleted_at_ms IS NULL AND is_cancelled != 0
+             LIMIT 1",
+            params![project_id, task_uid],
+            |_| Ok(true),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
+fn ensure_ext_task_predecessors_done(
+    conn: &Connection,
+    task_id: i64,
+    task_uid: &str,
+    request_id: &str,
+    actor_uid: &str,
+) -> Result<Result<(), ExternalOpsError>, rusqlite::Error> {
+    let blocking_pred: Option<String> = conn
+        .query_row(
+            "SELECT p.task_uid
+             FROM task_dependencies td
+             JOIN tasks p ON p.id = td.depends_on_task_id
+             WHERE td.task_id = ?1
+               AND p.deleted_at_ms IS NULL
+               AND p.is_cancelled = 0
+               AND p.status != 'done'
+             ORDER BY p.id ASC
+             LIMIT 1",
+            params![task_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(pred_uid) = blocking_pred {
+        let _ = record_denied_audit(
+            conn,
+            request_id,
+            actor_uid,
+            "ext.task_complete_blocked_dependency",
+            &format!("task_uid={task_uid} blocking_predecessor_uid={pred_uid}"),
+        );
+        return Ok(Err(ExternalOpsError::Conflict(format!(
+            "cannot complete task '{task_uid}' while predecessor task '{pred_uid}' is not done"
+        ))));
+    }
+    Ok(Ok(()))
+}
+
+fn ext_days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            let leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+            if leap { 29 } else { 28 }
+        }
+        _ => 30,
+    }
+}
+
+fn ext_advance_recurrence_date(
+    base: time::Date,
+    frequency: &str,
+    interval_value: i64,
+    anchor_day: Option<u8>,
+) -> Option<time::Date> {
+    let iv = interval_value.max(1);
+    match frequency {
+        "daily" | "custom_days" => base.checked_add(time::Duration::days(iv)),
+        "weekly" => base.checked_add(time::Duration::days(iv.saturating_mul(7))),
+        "monthly" => {
+            let cur_month0 = i64::from(u8::from(base.month()) - 1);
+            let total_months = i64::from(base.year()) * 12 + cur_month0 + iv;
+            let new_year = i32::try_from(total_months.div_euclid(12)).ok()?;
+            let new_month = (total_months.rem_euclid(12) as u8) + 1;
+            let target_day = anchor_day.unwrap_or_else(|| base.day()).max(1);
+            let clamped = target_day.min(ext_days_in_month(new_year, new_month));
+            let month_enum = time::Month::try_from(new_month).ok()?;
+            time::Date::from_calendar_date(new_year, month_enum, clamped).ok()
+        }
+        _ => None,
+    }
+}
+
+fn maybe_spawn_ext_after_completion_tx(
+    tx: &Connection,
+    project_id: i64,
+    task_uid: &str,
+    actor_uid: &str,
+    ts: i64,
+) -> Result<Option<String>, DbError> {
+    let series_uid_opt: Option<String> = tx
+        .query_row(
+            "SELECT recurrence_series_uid FROM tasks
+             WHERE project_id = ?1 AND task_uid = ?2
+             LIMIT 1",
+            params![project_id, task_uid],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()?
+        .flatten();
+    let Some(series_uid) = series_uid_opt.filter(|s| !s.trim().is_empty()) else {
+        return Ok(None);
+    };
+
+    struct AfterRow {
+        id: i64,
+        list_id: Option<i64>,
+        title: String,
+        description: String,
+        priority: String,
+        assignee_uid: Option<String>,
+        assignee_kind: Option<String>,
+        frequency: String,
+        interval_value: i64,
+        anchor_day: Option<i64>,
+    }
+    let row: Option<AfterRow> = tx
+        .query_row(
+            "SELECT id, list_id, title, description, priority, assignee_uid, assignee_kind,
+                    frequency, interval_value, anchor_day
+             FROM task_recurrence_series
+             WHERE project_id = ?1 AND series_uid = ?2
+               AND status = 'active' AND schedule_mode = 'after_completion'",
+            params![project_id, &series_uid],
+            |r| {
+                Ok(AfterRow {
+                    id: r.get(0)?,
+                    list_id: r.get(1)?,
+                    title: r.get(2)?,
+                    description: r.get(3)?,
+                    priority: r.get(4)?,
+                    assignee_uid: r.get(5)?,
+                    assignee_kind: r.get(6)?,
+                    frequency: r.get(7)?,
+                    interval_value: r.get(8)?,
+                    anchor_day: r.get(9)?,
+                })
+            },
+        )
+        .optional()?;
+    let Some(s) = row else {
+        return Ok(None);
+    };
+
+    let completed_dt = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ts) * 1_000_000)
+        .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+        .date();
+    let anchor = s.anchor_day.and_then(|d| u8::try_from(d).ok());
+    let Some(next_due) =
+        ext_advance_recurrence_date(completed_dt, &s.frequency, s.interval_value, anchor)
+    else {
+        return Ok(None);
+    };
+    let next_iso = format!(
+        "{:04}-{:02}-{:02}",
+        next_due.year(),
+        u8::from(next_due.month()),
+        next_due.day()
+    );
+
+    let exists: Option<i64> = tx
+        .query_row(
+            "SELECT task_id FROM task_recurrence_instances WHERE series_id = ?1 AND cycle_key = ?2",
+            params![s.id, &next_iso],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let mut spawned_uid = None;
+    if exists.is_none() {
+        let next_order: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tasks WHERE project_id = ?1 AND deleted_at_ms IS NULL",
+            params![project_id],
+            |r| r.get(0),
+        )?;
+        let new_uid = new_uid("tsk").map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+        let agent_exec_state = if s.assignee_kind.as_deref() == Some("agent") {
+            Some("awaiting_claim")
+        } else {
+            None
+        };
+        tx.execute(
+            "INSERT INTO tasks (
+                task_uid, project_id, list_id, title, description, status, priority,
+                assignee_uid, assignee_kind, agent_exec_state, due_date, sort_order,
+                created_by_uid, updated_by_uid, created_at_ms, updated_at_ms, version,
+                recurrence_series_uid, recurrence_cycle_key
+             ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, 'todo', ?6,
+                ?7, ?8, ?9, ?10, ?11,
+                ?12, ?12, ?13, ?13, 1,
+                ?14, ?15
+             )",
+            params![
+                &new_uid,
+                project_id,
+                s.list_id,
+                &s.title,
+                &s.description,
+                &s.priority,
+                s.assignee_uid.as_deref(),
+                s.assignee_kind.as_deref(),
+                agent_exec_state,
+                &next_iso,
+                next_order,
+                actor_uid,
+                ts,
+                &series_uid,
+                &next_iso,
+            ],
+        )?;
+        let task_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO task_recurrence_instances (series_id, cycle_key, task_id, created_at_ms)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![s.id, &next_iso, task_id, ts],
+        )?;
+        spawned_uid = Some(new_uid);
+    }
+
+    if let Some(following) =
+        ext_advance_recurrence_date(next_due, &s.frequency, s.interval_value, anchor)
+    {
+        let follow_iso = format!(
+            "{:04}-{:02}-{:02}",
+            following.year(),
+            u8::from(following.month()),
+            following.day()
+        );
+        tx.execute(
+            "UPDATE task_recurrence_series SET next_due_date = ?1, updated_at_ms = ?2 WHERE id = ?3",
+            params![follow_iso, ts, s.id],
+        )?;
+    }
+    Ok(spawned_uid)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_ext_task_version_and_events_tx(
+    tx: &Connection,
+    project_uid: &str,
+    task_uid: &str,
+    version: i64,
+    title: &str,
+    description: &str,
+    status: &str,
+    priority: &str,
+    assignee_uid: Option<&str>,
+    due_date: Option<&str>,
+    actor_uid: &str,
+    request_id: &str,
+    event_type: &str,
+    enqueue_webhooks_in_tx: bool,
+    now_ms: i64,
+) -> Result<(), DbError> {
+    let resource_key = format!("task:{task_uid}");
+    let snapshot = json!({
+        "task_uid": task_uid,
+        "project_uid": project_uid,
+        "title": title,
+        "description": description,
+        "status": status,
+        "priority": priority,
+        "assignee_uid": assignee_uid,
+        "due_date": due_date,
+        "version": version,
+    })
+    .to_string();
+    tx.execute(
+        "INSERT INTO resource_versions (
+            resource_key, version_num, content, author_uid, batch_uid,
+            snapshot_name, is_restore, created_at_ms
+         ) VALUES (?1, ?2, ?3, ?4, NULL, NULL, 0, ?5)
+         ON CONFLICT(resource_key, version_num) DO UPDATE SET
+            content = excluded.content,
+            author_uid = excluded.author_uid,
+            created_at_ms = excluded.created_at_ms",
+        params![resource_key, version, snapshot, actor_uid, now_ms],
+    )?;
+
+    let bevt_uid = new_uid("bevt").map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+    tx.execute(
+        "INSERT INTO business_events (
+            event_uid, request_id, actor_id, action, resource_type, resource_id, resource_version, created_at
+         ) VALUES (?1, ?2, ?3, ?4, 'task', ?5, ?6, ?7)",
+        params![
+            bevt_uid,
+            request_id,
+            actor_uid,
+            event_type,
+            task_uid,
+            version,
+            now_ms.to_string(),
+        ],
+    )?;
+
+    if enqueue_webhooks_in_tx {
+        let mut stmt = tx.prepare(
+            "SELECT webhook_uid, project_uid, subscribed_events_json, max_retries
+             FROM webhook_subscriptions
+             WHERE enabled = 1",
+        )?;
+        let subs: Vec<(String, Option<String>, Vec<String>, i64)> = stmt
+            .query_map([], |row| {
+                let ev_raw: String = row.get(2)?;
+                let evs: Vec<String> = serde_json::from_str(&ev_raw).unwrap_or_default();
+                Ok((row.get(0)?, row.get(1)?, evs, row.get(3)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        if !subs.is_empty() {
+            let etype = event_type.to_ascii_lowercase();
+            let wh_event_id = new_uid("evt").map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+            let payload_json = json!({
+                "event_id": wh_event_id,
+                "event_type": etype,
+                "timestamp_ms": now_ms,
+                "project_uid": project_uid,
+                "resource_type": "task",
+                "resource_uid": task_uid,
+                "agent_uid": actor_uid,
+                "action": etype,
+            })
+            .to_string();
+            for (wuid, sub_puid, sub_events, max_retries) in subs {
+                if let Some(ref sp) = sub_puid
+                    && sp != project_uid
+                {
+                    continue;
+                }
+                let matched = sub_events.iter().any(|pat| {
+                    let p = pat.trim().to_ascii_lowercase();
+                    p == "*"
+                        || p == etype
+                        || (p.ends_with(".*") && etype.starts_with(&p[..p.len() - 1]))
+                });
+                if !matched {
+                    continue;
+                }
+                let delivery_uid =
+                    new_uid("wdel").map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+                let max_attempts = max_retries.clamp(1, 10);
+                tx.execute(
+                    "INSERT OR IGNORE INTO webhook_deliveries (
+                        delivery_uid, webhook_uid, event_id, event_type, project_uid,
+                        resource_type, resource_uid, payload_json, status,
+                        attempt_count, max_attempts, next_retry_at_ms, last_http_status,
+                        last_error, last_attempt_at_ms, delivered_at_ms, created_at_ms
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, 'task', ?6, ?7, 'pending', 0, ?8, NULL, NULL, '', NULL, NULL, ?9)",
+                    params![
+                        delivery_uid,
+                        wuid,
+                        wh_event_id,
+                        etype,
+                        project_uid,
+                        task_uid,
+                        payload_json,
+                        max_attempts,
+                        now_ms,
+                    ],
+                )?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn load_ext_doc_detail(

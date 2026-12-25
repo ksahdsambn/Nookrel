@@ -396,18 +396,54 @@ fn extract_record_amount(snapshot: &Value) -> Option<f64> {
     None
 }
 
-fn compute_source_records_amount(input_versions: &[BoundResourceVersion]) -> (bool, f64) {
-    let mut found_any = false;
-    let mut sum = 0.0_f64;
-    for bv in input_versions {
-        if canonical_resource_kind(&bv.resource_kind) == "tbl_record"
-            && let Some(val) = extract_record_amount(&bv.snapshot)
-        {
-            found_any = true;
-            sum += val;
+fn extract_record_amount_decimal(
+    snapshot: &Value,
+) -> Option<nookrel_domain::table_formula_core::Decimal128> {
+    let Value::Object(map) = snapshot else {
+        return None;
+    };
+    for target in AMOUNT_FIELD_PRIORITY {
+        for (k, v) in map {
+            if k.trim().eq_ignore_ascii_case(target)
+                && let Some(dec) =
+                    nookrel_domain::table_formula_core::Decimal128::from_json_value(v)
+            {
+                return Some(dec);
+            }
         }
     }
-    (found_any, round_amount(sum))
+    None
+}
+
+fn compute_source_records_amount(input_versions: &[BoundResourceVersion]) -> (bool, f64) {
+    let mut found_any = false;
+    let mut dec_sum = nookrel_domain::table_formula_core::Decimal128::zero();
+    let mut float_fallback_sum = 0.0_f64;
+    let mut used_float_fallback = false;
+    for bv in input_versions {
+        if canonical_resource_kind(&bv.resource_kind) == "tbl_record" {
+            if let Some(dec) = extract_record_amount_decimal(&bv.snapshot)
+                && !used_float_fallback
+                && let Some(next) = dec_sum.add(dec)
+            {
+                found_any = true;
+                dec_sum = next;
+            } else if let Some(val) = extract_record_amount(&bv.snapshot) {
+                if !used_float_fallback {
+                    float_fallback_sum = dec_sum.to_f64_canonical().unwrap_or(0.0);
+                    used_float_fallback = true;
+                }
+                found_any = true;
+                float_fallback_sum += val;
+            }
+        }
+    }
+    let total = if used_float_fallback {
+        round_amount(float_fallback_sum)
+    } else {
+        round_amount(dec_sum.to_f64_canonical().unwrap_or(0.0))
+    };
+    (found_any, total)
 }
 
 #[derive(Debug, Clone)]
@@ -907,7 +943,9 @@ fn recalculate_items_and_impact(
     let mut active_items_count = 0usize;
     let mut canceled_items_count = 0usize;
     let mut broken_dependency_count = 0usize;
-    let mut items_delta_sum = 0.0_f64;
+    let mut items_delta_dec = nookrel_domain::table_formula_core::Decimal128::zero();
+    let mut items_delta_fallback = 0.0_f64;
+    let mut delta_used_fallback = false;
     let mut has_item_deltas = false;
     let mut estimated_tokens = 0i64;
     let mut affected_kinds: BTreeSet<String> = BTreeSet::new();
@@ -918,7 +956,21 @@ fn recalculate_items_and_impact(
                 active_items_count += 1;
                 if let Some(delta) = item.amount_delta {
                     has_item_deltas = true;
-                    items_delta_sum += delta;
+                    if !delta_used_fallback
+                        && let Some(d) = nookrel_domain::table_formula_core::Decimal128::parse(
+                            &delta.to_string(),
+                        )
+                        && let Some(next) = items_delta_dec.add(d)
+                    {
+                        items_delta_dec = next;
+                    } else {
+                        if !delta_used_fallback {
+                            items_delta_fallback =
+                                items_delta_dec.to_f64_canonical().unwrap_or(0.0);
+                            delta_used_fallback = true;
+                        }
+                        items_delta_fallback += delta;
+                    }
                 }
                 estimated_tokens = estimated_tokens.saturating_add(item.token_usage_estimate);
                 affected_kinds.insert(item.resource_kind.clone());
@@ -932,6 +984,11 @@ fn recalculate_items_and_impact(
             _ => {}
         }
     }
+    let items_delta_sum = if delta_used_fallback {
+        items_delta_fallback
+    } else {
+        items_delta_dec.to_f64_canonical().unwrap_or(0.0)
+    };
 
     let (has_source_amounts, source_total) = compute_source_records_amount(input_versions);
     let total_amount = if active_items_count == 0 {

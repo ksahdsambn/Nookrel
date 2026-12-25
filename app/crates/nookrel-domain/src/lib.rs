@@ -3,6 +3,7 @@
 //! Boundary: this crate MUST NOT depend on any Web framework, HTTP client,
 //! database driver, or async runtime.
 
+pub mod table_formula_core;
 pub mod workbook_calc;
 
 #[cfg(not(target_arch = "wasm32"))]

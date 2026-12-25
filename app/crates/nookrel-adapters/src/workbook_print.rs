@@ -4,7 +4,7 @@
 
 use crate::db::{DbError, DbPool};
 use crate::doc_pdf::{
-    FontSubsetSummary, LayoutLine, PaginatedDocument, PaginatedPage, build_pdf_bytes,
+    LayoutLine, PaginatedDocument, PaginatedPage, build_pdf_bytes, summarize_font_subset,
 };
 use crate::edit_lock::EditLockService;
 use crate::workbooks::{StoredCell, WorkbookError, parse_a1_range_simple, workbook_resource_key};
@@ -359,21 +359,14 @@ pub async fn build_print_preview(
             });
         }
 
-        let has_cjk = unique_chars.iter().any(|c| (*c as u32) >= 0x2E80);
+        let font_subset = summarize_font_subset(&unique_chars, "NKWBPF+Unifont");
         let layout = PaginatedDocument {
             doc_uid: snap.workbook_uid.clone(),
             version_no: snap.cur_ver,
             title: header_title,
             page_count: pages.len(),
             pages,
-            font_subset: FontSubsetSummary {
-                font_family: "GNU Unifont (Nookrel Pure-Rust Subset)".to_owned(),
-                font_license: "GPL-2.0+ with font exception".to_owned(),
-                font_sha256: "builtin-pure-rust-unifont-subset".to_owned(),
-                subset_tag: "NKWBPDF".to_owned(),
-                unique_glyph_count: unique_chars.len(),
-                has_cjk_glyphs: has_cjk,
-            },
+            font_subset,
             issues: vec![],
         };
 

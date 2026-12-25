@@ -4,7 +4,9 @@
 use crate::ai_context::{
     AiContextError, AiContextService, ResolveAiContextInput, SelectedResourceInput,
 };
-use crate::ai_models::{AiModelError, AiModelService, is_cloud_metadata_host};
+use crate::ai_models::{
+    AiModelError, AiModelService, build_pinned_http_client, is_cloud_metadata_host,
+};
 use crate::authz::resolve_effective_membership_subject;
 use crate::db::{DbError, DbPool};
 use crate::observability::{record_denied_audit, redact_secrets};
@@ -460,6 +462,49 @@ impl AiEmbeddingService {
         Ok(state)
     }
 
+    /// Lightweight metadata-only state read avoiding `SELECT COUNT(1) FROM search_embedding_chunks`
+    /// on latency-critical `hybrid_search` paths.
+    async fn get_config_meta_only(&self) -> Result<EmbeddingIndexState, AiEmbeddingError> {
+        let state = self
+            .pool
+            .read(|conn| {
+                let (
+                    enabled,
+                    active_model_uid,
+                    active_dimensions,
+                    index_version,
+                    updated_by_uid,
+                    updated_at_ms,
+                ): (i64, String, i64, i64, String, i64) = conn.query_row(
+                    "SELECT enabled, active_model_uid, active_dimensions, index_version,
+                            updated_by_uid, updated_at_ms
+                     FROM embedding_index_state WHERE id = 1",
+                    [],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
+                )?;
+                Ok(EmbeddingIndexState {
+                    enabled: enabled != 0,
+                    active_model_uid,
+                    active_dimensions,
+                    index_version,
+                    chunk_count: 0,
+                    updated_by_uid,
+                    updated_at_ms,
+                })
+            })
+            .await?;
+        Ok(state)
+    }
+
     pub async fn update_config(
         &self,
         actor_uid: &str,
@@ -553,7 +598,7 @@ impl AiEmbeddingService {
         request_id: &str,
         input: IndexEmbeddingInput,
     ) -> Result<IndexEmbeddingResult, AiEmbeddingError> {
-        let state = self.get_config().await?;
+        let state = self.get_config_meta_only().await?;
         if !state.enabled {
             return Ok(IndexEmbeddingResult {
                 indexed: 0,
@@ -953,7 +998,7 @@ impl AiEmbeddingService {
             )
             .await?;
 
-        let state = self.get_config().await?;
+        let state = self.get_config_meta_only().await?;
         let mut batches_scanned = 0usize;
         let mut candidate_bytes_peak = 0usize;
         let mut semantic_hits: Vec<(SemanticCandidate, String)> = Vec::new();
@@ -1032,10 +1077,20 @@ impl AiEmbeddingService {
             let mut last_id: i64 = 0;
 
             if !pre_authorized_projects.is_empty() {
+                let mut sorted_auth_pids: Vec<i64> =
+                    pre_authorized_projects.iter().copied().collect();
+                sorted_auth_pids.sort_unstable();
+                let pushdown_pids: Option<Arc<Vec<i64>>> = if sorted_auth_pids.len() <= 500 {
+                    Some(Arc::new(sorted_auth_pids))
+                } else {
+                    None
+                };
+
                 loop {
                     let muid_q = state.active_model_uid.clone();
                     let dims_q = state.active_dimensions;
                     let puid_q = project_filter.clone();
+                    let pids_q = pushdown_pids.clone();
                     let batch_lim = effective_batch_size as i64;
                     let after_id = last_id;
 
@@ -1058,6 +1113,54 @@ impl AiEmbeddingService {
                                 )?;
                                 let mapped = stmt.query_map(
                                     params![muid_q, dims_q, puid, after_id, batch_lim],
+                                    |r| {
+                                        Ok(ChunkBatchRow {
+                                            row_id: r.get(0)?,
+                                            project_id: r.get(1)?,
+                                            project_uid: r.get(2)?,
+                                            resource_type: r.get(3)?,
+                                            resource_uid: r.get(4)?,
+                                            source_version: r.get(5)?,
+                                            updated_at_ms: r.get(6)?,
+                                            snippet_text: r.get(7)?,
+                                            location_json: r.get(8)?,
+                                            vector_blob: r.get(9)?,
+                                            vector_norm: r.get(10)?,
+                                        })
+                                    },
+                                )?;
+                                for item in mapped {
+                                    out.push(item?);
+                                }
+                            } else if let Some(ref pids) = pids_q {
+                                let placeholders: Vec<String> =
+                                    (0..pids.len()).map(|i| format!("?{}", 4 + i)).collect();
+                                let limit_param_idx = 4 + pids.len();
+                                let sql = format!(
+                                    "SELECT id, project_id, project_uid, resource_type, resource_uid,
+                                            source_version, updated_at_ms, snippet_text, location_json,
+                                            vector_blob, vector_norm
+                                     FROM search_embedding_chunks
+                                     WHERE model_uid = ?1
+                                       AND dimensions = ?2
+                                       AND id > ?3
+                                       AND project_id IN ({})
+                                     ORDER BY id ASC
+                                     LIMIT ?{limit_param_idx}",
+                                    placeholders.join(", ")
+                                );
+                                let mut sql_params: Vec<rusqlite::types::Value> =
+                                    Vec::with_capacity(4 + pids.len());
+                                sql_params.push(rusqlite::types::Value::Text(muid_q));
+                                sql_params.push(rusqlite::types::Value::Integer(dims_q));
+                                sql_params.push(rusqlite::types::Value::Integer(after_id));
+                                for &pid in pids.iter() {
+                                    sql_params.push(rusqlite::types::Value::Integer(pid));
+                                }
+                                sql_params.push(rusqlite::types::Value::Integer(batch_lim));
+                                let mut stmt = conn.prepare(&sql)?;
+                                let mapped = stmt.query_map(
+                                    rusqlite::params_from_iter(sql_params),
                                     |r| {
                                         Ok(ChunkBatchRow {
                                             row_id: r.get(0)?,
@@ -1372,10 +1475,7 @@ impl AiEmbeddingService {
         let timeout_ms = u64::try_from(model.timeout_ms)
             .unwrap_or(15_000)
             .clamp(1_000, 60_000);
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_millis(timeout_ms))
-            .build()
+        let client = build_pinned_http_client(&host, port, &ips, Duration::from_millis(timeout_ms))
             .map_err(|e| AiEmbeddingError::Provider(scrub_api_key(&e.to_string(), &api_key)))?;
 
         let req_body = json!({

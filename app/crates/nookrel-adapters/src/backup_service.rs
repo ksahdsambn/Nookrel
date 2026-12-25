@@ -9,14 +9,15 @@ use crate::file_store::{FileStore, validate_safe_rel_path};
 use crate::governance::GovernanceService;
 use crate::limits::{LimitError, ResourceGovernor};
 use crate::observability::record_denied_audit;
-use crate::project_export::{decode_base64, encode_base64};
+use crate::project_export::decode_base64;
 use nookrel_contracts::backup::{
     BACKUP_FORMAT_VERSION, BackupAuthPreservationMeta, BackupBlobEntry, BackupBlockEntry,
     BackupChainStatusDto, BackupCompensationState, BackupConfigDto, BackupKind, BackupListResponse,
     BackupPointManifest, BackupRecoveryInstructions, BackupRecoveryPointDto,
     BackupSqliteRuntimeInfo, BackupTombstoneEntry, BackupVerifyReportDto,
-    DEFAULT_BACKUP_BLOCK_SIZE_BYTES, OFFLINE_EXPORT_FORMAT_VERSION, OfflineExportManifestDto,
-    OfflineExportSummaryDto, OfflineVerifyReportDto, PruneBackupsResponse,
+    DEFAULT_BACKUP_BLOCK_SIZE_BYTES, OFFLINE_EXPORT_FORMAT_VERSION,
+    OFFLINE_EXPORT_FORMAT_VERSION_V2, OfflineExportManifestDto, OfflineExportSummaryDto,
+    OfflineImportReportDto, OfflineVerifyReportDto, PruneBackupsResponse,
     UpdateBackupConfigRequest,
 };
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
@@ -36,6 +37,14 @@ const MAX_OFFLINE_DECOMPRESSED_BYTES: usize = 128 * 1024 * 1024;
 const MS_PER_DAY: i64 = 24 * 60 * 60 * 1_000;
 /// Streaming chunked AES-256-GCM blob format magic (`NKSTRM01`, 8 bytes).
 const STREAM_BLOB_MAGIC: &[u8; 8] = b"NKSTRM01";
+/// Streaming v2 offline archive format magic (`NKOFFV02`, 8 bytes, O(1) memory).
+const OFFLINE_STREAM_MAGIC: &[u8; 8] = b"NKOFFV02";
+const OFFLINE_TAG_META: u8 = 0x01;
+const OFFLINE_TAG_DB: u8 = 0x02;
+const OFFLINE_TAG_BLOB: u8 = 0x03;
+const OFFLINE_TAG_END: u8 = 0xFF;
+const MAX_OFFLINE_HEADER_BYTES: usize = 256 * 1024;
+const MAX_OFFLINE_META_BYTES: usize = 4 * 1024 * 1024;
 /// Compressed frame size per streaming AEAD record (256 KiB, O(1) RAM regardless of blob size).
 const STREAM_BLOB_CHUNK_BYTES: usize = 256 * 1024;
 /// Streaming file read/copy/hash buffer size (64 KiB).
@@ -129,6 +138,42 @@ struct OfflineArchiveEnvelope {
     compression: String,
     encrypted_dek_hex: String,
     ciphertext_b64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineStreamEnvelopeHeader {
+    format_version: String,
+    export_id: String,
+    backup_id: String,
+    key_version: u32,
+    cipher: String,
+    compression: String,
+    encrypted_dek_hex: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineStreamMetadata {
+    export_id: String,
+    backup_id: String,
+    baseline_id: String,
+    chain_ids: Vec<String>,
+    format_version: String,
+    db_total_bytes: u64,
+    db_replica_sha256: String,
+    blob_count: usize,
+    object_count: usize,
+    auth_preservation: BackupAuthPreservationMeta,
+    sqlite_runtime: BackupSqliteRuntimeInfo,
+    compensation_state: BackupCompensationState,
+    created_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct OfflineStreamBlobMeta {
+    blake3_hex: String,
+    sha256_hex: String,
+    size_bytes: i64,
+    rel_path: String,
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -907,6 +952,7 @@ pub struct BackupService {
     governance: GovernanceService,
     keyring: Arc<RwLock<MasterKeyRing>>,
     governor: Option<ResourceGovernor>,
+    state_dir: PathBuf,
     default_backup_dir: PathBuf,
     default_replication_dir: Option<PathBuf>,
     default_offline_dir: PathBuf,
@@ -929,10 +975,160 @@ impl BackupService {
             governance,
             keyring: Arc::new(RwLock::new(backup_keyring)),
             governor: None,
+            state_dir: base.to_path_buf(),
             default_backup_dir,
             default_replication_dir: None,
             default_offline_dir,
         }
+    }
+
+    fn normalize_lexical_path(path: &Path) -> Result<PathBuf, BackupError> {
+        let abs = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self_cwd()?.join(path)
+        };
+        let mut out = PathBuf::new();
+        for comp in abs.components() {
+            match comp {
+                std::path::Component::ParentDir => {
+                    return Err(BackupError::Forbidden(
+                        "parent directory traversal ('..') is forbidden in backup paths".to_owned(),
+                    ));
+                }
+                std::path::Component::CurDir => {}
+                other => out.push(other.as_os_str()),
+            }
+        }
+        // Canonicalize the deepest existing ancestor so symlinks cannot escape sandbox bounds!
+        let mut probe = out.as_path();
+        let mut tail: Vec<std::ffi::OsString> = Vec::new();
+        while !probe.exists() {
+            if let Some(name) = probe.file_name() {
+                tail.push(name.to_os_string());
+            }
+            match probe.parent() {
+                Some(parent) if parent != probe => probe = parent,
+                _ => break,
+            }
+        }
+        if probe.exists()
+            && let Ok(mut canon) = fs::canonicalize(probe)
+        {
+            for seg in tail.into_iter().rev() {
+                canon.push(seg);
+            }
+            return Ok(canon);
+        }
+        Ok(out)
+    }
+
+    fn allowed_sandbox_roots(&self) -> Vec<PathBuf> {
+        if let Ok(env_root) = std::env::var("NOOKREL_BACKUP_SANDBOX_ROOT") {
+            let trimmed = env_root.trim();
+            if !trimmed.is_empty()
+                && let Ok(norm) = Self::normalize_lexical_path(Path::new(trimmed))
+            {
+                return vec![norm];
+            }
+        }
+        let mut roots = Vec::new();
+        for candidate in [
+            Some(self.default_backup_dir.as_path()),
+            Some(self.default_offline_dir.as_path()),
+            self.default_replication_dir.as_deref(),
+            Some(self.state_dir.as_path()),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Ok(norm) = Self::normalize_lexical_path(candidate) {
+                roots.push(norm);
+            }
+        }
+        // Also allow sibling backup/replication/offline directories inside the dedicated instance
+        // parent folder (e.g. `<instance_root>/{data,backups,rep_media,offline_out}`), while strictly
+        // excluding filesystem root, `/tmp`, `/var`, or `/home` itself!
+        if let Ok(norm_state) = Self::normalize_lexical_path(&self.state_dir)
+            && let Some(parent) = norm_state.parent()
+        {
+            let temp_norm = Self::normalize_lexical_path(&std::env::temp_dir()).ok();
+            let depth = parent.components().count();
+            let is_broad_system_parent = depth <= 2
+                || temp_norm.as_deref() == Some(parent)
+                || matches!(
+                    parent.to_string_lossy().as_ref(),
+                    "/" | "/tmp" | "/var" | "/var/lib" | "/home" | "/root" | "/etc" | "/usr"
+                );
+            if !is_broad_system_parent {
+                roots.push(parent.to_path_buf());
+            }
+        }
+        roots
+    }
+
+    /// Validate that a caller-supplied backup directory or archive path stays strictly inside
+    /// allowed backup sandbox bounds and never targets live DB files, blob store, or system dirs.
+    pub fn validate_sandboxed_backup_path(
+        &self,
+        raw_path: &str,
+        field_name: &str,
+    ) -> Result<PathBuf, BackupError> {
+        let trimmed = raw_path.trim();
+        if trimmed.is_empty() {
+            return Err(BackupError::InvalidInput(format!(
+                "{field_name} cannot be empty"
+            )));
+        }
+        if trimmed.contains('\0') {
+            return Err(BackupError::InvalidInput(format!(
+                "{field_name} contains forbidden NUL byte"
+            )));
+        }
+        let resolved = Self::normalize_lexical_path(Path::new(trimmed))?;
+        let lossy = resolved.to_string_lossy();
+        for forbidden_prefix in [
+            "/etc",
+            "/proc",
+            "/sys",
+            "/dev",
+            "/boot",
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/lib",
+            "/lib64",
+            "/root/.ssh",
+        ] {
+            if lossy == forbidden_prefix || lossy.starts_with(&format!("{forbidden_prefix}/")) {
+                return Err(BackupError::Forbidden(format!(
+                    "{field_name} targets restricted system path"
+                )));
+            }
+        }
+
+        if let Ok(live_db) = Self::normalize_lexical_path(self.pool.path())
+            && (resolved == live_db || resolved.starts_with(&live_db))
+        {
+            return Err(BackupError::Forbidden(format!(
+                "{field_name} cannot overwrite live SQLite database"
+            )));
+        }
+        if let Ok(live_blobs) = Self::normalize_lexical_path(&self.file_store.blobs_dir())
+            && (resolved == live_blobs || resolved.starts_with(&live_blobs))
+        {
+            return Err(BackupError::Forbidden(format!(
+                "{field_name} cannot target live immutable blob store"
+            )));
+        }
+
+        let roots = self.allowed_sandbox_roots();
+        if !roots.iter().any(|root| resolved.starts_with(root)) {
+            return Err(BackupError::Forbidden(format!(
+                "{field_name} is outside the permitted backup sandbox directory"
+            )));
+        }
+        Ok(resolved)
     }
 
     /// Attach a `ResourceGovernor` to enforce `OperationClass::HeavyJob` (`max=1`),
@@ -1130,10 +1326,18 @@ impl BackupService {
                     "backup_dir cannot be empty".to_owned(),
                 ));
             }
-            cur.backup_dir = trimmed.to_owned();
+            let validated = self.validate_sandboxed_backup_path(trimmed, "backup_dir")?;
+            cur.backup_dir = validated.to_string_lossy().to_string();
         }
         if let Some(v) = req.replication_target_dir {
-            cur.replication_target_dir = v.trim().to_owned();
+            let trimmed = v.trim();
+            if trimmed.is_empty() {
+                cur.replication_target_dir = String::new();
+            } else {
+                let validated =
+                    self.validate_sandboxed_backup_path(trimmed, "replication_target_dir")?;
+                cur.replication_target_dir = validated.to_string_lossy().to_string();
+            }
         }
         if let Some(v) = req.offline_export_dir {
             let trimmed = v.trim();
@@ -1142,7 +1346,8 @@ impl BackupService {
                     "offline_export_dir cannot be empty".to_owned(),
                 ));
             }
-            cur.offline_export_dir = trimmed.to_owned();
+            let validated = self.validate_sandboxed_backup_path(trimmed, "offline_export_dir")?;
+            cur.offline_export_dir = validated.to_string_lossy().to_string();
         }
         if let Some(days) = req.retention_days {
             if !(1..=3650).contains(&days) {
@@ -1381,11 +1586,16 @@ impl BackupService {
         let stage_dir = backup_root.join("staging").join(&backup_id);
         fs::create_dir_all(&stage_dir)?;
 
-        let replication_target = replication_override
+        let replication_target = match replication_override
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| config.replication_target_dir.clone());
+        {
+            Some(ov) => self
+                .validate_sandboxed_backup_path(ov, "replication_target_dir")?
+                .to_string_lossy()
+                .to_string(),
+            None => config.replication_target_dir.clone(),
+        };
         let require_replication =
             require_replication_override.unwrap_or(config.require_replication);
         let expires_at_ms = now_ms + config.retention_days * MS_PER_DAY;
@@ -1864,127 +2074,25 @@ impl BackupService {
         let config = self.load_effective_config().await?;
         let keyring = self.keyring_snapshot()?;
         let backup_root = PathBuf::from(&config.backup_dir);
-        let offline_root = offline_dir_override
+        let offline_root = match offline_dir_override
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(&config.offline_export_dir));
+        {
+            Some(ov) => self.validate_sandboxed_backup_path(ov, "offline_export_dir")?,
+            None => PathBuf::from(&config.offline_export_dir),
+        };
         let bid_owned = backup_id.to_owned();
         let actor_owned = actor_uid.trim().to_owned();
         let summary =
             tokio::task::spawn_blocking(move || -> Result<OfflineExportSummaryDto, BackupError> {
-                fs::create_dir_all(&offline_root)?;
-
-                // Reconstruct and verify full point from backup chain first!
-                let ReconstructedPoint {
-                    manifest,
-                    chain_ids,
-                    db_bytes,
-                    blobs,
-                } = reconstruct_point_from_disk(&backup_root, &bid_owned, &keyring)?;
-
-                let export_id = format!("offbak_{}", rand_hex(8)?);
-                let key_version = keyring.active_version();
-                let master_key = *keyring
-                    .get(key_version)
-                    .map_err(|e| BackupError::KeyError(e.to_string()))?;
-
-                let payload = OfflineBundlePayload {
-                    export_id: export_id.clone(),
-                    backup_id: manifest.backup_id.clone(),
-                    baseline_id: manifest.baseline_id.clone(),
-                    chain_ids: chain_ids.clone(),
-                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                    db_replica_sha256: manifest.db_replica_sha256.clone(),
-                    db_replica_b64: encode_base64(&db_bytes),
-                    blobs: blobs
-                        .iter()
-                        .map(|(b, bytes)| OfflineBundleBlob {
-                            blake3_hex: b.blake3_hex.clone(),
-                            sha256_hex: b.sha256_hex.clone(),
-                            size_bytes: b.size_bytes,
-                            rel_path: b.rel_path.clone(),
-                            content_b64: encode_base64(bytes),
-                        })
-                        .collect(),
-                    auth_preservation: manifest.auth_preservation.clone(),
-                    sqlite_runtime: manifest.sqlite_runtime.clone(),
-                    compensation_state: manifest.compensation_state.clone(),
-                    created_at_ms: now_ms,
-                };
-
-                let plain_json = serde_json::to_vec(&payload)
-                    .map_err(|e| BackupError::Io(format!("serialize offline payload: {e}")))?;
-                let compressed = zstd_compress(&plain_json)?;
-
-                let mut dek = [0u8; 32];
-                getrandom::fill(&mut dek)
-                    .map_err(|e| BackupError::Crypto(format!("offline DEK CSPRNG failed: {e}")))?;
-                let dek_aad = format!("nookrel:offline:dek:{export_id}:v{key_version}");
-                let encrypted_dek_hex =
-                    hex_lower(&aead_seal_bytes(&master_key, dek_aad.as_bytes(), &dek)?);
-                let payload_aad = format!("nookrel:offline:payload:{export_id}:{bid_owned}");
-                let ciphertext = aead_seal_bytes(&dek, payload_aad.as_bytes(), &compressed)?;
-
-                let envelope = OfflineArchiveEnvelope {
-                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                    export_id: export_id.clone(),
-                    backup_id: bid_owned.clone(),
-                    key_version,
-                    cipher: "AES-256-GCM".to_owned(),
-                    compression: "zstd".to_owned(),
-                    encrypted_dek_hex,
-                    ciphertext_b64: encode_base64(&ciphertext),
-                };
-                let archive_bytes = serde_json::to_vec(&envelope)
-                    .map_err(|e| BackupError::Io(format!("serialize offline archive: {e}")))?;
-                let archive_sha256 = sha256_hex(&archive_bytes);
-                let archive_filename = format!("{export_id}.nkbak.zst.enc");
-                let archive_path = offline_root.join(&archive_filename);
-                write_atomic_file(&archive_path, &archive_bytes)?;
-
-                let detached_manifest = OfflineExportManifestDto {
-                    export_id: export_id.clone(),
-                    backup_id: manifest.backup_id.clone(),
-                    baseline_id: manifest.baseline_id.clone(),
-                    chain_ids,
-                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                    compression: "zstd".to_owned(),
-                    cipher: "AES-256-GCM".to_owned(),
-                    key_version,
-                    archive_filename,
-                    archive_sha256: archive_sha256.clone(),
-                    archive_size_bytes: archive_bytes.len() as i64,
-                    db_replica_sha256: manifest.db_replica_sha256.clone(),
-                    object_count: manifest.object_count,
-                    blob_count: blobs.len(),
-                    auth_preservation: manifest.auth_preservation,
-                    recovery_instructions: default_recovery_instructions(),
-                    key_material_embedded: false,
-                    created_at_ms: now_ms,
-                };
-                let manifest_bytes = serde_json::to_vec_pretty(&detached_manifest)
-                    .map_err(|e| BackupError::Io(format!("serialize offline manifest: {e}")))?;
-                let manifest_sha256 = sha256_hex(&manifest_bytes);
-                let manifest_path = offline_root.join(format!("{export_id}.manifest.json"));
-                write_atomic_file(&manifest_path, &manifest_bytes)?;
-
-                Ok(OfflineExportSummaryDto {
-                    export_id,
-                    backup_id: bid_owned,
-                    baseline_id: manifest.baseline_id,
-                    format_version: OFFLINE_EXPORT_FORMAT_VERSION.to_owned(),
-                    key_version,
-                    archive_path: archive_path.to_string_lossy().to_string(),
-                    manifest_path: manifest_path.to_string_lossy().to_string(),
-                    archive_sha256,
-                    manifest_sha256,
-                    archive_size_bytes: archive_bytes.len() as i64,
-                    object_count: manifest.object_count,
-                    manifest: detached_manifest,
-                    created_by_uid: actor_owned,
-                    created_at_ms: now_ms,
-                })
+                export_offline_archive_streaming_v2(
+                    &backup_root,
+                    &offline_root,
+                    &bid_owned,
+                    &keyring,
+                    &actor_owned,
+                    now_ms,
+                )
             })
             .await
             .map_err(|e| BackupError::Io(format!("offline export join failed: {e}")))??;
@@ -2076,11 +2184,12 @@ impl BackupService {
             };
             (PathBuf::from(ap), Some(PathBuf::from(mp)))
         } else if let Some(ap) = archive_path_opt.map(str::trim).filter(|s| !s.is_empty()) {
-            let mp = manifest_path_opt
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from);
-            (PathBuf::from(ap), mp)
+            let safe_ap = self.validate_sandboxed_backup_path(ap, "archive_path")?;
+            let safe_mp = match manifest_path_opt.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(mp) => Some(self.validate_sandboxed_backup_path(mp, "manifest_path")?),
+                None => None,
+            };
+            (safe_ap, safe_mp)
         } else {
             return Err(BackupError::InvalidInput(
                 "either export_id or archive_path is required".to_owned(),
@@ -2092,6 +2201,100 @@ impl BackupService {
         })
         .await
         .map_err(|e| BackupError::Io(format!("offline verify join failed: {e}")))?
+    }
+
+    /// Stream-decrypt, authenticate, and extract an offline backup archive (v2 `NKOFFV02` or
+    /// legacy v1 JSON) into a sandboxed recovery staging directory with O(1) bounded memory.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn import_offline_archive(
+        &self,
+        actor_uid: &str,
+        export_id_opt: Option<&str>,
+        archive_path_opt: Option<&str>,
+        manifest_path_opt: Option<&str>,
+        output_dir_opt: Option<&str>,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<OfflineImportReportDto, BackupError> {
+        self.ensure_root_admin(actor_uid, "backup.offline_import", rid)
+            .await?;
+        let config = self.load_effective_config().await?;
+        let keyring = self.keyring_snapshot()?;
+        let (archive_path, manifest_path) = if let Some(eid) =
+            export_id_opt.map(str::trim).filter(|s| !s.is_empty())
+        {
+            let eid_s = eid.to_owned();
+            let row: Option<(String, String)> = self
+                    .pool
+                    .read(move |conn| {
+                        conn.query_row(
+                            "SELECT archive_path, manifest_path FROM backup_offline_exports WHERE export_id = ?1",
+                            params![eid_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()
+                        .map_err(DbError::from)
+                    })
+                    .await?;
+            let Some((ap, mp)) = row else {
+                return Err(BackupError::NotFound(format!(
+                    "offline export '{eid}' not found"
+                )));
+            };
+            (PathBuf::from(ap), Some(PathBuf::from(mp)))
+        } else if let Some(ap) = archive_path_opt.map(str::trim).filter(|s| !s.is_empty()) {
+            let safe_ap = self.validate_sandboxed_backup_path(ap, "archive_path")?;
+            let safe_mp = match manifest_path_opt.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(mp) => Some(self.validate_sandboxed_backup_path(mp, "manifest_path")?),
+                None => None,
+            };
+            (safe_ap, safe_mp)
+        } else {
+            return Err(BackupError::InvalidInput(
+                "either export_id or archive_path is required".to_owned(),
+            ));
+        };
+
+        let output_dir = match output_dir_opt.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(od) => self.validate_sandboxed_backup_path(od, "output_dir")?,
+            None => PathBuf::from(&config.offline_export_dir)
+                .join("imported")
+                .join(format!("imp_{}", rand_hex(6)?)),
+        };
+
+        let report = tokio::task::spawn_blocking(move || {
+            import_offline_archive_standalone(
+                &archive_path,
+                manifest_path.as_deref(),
+                &keyring,
+                &output_dir,
+            )
+        })
+        .await
+        .map_err(|e| BackupError::Io(format!("offline import join failed: {e}")))??;
+
+        let actor = actor_uid.trim().to_owned();
+        let rid_s = rid.to_owned();
+        let eid_audit = report.export_id.clone();
+        let bid_audit = report.backup_id.clone();
+        let sha_audit = report.archive_sha256.clone();
+        self.pool
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'backup.offline_import', 'allowed', ?3, ?4)",
+                    params![
+                        rid_s,
+                        actor,
+                        format!("export={eid_audit},backup={bid_audit},sha256={sha_audit}"),
+                        now_ms.to_string(),
+                    ],
+                )?;
+                Ok(())
+            })
+            .await?;
+
+        Ok(report)
     }
 
     async fn load_point_dto(&self, backup_id: &str) -> Result<BackupRecoveryPointDto, BackupError> {
@@ -2139,7 +2342,6 @@ impl BackupService {
         let bid = backup_id.to_owned();
         let ReconstructedPoint {
             manifest,
-            chain_ids: _,
             db_bytes,
             blobs,
         } = tokio::task::spawn_blocking(move || {
@@ -2161,39 +2363,635 @@ pub(crate) struct ReconstructedBackupBundle {
     pub(crate) blobs: Vec<(BackupBlobEntry, Vec<u8>)>,
 }
 
+fn self_cwd() -> Result<PathBuf, BackupError> {
+    std::env::current_dir().map_err(BackupError::from)
+}
+
+/// Stream-export a self-contained encrypted verifiable v2 offline archive (`NKOFFV02`,
+/// `nookrel-offline-backup/2`) with O(1) memory — zero full-DB or full-blob Vec residency!
+fn export_offline_archive_streaming_v2(
+    backup_root: &Path,
+    offline_root: &Path,
+    backup_id: &str,
+    keyring: &MasterKeyRing,
+    actor_uid: &str,
+    now_ms: i64,
+) -> Result<OfflineExportSummaryDto, BackupError> {
+    fs::create_dir_all(offline_root)?;
+
+    // 1. Stream-verify full ancestry chain on disk first (O(1) RAM)!
+    let report = verify_backup_chain_on_disk(backup_root, backup_id, keyring, None)?;
+    if !report.ok {
+        return Err(BackupError::VerificationFailed(report.errors.join("; ")));
+    }
+    let manifest = load_point_manifest(backup_root, backup_id)?;
+    let mut point_deks: HashMap<String, [u8; 32]> = HashMap::new();
+    for cid in &report.chain_ids {
+        let m = load_point_manifest(backup_root, cid)?;
+        point_deks.insert(cid.clone(), unwrap_point_dek(&m, keyring)?);
+    }
+
+    let export_id = format!("offbak_{}", rand_hex(8)?);
+    let key_version = keyring.active_version();
+    let master_key = *keyring
+        .get(key_version)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+
+    let mut offline_dek = [0u8; 32];
+    getrandom::fill(&mut offline_dek)
+        .map_err(|e| BackupError::Crypto(format!("offline DEK CSPRNG failed: {e}")))?;
+    let dek_aad = format!("nookrel:offline:dek:{export_id}:v{key_version}");
+    let encrypted_dek_hex = hex_lower(&aead_seal_bytes(
+        &master_key,
+        dek_aad.as_bytes(),
+        &offline_dek,
+    )?);
+    let payload_aad = format!("nookrel:offline:payload:{export_id}:{backup_id}");
+
+    let header = OfflineStreamEnvelopeHeader {
+        format_version: OFFLINE_EXPORT_FORMAT_VERSION_V2.to_owned(),
+        export_id: export_id.clone(),
+        backup_id: backup_id.to_owned(),
+        key_version,
+        cipher: "AES-256-GCM".to_owned(),
+        compression: "zstd".to_owned(),
+        encrypted_dek_hex,
+    };
+    let header_bytes = serde_json::to_vec(&header)
+        .map_err(|e| BackupError::Io(format!("serialize offline v2 header: {e}")))?;
+    let header_len = u32::try_from(header_bytes.len())
+        .map_err(|_| BackupError::Io("offline v2 header exceeds u32".to_owned()))?;
+
+    let stream_meta = OfflineStreamMetadata {
+        export_id: export_id.clone(),
+        backup_id: manifest.backup_id.clone(),
+        baseline_id: manifest.baseline_id.clone(),
+        chain_ids: report.chain_ids.clone(),
+        format_version: OFFLINE_EXPORT_FORMAT_VERSION_V2.to_owned(),
+        db_total_bytes: manifest.db_total_bytes,
+        db_replica_sha256: manifest.db_replica_sha256.clone(),
+        blob_count: manifest.file_blobs.len(),
+        object_count: manifest.object_count,
+        auth_preservation: manifest.auth_preservation.clone(),
+        sqlite_runtime: manifest.sqlite_runtime.clone(),
+        compensation_state: manifest.compensation_state.clone(),
+        created_at_ms: now_ms,
+    };
+    let meta_bytes = serde_json::to_vec(&stream_meta)
+        .map_err(|e| BackupError::Io(format!("serialize offline v2 metadata: {e}")))?;
+    let meta_len = u32::try_from(meta_bytes.len())
+        .map_err(|_| BackupError::Io("offline v2 metadata exceeds u32".to_owned()))?;
+
+    let archive_filename = format!("{export_id}.nkbak.zst.enc");
+    let archive_path = offline_root.join(&archive_filename);
+    let tmp_path = offline_root.join(format!(".{archive_filename}.tmp-{}", rand_hex(6)?));
+
+    let write_res = (|| -> Result<(String, u64), BackupError> {
+        let out_file = File::create(&tmp_path)?;
+        let buf_writer = BufWriter::with_capacity(STREAM_IO_BUF_BYTES, out_file);
+        let mut hash_writer = HashingWriter::new(buf_writer);
+
+        hash_writer.write_all(OFFLINE_STREAM_MAGIC)?;
+        hash_writer.write_all(&header_len.to_le_bytes())?;
+        hash_writer.write_all(&header_bytes)?;
+
+        let aead_writer =
+            ChunkedAeadWriter::new(hash_writer, &offline_dek, payload_aad.as_bytes())?;
+        let mut zstd_enc = zstd::stream::write::Encoder::new(aead_writer, 3)
+            .map_err(|e| BackupError::Io(format!("offline zstd encoder init failed: {e}")))?;
+
+        // Record 1: Metadata JSON
+        zstd_enc.write_all(&[OFFLINE_TAG_META])?;
+        zstd_enc.write_all(&meta_len.to_le_bytes())?;
+        zstd_enc.write_all(&meta_bytes)?;
+
+        // Record 2: SQLite DB replica streamed 64 KiB block by block
+        zstd_enc.write_all(&[OFFLINE_TAG_DB])?;
+        zstd_enc.write_all(&manifest.db_total_bytes.to_le_bytes())?;
+        let mut db_hasher = Sha256::new();
+        let mut streamed_db_bytes = 0u64;
+        for blk in &manifest.db_blocks {
+            let ct = fs::read(backup_root.join(&blk.enc_rel_path))?;
+            let pdek = point_deks.get(&blk.stored_in_backup_id).ok_or_else(|| {
+                BackupError::KeyError(
+                    "missing point DEK during streaming offline export".to_owned(),
+                )
+            })?;
+            let aad = format!(
+                "nookrel:backup:obj:{}:blk:{}",
+                blk.stored_in_backup_id, blk.block_index
+            );
+            let z = aead_open_bytes(pdek, aad.as_bytes(), &ct)?;
+            let plain = zstd_decompress_bounded(&z, blk.plain_size_bytes + 4096)?;
+            db_hasher.update(&plain);
+            streamed_db_bytes = streamed_db_bytes.saturating_add(plain.len() as u64);
+            zstd_enc.write_all(&plain)?;
+        }
+        let actual_db_sha = hex_lower(&db_hasher.finalize());
+        if streamed_db_bytes != manifest.db_total_bytes
+            || actual_db_sha != manifest.db_replica_sha256
+        {
+            return Err(BackupError::VerificationFailed(
+                "DB replica size/checksum mismatch during streaming offline export".to_owned(),
+            ));
+        }
+
+        // Record 3..N: Immutable blobs streamed with O(1) 64 KiB buffer!
+        for blob in &manifest.file_blobs {
+            let bmeta = OfflineStreamBlobMeta {
+                blake3_hex: blob.blake3_hex.clone(),
+                sha256_hex: blob.sha256_hex.clone(),
+                size_bytes: blob.size_bytes,
+                rel_path: blob.rel_path.clone(),
+            };
+            let bmeta_bytes = serde_json::to_vec(&bmeta)
+                .map_err(|e| BackupError::Io(format!("serialize blob meta: {e}")))?;
+            let bmeta_len = u32::try_from(bmeta_bytes.len())
+                .map_err(|_| BackupError::Io("blob meta exceeds u32".to_owned()))?;
+            let declared_size = blob.size_bytes.max(0) as u64;
+
+            zstd_enc.write_all(&[OFFLINE_TAG_BLOB])?;
+            zstd_enc.write_all(&bmeta_len.to_le_bytes())?;
+            zstd_enc.write_all(&bmeta_bytes)?;
+            zstd_enc.write_all(&declared_size.to_le_bytes())?;
+
+            let enc_path = backup_root.join(&blob.enc_rel_path);
+            let pdek = point_deks.get(&blob.stored_in_backup_id).ok_or_else(|| {
+                BackupError::KeyError("missing blob DEK during streaming offline export".to_owned())
+            })?;
+            let aad = format!(
+                "nookrel:backup:obj:{}:blob:{}",
+                blob.stored_in_backup_id, blob.blake3_hex
+            );
+            let written = verify_or_decrypt_blob_file(
+                &enc_path,
+                Some(&blob.enc_sha256),
+                &blob.sha256_hex,
+                declared_size,
+                pdek,
+                aad.as_bytes(),
+                Some(&mut zstd_enc as &mut dyn Write),
+            )?;
+            if written != declared_size {
+                return Err(BackupError::VerificationFailed(format!(
+                    "blob {} byte count mismatch (expected {declared_size}, wrote {written})",
+                    blob.blake3_hex
+                )));
+            }
+        }
+
+        // End marker
+        let total_records = (1 + manifest.file_blobs.len()) as u64;
+        zstd_enc.write_all(&[OFFLINE_TAG_END])?;
+        zstd_enc.write_all(&total_records.to_le_bytes())?;
+
+        let aead_writer = zstd_enc
+            .finish()
+            .map_err(|e| BackupError::Io(format!("offline zstd finish failed: {e}")))?;
+        let hash_writer = aead_writer.finish()?;
+        let (buf_writer, archive_sha, archive_len) = hash_writer.finish()?;
+        let out_file = buf_writer
+            .into_inner()
+            .map_err(|e| BackupError::Io(format!("flush offline archive failed: {}", e.error())))?;
+        out_file.sync_all()?;
+        drop(out_file);
+        fs::rename(&tmp_path, &archive_path)?;
+        Ok((archive_sha, archive_len))
+    })();
+
+    let (archive_sha256, archive_size_u64) = match write_res {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+    };
+    let archive_size_bytes = archive_size_u64 as i64;
+
+    let detached_manifest = OfflineExportManifestDto {
+        export_id: export_id.clone(),
+        backup_id: manifest.backup_id.clone(),
+        baseline_id: manifest.baseline_id.clone(),
+        chain_ids: report.chain_ids,
+        format_version: OFFLINE_EXPORT_FORMAT_VERSION_V2.to_owned(),
+        compression: "zstd".to_owned(),
+        cipher: "AES-256-GCM".to_owned(),
+        key_version,
+        archive_filename,
+        archive_sha256: archive_sha256.clone(),
+        archive_size_bytes,
+        db_replica_sha256: manifest.db_replica_sha256.clone(),
+        object_count: manifest.object_count,
+        blob_count: manifest.file_blobs.len(),
+        auth_preservation: manifest.auth_preservation,
+        recovery_instructions: default_recovery_instructions(),
+        key_material_embedded: false,
+        created_at_ms: now_ms,
+    };
+    let manifest_bytes = serde_json::to_vec_pretty(&detached_manifest)
+        .map_err(|e| BackupError::Io(format!("serialize offline manifest: {e}")))?;
+    let manifest_sha256 = sha256_hex(&manifest_bytes);
+    let manifest_path = offline_root.join(format!("{export_id}.manifest.json"));
+    write_atomic_file(&manifest_path, &manifest_bytes)?;
+
+    Ok(OfflineExportSummaryDto {
+        export_id,
+        backup_id: backup_id.to_owned(),
+        baseline_id: manifest.baseline_id,
+        format_version: OFFLINE_EXPORT_FORMAT_VERSION_V2.to_owned(),
+        key_version,
+        archive_path: archive_path.to_string_lossy().to_string(),
+        manifest_path: manifest_path.to_string_lossy().to_string(),
+        archive_sha256,
+        manifest_sha256,
+        archive_size_bytes,
+        object_count: manifest.object_count,
+        manifest: detached_manifest,
+        created_by_uid: actor_uid.to_owned(),
+        created_at_ms: now_ms,
+    })
+}
+
+fn copy_exact_hashing(
+    reader: &mut impl Read,
+    mut total_bytes: u64,
+    mut sink: Option<&mut dyn Write>,
+) -> Result<String, BackupError> {
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; STREAM_IO_BUF_BYTES];
+    while total_bytes > 0 {
+        let to_read = (buf.len() as u64).min(total_bytes) as usize;
+        reader.read_exact(&mut buf[..to_read]).map_err(|e| {
+            BackupError::VerificationFailed(format!("truncated offline stream payload: {e}"))
+        })?;
+        hasher.update(&buf[..to_read]);
+        if let Some(ref mut w) = sink {
+            w.write_all(&buf[..to_read])?;
+        }
+        total_bytes -= to_read as u64;
+    }
+    Ok(hex_lower(&hasher.finalize()))
+}
+
+struct OfflineStreamOutcome {
+    meta: OfflineStreamMetadata,
+    key_version: u32,
+    archive_sha256: String,
+    actual_db_sha256: String,
+    verified_blobs: usize,
+    errors: Vec<String>,
+}
+
+fn process_offline_stream_v2<R: Read>(
+    mut hash_reader: HashingReader<R>,
+    keyring: &MasterKeyRing,
+    extract_dir: Option<&Path>,
+) -> Result<OfflineStreamOutcome, BackupError> {
+    let mut len_buf = [0u8; 4];
+    hash_reader.read_exact(&mut len_buf).map_err(|e| {
+        BackupError::VerificationFailed(format!("truncated offline v2 header length: {e}"))
+    })?;
+    let hdr_len = u32::from_le_bytes(len_buf) as usize;
+    if hdr_len == 0 || hdr_len > MAX_OFFLINE_HEADER_BYTES {
+        return Err(BackupError::VerificationFailed(format!(
+            "invalid offline v2 header length: {hdr_len}"
+        )));
+    }
+    let mut hdr_bytes = vec![0u8; hdr_len];
+    hash_reader.read_exact(&mut hdr_bytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("truncated offline v2 header: {e}"))
+    })?;
+    let header: OfflineStreamEnvelopeHeader = serde_json::from_slice(&hdr_bytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt offline v2 header JSON: {e}"))
+    })?;
+
+    let mut errors = Vec::new();
+    if header.format_version != OFFLINE_EXPORT_FORMAT_VERSION_V2 {
+        errors.push(format!(
+            "unsupported offline v2 format_version '{}'",
+            header.format_version
+        ));
+    }
+
+    let master_key = keyring
+        .get(header.key_version)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+    let dek_aad = format!(
+        "nookrel:offline:dek:{}:v{}",
+        header.export_id, header.key_version
+    );
+    let dek_ct = decode_hex(&header.encrypted_dek_hex)?;
+    let dek_vec = aead_open_bytes(master_key, dek_aad.as_bytes(), &dek_ct)?;
+    let dek: [u8; 32] = dek_vec
+        .try_into()
+        .map_err(|_| BackupError::Crypto("invalid unwrapped offline DEK length".to_owned()))?;
+
+    let payload_aad = format!(
+        "nookrel:offline:payload:{}:{}",
+        header.export_id, header.backup_id
+    );
+    let mut aead_magic = [0u8; 8];
+    hash_reader
+        .read_exact(&mut aead_magic)
+        .map_err(|e| BackupError::Crypto(format!("truncated offline v2 AEAD stream magic: {e}")))?;
+    if &aead_magic != STREAM_BLOB_MAGIC {
+        return Err(BackupError::Crypto(
+            "invalid offline v2 AEAD stream magic".to_owned(),
+        ));
+    }
+    let aead_reader =
+        ChunkedAeadReader::new_after_magic(hash_reader, &dek, payload_aad.as_bytes())?;
+    let mut decoder = zstd::stream::read::Decoder::new(aead_reader)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 zstd decode init failed: {e}")))?;
+
+    // 1. Read metadata record
+    let mut tag = [0u8; 1];
+    decoder
+        .read_exact(&mut tag)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 read meta tag failed: {e}")))?;
+    if tag[0] != OFFLINE_TAG_META {
+        return Err(BackupError::VerificationFailed(format!(
+            "expected offline metadata tag {:#x}, got {:#x}",
+            OFFLINE_TAG_META, tag[0]
+        )));
+    }
+    let mut mlen_buf = [0u8; 4];
+    decoder
+        .read_exact(&mut mlen_buf)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 read meta len failed: {e}")))?;
+    let mlen = u32::from_le_bytes(mlen_buf) as usize;
+    if mlen == 0 || mlen > MAX_OFFLINE_META_BYTES {
+        return Err(BackupError::VerificationFailed(format!(
+            "invalid offline v2 metadata size: {mlen}"
+        )));
+    }
+    let mut mbytes = vec![0u8; mlen];
+    decoder
+        .read_exact(&mut mbytes)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 read meta body failed: {e}")))?;
+    let meta: OfflineStreamMetadata = serde_json::from_slice(&mbytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt offline v2 metadata JSON: {e}"))
+    })?;
+    if meta.export_id != header.export_id || meta.backup_id != header.backup_id {
+        errors.push("offline v2 metadata export_id/backup_id mismatch with envelope".to_owned());
+    }
+
+    if let Some(dir) = extract_dir {
+        fs::create_dir_all(dir.join("blobs"))?;
+    }
+
+    // 2. Stream SQLite DB replica (O(1) 64 KiB buffer!)
+    decoder
+        .read_exact(&mut tag)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 read db tag failed: {e}")))?;
+    if tag[0] != OFFLINE_TAG_DB {
+        return Err(BackupError::VerificationFailed(
+            "missing offline v2 DB replica record".to_owned(),
+        ));
+    }
+    let mut db_len_buf = [0u8; 8];
+    decoder
+        .read_exact(&mut db_len_buf)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 read db length failed: {e}")))?;
+    let db_len = u64::from_le_bytes(db_len_buf);
+    if db_len != meta.db_total_bytes {
+        errors.push(format!(
+            "db_total_bytes mismatch (meta {}, stream {db_len})",
+            meta.db_total_bytes
+        ));
+    }
+
+    let actual_db_sha256 = if let Some(dir) = extract_dir {
+        let db_dst = dir.join("db_replica.sqlite");
+        let db_tmp = dir.join(format!(".db_replica.sqlite.tmp-{}", rand_hex(6)?));
+        let mut f = BufWriter::with_capacity(STREAM_IO_BUF_BYTES, File::create(&db_tmp)?);
+        let sha = copy_exact_hashing(&mut decoder, db_len, Some(&mut f as &mut dyn Write))?;
+        let inner = f
+            .into_inner()
+            .map_err(|e| BackupError::Io(format!("flush extracted db failed: {}", e.error())))?;
+        inner.sync_all()?;
+        drop(inner);
+        fs::rename(&db_tmp, &db_dst)?;
+        sha
+    } else {
+        copy_exact_hashing(&mut decoder, db_len, None)?
+    };
+
+    if actual_db_sha256 != meta.db_replica_sha256 {
+        errors.push(format!(
+            "db_replica_sha256 mismatch (declared {}, computed {actual_db_sha256})",
+            meta.db_replica_sha256
+        ));
+    }
+
+    // 3. Stream every immutable blob record (O(1) 64 KiB buffer!)
+    let mut verified_blobs = 0usize;
+    let mut seen_blobs = 0usize;
+    loop {
+        decoder
+            .read_exact(&mut tag)
+            .map_err(|e| BackupError::Crypto(format!("offline v2 read record tag failed: {e}")))?;
+        if tag[0] == OFFLINE_TAG_END {
+            let mut end_cnt_buf = [0u8; 8];
+            decoder
+                .read_exact(&mut end_cnt_buf)
+                .map_err(|e| BackupError::Crypto(format!("offline v2 read end count: {e}")))?;
+            let expected_records = u64::from_le_bytes(end_cnt_buf);
+            if expected_records != (1 + seen_blobs) as u64 {
+                errors.push(format!(
+                    "offline v2 record count mismatch (end {}, seen {})",
+                    expected_records,
+                    1 + seen_blobs
+                ));
+            }
+            break;
+        }
+        if tag[0] != OFFLINE_TAG_BLOB {
+            return Err(BackupError::VerificationFailed(format!(
+                "unexpected offline v2 record tag {:#x}",
+                tag[0]
+            )));
+        }
+        let mut blen_buf = [0u8; 4];
+        decoder
+            .read_exact(&mut blen_buf)
+            .map_err(|e| BackupError::Crypto(format!("offline v2 read blob meta len: {e}")))?;
+        let blen = u32::from_le_bytes(blen_buf) as usize;
+        if blen == 0 || blen > MAX_OFFLINE_HEADER_BYTES {
+            return Err(BackupError::VerificationFailed(format!(
+                "invalid offline v2 blob meta size: {blen}"
+            )));
+        }
+        let mut bbytes = vec![0u8; blen];
+        decoder
+            .read_exact(&mut bbytes)
+            .map_err(|e| BackupError::Crypto(format!("offline v2 read blob meta: {e}")))?;
+        let bmeta: OfflineStreamBlobMeta = serde_json::from_slice(&bbytes).map_err(|e| {
+            BackupError::VerificationFailed(format!("corrupt offline v2 blob meta: {e}"))
+        })?;
+        let mut bsize_buf = [0u8; 8];
+        decoder
+            .read_exact(&mut bsize_buf)
+            .map_err(|e| BackupError::Crypto(format!("offline v2 read blob size: {e}")))?;
+        let bsize = u64::from_le_bytes(bsize_buf);
+        seen_blobs += 1;
+
+        let actual_blob_sha = if let Some(dir) = extract_dir {
+            let safe_rel = validate_safe_rel_path(&bmeta.rel_path)
+                .map_err(|e| BackupError::VerificationFailed(format!("unsafe blob path: {e}")))?;
+            let blob_dst = dir.join("blobs").join(safe_rel);
+            if let Some(parent) = blob_dst.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let blob_tmp = blob_dst.with_file_name(format!(
+                ".{}.tmp-{}",
+                blob_dst
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("blob"),
+                rand_hex(6)?
+            ));
+            let mut f = BufWriter::with_capacity(STREAM_IO_BUF_BYTES, File::create(&blob_tmp)?);
+            let sha = copy_exact_hashing(&mut decoder, bsize, Some(&mut f as &mut dyn Write))?;
+            let inner = f.into_inner().map_err(|e| {
+                BackupError::Io(format!("flush extracted blob failed: {}", e.error()))
+            })?;
+            inner.sync_all()?;
+            drop(inner);
+            fs::rename(&blob_tmp, &blob_dst)?;
+            sha
+        } else {
+            copy_exact_hashing(&mut decoder, bsize, None)?
+        };
+
+        if actual_blob_sha != bmeta.sha256_hex {
+            errors.push(format!("blob {} sha256 mismatch", bmeta.blake3_hex));
+        } else {
+            verified_blobs += 1;
+        }
+    }
+
+    if seen_blobs != meta.blob_count {
+        errors.push(format!(
+            "offline v2 blob count mismatch (declared {}, streamed {seen_blobs})",
+            meta.blob_count
+        ));
+    }
+
+    let mut trailing = [0u8; 1];
+    if decoder
+        .read(&mut trailing)
+        .map_err(|e| BackupError::Crypto(format!("offline v2 trailing read failed: {e}")))?
+        != 0
+    {
+        return Err(BackupError::Crypto(
+            "unexpected trailing plaintext bytes in offline v2 stream".to_owned(),
+        ));
+    }
+    let buf_reader = decoder.finish();
+    if !buf_reader.buffer().is_empty() {
+        return Err(BackupError::Crypto(
+            "unexpected trailing zstd buffer bytes in offline v2 stream".to_owned(),
+        ));
+    }
+    let mut aead_reader = buf_reader.into_inner();
+    aead_reader.finish_verify_eof()?;
+    let (archive_sha256, _) = aead_reader.into_inner().finalize_sha256();
+
+    Ok(OfflineStreamOutcome {
+        meta,
+        key_version: header.key_version,
+        archive_sha256,
+        actual_db_sha256,
+        verified_blobs,
+        errors,
+    })
+}
+
+fn check_detached_offline_manifest(
+    manifest_path: Option<&Path>,
+    archive_sha256: &str,
+    errors: &mut Vec<String>,
+) -> Result<usize, BackupError> {
+    let Some(mp) = manifest_path else {
+        return Ok(0);
+    };
+    let m_bytes = fs::read(mp)
+        .map_err(|e| BackupError::NotFound(format!("offline manifest unreadable: {e}")))?;
+    let m_text = String::from_utf8_lossy(&m_bytes);
+    if m_text.contains("master_key") || m_text.contains("plaintext_dek") {
+        errors.push("forbidden key material detected in detached manifest".to_owned());
+    }
+    let m: OfflineExportManifestDto = serde_json::from_slice(&m_bytes)
+        .map_err(|e| BackupError::VerificationFailed(format!("invalid manifest JSON: {e}")))?;
+    if m.archive_sha256 != archive_sha256 {
+        errors.push(format!(
+            "archive_sha256 mismatch (manifest {}, actual {})",
+            m.archive_sha256, archive_sha256
+        ));
+    }
+    if m.key_material_embedded {
+        errors.push("manifest reports embedded key material".to_owned());
+    }
+    Ok(m.object_count)
+}
+
 /// Standalone offline archive verifier using ONLY the separate backup master keyring
-/// (zero live DB dependency!).
+/// (zero live DB dependency!). Supports streaming v2 (`NKOFFV02`, O(1) RAM) AND legacy v1 JSON!
 pub fn verify_offline_archive_standalone(
     archive_path: &Path,
     manifest_path: Option<&Path>,
     keyring: &MasterKeyRing,
 ) -> Result<OfflineVerifyReportDto, BackupError> {
+    let file = File::open(archive_path)
+        .map_err(|e| BackupError::NotFound(format!("offline archive unreadable: {e}")))?;
+    let mut hash_reader = HashingReader::new(BufReader::with_capacity(STREAM_IO_BUF_BYTES, file));
+    let mut magic = [0u8; 8];
+    let mut magic_len = 0usize;
+    while magic_len < magic.len() {
+        let n = hash_reader.read(&mut magic[magic_len..])?;
+        if n == 0 {
+            break;
+        }
+        magic_len += n;
+    }
+
+    if magic_len == OFFLINE_STREAM_MAGIC.len() && &magic == OFFLINE_STREAM_MAGIC {
+        let mut outcome = process_offline_stream_v2(hash_reader, keyring, None)?;
+        let manifest_obj_count = check_detached_offline_manifest(
+            manifest_path,
+            &outcome.archive_sha256,
+            &mut outcome.errors,
+        )?;
+        return Ok(OfflineVerifyReportDto {
+            ok: outcome.errors.is_empty(),
+            export_id: outcome.meta.export_id,
+            backup_id: outcome.meta.backup_id,
+            format_version: outcome.meta.format_version,
+            key_version: outcome.key_version,
+            archive_sha256: outcome.archive_sha256,
+            db_replica_sha256: outcome.actual_db_sha256,
+            verified_blobs: outcome.verified_blobs,
+            object_count: if manifest_obj_count > 0 {
+                manifest_obj_count
+            } else if outcome.meta.object_count > 0 {
+                outcome.meta.object_count
+            } else {
+                outcome.verified_blobs + 1
+            },
+            key_material_embedded: false,
+            errors: outcome.errors,
+        });
+    }
+
+    // Legacy v1 JSON envelope fallback (100% backward compatibility)
+    drop(hash_reader);
     let archive_bytes = fs::read(archive_path)
         .map_err(|e| BackupError::NotFound(format!("offline archive unreadable: {e}")))?;
     let archive_sha256 = sha256_hex(&archive_bytes);
     let mut errors = Vec::new();
-    let mut manifest_obj_count = 0usize;
-
-    if let Some(mp) = manifest_path {
-        let m_bytes = fs::read(mp)
-            .map_err(|e| BackupError::NotFound(format!("offline manifest unreadable: {e}")))?;
-        let m_text = String::from_utf8_lossy(&m_bytes);
-        if m_text.contains("master_key") || m_text.contains("plaintext_dek") {
-            errors.push("forbidden key material detected in detached manifest".to_owned());
-        }
-        let m: OfflineExportManifestDto = serde_json::from_slice(&m_bytes)
-            .map_err(|e| BackupError::VerificationFailed(format!("invalid manifest JSON: {e}")))?;
-        if m.archive_sha256 != archive_sha256 {
-            errors.push(format!(
-                "archive_sha256 mismatch (manifest {}, actual {})",
-                m.archive_sha256, archive_sha256
-            ));
-        }
-        if m.key_material_embedded {
-            errors.push("manifest reports embedded key material".to_owned());
-        }
-        manifest_obj_count = m.object_count;
-    }
+    let manifest_obj_count =
+        check_detached_offline_manifest(manifest_path, &archive_sha256, &mut errors)?;
 
     let envelope: OfflineArchiveEnvelope = serde_json::from_slice(&archive_bytes).map_err(|e| {
         BackupError::VerificationFailed(format!("corrupt offline archive envelope: {e}"))
@@ -2271,6 +3069,144 @@ pub fn verify_offline_archive_standalone(
         },
         key_material_embedded: false,
         errors,
+    })
+}
+
+/// Standalone streaming offline archive importer (supports both v2 `NKOFFV02` with O(1) RAM
+/// and legacy v1 JSON archives). Extracts verified `db_replica.sqlite` and `blobs/` into `output_dir`.
+pub fn import_offline_archive_standalone(
+    archive_path: &Path,
+    manifest_path: Option<&Path>,
+    keyring: &MasterKeyRing,
+    output_dir: &Path,
+) -> Result<OfflineImportReportDto, BackupError> {
+    let file = File::open(archive_path)
+        .map_err(|e| BackupError::NotFound(format!("offline archive unreadable: {e}")))?;
+    let mut hash_reader = HashingReader::new(BufReader::with_capacity(STREAM_IO_BUF_BYTES, file));
+    let mut magic = [0u8; 8];
+    let mut magic_len = 0usize;
+    while magic_len < magic.len() {
+        let n = hash_reader.read(&mut magic[magic_len..])?;
+        if n == 0 {
+            break;
+        }
+        magic_len += n;
+    }
+
+    if magic_len == OFFLINE_STREAM_MAGIC.len() && &magic == OFFLINE_STREAM_MAGIC {
+        let mut outcome = process_offline_stream_v2(hash_reader, keyring, Some(output_dir))?;
+        let _ = check_detached_offline_manifest(
+            manifest_path,
+            &outcome.archive_sha256,
+            &mut outcome.errors,
+        )?;
+        if !outcome.errors.is_empty() {
+            let _ = fs::remove_dir_all(output_dir);
+            return Err(BackupError::VerificationFailed(outcome.errors.join("; ")));
+        }
+        return Ok(OfflineImportReportDto {
+            ok: true,
+            export_id: outcome.meta.export_id,
+            backup_id: outcome.meta.backup_id,
+            baseline_id: outcome.meta.baseline_id,
+            format_version: outcome.meta.format_version,
+            key_version: outcome.key_version,
+            archive_sha256: outcome.archive_sha256,
+            db_replica_sha256: outcome.actual_db_sha256,
+            db_replica_path: output_dir
+                .join("db_replica.sqlite")
+                .to_string_lossy()
+                .to_string(),
+            blobs_dir: output_dir.join("blobs").to_string_lossy().to_string(),
+            imported_blobs: outcome.verified_blobs,
+        });
+    }
+
+    // Legacy v1 JSON envelope fallback
+    drop(hash_reader);
+    let archive_bytes = fs::read(archive_path)
+        .map_err(|e| BackupError::NotFound(format!("offline archive unreadable: {e}")))?;
+    let archive_sha256 = sha256_hex(&archive_bytes);
+    let mut errors = Vec::new();
+    let _ = check_detached_offline_manifest(manifest_path, &archive_sha256, &mut errors)?;
+    let envelope: OfflineArchiveEnvelope = serde_json::from_slice(&archive_bytes).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt offline archive envelope: {e}"))
+    })?;
+    if envelope.format_version != OFFLINE_EXPORT_FORMAT_VERSION {
+        errors.push(format!(
+            "unsupported offline format_version '{}'",
+            envelope.format_version
+        ));
+    }
+    let master_key = keyring
+        .get(envelope.key_version)
+        .map_err(|e| BackupError::KeyError(e.to_string()))?;
+    let dek_aad = format!(
+        "nookrel:offline:dek:{}:v{}",
+        envelope.export_id, envelope.key_version
+    );
+    let dek_ct = decode_hex(&envelope.encrypted_dek_hex)?;
+    let dek_vec = aead_open_bytes(master_key, dek_aad.as_bytes(), &dek_ct)?;
+    let dek: [u8; 32] = dek_vec
+        .try_into()
+        .map_err(|_| BackupError::Crypto("invalid unwrapped offline DEK length".to_owned()))?;
+    let payload_aad = format!(
+        "nookrel:offline:payload:{}:{}",
+        envelope.export_id, envelope.backup_id
+    );
+    let ct = decode_base64(&envelope.ciphertext_b64)
+        .map_err(|e| BackupError::VerificationFailed(format!("invalid archive base64: {e}")))?;
+    let compressed = aead_open_bytes(&dek, payload_aad.as_bytes(), &ct)?;
+    let plain = zstd_decompress_bounded(&compressed, MAX_OFFLINE_DECOMPRESSED_BYTES)?;
+    let payload: OfflineBundlePayload = serde_json::from_slice(&plain).map_err(|e| {
+        BackupError::VerificationFailed(format!("corrupt decrypted offline payload: {e}"))
+    })?;
+
+    let db_bytes = decode_base64(&payload.db_replica_b64)
+        .map_err(|e| BackupError::VerificationFailed(format!("invalid db base64: {e}")))?;
+    let actual_db_sha = sha256_hex(&db_bytes);
+    if actual_db_sha != payload.db_replica_sha256 {
+        errors.push(format!(
+            "db_replica_sha256 mismatch (declared {}, computed {})",
+            payload.db_replica_sha256, actual_db_sha
+        ));
+    }
+    if !errors.is_empty() {
+        return Err(BackupError::VerificationFailed(errors.join("; ")));
+    }
+
+    fs::create_dir_all(output_dir.join("blobs"))?;
+    let db_dst = output_dir.join("db_replica.sqlite");
+    write_atomic_file(&db_dst, &db_bytes)?;
+    let mut imported_blobs = 0usize;
+    for b in &payload.blobs {
+        let bytes = decode_base64(&b.content_b64)
+            .map_err(|e| BackupError::VerificationFailed(format!("blob decode failed: {e}")))?;
+        if sha256_hex(&bytes) != b.sha256_hex {
+            let _ = fs::remove_dir_all(output_dir);
+            return Err(BackupError::VerificationFailed(format!(
+                "blob {} sha256 mismatch",
+                b.blake3_hex
+            )));
+        }
+        let safe_rel = validate_safe_rel_path(&b.rel_path)
+            .map_err(|e| BackupError::VerificationFailed(format!("unsafe blob path: {e}")))?;
+        write_atomic_file(&output_dir.join("blobs").join(safe_rel), &bytes)?;
+        imported_blobs += 1;
+    }
+
+    Ok(OfflineImportReportDto {
+        ok: true,
+        export_id: payload.export_id,
+        backup_id: payload.backup_id,
+        baseline_id: payload.baseline_id,
+        format_version: payload.format_version,
+        key_version: envelope.key_version,
+        archive_sha256,
+        db_replica_sha256: actual_db_sha,
+        db_replica_path: db_dst.to_string_lossy().to_string(),
+        blobs_dir: output_dir.join("blobs").to_string_lossy().to_string(),
+        imported_blobs,
     })
 }
 
@@ -3117,7 +4053,6 @@ fn verify_backup_chain_on_disk(
 
 struct ReconstructedPoint {
     manifest: BackupPointManifest,
-    chain_ids: Vec<String>,
     db_bytes: Vec<u8>,
     blobs: Vec<(BackupBlobEntry, Vec<u8>)>,
 }
@@ -3179,7 +4114,6 @@ fn reconstruct_point_from_disk(
 
     Ok(ReconstructedPoint {
         manifest: target,
-        chain_ids: report.chain_ids,
         db_bytes,
         blobs: blobs_out,
     })

@@ -98,10 +98,94 @@ struct IndexItemInput {
     updated_at_ms: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SearchSourceWatermark {
+    index_version: i64,
+    max_biz_id: i64,
+    table_markers: [(i64, i64, i64); 10],
+}
+
+fn read_search_source_watermark(
+    conn: &Connection,
+    index_version: i64,
+) -> Result<SearchSourceWatermark, rusqlite::Error> {
+    let max_biz_id: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM business_events",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let q_max = |sql: &str| -> Result<i64, rusqlite::Error> {
+        Ok(conn
+            .query_row(sql, [], |r| r.get::<_, Option<i64>>(0))
+            .optional()?
+            .flatten()
+            .unwrap_or(0))
+    };
+    let table_markers = [
+        (
+            q_max("SELECT MAX(id) FROM projects")?,
+            q_max("SELECT MAX(updated_at_ms) FROM projects")?,
+            q_max("SELECT MAX(COALESCE(deleted_at_ms, 0)) FROM projects")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM tasks")?,
+            q_max("SELECT updated_at_ms FROM tasks ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max("SELECT MAX(id) FROM tasks WHERE deleted_at_ms IS NOT NULL")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM doc_documents")?,
+            q_max("SELECT updated_at_ms FROM doc_documents ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max("SELECT MAX(id) FROM doc_deltas")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM doc_blocks")?,
+            q_max("SELECT COUNT(1) FROM doc_documents WHERE deleted_at_ms IS NULL")?,
+            0,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM tbl_tables")?,
+            q_max("SELECT MAX(updated_at_ms) FROM tbl_tables")?,
+            q_max("SELECT MAX(id) FROM tbl_fields")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM tbl_records")?,
+            q_max("SELECT updated_at_ms FROM tbl_records ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max(
+                "SELECT deleted_at_ms FROM tbl_records WHERE deleted_at_ms IS NOT NULL ORDER BY deleted_at_ms DESC LIMIT 1",
+            )?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM comments")?,
+            q_max("SELECT updated_at_ms FROM comments ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max("SELECT MAX(id) FROM comments WHERE deleted_at_ms IS NOT NULL")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM files")?,
+            q_max("SELECT updated_at_ms FROM files ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max("SELECT MAX(id) FROM file_versions")?,
+        ),
+        (
+            q_max("SELECT MAX(id) FROM wb_workbooks")?,
+            q_max("SELECT updated_at_ms FROM wb_workbooks ORDER BY updated_at_ms DESC LIMIT 1")?,
+            q_max("SELECT MAX(id) FROM wb_chunks")?,
+        ),
+        (q_max("SELECT MAX(rowid) FROM search_index_items")?, 0, 0),
+    ];
+    Ok(SearchSourceWatermark {
+        index_version,
+        max_biz_id,
+        table_markers,
+    })
+}
+
 #[derive(Clone)]
 pub struct SearchIndexService {
     pool: Arc<DbPool>,
     file_root_dir: PathBuf,
+    dirty_generation: Arc<std::sync::atomic::AtomicU64>,
+    synced_state: Arc<std::sync::Mutex<Option<(u64, SearchSourceWatermark)>>>,
 }
 
 impl SearchIndexService {
@@ -109,27 +193,36 @@ impl SearchIndexService {
         Self {
             pool,
             file_root_dir: state_dir.as_ref().join("files_private"),
+            dirty_generation: Arc::new(std::sync::atomic::AtomicU64::new(1)),
+            synced_state: Arc::new(std::sync::Mutex::new(None)),
         }
+    }
+
+    /// Flag the search index as dirty so the next `search()` or background sync runs an incremental update.
+    pub fn mark_dirty(&self) {
+        self.dirty_generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
 
     pub async fn is_root_admin(&self, user_uid: &str) -> Result<bool, SearchError> {
         let uid = user_uid.to_owned();
         self.pool
             .read(move |conn| {
-                let role: Option<String> = conn
+                let ok: Option<i64> = conn
                     .query_row(
-                        "SELECT tm.role
+                        "SELECT 1
                          FROM team_memberships tm
                          JOIN users u ON u.id = tm.user_id
-                         WHERE u.user_uid = ?1",
+                         WHERE u.user_uid = ?1
+                           AND u.status = 'active'
+                           AND u.account_kind = 'human'
+                           AND tm.role = 'root_admin'
+                         LIMIT 1",
                         params![uid],
                         |r| r.get(0),
                     )
                     .optional()?;
-                Ok(matches!(
-                    role.as_deref(),
-                    Some("root_admin") | Some("admin") | Some("owner")
-                ))
+                Ok(ok.is_some())
             })
             .await
             .map_err(SearchError::Db)
@@ -187,43 +280,64 @@ impl SearchIndexService {
     }
 
     /// Incrementally synchronize all 7 resource types into `search_index_items` (and FTS5 via triggers).
-    /// On large indexes (> 2,000 items with an established sync watermark), uses O(log N) read-only
-    /// change probes backed by `idx_*_updated` indexes and applies a true delta sync so 100k-object
-    /// searches never scan all source rows or acquire unnecessary write locks.
+    /// Skips acquiring the writer thread and skips disk file reads completely when no dirty generation
+    /// or indexed SQLite source watermark has changed since the previous sync.
     pub async fn sync_incremental(&self) -> Result<i64, SearchError> {
+        let obs_gen = self
+            .dirty_generation
+            .load(std::sync::atomic::Ordering::Acquire);
+        let prev_synced = self
+            .synced_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+
         let probe = self
             .pool
-            .read(|conn| -> Result<(i64, i64, bool, bool), DbError> {
-                let (index_version, last_sync_at_ms): (i64, i64) = conn.query_row(
-                    "SELECT index_version, last_sync_at_ms FROM search_index_meta WHERE id = 1",
-                    [],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )?;
-                let is_large = conn
-                    .query_row(
-                        "SELECT 1 FROM search_index_items LIMIT 1 OFFSET 2000",
+            .read(
+                move |conn| -> Result<(i64, i64, bool, bool, SearchSourceWatermark), DbError> {
+                    let (index_version, last_sync_at_ms): (i64, i64) = conn.query_row(
+                        "SELECT index_version, last_sync_at_ms FROM search_index_meta WHERE id = 1",
                         [],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .optional()?
-                    .is_some();
-                if is_large && last_sync_at_ms > 0 {
-                    let cutoff = last_sync_at_ms.saturating_sub(2_000);
-                    let dirty = has_changes_since(conn, cutoff)?;
-                    return Ok((index_version, last_sync_at_ms, true, dirty));
-                }
-                Ok((index_version, last_sync_at_ms, false, true))
-            })
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?;
+                    let wm = read_search_source_watermark(conn, index_version)?;
+                    if last_sync_at_ms > 0
+                        && let Some((prev_gen, ref prev_wm)) = prev_synced
+                        && prev_gen == obs_gen
+                        && prev_wm == &wm
+                    {
+                        return Ok((index_version, last_sync_at_ms, true, false, wm));
+                    }
+                    let is_large = conn
+                        .query_row(
+                            "SELECT 1 FROM search_index_items LIMIT 1 OFFSET 2000",
+                            [],
+                            |r| r.get::<_, i64>(0),
+                        )
+                        .optional()?
+                        .is_some();
+                    if is_large && last_sync_at_ms > 0 {
+                        let cutoff = last_sync_at_ms.saturating_sub(2_000);
+                        let dirty = has_changes_since(conn, cutoff)?;
+                        return Ok((index_version, last_sync_at_ms, true, dirty, wm));
+                    }
+                    Ok((index_version, last_sync_at_ms, false, true, wm))
+                },
+            )
             .await
             .map_err(SearchError::Db)?;
 
-        let (_index_version, last_sync_at_ms, use_delta, dirty) = probe;
-        if use_delta && !dirty {
+        let (_index_version, last_sync_at_ms, use_delta, dirty, probe_wm) = probe;
+        if !dirty {
+            *self.synced_state.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((obs_gen, probe_wm));
             return Ok(0);
         }
 
         let file_root = self.file_root_dir.clone();
-        self.pool
+        let (count, post_wm) = self
+            .pool
             .write(move |conn| {
                 let now = now_ms();
                 let (index_version, cur_last_sync): (i64, i64) = conn.query_row(
@@ -242,14 +356,24 @@ impl SearchIndexService {
                     "UPDATE search_index_meta SET last_sync_at_ms = ?1 WHERE id = 1",
                     params![now],
                 )?;
-                Ok(count)
+                let wm = read_search_source_watermark(conn, index_version)?;
+                Ok((count, wm))
             })
             .await
-            .map_err(SearchError::Db)
+            .map_err(SearchError::Db)?;
+
+        let cur_gen = self
+            .dirty_generation
+            .load(std::sync::atomic::Ordering::Acquire);
+        if cur_gen == obs_gen {
+            *self.synced_state.lock().unwrap_or_else(|e| e.into_inner()) = Some((obs_gen, post_wm));
+        }
+        Ok(count)
     }
 
     /// Full FTS5 index rebuild: bumps `index_version`, wipes `search_index_items`, and rebuilds all items.
     pub async fn rebuild_all(&self) -> Result<SearchRebuildResult, SearchError> {
+        self.mark_dirty();
         let file_root = self.file_root_dir.clone();
         self.pool
             .write(move |conn| {

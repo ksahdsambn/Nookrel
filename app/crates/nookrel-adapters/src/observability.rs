@@ -427,6 +427,10 @@ struct OpsTelemetryState {
     custom_alerts: Vec<RuntimeAlertDto>,
     log_seq: u64,
     log_ring: VecDeque<SanitizedLogItemDto>,
+    cached_audit_max_id: i64,
+    cached_audit_bytes: u64,
+    cached_fts_marker: Option<(i64, i64)>,
+    cached_fts_bytes: u64,
 }
 
 #[derive(Clone)]
@@ -449,6 +453,16 @@ impl OpsStatusService {
     ) -> Self {
         let state = state_dir.as_ref().to_path_buf();
         let default_backup_dir = backup_dir_opt.unwrap_or_else(|| state.join("backups"));
+        let telemetry = Arc::new(RwLock::new(OpsTelemetryState::default()));
+        let telem_for_pool = Arc::clone(&telemetry);
+        pool.set_busy_wait_observer(move |wait_ms| {
+            if let Ok(mut guard) = telem_for_pool.write() {
+                guard.sqlite_busy_wait_count = guard.sqlite_busy_wait_count.saturating_add(1);
+                if wait_ms > guard.sqlite_max_wait_ms {
+                    guard.sqlite_max_wait_ms = wait_ms;
+                }
+            }
+        });
         Self {
             pool,
             file_store,
@@ -456,7 +470,7 @@ impl OpsStatusService {
             default_backup_dir,
             governor: None,
             storage_quota_bytes: None,
-            telemetry: Arc::new(RwLock::new(OpsTelemetryState::default())),
+            telemetry,
         }
     }
 
@@ -691,7 +705,9 @@ impl OpsStatusService {
             model_tokens: i64,
             last_model_failure_ms: Option<i64>,
             fts_bytes_est: u64,
+            new_fts_marker: (i64, i64),
             audit_bytes_est: u64,
+            new_audit_max_id: i64,
             latest_backup_id: Option<String>,
             latest_backup_at_ms: Option<i64>,
             failed_backups_count: i64,
@@ -699,9 +715,22 @@ impl OpsStatusService {
             offline_dir_cfg: String,
         }
 
+        let (prev_audit_max_id, prev_audit_bytes, prev_fts_marker, prev_fts_bytes) = self
+            .telemetry
+            .read()
+            .map(|g| {
+                (
+                    g.cached_audit_max_id,
+                    g.cached_audit_bytes,
+                    g.cached_fts_marker,
+                    g.cached_fts_bytes,
+                )
+            })
+            .unwrap_or((0, 0, None, 0));
+
         let db_snap = self
             .pool
-            .read(|conn| {
+            .read(move |conn| {
                 let pending_jobs: i64 = conn
                     .query_row(
                         "SELECT COUNT(*) FROM job_queue WHERE status IN ('pending', 'waiting')",
@@ -718,7 +747,7 @@ impl OpsStatusService {
                     .unwrap_or(0);
                 let dead_letter_jobs: i64 = conn
                     .query_row(
-                        "SELECT COUNT(*) FROM job_queue WHERE status = 'failed'",
+                        "SELECT COUNT(*) FROM job_queue WHERE status IN ('dead_letter', 'failed')",
                         [],
                         |r| r.get(0),
                     )
@@ -756,22 +785,103 @@ impl OpsStatusService {
                     )
                     .unwrap_or(None);
 
-                let fts_bytes_est: u64 = conn
+                let fts_last_sync: i64 = conn
                     .query_row(
+                        "SELECT COALESCE(last_sync_at_ms, 0) FROM search_index_meta WHERE id = 1",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let fts_max_rowid: i64 = conn
+                    .query_row(
+                        "SELECT COALESCE(MAX(rowid), 0) FROM search_index_items",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let cur_fts_marker = (fts_last_sync, fts_max_rowid);
+                let fts_bytes_est: u64 = if fts_max_rowid == 0 {
+                    0
+                } else if prev_fts_marker == Some(cur_fts_marker) {
+                    prev_fts_bytes
+                } else if fts_max_rowid <= 4096 {
+                    conn.query_row(
                         "SELECT COALESCE(SUM(LENGTH(title_tokens) + LENGTH(body_tokens)), 0) FROM search_index_items",
                         [],
                         |r| r.get::<_, i64>(0),
                     )
                     .unwrap_or(0)
-                    .max(0) as u64;
-                let audit_bytes_est: u64 = conn
-                    .query_row(
-                        "SELECT COALESCE(SUM(LENGTH(request_id) + LENGTH(actor_id) + LENGTH(action) + LENGTH(detail) + 64), 0) FROM audit_logs",
-                        [],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .unwrap_or(0)
-                    .max(0) as u64;
+                    .max(0) as u64
+                } else {
+                    let total_cnt: i64 = conn
+                        .query_row("SELECT COUNT(1) FROM search_index_items", [], |r| r.get(0))
+                        .unwrap_or(0)
+                        .max(0);
+                    let (sample_cnt, sample_bytes): (i64, i64) = conn
+                        .query_row(
+                            "SELECT COUNT(1), COALESCE(SUM(b), 0) FROM (
+                                SELECT LENGTH(title_tokens) + LENGTH(body_tokens) AS b
+                                FROM search_index_items
+                                ORDER BY rowid DESC LIMIT 256
+                             )",
+                            [],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .unwrap_or((0, 0));
+                    if sample_cnt > 0 {
+                        ((sample_bytes.max(0) as u128 * total_cnt as u128) / sample_cnt as u128)
+                            as u64
+                    } else {
+                        0
+                    }
+                };
+
+                let cur_audit_max_id: i64 = conn
+                    .query_row("SELECT COALESCE(MAX(id), 0) FROM audit_logs", [], |r| {
+                        r.get(0)
+                    })
+                    .unwrap_or(0);
+                let audit_bytes_est: u64 = if cur_audit_max_id <= 0 {
+                    0
+                } else if cur_audit_max_id == prev_audit_max_id {
+                    prev_audit_bytes
+                } else if cur_audit_max_id > prev_audit_max_id
+                    && (cur_audit_max_id - prev_audit_max_id) <= 4096
+                {
+                    let delta: i64 = conn
+                        .query_row(
+                            "SELECT COALESCE(SUM(LENGTH(request_id) + LENGTH(actor_id) + LENGTH(action) + LENGTH(detail) + 64), 0)
+                             FROM audit_logs
+                             WHERE id > ?1",
+                            [prev_audit_max_id],
+                            |r| r.get(0),
+                        )
+                        .unwrap_or(0)
+                        .max(0);
+                    prev_audit_bytes.saturating_add(delta as u64)
+                } else {
+                    let total_cnt: i64 = conn
+                        .query_row("SELECT COUNT(1) FROM audit_logs", [], |r| r.get(0))
+                        .unwrap_or(0)
+                        .max(0);
+                    let (sample_cnt, sample_bytes): (i64, i64) = conn
+                        .query_row(
+                            "SELECT COUNT(1), COALESCE(SUM(b), 0) FROM (
+                                SELECT LENGTH(request_id) + LENGTH(actor_id) + LENGTH(action) + LENGTH(detail) + 64 AS b
+                                FROM audit_logs
+                                ORDER BY id DESC LIMIT 256
+                             )",
+                            [],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .unwrap_or((0, 0));
+                    if sample_cnt > 0 {
+                        ((sample_bytes.max(0) as u128 * total_cnt as u128) / sample_cnt as u128)
+                            as u64
+                    } else {
+                        0
+                    }
+                };
 
                 let latest_bak: Option<(String, Option<i64>)> = conn
                     .query_row(
@@ -809,7 +919,9 @@ impl OpsStatusService {
                     model_tokens,
                     last_model_failure_ms,
                     fts_bytes_est,
+                    new_fts_marker: cur_fts_marker,
                     audit_bytes_est,
+                    new_audit_max_id: cur_audit_max_id,
                     latest_backup_id: latest_bak.as_ref().map(|(id, _)| id.clone()),
                     latest_backup_at_ms: latest_bak.and_then(|(_, ts)| ts),
                     failed_backups_count,
@@ -819,84 +931,129 @@ impl OpsStatusService {
             })
             .await?;
 
-        // Compute filesystem sizes (7-part PRD §13.4#13 storage breakdown)
-        let db_path = self.pool.path();
-        let main_db_bytes = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
-        let wal_path = PathBuf::from(format!("{}-wal", db_path.display()));
-        let shm_path = PathBuf::from(format!("{}-shm", db_path.display()));
-        let wal_size_bytes = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
-        let shm_size_bytes = fs::metadata(&shm_path).map(|m| m.len()).unwrap_or(0);
-        let logs_dir_bytes = dir_size_bytes(&self.state_dir.join("logs"));
-        let wal_logs_bytes = wal_size_bytes
-            .saturating_add(shm_size_bytes)
-            .saturating_add(logs_dir_bytes);
-        let pres_bytes = dir_size_bytes(&self.state_dir.join(".nookrel_preservation"));
-        let audit_bytes = db_snap.audit_bytes_est.saturating_add(pres_bytes);
-        let attachments_bytes = dir_size_bytes(&self.file_store.blobs_dir())
-            .saturating_add(dir_size_bytes(&self.file_store.manifests_dir()))
-            .saturating_add(dir_size_bytes(&self.file_store.derived_dir()));
-        let staging_bytes = dir_size_bytes(&self.file_store.staging_dir());
-        let eff_bak_dir = if db_snap.backup_dir_cfg.trim().is_empty() {
-            self.default_backup_dir.clone()
-        } else {
-            PathBuf::from(db_snap.backup_dir_cfg.trim())
-        };
-        let eff_off_dir = if db_snap.offline_dir_cfg.trim().is_empty() {
-            self.state_dir.join("offline_exports")
-        } else {
-            PathBuf::from(db_snap.offline_dir_cfg.trim())
-        };
-        let backups_bytes =
-            dir_size_bytes(&eff_bak_dir).saturating_add(dir_size_bytes(&eff_off_dir));
-        let fts_index_bytes = db_snap.fts_bytes_est;
+        if let Ok(mut guard) = self.telemetry.write() {
+            guard.cached_audit_max_id = db_snap.new_audit_max_id;
+            guard.cached_audit_bytes = db_snap.audit_bytes_est;
+            guard.cached_fts_marker = Some(db_snap.new_fts_marker);
+            guard.cached_fts_bytes = db_snap.fts_bytes_est;
+        }
 
-        let total_used_bytes = main_db_bytes
-            .saturating_add(wal_logs_bytes)
-            .saturating_add(fts_index_bytes)
-            .saturating_add(audit_bytes)
-            .saturating_add(attachments_bytes)
-            .saturating_add(staging_bytes)
-            .saturating_add(backups_bytes);
+        // Compute filesystem sizes on blocking pool so async runtime threads never stall on `read_dir` walks
+        let svc_fs = self.clone();
+        let (
+            main_db_bytes,
+            wal_size_bytes,
+            wal_logs_bytes,
+            fts_index_bytes,
+            audit_bytes,
+            attachments_bytes,
+            staging_bytes,
+            backups_bytes,
+            total_used_bytes,
+            effective_capacity_bytes,
+            real_usage_pct,
+            reserve_bytes,
+            gov_storage_health,
+        ) = tokio::task::spawn_blocking(move || {
+            let db_path = svc_fs.pool.path();
+            let main_db_bytes = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+            let wal_path = PathBuf::from(format!("{}-wal", db_path.display()));
+            let shm_path = PathBuf::from(format!("{}-shm", db_path.display()));
+            let wal_size_bytes = fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+            let shm_size_bytes = fs::metadata(&shm_path).map(|m| m.len()).unwrap_or(0);
+            let logs_dir_bytes = dir_size_bytes(&svc_fs.state_dir.join("logs"));
+            let wal_logs_bytes = wal_size_bytes
+                .saturating_add(shm_size_bytes)
+                .saturating_add(logs_dir_bytes);
+            let pres_bytes = dir_size_bytes(&svc_fs.state_dir.join(".nookrel_preservation"));
+            let audit_bytes = db_snap.audit_bytes_est.saturating_add(pres_bytes);
+            let attachments_bytes = dir_size_bytes(&svc_fs.file_store.blobs_dir())
+                .saturating_add(dir_size_bytes(&svc_fs.file_store.manifests_dir()))
+                .saturating_add(dir_size_bytes(&svc_fs.file_store.derived_dir()));
+            let staging_bytes = dir_size_bytes(&svc_fs.file_store.staging_dir());
+            let eff_bak_dir = if db_snap.backup_dir_cfg.trim().is_empty() {
+                svc_fs.default_backup_dir.clone()
+            } else {
+                PathBuf::from(db_snap.backup_dir_cfg.trim())
+            };
+            let eff_off_dir = if db_snap.offline_dir_cfg.trim().is_empty() {
+                svc_fs.state_dir.join("offline_exports")
+            } else {
+                PathBuf::from(db_snap.offline_dir_cfg.trim())
+            };
+            let backups_bytes =
+                dir_size_bytes(&eff_bak_dir).saturating_add(dir_size_bytes(&eff_off_dir));
+            let fts_index_bytes = db_snap.fts_bytes_est;
 
-        let explicit_quota = self
-            .storage_quota_bytes
-            .or_else(|| self.governor.as_ref().and_then(|g| g.storage_quota_bytes()));
-        let (effective_capacity_bytes, real_usage_pct, reserve_bytes) =
-            if let Some(quota) = explicit_quota {
-                let cap = quota.max(1);
-                let data_root = db_path.parent().unwrap_or(&self.state_dir);
-                let disk_used =
-                    measure_volume_used_bytes(data_root, &self.state_dir, Some(&eff_bak_dir));
-                let pct = ((disk_used as f64 / cap as f64) * 100.0).clamp(0.0, 100.0);
-                let res = self
+            let total_used_bytes = main_db_bytes
+                .saturating_add(wal_logs_bytes)
+                .saturating_add(fts_index_bytes)
+                .saturating_add(audit_bytes)
+                .saturating_add(attachments_bytes)
+                .saturating_add(staging_bytes)
+                .saturating_add(backups_bytes);
+
+            let explicit_quota = svc_fs.storage_quota_bytes.or_else(|| {
+                svc_fs
                     .governor
                     .as_ref()
-                    .map(|g| g.storage_reserve_bytes())
-                    .unwrap_or_else(|| (cap / 20).clamp(64 * 1024, 128 * 1024 * 1024));
-                (cap, pct, res)
-            } else {
-                let (fs_total_opt, fs_avail_opt) = query_fs_total_and_avail(&self.state_dir);
-                let cap = fs_total_opt
-                    .unwrap_or_else(|| {
-                        fs_avail_opt
-                            .map(|a| a.saturating_add(total_used_bytes))
-                            .unwrap_or(FALLBACK_CAPACITY_BYTES)
-                    })
-                    .max(total_used_bytes.max(1));
-                let pct = if let (Some(tot), Some(avail)) = (fs_total_opt, fs_avail_opt)
-                    && tot > 0
-                {
-                    ((tot.saturating_sub(avail)) as f64 / tot as f64) * 100.0
+                    .and_then(|g| g.storage_quota_bytes())
+            });
+            let (effective_capacity_bytes, real_usage_pct, reserve_bytes) =
+                if let Some(quota) = explicit_quota {
+                    let cap = quota.max(1);
+                    let data_root = db_path.parent().unwrap_or(&svc_fs.state_dir);
+                    let disk_used =
+                        measure_volume_used_bytes(data_root, &svc_fs.state_dir, Some(&eff_bak_dir));
+                    let pct = ((disk_used as f64 / cap as f64) * 100.0).clamp(0.0, 100.0);
+                    let res = svc_fs
+                        .governor
+                        .as_ref()
+                        .map(|g| g.storage_reserve_bytes())
+                        .unwrap_or_else(|| (cap / 20).clamp(64 * 1024, 128 * 1024 * 1024));
+                    (cap, pct, res)
                 } else {
-                    (total_used_bytes as f64 / cap as f64) * 100.0
+                    let (fs_total_opt, fs_avail_opt) = query_fs_total_and_avail(&svc_fs.state_dir);
+                    let cap = fs_total_opt
+                        .unwrap_or_else(|| {
+                            fs_avail_opt
+                                .map(|a| a.saturating_add(total_used_bytes))
+                                .unwrap_or(FALLBACK_CAPACITY_BYTES)
+                        })
+                        .max(total_used_bytes.max(1));
+                    let pct = if let (Some(tot), Some(avail)) = (fs_total_opt, fs_avail_opt)
+                        && tot > 0
+                    {
+                        ((tot.saturating_sub(avail)) as f64 / tot as f64) * 100.0
+                    } else {
+                        (total_used_bytes as f64 / cap as f64) * 100.0
+                    };
+                    (cap, pct, cap / 10)
                 };
-                (cap, pct, cap / 10)
-            };
 
-        let gov_storage_health = self
-            .governor
-            .as_ref()
-            .map(|g| g.refresh_live_storage_usage(true));
+            let gov_storage_health = svc_fs
+                .governor
+                .as_ref()
+                .map(|g| g.refresh_live_storage_usage(true));
+
+            (
+                main_db_bytes,
+                wal_size_bytes,
+                wal_logs_bytes,
+                fts_index_bytes,
+                audit_bytes,
+                attachments_bytes,
+                staging_bytes,
+                backups_bytes,
+                total_used_bytes,
+                effective_capacity_bytes,
+                real_usage_pct,
+                reserve_bytes,
+                gov_storage_health,
+            )
+        })
+        .await
+        .map_err(|e| OpsStatusError::Db(format!("runtime status fs worker join failed: {e}")))?;
         let gov_mem_status = self.governor.as_ref().map(|g| g.memory_pressure_status());
         let gov_alerts = self
             .governor

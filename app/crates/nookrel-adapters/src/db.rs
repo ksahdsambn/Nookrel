@@ -2,7 +2,7 @@
 //! PRD 13.4 PRAGMAs, versioned migrations, FTS5, batching, checkpoints, and online backup (T009).
 
 use rusqlite::backup::Backup;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -3493,6 +3493,102 @@ pub fn schema_signature(conn: &Connection) -> Result<Vec<(String, String, String
 }
 
 type DbTask = Box<dyn FnOnce(&mut Connection) + Send + 'static>;
+type BusyWaitObserver = Arc<dyn Fn(u64) + Send + Sync + 'static>;
+
+fn tuned_pool_cache_size_kb() -> i64 {
+    std::env::var("NOOKREL_SQLITE_CACHE_KB")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<i64>().ok())
+        .map(|kb| -(kb.unsigned_abs().clamp(2048, 32768) as i64))
+        .unwrap_or(-4096)
+}
+
+fn maybe_create_pre_migration_backup(
+    conn: &Connection,
+    db_path: &Path,
+    migrations: &[Migration],
+) -> Result<Option<PathBuf>, DbError> {
+    let has_table: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if has_table.is_none() {
+        return Ok(None);
+    }
+    let (applied_count, cur_max_ver): (i64, i64) = conn.query_row(
+        "SELECT COUNT(1), COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if applied_count <= 0 {
+        return Ok(None);
+    }
+    let mut has_pending = false;
+    let mut target_ver = cur_max_ver as u32;
+    for m in migrations {
+        target_ver = target_ver.max(m.version);
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(1) FROM schema_migrations WHERE version = ?1",
+            [m.version],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            has_pending = true;
+        }
+    }
+    if !has_pending {
+        return Ok(None);
+    }
+
+    let file_stem = db_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("nookrel.db");
+    let snap_dir = db_path
+        .parent()
+        .map(|p| p.join(".pre_migration_snapshots"))
+        .unwrap_or_else(|| std::env::temp_dir().join("nookrel-pre-migrate"));
+    let _ = std::fs::create_dir_all(&snap_dir);
+    let ts_sec = OffsetDateTime::now_utc().unix_timestamp();
+    let snap_path = snap_dir.join(format!(
+        "{file_stem}.pre-v{cur_max_ver}-to-v{target_ver}-{ts_sec}.bak"
+    ));
+
+    let mut dst = Connection::open(&snap_path)?;
+    {
+        let backup = Backup::new(conn, &mut dst)?;
+        backup.run_to_completion(256, Duration::ZERO, None)?;
+    }
+    drop(dst);
+
+    // Keep at most the 2 newest pre-migration snapshots so repeated upgrades stay bounded.
+    if let Ok(entries) = std::fs::read_dir(&snap_dir) {
+        let mut snaps: Vec<(std::time::SystemTime, PathBuf)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let m = e.metadata().ok()?;
+                if m.is_file() {
+                    Some((m.modified().unwrap_or(std::time::UNIX_EPOCH), p))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if snaps.len() > 2 {
+            snaps.sort_by_key(|(t, _)| *t);
+            let remove_n = snaps.len() - 2;
+            for (_, old_p) in snaps.into_iter().take(remove_n) {
+                let _ = std::fs::remove_file(old_p);
+            }
+        }
+    }
+
+    Ok(Some(snap_path))
+}
 
 /// Dedicated single-writer thread + bounded reader pool (PRD 13.3 & 13.4).
 pub struct DbPool {
@@ -3500,6 +3596,8 @@ pub struct DbPool {
     writer_tx: Option<mpsc::Sender<DbTask>>,
     reader_txs: Vec<mpsc::Sender<DbTask>>,
     next_reader: AtomicUsize,
+    writer_active: Arc<std::sync::atomic::AtomicBool>,
+    busy_wait_observer: Arc<std::sync::RwLock<Option<BusyWaitObserver>>>,
     handles: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -3532,7 +3630,7 @@ impl DbPool {
             return Err(DbError::InvalidConfig("queue_bound must be > 0".to_owned()));
         }
 
-        // Open and migrate synchronously before declaring pool ready.
+        // Open, take automatic pre-migration snapshot if upgrading an existing DB, and migrate synchronously.
         let mut writer_conn = Connection::open_with_flags(
             db_path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -3540,17 +3638,26 @@ impl DbPool {
                 | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         configure_connection(&writer_conn, false)?;
+        let pool_cache_kb = tuned_pool_cache_size_kb();
+        writer_conn.pragma_update(None, "cache_size", pool_cache_kb)?;
+        let _ = maybe_create_pre_migration_backup(&writer_conn, db_path, MIGRATIONS)?;
         run_migrations(&mut writer_conn, MIGRATIONS, None)?;
 
         let (writer_tx, mut writer_rx) = mpsc::channel::<DbTask>(queue_bound);
         let mut reader_txs = Vec::with_capacity(read_threads);
         let mut handles = Vec::with_capacity(1 + read_threads);
+        let writer_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let busy_wait_observer: Arc<std::sync::RwLock<Option<BusyWaitObserver>>> =
+            Arc::new(std::sync::RwLock::new(None));
 
+        let writer_active_w = Arc::clone(&writer_active);
         let w_handle = thread::Builder::new()
             .name("nookrel-db-writer".to_owned())
             .spawn(move || {
                 while let Some(task) = writer_rx.blocking_recv() {
+                    writer_active_w.store(true, Ordering::Release);
                     task(&mut writer_conn);
+                    writer_active_w.store(false, Ordering::Release);
                 }
             })
             .map_err(|e| DbError::InvalidConfig(format!("spawn writer thread failed: {e}")))?;
@@ -3562,6 +3669,7 @@ impl DbPool {
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )?;
             configure_connection(&r_conn, true)?;
+            r_conn.pragma_update(None, "cache_size", pool_cache_kb)?;
             let (r_tx, mut r_rx) = mpsc::channel::<DbTask>(queue_bound);
             let r_handle = thread::Builder::new()
                 .name(format!("nookrel-db-reader-{idx}"))
@@ -3580,8 +3688,17 @@ impl DbPool {
             writer_tx: Some(writer_tx),
             reader_txs,
             next_reader: AtomicUsize::new(0),
+            writer_active,
+            busy_wait_observer,
             handles: Mutex::new(handles),
         }))
+    }
+
+    /// Attach a lock/contention wait observer (e.g. `OpsStatusService::record_sqlite_busy_wait`).
+    pub fn set_busy_wait_observer(&self, observer: impl Fn(u64) + Send + Sync + 'static) {
+        if let Ok(mut guard) = self.busy_wait_observer.write() {
+            *guard = Some(Arc::new(observer));
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -3601,8 +3718,29 @@ impl DbPool {
         F: FnOnce(&mut Connection) -> Result<T, DbError> + Send + 'static,
     {
         let (tx, rx) = oneshot::channel();
+        let was_contended = self.writer_active.load(Ordering::Acquire);
+        let enqueued_at = std::time::Instant::now();
+        let obs_lock = Arc::clone(&self.busy_wait_observer);
         let job: DbTask = Box::new(move |conn| {
-            let _ = tx.send(f(conn));
+            let wait_ms = enqueued_at.elapsed().as_millis() as u64;
+            if ((was_contended && wait_ms >= 1) || wait_ms >= 5)
+                && let Ok(guard) = obs_lock.read()
+                && let Some(ref cb) = *guard
+            {
+                cb(wait_ms);
+            }
+            let res = f(conn);
+            if let Err(DbError::Sqlite(ref sqle)) = res
+                && matches!(
+                    sqle.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+                )
+                && let Ok(guard) = obs_lock.read()
+                && let Some(ref cb) = *guard
+            {
+                cb(enqueued_at.elapsed().as_millis().max(1) as u64);
+            }
+            let _ = tx.send(res);
         });
         let sender = self.writer_tx.as_ref().ok_or(DbError::WorkerClosed)?;
         sender.send(job).await.map_err(|_| DbError::WorkerClosed)?;

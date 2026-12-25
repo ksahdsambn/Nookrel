@@ -4,10 +4,12 @@
 //! All endpoints require an active human `root_admin` session. Mutating endpoints
 //! enforce CSRF verification and return private no-store headers.
 
-use crate::auth_api::{api_err, now_ms, request_id, require_active_session, require_services};
-use crate::{WebState, with_private_headers};
+use crate::auth_api::{
+    AppServices, api_err, now_ms, request_id, require_active_session, require_services,
+};
+use crate::{PeerAddr, WebState, with_private_headers};
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -17,13 +19,16 @@ use nookrel_adapters::backup_service::{BackupError, BackupFaultInjection};
 use nookrel_adapters::object_gc::ObjectGcError;
 use nookrel_adapters::observability::redact_secrets;
 use nookrel_adapters::restore_service::RestoreError;
+use nookrel_adapters::session::{ActiveSession, require_recent_reauth};
 use nookrel_adapters::volume_migration::VolumeMigrationError;
 use nookrel_contracts::backup::{
     BackupKind, ConfirmOutboundRequest, MigrationPrepareRequest, ObjectGcRequest,
-    OfflineExportRequest, OfflineVerifyRequest, OwnerRecoverRequest, PruneBackupsRequest,
-    RestoreExecuteRequest, UpdateBackupConfigRequest, VerifyRestoredAccountRequest,
+    OfflineExportRequest, OfflineImportRequest, OfflineVerifyRequest, OwnerRecoverRequest,
+    PruneBackupsRequest, RestoreExecuteRequest, UpdateBackupConfigRequest,
+    VerifyRestoredAccountRequest,
 };
 use serde::Deserialize;
+use std::net::{IpAddr, SocketAddr};
 
 pub fn backup_routes() -> Router<WebState> {
     Router::new()
@@ -37,6 +42,10 @@ pub fn backup_routes() -> Router<WebState> {
         .route(
             "/api/v1/admin/backups/offline-verify",
             post(verify_offline_export),
+        )
+        .route(
+            "/api/v1/admin/backups/offline-import",
+            post(import_offline_export),
         )
         .route(
             "/api/v1/admin/backups/{backup_id}/verify",
@@ -166,6 +175,69 @@ fn map_backup_err(err: BackupError, rid: String) -> Response {
     }
 }
 
+fn ensure_recent_reauth(
+    active: &ActiveSession,
+    svc: &AppServices,
+    rid: &str,
+) -> Result<(), Response> {
+    require_recent_reauth(active, now_ms(), svc.reauth_max_age_ms).map_err(|e| {
+        api_err(
+            StatusCode::FORBIDDEN,
+            "REAUTH_REQUIRED",
+            "auth.error.reauth_required",
+            e.to_string(),
+            rid.to_owned(),
+        )
+    })
+}
+
+fn resolve_effective_ts(
+    client_now_ms: Option<i64>,
+    allow_test_hooks: bool,
+    rid: &str,
+) -> Result<i64, Response> {
+    if let Some(ts) = client_now_ms {
+        if !allow_test_hooks {
+            return Err(api_err(
+                StatusCode::FORBIDDEN,
+                "TEST_HOOK_DISABLED",
+                "auth.error.forbidden",
+                "client-supplied now_ms override is disabled in production",
+                rid.to_owned(),
+            ));
+        }
+        Ok(ts)
+    } else {
+        Ok(now_ms())
+    }
+}
+
+fn resolve_client_ip(
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    trusted_proxies: &[IpAddr],
+) -> String {
+    let peer = extensions
+        .get::<ConnectInfo<PeerAddr>>()
+        .map(|ConnectInfo(PeerAddr(addr))| addr.ip())
+        .or_else(|| {
+            extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|ConnectInfo(addr)| addr.ip())
+        });
+    if let Some(p_ip) = peer {
+        if trusted_proxies.contains(&p_ip)
+            && let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
+            && let Some(first) = xff.split(',').next()
+            && let Ok(parsed) = first.trim().parse::<IpAddr>()
+        {
+            return parsed.to_string();
+        }
+        return p_ip.to_string();
+    }
+    "127.0.0.1".to_owned()
+}
+
 fn parse_optional_json<T: Default + serde::de::DeserializeOwned>(
     bytes: &Bytes,
     rid: &str,
@@ -281,6 +353,9 @@ async fn update_backup_config(
             Ok(a) => a,
             Err(r) => return r,
         };
+    if let Err(r) = ensure_recent_reauth(&active, &svc, &rid) {
+        return r;
+    }
     let req: UpdateBackupConfigRequest = match parse_optional_json(&body, &rid) {
         Ok(v) => v,
         Err(r) => return r,
@@ -333,29 +408,37 @@ async fn run_backup(
         },
     };
 
-    let fault = if state.allow_test_fault_injection {
-        match req
-            .fault_injection
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            None => BackupFaultInjection::None,
-            Some("drop_first_blob") => BackupFaultInjection::DropFirstBlob,
-            Some("corrupt_first_block") => BackupFaultInjection::CorruptFirstBlock,
-            Some("fail_replication") => BackupFaultInjection::FailReplication,
-            Some(other) => {
-                return map_backup_err(
-                    BackupError::InvalidInput(format!("unsupported fault_injection '{other}'")),
-                    rid,
-                );
-            }
+    let fault = match req
+        .fault_injection
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        None => BackupFaultInjection::None,
+        Some(_) if !state.allow_test_fault_injection => {
+            return api_err(
+                StatusCode::FORBIDDEN,
+                "TEST_HOOK_DISABLED",
+                "auth.error.forbidden",
+                "fault_injection is disabled in production",
+                rid,
+            );
         }
-    } else {
-        BackupFaultInjection::None
+        Some("drop_first_blob") => BackupFaultInjection::DropFirstBlob,
+        Some("corrupt_first_block") => BackupFaultInjection::CorruptFirstBlock,
+        Some("fail_replication") => BackupFaultInjection::FailReplication,
+        Some(other) => {
+            return map_backup_err(
+                BackupError::InvalidInput(format!("unsupported fault_injection '{other}'")),
+                rid,
+            );
+        }
     };
 
-    let ts = req.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
     let res = if fault == BackupFaultInjection::None {
         svc.backups
             .run_backup(
@@ -436,11 +519,17 @@ async fn export_offline_archive(
             Ok(a) => a,
             Err(r) => return r,
         };
+    if let Err(r) = ensure_recent_reauth(&active, &svc, &rid) {
+        return r;
+    }
     let req: OfflineExportRequest = match parse_optional_json(&body, &rid) {
         Ok(v) => v,
         Err(r) => return r,
     };
-    let ts = req.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
     match svc
         .backups
         .export_offline_archive(
@@ -476,6 +565,9 @@ async fn verify_offline_export(
             Ok(a) => a,
             Err(r) => return r,
         };
+    if let Err(r) = ensure_recent_reauth(&active, &svc, &rid) {
+        return r;
+    }
     let req: OfflineVerifyRequest = match parse_optional_json(&body, &rid) {
         Ok(v) => v,
         Err(r) => return r,
@@ -488,6 +580,54 @@ async fn verify_offline_export(
             req.archive_path.as_deref(),
             req.manifest_path.as_deref(),
             &rid,
+        )
+        .await
+    {
+        Ok(report) => with_private_headers((StatusCode::OK, Json(report)).into_response()),
+        Err(e) => map_backup_err(e, rid),
+    }
+}
+
+async fn import_offline_export(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (active, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(a) => a,
+            Err(r) => return r,
+        };
+    if let Err(r) = ensure_recent_reauth(&active, &svc, &rid) {
+        return r;
+    }
+    let req: OfflineImportRequest = match parse_optional_json(&body, &rid) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
+    match svc
+        .backups
+        .import_offline_archive(
+            &active.user_uid,
+            req.export_id.as_deref(),
+            req.archive_path.as_deref(),
+            req.manifest_path.as_deref(),
+            req.output_dir.as_deref(),
+            &rid,
+            ts,
         )
         .await
     {
@@ -519,7 +659,10 @@ async fn prune_backups(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let ts = req.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
     match svc
         .backups
         .prune_expired_backups(&active.user_uid, &rid, ts)
@@ -648,7 +791,10 @@ async fn execute_site_restore(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let ts = req.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
     match svc
         .restore
         .execute_restore(&active.user_uid, &backup_id, &rid, ts)
@@ -691,7 +837,12 @@ async fn get_restore_status(
     }
 }
 
-async fn owner_recover(State(state): State<WebState>, headers: HeaderMap, body: Bytes) -> Response {
+async fn owner_recover(
+    State(state): State<WebState>,
+    extensions: Extensions,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let rid = request_id(&headers);
     let svc = match require_services(&state, &rid) {
         Ok(s) => s,
@@ -708,9 +859,10 @@ async fn owner_recover(State(state): State<WebState>, headers: HeaderMap, body: 
         .chars()
         .take(128)
         .collect::<String>();
+    let client_ip = resolve_client_ip(&headers, &extensions, &state.trusted_proxies);
     match svc
         .restore
-        .owner_recover(req, &ua, "127.0.0.1", svc.session_ttl_ms, &rid, now_ms())
+        .owner_recover(req, &ua, &client_ip, svc.session_ttl_ms, &rid, now_ms())
         .await
     {
         Ok((res, set_cookie)) => {
@@ -889,15 +1041,18 @@ async fn run_object_gc(
             Ok(a) => a,
             Err(r) => return r,
         };
-    let req: ObjectGcRequest = match parse_optional_json(&body, &rid) {
+    let mut req: ObjectGcRequest = match parse_optional_json(&body, &rid) {
         Ok(v) => v,
         Err(r) => return r,
     };
-    match svc
-        .object_gc
-        .run_gc(&active.user_uid, req, &rid, now_ms())
-        .await
-    {
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
+    if !state.allow_test_fault_injection {
+        req.now_ms = None;
+    }
+    match svc.object_gc.run_gc(&active.user_uid, req, &rid, ts).await {
         Ok(report) => {
             let _ = svc.governor.refresh_live_storage_usage(true);
             with_private_headers((StatusCode::OK, Json(report)).into_response())
@@ -929,7 +1084,10 @@ async fn prepare_volume_migration(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let ts = req.now_ms.unwrap_or_else(now_ms);
+    let ts = match resolve_effective_ts(req.now_ms, state.allow_test_fault_injection, &rid) {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
     match svc
         .volume_migration
         .prepare_for_migration(&active.user_uid, &rid, ts)

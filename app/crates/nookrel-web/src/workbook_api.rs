@@ -170,11 +170,11 @@ pub fn workbook_routes() -> Router<WebState> {
         )
         .route(
             "/api/v1/projects/{project_uid}/workbooks/xlsx/inspect",
-            post(inspect_workbook_xlsx),
+            post(inspect_workbook_xlsx).layer(DefaultBodyLimit::max(28 * 1024 * 1024)),
         )
         .route(
             "/api/v1/projects/{project_uid}/workbooks/import/xlsx",
-            post(import_workbook_xlsx),
+            post(import_workbook_xlsx).layer(DefaultBodyLimit::max(28 * 1024 * 1024)),
         )
         .route(
             "/api/v1/projects/{project_uid}/workbooks/{workbook_uid}/export/xlsx",
@@ -4472,17 +4472,6 @@ async fn inspect_workbook_xlsx(
     {
         return r;
     }
-    use base64::Engine;
-    let decoded = base64::engine::general_purpose::STANDARD.decode(body.xlsx_base64.trim());
-    let bytes = match decoded {
-        Ok(b) => b,
-        Err(e) => {
-            return map_wb_err(
-                WorkbookError::Validation(format!("invalid xlsx_base64: {e}")),
-                &rid,
-            );
-        }
-    };
     let mut limits = nookrel_adapters::workbook_xlsx_inspect::XlsxInspectLimits::default();
     if let Some(m) = body.max_entries {
         limits.max_entries = m.min(limits.max_entries);
@@ -4490,11 +4479,24 @@ async fn inspect_workbook_xlsx(
     if let Some(d) = body.max_xml_depth {
         limits.max_xml_depth = d.min(limits.max_xml_depth);
     }
-    match nookrel_adapters::workbook_xlsx_inspect::inspect_xlsx_bytes(&bytes, limits) {
-        Ok(report) => with_private_headers(
+    let b64_raw = body.xlsx_base64;
+    let inspect_res = tokio::task::spawn_blocking(move || -> Result<_, WorkbookError> {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(b64_raw.trim())
+            .map_err(|e| WorkbookError::Validation(format!("invalid xlsx_base64: {e}")))?;
+        nookrel_adapters::workbook_xlsx_inspect::inspect_xlsx_bytes(&bytes, limits)
+    })
+    .await;
+    match inspect_res {
+        Ok(Ok(report)) => with_private_headers(
             (StatusCode::OK, Json(json!({ "report": report }))).into_response(),
         ),
-        Err(e) => map_wb_err(e, &rid),
+        Ok(Err(e)) => map_wb_err(e, &rid),
+        Err(e) => map_wb_err(
+            WorkbookError::Validation(format!("xlsx inspect worker join failed: {e}")),
+            &rid,
+        ),
     }
 }
 
@@ -4545,13 +4547,23 @@ async fn import_workbook_xlsx(
     {
         return r;
     }
-    use base64::Engine;
-    let decoded = base64::engine::general_purpose::STANDARD.decode(body.xlsx_base64.trim());
+    let b64_raw = body.xlsx_base64;
+    let decoded = tokio::task::spawn_blocking(move || {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.decode(b64_raw.trim())
+    })
+    .await;
     let bytes = match decoded {
-        Ok(b) => b,
-        Err(e) => {
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => {
             return map_wb_err(
                 WorkbookError::Validation(format!("invalid xlsx_base64: {e}")),
+                &rid,
+            );
+        }
+        Err(e) => {
+            return map_wb_err(
+                WorkbookError::Validation(format!("xlsx decode worker join failed: {e}")),
                 &rid,
             );
         }

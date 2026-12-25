@@ -26,7 +26,7 @@ pub use crate::ai_autofill::AutofillRunResult;
 use crate::ai_autofill::{AiAutofillError, AiAutofillService, RunAutofillInput};
 use crate::table_fields::{prepare_record_values_in_tx, sync_record_typed_indexes_v2};
 use crate::table_formula::{
-    FormulaError, persist_prepared_formula_in_tx, populate_formula_fields_in_tx,
+    Decimal128, FormulaError, persist_prepared_formula_in_tx, populate_formula_fields_in_tx,
     recalc_downstream_formulas_in_tx, validate_and_prepare_formula_in_tx,
 };
 pub use crate::table_relations::RelationDefView;
@@ -823,7 +823,28 @@ fn is_value_empty(val: Option<&Value>) -> bool {
     }
 }
 
+fn extract_decimal(val: &Value) -> Option<(Decimal128, Option<String>)> {
+    match val {
+        Value::Number(_) | Value::String(_) => Decimal128::from_json_value(val).map(|d| (d, None)),
+        Value::Object(map) => {
+            let amt = map.get("amount")?;
+            let dec = Decimal128::from_json_value(amt)?;
+            let cur = map
+                .get("currency")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            Some((dec, cur))
+        }
+        _ => None,
+    }
+}
+
 fn extract_numeric(val: &Value) -> Option<(f64, Option<String>)> {
+    if let Some((d, cur)) = extract_decimal(val)
+        && let Some(f) = d.to_f64_canonical()
+    {
+        return Some((f, cur));
+    }
     match val {
         Value::Number(n) => n.as_f64().map(|v| (v, None)),
         Value::String(s) => s.trim().parse::<f64>().ok().map(|v| (v, None)),
@@ -873,6 +894,9 @@ fn compare_values(a: Option<&Value>, b: Option<&Value>) -> Ordering {
         (None | Some(Value::Null), Some(_)) => Ordering::Greater, // nulls last
         (Some(_), None | Some(Value::Null)) => Ordering::Less,
         (Some(va), Some(vb)) => {
+            if let (Some((da, _)), Some((db, _))) = (extract_decimal(va), extract_decimal(vb)) {
+                return da.cmp_exact(db);
+            }
             if let (Some((na, _)), Some((nb, _))) = (extract_numeric(va), extract_numeric(vb)) {
                 return na.partial_cmp(&nb).unwrap_or(Ordering::Equal);
             }
@@ -890,10 +914,543 @@ fn values_equal(a: &Value, b: &Value) -> bool {
     if a == b {
         return true;
     }
+    if let (Some((da, _)), Some((db, _))) = (extract_decimal(a), extract_decimal(b)) {
+        return da.cmp_exact(db) == Ordering::Equal;
+    }
     if let (Some((na, _)), Some((nb, _))) = (extract_numeric(a), extract_numeric(b)) {
         return (na - nb).abs() < 1e-12;
     }
     value_as_comparable_string(a).eq_ignore_ascii_case(&value_as_comparable_string(b))
+}
+
+fn validate_ext_filter_ops(filters: &[ExtTableFilter]) -> Result<(), ExternalOpsError> {
+    for f in filters {
+        let op = f.op.trim().to_ascii_lowercase();
+        if !matches!(
+            op.as_str(),
+            "is_empty"
+                | "is_not_empty"
+                | "eq"
+                | "neq"
+                | "contains"
+                | "not_contains"
+                | "in"
+                | "not_in"
+                | "gt"
+                | "gte"
+                | "lt"
+                | "lte"
+        ) {
+            return Err(ExternalOpsError::Validation(format!(
+                "unsupported filter op '{op}'"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn ext_field_typed_col(field: &FieldDef) -> Option<&'static str> {
+    if !(field.is_indexed || field.is_unique) {
+        return None;
+    }
+    match field.field_type.as_str() {
+        "integer" | "duration" | "checkbox" => Some("val_int"),
+        "decimal" | "number" | "percent" | "rating" => Some("val_num"),
+        "text" | "long_text" | "single_select" | "date" | "email" | "url" | "phone"
+        | "auto_number" => Some("val_text"),
+        _ => None,
+    }
+}
+
+fn ext_bind_typed_param(col: &str, val: &Value) -> Option<rusqlite::types::Value> {
+    match col {
+        "val_int" => {
+            if let Some(i) = val.as_i64() {
+                Some(rusqlite::types::Value::Integer(i))
+            } else if let Some(b) = val.as_bool() {
+                Some(rusqlite::types::Value::Integer(i64::from(b)))
+            } else if let Some(s) = val.as_str() {
+                s.trim()
+                    .parse::<i64>()
+                    .ok()
+                    .map(rusqlite::types::Value::Integer)
+            } else {
+                val.as_f64()
+                    .map(|f| rusqlite::types::Value::Integer(f as i64))
+            }
+        }
+        "val_num" => extract_numeric(val).map(|(n, _)| rusqlite::types::Value::Real(n)),
+        "val_text" => match val {
+            Value::String(s) if !s.trim().is_empty() => {
+                Some(rusqlite::types::Value::Text(s.clone()))
+            }
+            Value::Number(n) => Some(rusqlite::types::Value::Text(n.to_string())),
+            Value::Bool(b) => Some(rusqlite::types::Value::Text(
+                if *b { "true" } else { "false" }.to_owned(),
+            )),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn load_active_field_id_map(
+    conn: &Connection,
+    table_id: i64,
+) -> Result<HashMap<String, i64>, DbError> {
+    let mut map = HashMap::new();
+    let mut stmt = conn.prepare(
+        "SELECT field_uid, id FROM tbl_fields WHERE table_id = ?1 AND deleted_at_ms IS NULL",
+    )?;
+    let rows = stmt.query_map(params![table_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
+    for row in rows {
+        let (fuid, fid) = row?;
+        map.insert(fuid, fid);
+    }
+    Ok(map)
+}
+
+fn build_ext_sql_where(
+    table_id: i64,
+    fields: &[FieldDef],
+    field_ids: &HashMap<String, i64>,
+    filters: &[ExtTableFilter],
+    filter_logic: &str,
+) -> Option<(String, Vec<rusqlite::types::Value>)> {
+    if fields.iter().any(|f| {
+        matches!(
+            f.field_type.as_str(),
+            "relation" | "lookup" | "rollup" | "formula"
+        )
+    }) {
+        return None;
+    }
+    let field_map: HashMap<&str, &FieldDef> =
+        fields.iter().map(|f| (f.field_uid.as_str(), f)).collect();
+    let mut bind_params: Vec<rusqlite::types::Value> =
+        vec![rusqlite::types::Value::Integer(table_id)];
+    let mut clauses: Vec<String> = Vec::with_capacity(filters.len());
+
+    for flt in filters {
+        let fdef = *field_map.get(flt.field_uid.as_str())?;
+        let fid = *field_ids.get(flt.field_uid.as_str())?;
+        let col = ext_field_typed_col(fdef)?;
+        let op = flt.op.trim().to_ascii_lowercase();
+        let is_text_col = col == "val_text";
+        let col_expr = if is_text_col {
+            format!("LOWER(ti.{col})")
+        } else {
+            format!("ti.{col}")
+        };
+        let bind_val = |v: &Value, params_out: &mut Vec<rusqlite::types::Value>| -> Option<usize> {
+            let mut tv = ext_bind_typed_param(col, v)?;
+            if is_text_col && let rusqlite::types::Value::Text(s) = tv {
+                tv = rusqlite::types::Value::Text(s.to_ascii_lowercase());
+            }
+            params_out.push(tv);
+            Some(params_out.len())
+        };
+
+        let clause = match op.as_str() {
+            "is_empty" => {
+                bind_params.push(rusqlite::types::Value::Integer(fid));
+                let fp = bind_params.len();
+                format!(
+                    "NOT EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                     WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                     AND ti.field_id = ?{fp} AND ti.{col} IS NOT NULL)"
+                )
+            }
+            "is_not_empty" => {
+                bind_params.push(rusqlite::types::Value::Integer(fid));
+                let fp = bind_params.len();
+                format!(
+                    "EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                     WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                     AND ti.field_id = ?{fp} AND ti.{col} IS NOT NULL)"
+                )
+            }
+            "eq" => {
+                let Some(ref target) = flt.value else {
+                    bind_params.push(rusqlite::types::Value::Integer(fid));
+                    let fp = bind_params.len();
+                    clauses.push(format!(
+                        "NOT EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                         WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                         AND ti.field_id = ?{fp} AND ti.{col} IS NOT NULL)"
+                    ));
+                    continue;
+                };
+                if is_value_empty(Some(target)) {
+                    return None;
+                }
+                bind_params.push(rusqlite::types::Value::Integer(fid));
+                let fp = bind_params.len();
+                let vp = bind_val(target, &mut bind_params)?;
+                format!(
+                    "EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                     WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                     AND ti.field_id = ?{fp} AND {col_expr} = ?{vp})"
+                )
+            }
+            "neq" => {
+                let Some(ref target) = flt.value else {
+                    bind_params.push(rusqlite::types::Value::Integer(fid));
+                    let fp = bind_params.len();
+                    clauses.push(format!(
+                        "EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                         WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                         AND ti.field_id = ?{fp} AND ti.{col} IS NOT NULL)"
+                    ));
+                    continue;
+                };
+                if is_value_empty(Some(target)) {
+                    return None;
+                }
+                bind_params.push(rusqlite::types::Value::Integer(fid));
+                let fp = bind_params.len();
+                let vp = bind_val(target, &mut bind_params)?;
+                format!(
+                    "NOT EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                     WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                     AND ti.field_id = ?{fp} AND {col_expr} = ?{vp})"
+                )
+            }
+            "gt" | "gte" | "lt" | "lte" => {
+                let target = flt.value.as_ref().filter(|v| !v.is_null())?;
+                bind_params.push(rusqlite::types::Value::Integer(fid));
+                let fp = bind_params.len();
+                let vp = bind_val(target, &mut bind_params)?;
+                let sql_op = match op.as_str() {
+                    "gt" => ">",
+                    "gte" => ">=",
+                    "lt" => "<",
+                    _ => "<=",
+                };
+                format!(
+                    "EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                     WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                     AND ti.field_id = ?{fp} AND {col_expr} {sql_op} ?{vp})"
+                )
+            }
+            "in" | "not_in" => {
+                if flt.values.is_empty() {
+                    if op == "in" {
+                        "0 = 1".to_owned()
+                    } else {
+                        "1 = 1".to_owned()
+                    }
+                } else {
+                    bind_params.push(rusqlite::types::Value::Integer(fid));
+                    let fp = bind_params.len();
+                    let mut phs = Vec::with_capacity(flt.values.len());
+                    for v in &flt.values {
+                        if is_value_empty(Some(v)) {
+                            return None;
+                        }
+                        let vp = bind_val(v, &mut bind_params)?;
+                        phs.push(format!("?{vp}"));
+                    }
+                    let prefix = if op == "not_in" { "NOT " } else { "" };
+                    format!(
+                        "{prefix}EXISTS (SELECT 1 FROM tbl_typed_indexes ti \
+                         WHERE ti.table_id = r.table_id AND ti.record_id = r.id \
+                         AND ti.field_id = ?{fp} AND {col_expr} IN ({}))",
+                        phs.join(", ")
+                    )
+                }
+            }
+            _ => return None,
+        };
+        clauses.push(clause);
+    }
+
+    let where_tail = if clauses.is_empty() {
+        String::new()
+    } else if filter_logic.trim().eq_ignore_ascii_case("or") {
+        format!(" AND ({})", clauses.join(" OR "))
+    } else {
+        format!(" AND ({})", clauses.join(" AND "))
+    };
+    Some((where_tail, bind_params))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_ext_query_records_indexed_sql(
+    conn: &Connection,
+    table_id: i64,
+    table_uid: &str,
+    fields: &[FieldDef],
+    filters: &[ExtTableFilter],
+    filter_logic: &str,
+    sorts: &[ExtTableSort],
+    offset: usize,
+    page_limit: usize,
+) -> Result<Option<(Vec<RecordItem>, usize, bool)>, DbError> {
+    let field_ids = load_active_field_id_map(conn, table_id)?;
+    let Some((where_tail, mut bind_params)) =
+        build_ext_sql_where(table_id, fields, &field_ids, filters, filter_logic)
+    else {
+        return Ok(None);
+    };
+    let field_map: HashMap<&str, &FieldDef> =
+        fields.iter().map(|f| (f.field_uid.as_str(), f)).collect();
+
+    let mut join_sql = String::new();
+    let mut order_parts: Vec<String> = Vec::new();
+    for (idx, srt) in sorts.iter().enumerate() {
+        let Some(fdef) = field_map.get(srt.field_uid.as_str()) else {
+            return Ok(None);
+        };
+        let Some(&fid) = field_ids.get(srt.field_uid.as_str()) else {
+            return Ok(None);
+        };
+        let Some(col) = ext_field_typed_col(fdef) else {
+            return Ok(None);
+        };
+        let alias = format!("s{idx}");
+        bind_params.push(rusqlite::types::Value::Integer(fid));
+        let fp = bind_params.len();
+        join_sql.push_str(&format!(
+            " LEFT JOIN tbl_typed_indexes {alias} \
+             ON {alias}.table_id = r.table_id AND {alias}.record_id = r.id AND {alias}.field_id = ?{fp}"
+        ));
+        let is_desc = srt.direction.trim().eq_ignore_ascii_case("desc");
+        // Match compare_values: None/Null is Greater than Some(_), so ASC puts NULLs last, DESC puts NULLs first!
+        let null_dir = if is_desc { "DESC" } else { "ASC" };
+        let val_dir = if is_desc { "DESC" } else { "ASC" };
+        let sort_expr = if col == "val_text" {
+            format!("LOWER({alias}.{col})")
+        } else {
+            format!("{alias}.{col}")
+        };
+        order_parts.push(format!(
+            "({alias}.{col} IS NULL) {null_dir}, {sort_expr} {val_dir}"
+        ));
+    }
+    order_parts.push("r.position ASC".to_owned());
+    order_parts.push("r.record_uid ASC".to_owned());
+
+    let count_sql = format!(
+        "SELECT COUNT(*) FROM tbl_records r \
+         WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL{where_tail}"
+    );
+    let count_param_len = bind_params.len() - sorts.len();
+    let total_matched: i64 = conn.query_row(
+        &count_sql,
+        rusqlite::params_from_iter(bind_params[..count_param_len].iter()),
+        |r| r.get(0),
+    )?;
+
+    bind_params.push(rusqlite::types::Value::Integer((page_limit + 1) as i64));
+    let lim_p = bind_params.len();
+    bind_params.push(rusqlite::types::Value::Integer(offset as i64));
+    let off_p = bind_params.len();
+
+    let page_sql = format!(
+        "SELECT r.record_uid, r.version, r.position, r.values_json, \
+                r.created_by_uid, r.updated_by_uid, r.created_at_ms, r.updated_at_ms \
+         FROM tbl_records r{join_sql} \
+         WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL{where_tail} \
+         ORDER BY {} \
+         LIMIT ?{lim_p} OFFSET ?{off_p}",
+        order_parts.join(", ")
+    );
+    let mut stmt = conn.prepare(&page_sql)?;
+    let mut rows: Vec<RecordItem> = stmt
+        .query_map(rusqlite::params_from_iter(bind_params.iter()), |r| {
+            let vjson: String = r.get(3)?;
+            Ok(RecordItem {
+                record_uid: r.get(0)?,
+                table_uid: table_uid.to_owned(),
+                version: r.get(1)?,
+                position: r.get(2)?,
+                values: serde_json::from_str(&vjson).unwrap_or_default(),
+                computed_meta: HashMap::new(),
+                created_by_uid: r.get(4)?,
+                updated_by_uid: r.get(5)?,
+                created_at_ms: r.get(6)?,
+                updated_at_ms: r.get(7)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let has_more = rows.len() > page_limit;
+    if has_more {
+        rows.truncate(page_limit);
+    }
+    Ok(Some((rows, total_matched.max(0) as usize, has_more)))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_ext_aggregate_indexed_sql(
+    conn: &Connection,
+    table_id: i64,
+    table_uid: &str,
+    fields: &[FieldDef],
+    op: &str,
+    target_fuid: Option<&str>,
+    group_fuid: Option<&str>,
+    agg_field_uids: &[String],
+    filters: &[ExtTableFilter],
+    filter_logic: &str,
+    redacted_set: &BTreeSet<String>,
+) -> Result<Option<ExtAggregateResult>, DbError> {
+    if group_fuid.is_some() || !agg_field_uids.is_empty() {
+        return Ok(None);
+    }
+    let field_ids = load_active_field_id_map(conn, table_id)?;
+    let Some((where_tail, mut bind_params)) =
+        build_ext_sql_where(table_id, fields, &field_ids, filters, filter_logic)
+    else {
+        return Ok(None);
+    };
+    let field_map: HashMap<&str, &FieldDef> =
+        fields.iter().map(|f| (f.field_uid.as_str(), f)).collect();
+
+    let count_sql = format!(
+        "SELECT COUNT(*) FROM tbl_records r \
+         WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL{where_tail}"
+    );
+    let total_matched: i64 = conn.query_row(
+        &count_sql,
+        rusqlite::params_from_iter(bind_params.iter()),
+        |r| r.get(0),
+    )?;
+
+    if op == "count" && target_fuid.is_none() {
+        return Ok(Some(ExtAggregateResult {
+            table_uid: table_uid.to_owned(),
+            op: op.to_owned(),
+            field_uid: None,
+            group_by_field_uid: None,
+            total_matched: total_matched.max(0) as usize,
+            value: Some(total_matched.max(0) as f64),
+            buckets: Vec::new(),
+            field_summaries: Vec::new(),
+            redacted_field_uids: redacted_set.iter().cloned().collect(),
+        }));
+    }
+
+    let Some(tf) = target_fuid else {
+        return Ok(None);
+    };
+    let Some(fdef) = field_map.get(tf) else {
+        return Ok(None);
+    };
+    let Some(&fid) = field_ids.get(tf) else {
+        return Ok(None);
+    };
+    if op == "count" {
+        let Some(col) = ext_field_typed_col(fdef) else {
+            return Ok(None);
+        };
+        bind_params.push(rusqlite::types::Value::Integer(fid));
+        let fp = bind_params.len();
+        let non_empty_sql = format!(
+            "SELECT COUNT(*) FROM tbl_records r \
+             JOIN tbl_typed_indexes ti ON ti.table_id = r.table_id AND ti.record_id = r.id AND ti.field_id = ?{fp} \
+             WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL AND ti.{col} IS NOT NULL{where_tail}"
+        );
+        let cnt: i64 = conn.query_row(
+            &non_empty_sql,
+            rusqlite::params_from_iter(bind_params.iter()),
+            |r| r.get(0),
+        )?;
+        return Ok(Some(ExtAggregateResult {
+            table_uid: table_uid.to_owned(),
+            op: op.to_owned(),
+            field_uid: Some(tf.to_owned()),
+            group_by_field_uid: None,
+            total_matched: total_matched.max(0) as usize,
+            value: Some(cnt.max(0) as f64),
+            buckets: Vec::new(),
+            field_summaries: Vec::new(),
+            redacted_field_uids: redacted_set.iter().cloned().collect(),
+        }));
+    }
+
+    if !(fdef.is_indexed || fdef.is_unique)
+        || !matches!(
+            fdef.field_type.as_str(),
+            "integer" | "decimal" | "number" | "percent" | "rating" | "duration"
+        )
+    {
+        return Ok(None);
+    }
+    let Some(col) = ext_field_typed_col(fdef) else {
+        return Ok(None);
+    };
+    bind_params.push(rusqlite::types::Value::Integer(fid));
+    let fp = bind_params.len();
+    let val_sql = format!(
+        "SELECT CAST(ti.{col} AS TEXT), CAST(ti.{col} AS REAL) FROM tbl_records r \
+         JOIN tbl_typed_indexes ti ON ti.table_id = r.table_id AND ti.record_id = r.id AND ti.field_id = ?{fp} \
+         WHERE r.table_id = ?1 AND r.deleted_at_ms IS NULL AND ti.{col} IS NOT NULL{where_tail}"
+    );
+    let mut stmt = conn.prepare(&val_sql)?;
+    let mut count = 0usize;
+    let mut dec_sum = Decimal128::zero();
+    let mut dec_ok = true;
+    let mut f_sum = 0.0f64;
+    let mut f_min = f64::INFINITY;
+    let mut f_max = f64::NEG_INFINITY;
+    let rows = stmt.query_map(rusqlite::params_from_iter(bind_params.iter()), |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
+    })?;
+    for item in rows {
+        let (txt, v) = item?;
+        count += 1;
+        f_sum += v;
+        f_min = f_min.min(v);
+        f_max = f_max.max(v);
+        if dec_ok {
+            if let Some(d) = Decimal128::parse(&txt).and_then(|d| dec_sum.add(d)) {
+                dec_sum = d;
+            } else {
+                dec_ok = false;
+            }
+        }
+    }
+    let value = if count == 0 {
+        None
+    } else {
+        Some(match op {
+            "sum" => {
+                if dec_ok && let Some(s) = dec_sum.to_f64_canonical() {
+                    s
+                } else {
+                    f_sum
+                }
+            }
+            "avg" => {
+                let cnt_d = Decimal128::from_i64(count as i64);
+                if dec_ok
+                    && let Some(avg_d) = dec_sum.div(cnt_d, 10)
+                    && let Some(a) = avg_d.to_f64_canonical()
+                {
+                    a
+                } else {
+                    f_sum / (count as f64)
+                }
+            }
+            "min" => f_min,
+            "max" => f_max,
+            _ => 0.0,
+        })
+    };
+    Ok(Some(ExtAggregateResult {
+        table_uid: table_uid.to_owned(),
+        op: op.to_owned(),
+        field_uid: Some(tf.to_owned()),
+        group_by_field_uid: None,
+        total_matched: total_matched.max(0) as usize,
+        value,
+        buckets: Vec::new(),
+        field_summaries: Vec::new(),
+        redacted_field_uids: redacted_set.iter().cloned().collect(),
+    }))
 }
 
 fn evaluate_single_filter(rec: &RecordItem, f: &ExtTableFilter) -> Result<bool, ExternalOpsError> {
@@ -2324,68 +2881,97 @@ impl ExternalOpsService {
                         }
                     }
 
-                    let mut records = load_active_records_for_table(conn, hdr.id, &hdr.table_uid)?;
-                    populate_derived_relation_fields_in_tx(
-                        conn,
-                        hdr.id,
-                        &fields,
-                        &mut records,
-                        &viewer_ctx,
-                        true,
-                    )
-                    .map_err(|e| DbError::InvalidConfig(e.to_string()))?;
-                    populate_formula_fields_in_tx(
-                        conn,
-                        hdr.id,
-                        &fields,
-                        &mut records,
-                        &viewer_ctx,
-                        true,
-                    )
-                    .map_err(|e| DbError::InvalidConfig(e.to_string()))?;
-                    strip_redacted_fields_from_records(&mut records, &redacted_set);
-
-                    let mut matched: Vec<RecordItem> = Vec::with_capacity(records.len());
-                    for rec in records {
-                        match record_matches_filters(&rec, &input.filters, &input.filter_logic) {
-                            Ok(true) => matched.push(rec),
-                            Ok(false) => {}
-                            Err(e) => return Ok(Err(e)),
-                        }
+                    if let Err(e) = validate_ext_filter_ops(&input.filters) {
+                        return Ok(Err(e));
                     }
 
-                    if !input.sorts.is_empty() {
-                        matched.sort_by(|a, b| {
-                            for s in &input.sorts {
-                                let ord = compare_values(
-                                    a.values.get(&s.field_uid),
-                                    b.values.get(&s.field_uid),
-                                );
-                                let directed = if s.direction.trim().eq_ignore_ascii_case("desc") {
-                                    ord.reverse()
-                                } else {
-                                    ord
-                                };
-                                if directed != Ordering::Equal {
-                                    return directed;
+                    let (mut page_items, total_matched, has_more) =
+                        if let Some((mut sql_items, sql_total, sql_more)) =
+                            try_ext_query_records_indexed_sql(
+                                conn,
+                                hdr.id,
+                                &hdr.table_uid,
+                                &fields,
+                                &input.filters,
+                                &input.filter_logic,
+                                &input.sorts,
+                                offset,
+                                page_limit,
+                            )?
+                        {
+                            strip_redacted_fields_from_records(&mut sql_items, &redacted_set);
+                            (sql_items, sql_total, sql_more)
+                        } else {
+                            let mut records =
+                                load_active_records_for_table(conn, hdr.id, &hdr.table_uid)?;
+                            populate_derived_relation_fields_in_tx(
+                                conn,
+                                hdr.id,
+                                &fields,
+                                &mut records,
+                                &viewer_ctx,
+                                true,
+                            )
+                            .map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+                            populate_formula_fields_in_tx(
+                                conn,
+                                hdr.id,
+                                &fields,
+                                &mut records,
+                                &viewer_ctx,
+                                true,
+                            )
+                            .map_err(|e| DbError::InvalidConfig(e.to_string()))?;
+                            strip_redacted_fields_from_records(&mut records, &redacted_set);
+
+                            let mut matched: Vec<RecordItem> = Vec::with_capacity(records.len());
+                            for rec in records {
+                                match record_matches_filters(
+                                    &rec,
+                                    &input.filters,
+                                    &input.filter_logic,
+                                ) {
+                                    Ok(true) => matched.push(rec),
+                                    Ok(false) => {}
+                                    Err(e) => return Ok(Err(e)),
                                 }
                             }
-                            a.position
-                                .cmp(&b.position)
-                                .then_with(|| a.record_uid.cmp(&b.record_uid))
-                        });
-                    }
 
-                    let total_matched = matched.len();
-                    let mut page_items: Vec<RecordItem> = matched
-                        .into_iter()
-                        .skip(offset)
-                        .take(page_limit + 1)
-                        .collect();
-                    let has_more = page_items.len() > page_limit;
-                    if has_more {
-                        page_items.truncate(page_limit);
-                    }
+                            if !input.sorts.is_empty() {
+                                matched.sort_by(|a, b| {
+                                    for s in &input.sorts {
+                                        let ord = compare_values(
+                                            a.values.get(&s.field_uid),
+                                            b.values.get(&s.field_uid),
+                                        );
+                                        let directed =
+                                            if s.direction.trim().eq_ignore_ascii_case("desc") {
+                                                ord.reverse()
+                                            } else {
+                                                ord
+                                            };
+                                        if directed != Ordering::Equal {
+                                            return directed;
+                                        }
+                                    }
+                                    a.position
+                                        .cmp(&b.position)
+                                        .then_with(|| a.record_uid.cmp(&b.record_uid))
+                                });
+                            }
+
+                            let total = matched.len();
+                            let mut items: Vec<RecordItem> = matched
+                                .into_iter()
+                                .skip(offset)
+                                .take(page_limit + 1)
+                                .collect();
+                            let more = items.len() > page_limit;
+                            if more {
+                                items.truncate(page_limit);
+                            }
+                            (items, total, more)
+                        };
                     if let Some(ref proj) = input.field_uids {
                         let keep: BTreeSet<&str> = proj
                             .iter()
@@ -2517,6 +3103,25 @@ impl ExternalOpsService {
                         return Ok(Err(e));
                     }
 
+                    if let Err(e) = validate_ext_filter_ops(&input.filters) {
+                        return Ok(Err(e));
+                    }
+                    if let Some(sql_agg) = try_ext_aggregate_indexed_sql(
+                        conn,
+                        hdr.id,
+                        &hdr.table_uid,
+                        &fields,
+                        &op,
+                        target_fuid.as_deref(),
+                        group_fuid.as_deref(),
+                        &input.agg_field_uids,
+                        &input.filters,
+                        &input.filter_logic,
+                        &redacted_set,
+                    )? {
+                        return Ok(Ok(sql_agg));
+                    }
+
                     let mut records = load_active_records_for_table(conn, hdr.id, &hdr.table_uid)?;
                     populate_derived_relation_fields_in_tx(
                         conn,
@@ -2559,34 +3164,112 @@ impl ExternalOpsService {
                             return Ok(Some(c as f64));
                         }
                         let tf = target_fuid.as_deref().unwrap_or_default();
-                        let mut nums: Vec<f64> = Vec::new();
+                        let mut count = 0usize;
+                        let mut dec_sum = Decimal128::zero();
+                        let mut dec_min: Option<Decimal128> = None;
+                        let mut dec_max: Option<Decimal128> = None;
+                        let mut dec_ok = true;
+                        let mut f_sum = 0.0f64;
+                        let mut f_min = f64::INFINITY;
+                        let mut f_max = f64::NEG_INFINITY;
                         let mut seen_currency: Option<String> = None;
                         for r in recs {
-                            if let Some(val) = r.values.get(tf)
-                                && let Some((n, cur)) = extract_numeric(val)
-                            {
-                                if let Some(c) = cur {
-                                    if let Some(ref prev) = seen_currency {
-                                        if prev != &c {
-                                            return Err(ExternalOpsError::Validation(format!(
-                                                "cannot aggregate mixed currencies ({prev} vs {c})"
-                                            )));
+                            if let Some(val) = r.values.get(tf) {
+                                if let Some((d, cur)) = extract_decimal(val)
+                                    && let Some(fv) = d.to_f64_canonical()
+                                {
+                                    if let Some(c) = cur {
+                                        if let Some(ref prev) = seen_currency {
+                                            if prev != &c {
+                                                return Err(ExternalOpsError::Validation(format!(
+                                                    "cannot aggregate mixed currencies ({prev} vs {c})"
+                                                )));
+                                            }
+                                        } else {
+                                            seen_currency = Some(c);
                                         }
-                                    } else {
-                                        seen_currency = Some(c);
                                     }
+                                    count += 1;
+                                    f_sum += fv;
+                                    f_min = f_min.min(fv);
+                                    f_max = f_max.max(fv);
+                                    if dec_ok {
+                                        if let Some(ns) = dec_sum.add(d) {
+                                            dec_sum = ns;
+                                            dec_min = Some(match dec_min {
+                                                Some(m) if m.cmp_exact(d) != Ordering::Greater => m,
+                                                _ => d,
+                                            });
+                                            dec_max = Some(match dec_max {
+                                                Some(m) if m.cmp_exact(d) != Ordering::Less => m,
+                                                _ => d,
+                                            });
+                                        } else {
+                                            dec_ok = false;
+                                        }
+                                    }
+                                } else if let Some((n, cur)) = extract_numeric(val) {
+                                    if let Some(c) = cur {
+                                        if let Some(ref prev) = seen_currency {
+                                            if prev != &c {
+                                                return Err(ExternalOpsError::Validation(format!(
+                                                    "cannot aggregate mixed currencies ({prev} vs {c})"
+                                                )));
+                                            }
+                                        } else {
+                                            seen_currency = Some(c);
+                                        }
+                                    }
+                                    count += 1;
+                                    dec_ok = false;
+                                    f_sum += n;
+                                    f_min = f_min.min(n);
+                                    f_max = f_max.max(n);
                                 }
-                                nums.push(n);
                             }
                         }
-                        if nums.is_empty() {
+                        if count == 0 {
                             return Ok(None);
                         }
                         let res = match op.as_str() {
-                            "sum" => nums.iter().copied().sum(),
-                            "avg" => nums.iter().copied().sum::<f64>() / (nums.len() as f64),
-                            "min" => nums.iter().copied().fold(f64::INFINITY, f64::min),
-                            "max" => nums.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                            "sum" => {
+                                if dec_ok && let Some(s) = dec_sum.to_f64_canonical() {
+                                    s
+                                } else {
+                                    f_sum
+                                }
+                            }
+                            "avg" => {
+                                let cnt_d = Decimal128::from_i64(count as i64);
+                                if dec_ok
+                                    && let Some(avg_d) = dec_sum.div(cnt_d, 10)
+                                    && let Some(a) = avg_d.to_f64_canonical()
+                                {
+                                    a
+                                } else {
+                                    f_sum / (count as f64)
+                                }
+                            }
+                            "min" => {
+                                if dec_ok
+                                    && let Some(mn) = dec_min
+                                    && let Some(v) = mn.to_f64_canonical()
+                                {
+                                    v
+                                } else {
+                                    f_min
+                                }
+                            }
+                            "max" => {
+                                if dec_ok
+                                    && let Some(mx) = dec_max
+                                    && let Some(v) = mx.to_f64_canonical()
+                                {
+                                    v
+                                } else {
+                                    f_max
+                                }
+                            }
                             _ => 0.0,
                         };
                         Ok(Some(res))
@@ -2635,29 +3318,132 @@ impl ExternalOpsService {
                             .iter()
                             .filter(|r| !is_value_empty(r.values.get(af)))
                             .count();
-                        let mut plain_nums: Vec<f64> = Vec::new();
-                        let mut currency_sums: BTreeMap<String, f64> = BTreeMap::new();
+                        let mut plain_count = 0usize;
+                        let mut plain_dec_sum = Decimal128::zero();
+                        let mut plain_dec_min: Option<Decimal128> = None;
+                        let mut plain_dec_max: Option<Decimal128> = None;
+                        let mut plain_dec_ok = true;
+                        let mut plain_f_sum = 0.0f64;
+                        let mut plain_f_min = f64::INFINITY;
+                        let mut plain_f_max = f64::NEG_INFINITY;
+                        let mut currency_acc: BTreeMap<String, (Decimal128, f64, bool)> =
+                            BTreeMap::new();
                         for r in &matched {
-                            if let Some(val) = r.values.get(af)
-                                && let Some((n, cur)) = extract_numeric(val)
-                            {
-                                if let Some(code) = cur {
-                                    *currency_sums.entry(code).or_insert(0.0) += n;
-                                } else {
-                                    plain_nums.push(n);
+                            if let Some(val) = r.values.get(af) {
+                                if let Some((d, cur)) = extract_decimal(val)
+                                    && let Some(fv) = d.to_f64_canonical()
+                                {
+                                    if let Some(code) = cur {
+                                        let entry = currency_acc.entry(code).or_insert((
+                                            Decimal128::zero(),
+                                            0.0,
+                                            true,
+                                        ));
+                                        entry.1 += fv;
+                                        if entry.2 {
+                                            if let Some(ns) = entry.0.add(d) {
+                                                entry.0 = ns;
+                                            } else {
+                                                entry.2 = false;
+                                            }
+                                        }
+                                    } else {
+                                        plain_count += 1;
+                                        plain_f_sum += fv;
+                                        plain_f_min = plain_f_min.min(fv);
+                                        plain_f_max = plain_f_max.max(fv);
+                                        if plain_dec_ok {
+                                            if let Some(ns) = plain_dec_sum.add(d) {
+                                                plain_dec_sum = ns;
+                                                plain_dec_min = Some(match plain_dec_min {
+                                                    Some(m)
+                                                        if m.cmp_exact(d) != Ordering::Greater =>
+                                                    {
+                                                        m
+                                                    }
+                                                    _ => d,
+                                                });
+                                                plain_dec_max = Some(match plain_dec_max {
+                                                    Some(m)
+                                                        if m.cmp_exact(d) != Ordering::Less =>
+                                                    {
+                                                        m
+                                                    }
+                                                    _ => d,
+                                                });
+                                            } else {
+                                                plain_dec_ok = false;
+                                            }
+                                        }
+                                    }
+                                } else if let Some((n, cur)) = extract_numeric(val) {
+                                    if let Some(code) = cur {
+                                        let entry = currency_acc.entry(code).or_insert((
+                                            Decimal128::zero(),
+                                            0.0,
+                                            false,
+                                        ));
+                                        entry.1 += n;
+                                        entry.2 = false;
+                                    } else {
+                                        plain_count += 1;
+                                        plain_dec_ok = false;
+                                        plain_f_sum += n;
+                                        plain_f_min = plain_f_min.min(n);
+                                        plain_f_max = plain_f_max.max(n);
+                                    }
                                 }
                             }
                         }
-                        let (sum, avg, min, max) = if currency_sums.len() > 1 || plain_nums.is_empty()
-                        {
-                            (None, None, None, None)
-                        } else {
-                            let s: f64 = plain_nums.iter().copied().sum();
-                            let a = s / (plain_nums.len() as f64);
-                            let mn = plain_nums.iter().copied().fold(f64::INFINITY, f64::min);
-                            let mx = plain_nums.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                            (Some(s), Some(a), Some(mn), Some(mx))
-                        };
+                        let currency_sums: BTreeMap<String, f64> = currency_acc
+                            .into_iter()
+                            .map(|(code, (dsum, fsum, ok))| {
+                                let v = if ok && let Some(dv) = dsum.to_f64_canonical() {
+                                    dv
+                                } else {
+                                    fsum
+                                };
+                                (code, v)
+                            })
+                            .collect();
+                        let (sum, avg, min, max) =
+                            if currency_sums.len() > 1 || plain_count == 0 {
+                                (None, None, None, None)
+                            } else {
+                                let s = if plain_dec_ok
+                                    && let Some(sv) = plain_dec_sum.to_f64_canonical()
+                                {
+                                    sv
+                                } else {
+                                    plain_f_sum
+                                };
+                                let cnt_d = Decimal128::from_i64(plain_count as i64);
+                                let a = if plain_dec_ok
+                                    && let Some(avg_d) = plain_dec_sum.div(cnt_d, 10)
+                                    && let Some(av) = avg_d.to_f64_canonical()
+                                {
+                                    av
+                                } else {
+                                    plain_f_sum / (plain_count as f64)
+                                };
+                                let mn = if plain_dec_ok
+                                    && let Some(m) = plain_dec_min
+                                    && let Some(mv) = m.to_f64_canonical()
+                                {
+                                    mv
+                                } else {
+                                    plain_f_min
+                                };
+                                let mx = if plain_dec_ok
+                                    && let Some(m) = plain_dec_max
+                                    && let Some(mv) = m.to_f64_canonical()
+                                {
+                                    mv
+                                } else {
+                                    plain_f_max
+                                };
+                                (Some(s), Some(a), Some(mn), Some(mx))
+                            };
                         field_summaries.push(ExtFieldAggregateSummary {
                             field_uid: af.clone(),
                             non_empty_count,

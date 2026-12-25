@@ -4728,17 +4728,19 @@ mod wasm_abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn nk_alloc(len: usize) -> *mut u8 {
-        let mut buf = Vec::<u8>::with_capacity(len);
-        let ptr = buf.as_mut_ptr();
-        std::mem::forget(buf);
-        ptr
+        if len == 0 {
+            return std::ptr::NonNull::<u8>::dangling().as_ptr();
+        }
+        let boxed: Box<[u8]> = vec![0u8; len].into_boxed_slice();
+        Box::into_raw(boxed) as *mut u8
     }
 
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn nk_free(ptr: *mut u8, len: usize) {
-        if !ptr.is_null() {
+        if !ptr.is_null() && len > 0 {
             unsafe {
-                let _ = Vec::from_raw_parts(ptr, 0, len);
+                let slice_ptr = std::ptr::slice_from_raw_parts_mut(ptr, len);
+                drop(Box::from_raw(slice_ptr));
             }
         }
     }
@@ -4754,11 +4756,15 @@ mod wasm_abi {
             unsafe { slice::from_raw_parts(ptr, len) }
         };
         let input_str = std::str::from_utf8(input_bytes).unwrap_or("{}");
-        let mut out_bytes = evaluate_workbook_json(input_str).into_bytes();
-        out_bytes.shrink_to_fit();
-        let out_ptr = out_bytes.as_mut_ptr() as u64;
-        let out_len = out_bytes.len() as u64;
-        std::mem::forget(out_bytes);
+        let out_boxed: Box<[u8]> = evaluate_workbook_json(input_str)
+            .into_bytes()
+            .into_boxed_slice();
+        let out_len = out_boxed.len() as u64;
+        let out_ptr = if out_len == 0 {
+            std::ptr::NonNull::<u8>::dangling().as_ptr() as u64
+        } else {
+            (Box::into_raw(out_boxed) as *mut u8) as u64
+        };
         (out_ptr << 32) | out_len
     }
 }

@@ -3,11 +3,10 @@
 
 use crate::Locale;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// Stable machine-readable error codes (never change across languages, PRD 2.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
     ValidationError,
@@ -40,7 +39,7 @@ impl ErrorCode {
 }
 
 /// Canonical JSON error envelope shared between Rust backend and TypeScript frontend.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiErrorResponse {
     pub code: ErrorCode,
     pub message_id: String,
@@ -109,7 +108,7 @@ impl ApiErrorResponse {
 }
 
 /// Stable cursor-paginated response envelope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CursorPage<T> {
     pub items: Vec<T>,
     pub next_cursor: Option<i64>,

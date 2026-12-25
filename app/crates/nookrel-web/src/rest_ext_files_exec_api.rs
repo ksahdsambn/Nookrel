@@ -13,7 +13,7 @@ use crate::rest_ext_api::{
 };
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -37,7 +37,7 @@ pub fn rest_ext_files_exec_routes() -> Router<WebState> {
         )
         .route(
             "/api/v1/ext/projects/{project_uid}/files/upload-sessions/{session_uid}/chunks/{chunk_index}",
-            put(ext_upload_file_chunk),
+            put(ext_upload_file_chunk).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
         )
         .route(
             "/api/v1/ext/projects/{project_uid}/files/upload-sessions/{session_uid}/complete",
