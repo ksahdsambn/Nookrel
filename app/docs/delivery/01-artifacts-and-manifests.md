@@ -1,6 +1,6 @@
-# 01. 交付产物、架构矩阵与校验清单（`v0.3.0` / PRD §15.3#1a / §13.3）
+# 01. 交付产物、架构矩阵与校验清单（`v0.4.0` / PRD §15.3#1a / §13.3）
 
-本文档说明 Nookrel（`0.3.0`）双架构原生单文件可执行程序与多架构单容器镜像的分发规格、自包含源码构建管线及离线 SHA-256 校验规范。
+本文档说明 Nookrel（`0.4.0`）双架构原生单文件可执行程序与多架构单容器镜像的分发规格、自包含源码构建管线及离线 SHA-256 校验规范。
 
 ## 1. 四组合离线交付矩阵
 
@@ -13,11 +13,11 @@ Nookrel 以“单进程、单端口、内嵌预压缩前端静态资源与同源
 | Combo 3 | 单容器镜像（GHCR / 离线 `docker load`） | `linux/amd64` | `debian:trixie-slim` + `ca-certificates` + `tzdata`，非特权 UID:GID、`--read-only`、`--cap-drop=ALL` | 压缩镜像 `< 50 MiB`（预算 `<= 80 MiB`） |
 | Combo 4 | 单容器镜像（GHCR / 离线 `docker load`） | `linux/arm64` | `debian:trixie-slim` + `ca-certificates` + `tzdata`，非特权 UID:GID、`--read-only`、`--cap-drop=ALL` | 压缩镜像 `< 50 MiB`（预算 `<= 80 MiB`） |
 
-## 2. `v0.3.0` 发布产物规格与自动化构建链路
+## 2. `v0.4.0` 发布产物规格与自动化构建链路
 
 每次推送 `v*` 版本标签时，[.github/workflows/ci-and-release.yml](../../../.github/workflows/ci-and-release.yml) 在通过全部质量门禁后自动构建并发布以下受控产物：
 
-- **应用版本**：`nookrel 0.3.0 (default_locale=zh-CN)`
+- **应用版本**：`nookrel 0.4.0 (default_locale=zh-CN)`
 - **数据库迁移版本**：`V068`（升级迁移前自动生成主库备份快照，支持兼容窗口回退）
 - **同源 WASM 计算核心**：由 `scripts/build-wasm.mjs` 从 `nookrel-domain` (`wasm32-unknown-unknown`) 源码实时编译生成
 - **内嵌前端静态资源**：由 `scripts/precompress-web.mjs` 对文本/脚本/WASM 生成 Brotli (`.br`) 与 gzip (`.gz`)，对 PNG/ICO/WebP 等已压缩格式跳过冗余重压缩，并生成 `embedded/manifest.rs` 由 `app/crates/nookrel-web/build.rs` 编译期嵌入
@@ -44,7 +44,7 @@ chmod 0755 ./nookrel-linux-amd64
 ./nookrel-linux-amd64 --version
 
 # 3. 校验容器镜像运行身份与非特权隔离
-docker run --rm --entrypoint /bin/sh ghcr.io/ksahdsambn/nookrel:0.3.0 -c 'id; /usr/local/bin/nookrel --version'
+docker run --rm --entrypoint /bin/sh ghcr.io/ksahdsambn/nookrel:0.4.0 -c 'id; /usr/local/bin/nookrel --version'
 ```
 
 ## 4. 合规与可重现构建校验脚本

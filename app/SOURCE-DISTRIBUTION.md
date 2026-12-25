@@ -2,7 +2,7 @@
 
 ## 1. 仓库许可
 
-Nookrel（`v0.3.0`）采用 **GNU Affero General Public License, Version 3 (`AGPL-3.0-only`)**。完整许可正文见仓库根目录的 [LICENSE](../LICENSE)。
+Nookrel（`v0.4.0`）采用 **GNU Affero General Public License, Version 3 (`AGPL-3.0-only`)**。完整许可正文见仓库根目录的 [LICENSE](../LICENSE)。
 
 ## 2. 对应源码（Corresponding Source）获取
 
@@ -45,7 +45,7 @@ cargo build --release --locked --bin nookrel
 也可直接通过多阶段容器源码构建一键产出零构建工具、零密钥的最终运行镜像：
 
 ```bash
-docker build -f app/packaging/Dockerfile.source -t nookrel:0.3.0 .
+docker build -f app/packaging/Dockerfile.source -t nookrel:0.4.0 .
 ```
 
 ## 4. 第三方依赖与随仓素材归属

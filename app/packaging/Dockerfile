@@ -12,7 +12,8 @@ RUN apt-get update \
  && mkdir -p /var/lib/nookrel/data /var/lib/nookrel/backups /etc/nookrel \
  && chown -R 1000:1000 /var/lib/nookrel /etc/nookrel
 
-ARG BIN_PATH=nookrel
+ARG TARGETARCH
+ARG BIN_PATH=nookrel-linux-${TARGETARCH}
 COPY --chmod=0755 ${BIN_PATH} /usr/local/bin/nookrel
 
 USER 1000:1000

@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-adapters"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "blake3",
@@ -1022,7 +1022,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-contracts"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-domain"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "blake3",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "nookrel-adapters",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "nookrel-web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "axum-extra",
