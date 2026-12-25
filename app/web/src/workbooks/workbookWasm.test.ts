@@ -3,6 +3,7 @@ import fs from "node:fs";
 // @ts-expect-error node builtin available in vitest runtime
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { unpackWasmPtrLen } from "./workbookCalc.worker";
 
 interface WasmExports {
   memory: WebAssembly.Memory;
@@ -23,13 +24,20 @@ describe("T082 shared Rust/WASM workbook calculation core", () => {
     const runEval = (req: unknown) => {
       const encoded = new TextEncoder().encode(JSON.stringify(req));
       const ptr = exp.nk_alloc(encoded.length);
-      new Uint8Array(exp.memory.buffer, ptr, encoded.length).set(encoded);
-      const packed = exp.nk_wb_eval_json(ptr, encoded.length);
-      exp.nk_free(ptr, encoded.length);
-      const outPtr = Number(packed >> 32n);
-      const outLen = Number(packed & 0xffffffffn);
-      const outBytes = new Uint8Array(exp.memory.buffer, outPtr, outLen).slice();
-      exp.nk_free(outPtr, outLen);
+      let packed: bigint;
+      try {
+        new Uint8Array(exp.memory.buffer, ptr, encoded.length).set(encoded);
+        packed = exp.nk_wb_eval_json(ptr, encoded.length);
+      } finally {
+        exp.nk_free(ptr, encoded.length);
+      }
+      const { outPtr, outLen } = unpackWasmPtrLen(packed);
+      let outBytes: Uint8Array;
+      try {
+        outBytes = new Uint8Array(exp.memory.buffer, outPtr, outLen).slice();
+      } finally {
+        exp.nk_free(outPtr, outLen);
+      }
       return JSON.parse(new TextDecoder().decode(outBytes));
     };
 
@@ -298,5 +306,15 @@ describe("T082 shared Rust/WASM workbook calculation core", () => {
     expect(m5.get("H7")?.value.value).toBeCloseTo(0.2279812928274545, 8);
     expect(m5.get("H8")?.value.value).toBe("#NUM!");
     expect(m5.get("H9")?.value.value).toBeCloseTo(21658.37, 8);
+  });
+
+  it("unpacks signed i64 return values with high-bit pointers safely via BigInt.asUintN(64)", () => {
+    // Simulate a WASM i64 return where outPtr = 0x8000_0100 (MSB set -> negative signed bigint) and outLen = 512
+    const rawUnsigned = (0x80000100n << 32n) | 512n;
+    const signedI64 = BigInt.asIntN(64, rawUnsigned);
+    expect(signedI64).toBeLessThan(0n);
+    const { outPtr, outLen } = unpackWasmPtrLen(signedI64);
+    expect(outPtr).toBe(0x80000100);
+    expect(outLen).toBe(512);
   });
 });

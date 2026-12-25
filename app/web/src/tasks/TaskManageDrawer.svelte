@@ -3,7 +3,6 @@
   import Icon from "../ui/Icon.svelte";
   import SlideDrawer from "../ui/SlideDrawer.svelte";
   import {
-    uiText,
     type MilestoneItem,
     type RecurrenceSeriesItem,
     type Translator,
@@ -13,7 +12,7 @@
     open = $bindable(false),
     tab = $bindable<"milestones" | "recurrences">("milestones"),
     t,
-    locale = "zh-CN",
+    locale: _locale = "zh-CN",
     milestones = [],
     recurSeries = [],
     canWrite = false,
@@ -98,9 +97,9 @@
   title={tab === "milestones" ? t("task.milestone.heading") : t("task.recur.heading")}
   width="32rem"
   testid="task-manage-drawer"
-  closeLabel={uiText(locale, "关闭", "Close")}
+  closeLabel={t("tasks.ui.close")}
 >
-  <div class="tm-tabs nk-pill-tabs" role="tablist" aria-label={uiText(locale, "计划管理", "Planning tools")}>
+  <div class="tm-tabs nk-pill-tabs" role="tablist" aria-label={t("tasks.ui.planning_tools")}>
     <button
       type="button"
       role="tab"
@@ -169,9 +168,9 @@
       {#if milestones.length === 0}
         <div class="nk-empty-state">
           <Icon name="flag" size={24} />
-          <p class="nk-empty-state-title">{uiText(locale, "还没有里程碑", "No milestones yet")}</p>
+          <p class="nk-empty-state-title">{t("tasks.ui.no_milestones_title")}</p>
           <p class="nk-empty-state-desc">
-            {uiText(locale, "用里程碑标记关键交付节点，方便跟踪项目进度。", "Group key deliverables under milestones to track progress.")}
+            {t("tasks.ui.no_milestones_desc")}
           </p>
         </div>
       {:else}
@@ -200,7 +199,7 @@
               id="tm-recur-title"
               class="nk-input"
               type="text"
-              placeholder={uiText(locale, "例如：每周例会整理", "e.g. Weekly sync notes")}
+              placeholder={t("tasks.ui.recur_title_placeholder")}
               data-testid="recur-title-input"
               bind:value={recurTitle}
             />
@@ -208,7 +207,7 @@
 
           <div class="tm-recur-grid">
             <label class="tm-mini-field">
-              <span>{uiText(locale, "频率", "Frequency")}</span>
+              <span>{t("tasks.ui.frequency")}</span>
               <select
                 class="nk-input"
                 data-testid="recur-freq-select"
@@ -233,7 +232,7 @@
             </label>
 
             <label class="tm-mini-field">
-              <span>{uiText(locale, "排期方式", "Schedule")}</span>
+              <span>{t("tasks.ui.schedule_mode")}</span>
               <select
                 class="nk-input"
                 data-testid="recur-mode-select"
@@ -245,7 +244,7 @@
             </label>
 
             <label class="tm-mini-field">
-              <span>{uiText(locale, "首次截止", "First due")}</span>
+              <span>{t("tasks.ui.first_due")}</span>
               <input
                 class="nk-input"
                 type="date"
@@ -272,9 +271,9 @@
       {#if recurSeries.length === 0}
         <div class="nk-empty-state">
           <Icon name="repeat" size={24} />
-          <p class="nk-empty-state-title">{uiText(locale, "暂无重复规则", "No recurring rules")}</p>
+          <p class="nk-empty-state-title">{t("tasks.ui.no_recur_title")}</p>
           <p class="nk-empty-state-desc">
-            {uiText(locale, "为周期性工作设置自动重复，省去手动创建。", "Automate periodic tasks without recreating them manually.")}
+            {t("tasks.ui.no_recur_desc")}
           </p>
         </div>
       {:else}
@@ -353,7 +352,7 @@
                       data-testid={`recur-edit-btn-${s.series_uid}`}
                       onclick={() => void submitEditFollowing(s.series_uid)}
                     >
-                      {uiText(locale, "保存", "Save")}
+                      {t("tasks.ui.save")}
                     </button>
                   </div>
                 {/if}

@@ -1,36 +1,6 @@
 <script module lang="ts">
-  import type { ComputedCellMeta } from "./types";
-
-  export interface GridFieldDef {
-    field_uid: string;
-    name: string;
-    field_type: string;
-    description: string;
-    position: number;
-    is_primary: boolean;
-    is_required: boolean;
-    is_unique: boolean;
-    is_indexed: boolean;
-    is_readonly?: boolean;
-    default_value?: unknown;
-    config?: Record<string, unknown>;
-  }
-
-  export interface GridRecordItem {
-    record_uid: string;
-    table_uid: string;
-    version: number;
-    position: number;
-    values: Record<string, unknown>;
-    computed_meta?: Record<string, ComputedCellMeta>;
-  }
-
-  export interface GridLeaseSnapshot {
-    resource_key: string;
-    holder_uid: string;
-    holder_kind: string;
-    expires_at_ms: number;
-  }
+  export type { GridFieldDef, GridLeaseSnapshot, GridRecordItem } from "./types";
+  export type { CellCoord, CellRange } from "./gridSelection.svelte";
 
   export type GridBatchOp =
     | { op: "create"; values: Record<string, unknown> }
@@ -80,18 +50,6 @@
     summaryModes: Record<string, SummaryMode>;
   }
 
-  export interface CellCoord {
-    recordUid: string;
-    fieldUid: string;
-  }
-
-  export interface CellRange {
-    startRecordUid: string;
-    endRecordUid: string;
-    startFieldUid: string;
-    endFieldUid: string;
-  }
-
   export interface GridControlsState {
     canUndo: boolean;
     canRedo: boolean;
@@ -128,7 +86,15 @@
     hasLastValidValue,
     isRedactedCell,
   } from "./derivedFormat";
-  import { BoundedPageCache } from "./pageCache";
+  import {
+    collectSelectedCellsOrdered,
+    computeSelectedCellCount,
+    GridSelectionController,
+    resolveCellRangeBounds,
+    type CellCoord,
+    type CellRange,
+  } from "./gridSelection.svelte";
+  import type { GridFieldDef, GridLeaseSnapshot, GridRecordItem } from "./types";
 
   type Translator = (id: string, params?: MessageParams) => string;
 
@@ -289,15 +255,9 @@
       editingCell = null;
       pasteModalOpen = false;
       findPanelOpen = false;
-      anchorCell = null;
-      focusCell = null;
-      selectionRanges = [];
-      selectedRowUids = new Set();
-      selectedFieldUids = new Set();
+      sel.reset();
       undoStack = [];
       redoStack = [];
-      pageCache.clear();
-      cachedPageCount = 0;
     } else if (!hasAppliedLoadedLayoutForTable && !userModifiedLayoutForTable && incoming) {
       applyLayoutConfig(incoming);
       hasAppliedLoadedLayoutForTable = true;
@@ -318,21 +278,10 @@
     });
   }
 
-  // ---- Bounded Page Cache Telemetry (T065) ----
-  const pageCache = new BoundedPageCache<GridRecordItem>(MAX_CACHED_PAGES);
-  let cachedPageCount = $state<number>(0);
-
-  $effect(() => {
-    // Sync active window of pages into bounded LRU cache so memory stays bounded.
-    const pageCount = Math.ceil(records.length / PAGE_SIZE);
-    const startPage = Math.max(0, Math.floor(visibleRowStart / PAGE_SIZE) - 1);
-    const endPage = Math.min(pageCount, startPage + MAX_CACHED_PAGES);
-    for (let p = startPage; p < endPage; p += 1) {
-      const slice = records.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
-      pageCache.set(p, slice);
-    }
-    cachedPageCount = pageCache.size;
-  });
+  // ---- Bounded Page Window Telemetry (T065: O(1) without scroll-triggered array slicing) ----
+  const cachedPageCount = $derived(
+    records.length === 0 ? 0 : Math.min(MAX_CACHED_PAGES, Math.ceil(records.length / PAGE_SIZE)),
+  );
 
   // ---- Viewport & Scroll Virtualization State (T065) ----
   let viewportEl = $state<HTMLDivElement | null>(null);
@@ -501,17 +450,8 @@
     return map;
   });
 
-  // ---- Selection State (Stable record_uid + field_uid, T065) ----
-  let anchorCell = $state<CellCoord | null>(null);
-  let focusCell = $state<CellCoord | null>(null);
-  let selectionRanges = $state<CellRange[]>([]);
-  let selectedRowUids = $state<Set<string>>(new Set());
-  let selectedFieldUids = $state<Set<string>>(new Set());
-  let draggingSelect = $state<boolean>(false);
-
-  // Drag fill state (T066)
-  let draggingFill = $state<boolean>(false);
-  let fillTargetCell = $state<CellCoord | null>(null);
+  // ---- Selection State Controller (Stable record_uid + field_uid, T065/T066) ----
+  const sel = new GridSelectionController();
 
   // Inline Editing & IME Guard State (T065)
   let editingCell = $state<CellCoord | null>(null);
@@ -714,26 +654,14 @@
     minCol: number;
     maxCol: number;
   } | null {
-    const r1 = visibleRecordIndexByUid.get(range.startRecordUid);
-    const r2 = visibleRecordIndexByUid.get(range.endRecordUid);
-    const c1 = visibleFieldIndexByUid.get(range.startFieldUid);
-    const c2 = visibleFieldIndexByUid.get(range.endFieldUid);
-    if (r1 === undefined || r2 === undefined || c1 === undefined || c2 === undefined) {
-      return null;
-    }
-    return {
-      minRow: Math.min(r1, r2),
-      maxRow: Math.max(r1, r2),
-      minCol: Math.min(c1, c2),
-      maxCol: Math.max(c1, c2),
-    };
+    return resolveCellRangeBounds(range, visibleRecordIndexByUid, visibleFieldIndexByUid);
   }
 
   function isCellSelected(recordUid: string, fieldUid: string): boolean {
-    if (selectedRowUids.has(recordUid) || selectedFieldUids.has(fieldUid)) return true;
+    if (sel.selectedRowUids.has(recordUid) || sel.selectedFieldUids.has(fieldUid)) return true;
     const rIdx = visibleRecordIndexByUid.get(recordUid);
     const cIdx = visibleFieldIndexByUid.get(fieldUid);
-    for (const range of selectionRanges) {
+    for (const range of sel.selectionRanges) {
       if (
         range.startRecordUid === range.endRecordUid &&
         range.startFieldUid === range.endFieldUid
@@ -757,15 +685,15 @@
   }
 
   const primaryBounds = $derived.by(() => {
-    const last = selectionRanges[selectionRanges.length - 1];
+    const last = sel.selectionRanges[sel.selectionRanges.length - 1];
     if (!last) return null;
     return resolveRangeBounds(last);
   });
 
   const fillPreviewBounds = $derived.by(() => {
-    if (!draggingFill || !primaryBounds || !fillTargetCell) return null;
-    const tr = visibleRecordIndexByUid.get(fillTargetCell.recordUid);
-    const tc = visibleFieldIndexByUid.get(fillTargetCell.fieldUid);
+    if (!sel.draggingFill || !primaryBounds || !sel.fillTargetCell) return null;
+    const tr = visibleRecordIndexByUid.get(sel.fillTargetCell.recordUid);
+    const tc = visibleFieldIndexByUid.get(sel.fillTargetCell.fieldUid);
     if (tr === undefined || tc === undefined) return null;
     return {
       minRow: Math.min(primaryBounds.minRow, tr),
@@ -796,39 +724,32 @@
     rowIdx: number;
     colIdx: number;
   }> {
-    const seen = new Set<string>();
-    const out: Array<{ recordUid: string; fieldUid: string; rowIdx: number; colIdx: number }> = [];
-    for (let rIdx = 0; rIdx < visibleRecords.length; rIdx += 1) {
-      const rec = visibleRecords[rIdx];
-      if (!rec) continue;
-      for (let cIdx = 0; cIdx < visibleFields.length; cIdx += 1) {
-        const field = visibleFields[cIdx];
-        if (!field) continue;
-        if (isCellSelected(rec.record_uid, field.field_uid)) {
-          const k = `${rec.record_uid}::${field.field_uid}`;
-          if (!seen.has(k)) {
-            seen.add(k);
-            out.push({ recordUid: rec.record_uid, fieldUid: field.field_uid, rowIdx: rIdx, colIdx: cIdx });
-          }
-        }
-      }
-    }
-    return out;
+    return collectSelectedCellsOrdered({
+      visibleRecords,
+      visibleFields,
+      selectionRanges: sel.selectionRanges,
+      selectedRowUids: sel.selectedRowUids,
+      selectedFieldUids: sel.selectedFieldUids,
+      visibleRecordIndexByUid,
+      visibleFieldIndexByUid,
+    });
   }
 
-  const selectedCellCount = $derived.by(() => {
-    let count = 0;
-    for (const rec of visibleRecords) {
-      for (const field of visibleFields) {
-        if (isCellSelected(rec.record_uid, field.field_uid)) count += 1;
-      }
-    }
-    return count;
-  });
+  const selectedCellCount = $derived.by(() =>
+    computeSelectedCellCount({
+      visibleRowCount: visibleRecords.length,
+      visibleColCount: visibleFields.length,
+      selectionRanges: sel.selectionRanges,
+      selectedRowUids: sel.selectedRowUids,
+      selectedFieldUids: sel.selectedFieldUids,
+      visibleRecordIndexByUid,
+      visibleFieldIndexByUid,
+    }),
+  );
 
   const selectedDistinctRowUids = $derived.by(() => {
-    const set = new Set<string>(selectedRowUids);
-    for (const range of selectionRanges) {
+    const set = new Set<string>(sel.selectedRowUids);
+    for (const range of sel.selectionRanges) {
       const bounds = resolveRangeBounds(range);
       if (bounds) {
         for (let i = bounds.minRow; i <= bounds.maxRow; i += 1) {
@@ -854,7 +775,7 @@
   });
 
   const activeDetailRecordUid = $derived(
-    focusCell?.recordUid ?? selectedDistinctRowUids[0] ?? visibleRecords[0]?.record_uid ?? null,
+    sel.focusCell?.recordUid ?? selectedDistinctRowUids[0] ?? visibleRecords[0]?.record_uid ?? null,
   );
 
   function handleOpenActiveDetail(): void {
@@ -873,24 +794,13 @@
     ev.stopPropagation();
   }
 
-  // ---- Selection Actions ----
+  // ---- Selection Actions (Pointer Events for mouse, touch & pen) ----
   function selectSingleCell(recordUid: string, fieldUid: string): void {
-    anchorCell = { recordUid, fieldUid };
-    focusCell = { recordUid, fieldUid };
-    selectionRanges = [
-      {
-        startRecordUid: recordUid,
-        endRecordUid: recordUid,
-        startFieldUid: fieldUid,
-        endFieldUid: fieldUid,
-      },
-    ];
-    selectedRowUids = new Set();
-    selectedFieldUids = new Set();
+    sel.selectSingleCell(recordUid, fieldUid);
   }
 
-  function handleCellPointerDown(ev: MouseEvent, recordUid: string, fieldUid: string): void {
-    if (ev.button !== 0) return;
+  function handleCellPointerDown(ev: PointerEvent, recordUid: string, fieldUid: string): void {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
     if (
       editingCell &&
       (editingCell.recordUid !== recordUid || editingCell.fieldUid !== fieldUid)
@@ -899,77 +809,42 @@
     }
     noticeMsg = null;
 
-    if (ev.shiftKey && anchorCell) {
-      focusCell = { recordUid, fieldUid };
-      const nextRange: CellRange = {
-        startRecordUid: anchorCell.recordUid,
-        endRecordUid: recordUid,
-        startFieldUid: anchorCell.fieldUid,
-        endFieldUid: fieldUid,
-      };
-      if (selectionRanges.length > 1) {
-        selectionRanges = [...selectionRanges.slice(0, -1), nextRange];
-      } else {
-        selectionRanges = [nextRange];
-      }
-      selectedRowUids = new Set();
-      selectedFieldUids = new Set();
+    if (ev.shiftKey && sel.anchorCell) {
+      sel.extendToCell(recordUid, fieldUid, true);
     } else if (ev.ctrlKey || ev.metaKey) {
-      // Multi-range selection toggle/append
-      anchorCell = { recordUid, fieldUid };
-      focusCell = { recordUid, fieldUid };
-      const exactIdx = selectionRanges.findIndex(
-        (r) =>
-          r.startRecordUid === recordUid &&
-          r.endRecordUid === recordUid &&
-          r.startFieldUid === fieldUid &&
-          r.endFieldUid === fieldUid,
-      );
-      if (exactIdx >= 0 && selectionRanges.length > 1) {
-        selectionRanges = selectionRanges.filter((_, idx) => idx !== exactIdx);
-      } else {
-        selectionRanges = [
-          ...selectionRanges,
-          {
-            startRecordUid: recordUid,
-            endRecordUid: recordUid,
-            startFieldUid: fieldUid,
-            endFieldUid: fieldUid,
-          },
-        ];
-      }
+      sel.toggleOrAppendCell(recordUid, fieldUid);
     } else {
-      selectSingleCell(recordUid, fieldUid);
-      draggingSelect = true;
+      sel.selectSingleCell(recordUid, fieldUid);
+      sel.draggingSelect = true;
     }
   }
 
   function handleCellPointerEnter(recordUid: string, fieldUid: string): void {
-    if (draggingFill) {
-      fillTargetCell = { recordUid, fieldUid };
+    if (sel.draggingFill) {
+      sel.fillTargetCell = { recordUid, fieldUid };
       return;
     }
-    if (draggingSelect && anchorCell) {
-      focusCell = { recordUid, fieldUid };
-      selectionRanges = [
-        {
-          startRecordUid: anchorCell.recordUid,
-          endRecordUid: recordUid,
-          startFieldUid: anchorCell.fieldUid,
-          endFieldUid: fieldUid,
-        },
-      ];
+    if (sel.draggingSelect && sel.anchorCell) {
+      sel.extendToCell(recordUid, fieldUid, false);
     }
+  }
+
+  function startFillHandleDrag(ev: PointerEvent, recordUid: string, fieldUid: string): void {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    sel.draggingFill = true;
+    sel.fillTargetCell = { recordUid, fieldUid };
   }
 
   function handleRowHeaderClick(ev: MouseEvent, recordUid: string): void {
     if (editingCell) void commitActiveEdit();
     const firstField = visibleFields[0];
     if (firstField) {
-      focusCell = { recordUid, fieldUid: firstField.field_uid };
+      sel.focusCell = { recordUid, fieldUid: firstField.field_uid };
     }
-    if (ev.shiftKey && anchorCell) {
-      const r1 = visibleRecordIndexByUid.get(anchorCell.recordUid);
+    if (ev.shiftKey && sel.anchorCell) {
+      const r1 = visibleRecordIndexByUid.get(sel.anchorCell.recordUid);
       const r2 = visibleRecordIndexByUid.get(recordUid);
       if (r1 !== undefined && r2 !== undefined) {
         const next = new Set<string>();
@@ -977,22 +852,22 @@
           const rec = visibleRecords[i];
           if (rec) next.add(rec.record_uid);
         }
-        selectedRowUids = next;
-        selectedFieldUids = new Set();
-        selectionRanges = [];
+        sel.selectedRowUids = next;
+        sel.selectedFieldUids = new Set();
+        sel.selectionRanges = [];
         return;
       }
     }
     if (ev.ctrlKey || ev.metaKey) {
-      const next = new Set(selectedRowUids);
+      const next = new Set(sel.selectedRowUids);
       if (next.has(recordUid)) next.delete(recordUid);
       else next.add(recordUid);
-      selectedRowUids = next;
+      sel.selectedRowUids = next;
     } else {
-      selectedRowUids = new Set([recordUid]);
-      selectedFieldUids = new Set();
-      selectionRanges = [];
-      if (firstField) anchorCell = { recordUid, fieldUid: firstField.field_uid };
+      sel.selectedRowUids = new Set([recordUid]);
+      sel.selectedFieldUids = new Set();
+      sel.selectionRanges = [];
+      if (firstField) sel.anchorCell = { recordUid, fieldUid: firstField.field_uid };
     }
   }
 
@@ -1000,10 +875,10 @@
     if (editingCell) void commitActiveEdit();
     const firstRec = visibleRecords[0];
     if (firstRec) {
-      focusCell = { recordUid: firstRec.record_uid, fieldUid };
+      sel.focusCell = { recordUid: firstRec.record_uid, fieldUid };
     }
-    if (ev.shiftKey && anchorCell) {
-      const c1 = visibleFieldIndexByUid.get(anchorCell.fieldUid);
+    if (ev.shiftKey && sel.anchorCell) {
+      const c1 = visibleFieldIndexByUid.get(sel.anchorCell.fieldUid);
       const c2 = visibleFieldIndexByUid.get(fieldUid);
       if (c1 !== undefined && c2 !== undefined) {
         const next = new Set<string>();
@@ -1011,22 +886,22 @@
           const f = visibleFields[i];
           if (f) next.add(f.field_uid);
         }
-        selectedFieldUids = next;
-        selectedRowUids = new Set();
-        selectionRanges = [];
+        sel.selectedFieldUids = next;
+        sel.selectedRowUids = new Set();
+        sel.selectionRanges = [];
         return;
       }
     }
     if (ev.ctrlKey || ev.metaKey) {
-      const next = new Set(selectedFieldUids);
+      const next = new Set(sel.selectedFieldUids);
       if (next.has(fieldUid)) next.delete(fieldUid);
       else next.add(fieldUid);
-      selectedFieldUids = next;
+      sel.selectedFieldUids = next;
     } else {
-      selectedFieldUids = new Set([fieldUid]);
-      selectedRowUids = new Set();
-      selectionRanges = [];
-      if (firstRec) anchorCell = { recordUid: firstRec.record_uid, fieldUid };
+      sel.selectedFieldUids = new Set([fieldUid]);
+      sel.selectedRowUids = new Set();
+      sel.selectionRanges = [];
+      if (firstRec) sel.anchorCell = { recordUid: firstRec.record_uid, fieldUid };
     }
   }
 
@@ -1045,9 +920,9 @@
   }
 
   function handleSelectAllVisible(): void {
-    selectedRowUids = new Set(visibleRecords.map((r) => r.record_uid));
-    selectedFieldUids = new Set();
-    selectionRanges = [];
+    sel.selectedRowUids = new Set(visibleRecords.map((r) => r.record_uid));
+    sel.selectedFieldUids = new Set();
+    sel.selectionRanges = [];
   }
 
   // ---- Scroll Into View ----
@@ -1340,7 +1215,7 @@
   // ---- Keyboard Navigation (T065 + T066 shortcuts) ----
   function moveFocusBy(dr: number, dc: number, extendSelection: boolean): void {
     if (visibleRecords.length === 0 || visibleFields.length === 0) return;
-    const cur = focusCell ?? anchorCell ?? {
+    const cur = sel.focusCell ?? sel.anchorCell ?? {
       recordUid: visibleRecords[0]!.record_uid,
       fieldUid: visibleFields[0]!.field_uid,
     };
@@ -1376,18 +1251,8 @@
     const targetField = visibleFields[nextC];
     if (!targetRec || !targetField) return;
 
-    if (extendSelection && anchorCell) {
-      focusCell = { recordUid: targetRec.record_uid, fieldUid: targetField.field_uid };
-      selectionRanges = [
-        {
-          startRecordUid: anchorCell.recordUid,
-          endRecordUid: targetRec.record_uid,
-          startFieldUid: anchorCell.fieldUid,
-          endFieldUid: targetField.field_uid,
-        },
-      ];
-      selectedRowUids = new Set();
-      selectedFieldUids = new Set();
+    if (extendSelection && sel.anchorCell) {
+      sel.extendToCell(targetRec.record_uid, targetField.field_uid, false);
     } else {
       selectSingleCell(targetRec.record_uid, targetField.field_uid);
     }
@@ -1412,8 +1277,8 @@
 
     // IME composition guard at grid level
     if (ev.isComposing || isComposing || ev.key === "Process" || ev.keyCode === 229) {
-      if (focusCell) {
-        void startEditing(focusCell.recordUid, focusCell.fieldUid, "");
+      if (sel.focusCell) {
+        void startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid, "");
       }
       return;
     }
@@ -1473,16 +1338,16 @@
         return;
       case "Enter":
         ev.preventDefault();
-        if (focusCell) {
-          void startEditing(focusCell.recordUid, focusCell.fieldUid);
+        if (sel.focusCell) {
+          void startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid);
         }
         return;
       case "Escape":
         if (fullscreen) {
           ev.preventDefault();
           toggleFullscreen();
-        } else if (selectionRanges.length > 1 && focusCell) {
-          selectSingleCell(focusCell.recordUid, focusCell.fieldUid);
+        } else if (sel.selectionRanges.length > 1 && sel.focusCell) {
+          selectSingleCell(sel.focusCell.recordUid, sel.focusCell.fieldUid);
         }
         return;
       case "Delete":
@@ -1503,9 +1368,9 @@
     }
 
     // Printable character initiates inline edit
-    if (ev.key.length === 1 && !mod && !ev.altKey && focusCell) {
+    if (ev.key.length === 1 && !mod && !ev.altKey && sel.focusCell) {
       ev.preventDefault();
-      void startEditing(focusCell.recordUid, focusCell.fieldUid, ev.key);
+      void startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid, ev.key);
     }
   }
 
@@ -1673,11 +1538,11 @@
       return { rowCount: 0, colCount: 0, validCells: [], issues: [], hiddenRowsInSpan: 0 };
     }
 
-    const startVisRowIdx = anchorCell
-      ? (visibleRecordIndexByUid.get(anchorCell.recordUid) ?? 0)
+    const startVisRowIdx = sel.anchorCell
+      ? (visibleRecordIndexByUid.get(sel.anchorCell.recordUid) ?? 0)
       : 0;
-    const startVisColIdx = anchorCell
-      ? (visibleFieldIndexByUid.get(anchorCell.fieldUid) ?? 0)
+    const startVisColIdx = sel.anchorCell
+      ? (visibleFieldIndexByUid.get(sel.anchorCell.fieldUid) ?? 0)
       : 0;
 
     // Count hidden rows in full record order between first target visible row and last target visible row
@@ -2003,7 +1868,7 @@
         const startField = visibleFields[bounds.minCol];
         const endField = visibleFields[bounds.maxCol];
         if (startRec && endRec && startField && endField) {
-          selectionRanges = [
+          sel.selectionRanges = [
             {
               startRecordUid: startRec.record_uid,
               endRecordUid: endRec.record_uid,
@@ -2177,8 +2042,8 @@
     if (ops.length > 0) {
       const ok = await onBatchRecords(ops);
       if (ok) {
-        selectedRowUids = new Set();
-        selectionRanges = [];
+        sel.selectedRowUids = new Set();
+        sel.selectionRanges = [];
       }
     }
   }
@@ -2188,8 +2053,8 @@
     const next = new Set(hiddenRowUids);
     for (const uid of selectedDistinctRowUids) next.add(uid);
     hiddenRowUids = [...next];
-    selectedRowUids = new Set();
-    selectionRanges = [];
+    sel.selectedRowUids = new Set();
+    sel.selectionRanges = [];
     emitLayout();
   }
 
@@ -2303,10 +2168,16 @@
     await onReorderRecords(ordered);
   }
 
-  // Column resize pointer handlers
-  function startColResize(ev: MouseEvent, fieldUid: string): void {
+  // Column resize pointer handlers (Pointer Events for mouse, touch & pen)
+  function startColResize(ev: PointerEvent, fieldUid: string): void {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
+    try {
+      (ev.currentTarget as HTMLElement | null)?.setPointerCapture?.(ev.pointerId);
+    } catch {
+      // Synthetic pointer events in unit/headless environments may not have an active pointerId
+    }
     resizingFieldUid = fieldUid;
     resizeStartX = ev.clientX;
     resizeStartWidth = getColWidth(fieldUid);
@@ -2441,11 +2312,26 @@
     return nums.length;
   }
 
-  function computeSummaryText(field: GridFieldDef): string {
+  const numberFormatCache = new Map<string, Intl.NumberFormat>();
+
+  function getCachedNumberFormat(loc: string, maximumFractionDigits?: number): Intl.NumberFormat {
+    const key = `${loc}:${maximumFractionDigits ?? "default"}`;
+    let fmt = numberFormatCache.get(key);
+    if (!fmt) {
+      fmt =
+        maximumFractionDigits !== undefined
+          ? new Intl.NumberFormat(loc, { maximumFractionDigits })
+          : new Intl.NumberFormat(loc);
+      numberFormatCache.set(key, fmt);
+    }
+    return fmt;
+  }
+
+  function computeSummaryTextForField(field: GridFieldDef): string {
     const mode = summaryModes[field.field_uid] ?? "none";
     if (mode === "none") return "";
     if (mode === "count") {
-      return new Intl.NumberFormat(locale).format(visibleRecords.length);
+      return getCachedNumberFormat(locale).format(visibleRecords.length);
     }
     if (mode === "non_empty") {
       let count = 0;
@@ -2462,10 +2348,10 @@
           count += 1;
         }
       }
-      return new Intl.NumberFormat(locale).format(count);
+      return getCachedNumberFormat(locale).format(count);
     }
 
-    const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+    const fmt = getCachedNumberFormat(locale, 2);
 
     // Currency fields MUST group by currency code and never sum mixed currencies without FX rate
     if (field.field_type === "currency") {
@@ -2499,6 +2385,15 @@
     if (nums.length === 0) return "—";
     return fmt.format(aggregateNumbers(nums, mode));
   }
+
+  const summaryTextByFieldUid = $derived.by(() => {
+    const map = new Map<string, string>();
+    for (const field of visibleFields) {
+      const text = computeSummaryTextForField(field);
+      if (text) map.set(field.field_uid, text);
+    }
+    return map;
+  });
 
   function setSummaryMode(fieldUid: string, mode: SummaryMode): void {
     summaryModes = { ...summaryModes, [fieldUid]: mode };
@@ -2565,11 +2460,22 @@
 
   let resizeObserver: ResizeObserver | null = null;
 
-  function onGlobalPointerMove(ev: MouseEvent): void {
+  function onGlobalPointerMove(ev: PointerEvent): void {
     if (resizingFieldUid) {
       const delta = ev.clientX - resizeStartX;
       const nextW = Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, resizeStartWidth + delta));
       colWidths = { ...colWidths, [resizingFieldUid]: nextW };
+      return;
+    }
+    if ((sel.draggingSelect || sel.draggingFill) && ev.pointerType !== "mouse" && typeof document !== "undefined") {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>(
+        "[data-record-uid][data-field-uid]",
+      );
+      const rUid = el?.dataset["recordUid"];
+      const fUid = el?.dataset["fieldUid"];
+      if (rUid && fUid) {
+        handleCellPointerEnter(rUid, fUid);
+      }
     }
   }
 
@@ -2578,13 +2484,13 @@
       resizingFieldUid = null;
       emitLayout();
     }
-    if (draggingSelect) {
-      draggingSelect = false;
+    if (sel.draggingSelect) {
+      sel.draggingSelect = false;
     }
-    if (draggingFill) {
+    if (sel.draggingFill) {
       const boundsSnapshot = fillPreviewBounds ? { ...fillPreviewBounds } : null;
-      draggingFill = false;
-      fillTargetCell = null;
+      sel.draggingFill = false;
+      sel.fillTargetCell = null;
       if (boundsSnapshot) {
         void commitDragFill(boundsSnapshot);
       }
@@ -2679,14 +2585,16 @@
       resizeObserver = new ResizeObserver(() => measureViewport());
       resizeObserver.observe(viewportEl);
     }
-    window.addEventListener("mousemove", onGlobalPointerMove);
-    window.addEventListener("mouseup", onGlobalPointerUp);
+    window.addEventListener("pointermove", onGlobalPointerMove);
+    window.addEventListener("pointerup", onGlobalPointerUp);
+    window.addEventListener("pointercancel", onGlobalPointerUp);
   });
 
   onDestroy(() => {
     resizeObserver?.disconnect();
-    window.removeEventListener("mousemove", onGlobalPointerMove);
-    window.removeEventListener("mouseup", onGlobalPointerUp);
+    window.removeEventListener("pointermove", onGlobalPointerMove);
+    window.removeEventListener("pointerup", onGlobalPointerUp);
+    window.removeEventListener("pointercancel", onGlobalPointerUp);
   });
 </script>
 
@@ -3560,12 +3468,12 @@
               {#each frozenCols as field, fIdx (field.field_uid)}
                 {@const colW = getColWidth(field.field_uid)}
                 <div
-                  class={`nk-grid-col-header is-frozen ${selectedFieldUids.has(field.field_uid) ? "is-selected" : ""}`}
+                  class={`nk-grid-col-header is-frozen ${sel.selectedFieldUids.has(field.field_uid) ? "is-selected" : ""}`}
                   style={`width: ${colW}px;`}
                   role="columnheader"
                   tabindex={-1}
                   aria-colindex={fIdx + 2}
-                  aria-selected={selectedFieldUids.has(field.field_uid)}
+                  aria-selected={sel.selectedFieldUids.has(field.field_uid)}
                   draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== field.field_uid}
                   data-testid={`grid-col-header-${field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, field.field_uid)}
@@ -3588,10 +3496,10 @@
                     aria-label={ft("tables.grid.col_resize_label", { name: field.name })}
                     data-testid={`grid-col-resizer-${field.field_uid}`}
                     onclick={(ev) => ev.stopPropagation()}
-                    onmouseenter={() => (hoveringResizerFieldUid = field.field_uid)}
-                    onmouseleave={() => handleResizerLeave(field.field_uid)}
+                    onpointerenter={() => (hoveringResizerFieldUid = field.field_uid)}
+                    onpointerleave={() => handleResizerLeave(field.field_uid)}
                     ondragstart={preventResizerDrag}
-                    onmousedown={(ev) => startColResize(ev, field.field_uid)}
+                    onpointerdown={(ev) => startColResize(ev, field.field_uid)}
                   ></button>
                 </div>
               {/each}
@@ -3604,12 +3512,12 @@
             >
               {#each renderedScrollCols as col (col.field.field_uid)}
                 <div
-                  class={`nk-grid-col-header is-virtual-col ${selectedFieldUids.has(col.field.field_uid) ? "is-selected" : ""}`}
+                  class={`nk-grid-col-header is-virtual-col ${sel.selectedFieldUids.has(col.field.field_uid) ? "is-selected" : ""}`}
                   style={`left: ${col.left}px; width: ${col.width}px;`}
                   role="columnheader"
                   tabindex={-1}
                   aria-colindex={col.colIdx + 2}
-                  aria-selected={selectedFieldUids.has(col.field.field_uid)}
+                  aria-selected={sel.selectedFieldUids.has(col.field.field_uid)}
                   draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== col.field.field_uid}
                   data-testid={`grid-col-header-${col.field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, col.field.field_uid)}
@@ -3632,10 +3540,10 @@
                     aria-label={ft("tables.grid.col_resize_label", { name: col.field.name })}
                     data-testid={`grid-col-resizer-${col.field.field_uid}`}
                     onclick={(ev) => ev.stopPropagation()}
-                    onmouseenter={() => (hoveringResizerFieldUid = col.field.field_uid)}
-                    onmouseleave={() => handleResizerLeave(col.field.field_uid)}
+                    onpointerenter={() => (hoveringResizerFieldUid = col.field.field_uid)}
+                    onpointerleave={() => handleResizerLeave(col.field.field_uid)}
                     ondragstart={preventResizerDrag}
-                    onmousedown={(ev) => startColResize(ev, col.field.field_uid)}
+                    onpointerdown={(ev) => startColResize(ev, col.field.field_uid)}
                   ></button>
                 </div>
               {/each}
@@ -3786,7 +3694,7 @@
             {#each renderedRows as item (item.rec.record_uid)}
               {@const rec = item.rec}
               {@const rIdx = item.rowIdx}
-              {@const isRowSel = selectedRowUids.has(rec.record_uid)}
+              {@const isRowSel = sel.selectedRowUids.has(rec.record_uid)}
               <div
                 class={`nk-grid-row nk-grid-body-row ${isRowSel ? "is-row-selected" : ""}`}
                 style={`transform: translateY(${rIdx * effectiveRowHeight}px); height: ${effectiveRowHeight}px;`}
@@ -3839,8 +3747,8 @@
                       editingCell?.recordUid === rec.record_uid &&
                       editingCell?.fieldUid === field.field_uid}
                     {@const isFocused =
-                      focusCell?.recordUid === rec.record_uid &&
-                      focusCell?.fieldUid === field.field_uid}
+                      sel.focusCell?.recordUid === rec.record_uid &&
+                      sel.focusCell?.fieldUid === field.field_uid}
                     {@const isSelected = isCellSelected(rec.record_uid, field.field_uid)}
                     {@const isReadonly = isCellReadonly(rec.record_uid, field)}
                     {@const cfTone = getConditionalTone(rec, field.field_uid)}
@@ -3860,10 +3768,12 @@
                       aria-selected={isSelected}
                       aria-readonly={isReadonly}
                       data-testid={`grid-cell-${rec.record_uid}-${field.field_uid}`}
+                      data-record-uid={rec.record_uid}
+                      data-field-uid={field.field_uid}
                       data-cf-tone={cfTone ?? ""}
                       data-computed-status={computedStatus ?? undefined}
-                      onmousedown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
-                      onmouseenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      onpointerdown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
+                      onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
                       {#if isEditing}
@@ -3936,12 +3846,7 @@
                           class="nk-grid-fill-handle"
                           aria-label={ft("tables.grid.fill_handle_label")}
                           data-testid="grid-fill-handle"
-                          onmousedown={(ev) => {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            draggingFill = true;
-                            fillTargetCell = { recordUid: rec.record_uid, fieldUid: field.field_uid };
-                          }}
+                          onpointerdown={(ev) => startFillHandleDrag(ev, rec.record_uid, field.field_uid)}
                         ></button>
                       {/if}
                     </div>
@@ -3960,8 +3865,8 @@
                       editingCell?.recordUid === rec.record_uid &&
                       editingCell?.fieldUid === field.field_uid}
                     {@const isFocused =
-                      focusCell?.recordUid === rec.record_uid &&
-                      focusCell?.fieldUid === field.field_uid}
+                      sel.focusCell?.recordUid === rec.record_uid &&
+                      sel.focusCell?.fieldUid === field.field_uid}
                     {@const isSelected = isCellSelected(rec.record_uid, field.field_uid)}
                     {@const isReadonly = isCellReadonly(rec.record_uid, field)}
                     {@const cfTone = getConditionalTone(rec, field.field_uid)}
@@ -3981,10 +3886,12 @@
                       aria-selected={isSelected}
                       aria-readonly={isReadonly}
                       data-testid={`grid-cell-${rec.record_uid}-${field.field_uid}`}
+                      data-record-uid={rec.record_uid}
+                      data-field-uid={field.field_uid}
                       data-cf-tone={cfTone ?? ""}
                       data-computed-status={computedStatus ?? undefined}
-                      onmousedown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
-                      onmouseenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      onpointerdown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
+                      onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
                       {#if isEditing}
@@ -4057,12 +3964,7 @@
                           class="nk-grid-fill-handle"
                           aria-label={ft("tables.grid.fill_handle_label")}
                           data-testid="grid-fill-handle"
-                          onmousedown={(ev) => {
-                            ev.preventDefault();
-                            ev.stopPropagation();
-                            draggingFill = true;
-                            fillTargetCell = { recordUid: rec.record_uid, fieldUid: field.field_uid };
-                          }}
+                          onpointerdown={(ev) => startFillHandleDrag(ev, rec.record_uid, field.field_uid)}
                         ></button>
                       {/if}
                     </div>
@@ -4144,7 +4046,7 @@
                     class="nk-grid-summary-value"
                     data-testid={`grid-summary-val-${field.field_uid}`}
                   >
-                    {computeSummaryText(field)}
+                    {summaryTextByFieldUid.get(field.field_uid) ?? ""}
                   </span>
                 </div>
               {/each}
@@ -4187,7 +4089,7 @@
                     class="nk-grid-summary-value"
                     data-testid={`grid-summary-val-${field.field_uid}`}
                   >
-                    {computeSummaryText(field)}
+                    {summaryTextByFieldUid.get(field.field_uid) ?? ""}
                   </span>
                 </div>
               {/each}
@@ -4624,6 +4526,7 @@
     border: none;
     background: transparent;
     cursor: col-resize;
+    touch-action: none;
   }
 
   .nk-grid-col-resizer:hover {
@@ -4767,6 +4670,7 @@
     background: var(--nk-accent);
     cursor: crosshair;
     z-index: 3;
+    touch-action: none;
   }
 
   .nk-grid-ghost-row-wrap {

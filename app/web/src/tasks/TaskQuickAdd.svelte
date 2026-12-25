@@ -3,7 +3,6 @@
   import type { Locale } from "../i18n/index";
   import Icon from "../ui/Icon.svelte";
   import {
-    uiText,
     type AssignableSubject,
     type QuickCreateTaskPayload,
     type TaskPriority,
@@ -13,7 +12,7 @@
 
   let {
     t,
-    locale = "zh-CN",
+    locale: _locale = "zh-CN",
     listUid = null,
     defaultStatus = "todo",
     assignables = [],
@@ -103,7 +102,7 @@
     onclick={openAndFocus}
   >
     <Icon name="plus" size={14} />
-    <span>{uiText(locale, "点击添加任务", "Add a task")}</span>
+    <span>{t("tasks.ui.quick_add_trigger")}</span>
   </button>
 {:else}
   <form
@@ -117,7 +116,7 @@
         bind:this={inputEl}
         type="text"
         class="tqa-title-input"
-        placeholder={uiText(locale, "输入任务标题，按 Enter 快速添加…", "Task title, press Enter to add…")}
+        placeholder={t("tasks.ui.quick_add_placeholder")}
         aria-label={t("task.item.title")}
         data-testid={`${testidPrefix}-title`}
         disabled={busy}
@@ -138,7 +137,7 @@
               disabled={busy}
               bind:value={assigneeUid}
             >
-              <option value="">{uiText(locale, "负责人", "Assignee")}</option>
+              <option value="">{t("tasks.ui.assignee")}</option>
               {#each assignables as subj (subj.subject_uid)}
                 <option value={subj.subject_uid}>
                   {subj.display_name}{subj.subject_kind === "agent" ? " (Agent)" : ""}
@@ -173,7 +172,7 @@
             bind:value={priority}
           >
             <option value="low">{t("task.priority.low")}</option>
-            <option value="medium">{uiText(locale, "优先级", "Priority")}</option>
+            <option value="medium">{t("tasks.ui.priority")}</option>
             <option value="high">{t("task.priority.high")}</option>
             <option value="urgent">{t("task.priority.urgent")}</option>
           </select>
@@ -187,7 +186,7 @@
           disabled={busy}
           onclick={collapse}
         >
-          {uiText(locale, "取消", "Cancel")}
+          {t("tasks.ui.cancel")}
         </button>
         <button
           type="submit"
@@ -195,7 +194,7 @@
           disabled={busy || !title.trim()}
           data-testid={`${testidPrefix}-submit`}
         >
-          {uiText(locale, "添加", "Add")}
+          {t("tasks.ui.add")}
         </button>
       </div>
     </div>

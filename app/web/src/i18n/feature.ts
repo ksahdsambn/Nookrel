@@ -1,9 +1,11 @@
 import { formatMessage, type Locale, type MessageCatalog, type MessageParams } from "./index";
 
+export type FeatureModuleName = "docs" | "tables" | "workbooks" | "tasks";
+
 const featureCache = new Map<string, MessageCatalog>();
 
 export async function loadFeatureCatalog(
-  feature: "docs" | "tables" | "workbooks",
+  feature: FeatureModuleName,
   locale: Locale,
 ): Promise<MessageCatalog> {
   const key = `${feature}:${locale}`;
@@ -21,6 +23,11 @@ export async function loadFeatureCatalog(
       locale === "en"
         ? await import("./modules/workbooks-en.json")
         : await import("./modules/workbooks-zh-CN.json");
+  } else if (feature === "tasks") {
+    mod =
+      locale === "en"
+        ? await import("./modules/tasks-en.json")
+        : await import("./modules/tasks-zh-CN.json");
   } else {
     mod =
       locale === "en"

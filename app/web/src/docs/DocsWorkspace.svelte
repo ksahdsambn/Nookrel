@@ -1,7 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount, type Component } from "svelte";
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
-  import { DraftController } from "../drafts/draftStore";
+  import {
+    createBrowserDraftController,
+    hasDraftVersionConflict,
+    type DraftController,
+    type StoredDraft,
+  } from "../drafts/draftStore";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import type { DocBlockDTO } from "./ProseMirrorEditor.svelte";
@@ -56,6 +61,8 @@
     plain_text: string;
     blocks: DocBlockDTO[];
     active_lease: DocLeaseView | null;
+    is_sensitive?: boolean;
+    disable_local_draft?: boolean;
   }
 
   let {
@@ -65,6 +72,8 @@
     userUid,
     canWrite,
     isProjectAdmin,
+    initialDocUid = null,
+    disableLocalDraft = false,
     onNavigate,
   }: {
     t: Translator;
@@ -73,6 +82,8 @@
     userUid: string;
     canWrite: boolean;
     isProjectAdmin: boolean;
+    initialDocUid?: string | null;
+    disableLocalDraft?: boolean;
     onNavigate?: (path: string) => void;
   } = $props();
 
@@ -160,7 +171,7 @@
     }
   }
 
-  let docsCatalog = $state<MessageCatalog>({});
+  let docsCatalog = $state.raw<MessageCatalog>({});
   const tf = $derived((id: string, params?: MessageParams) =>
     formatFeatureMessage(locale, docsCatalog, t, id, params),
   );
@@ -200,7 +211,7 @@
     pages: Array<{ page_no: number; lines: Array<{ text: string; kind: string }> }>;
   } | null>(null);
   let editTitle = $state("");
-  let editBlocks = $state<DocBlockDTO[]>([]);
+  let editBlocks = $state.raw<DocBlockDTO[]>([]);
   let leaseToken = $state<string | null>(null);
   let lockedByOther = $state<string | null>(null);
   let leaseTakenOver = $state(false);
@@ -216,6 +227,25 @@
   let versions = $state<DocVersionEntry[]>([]);
   let activeDiff = $state<DocDiff | null>(null);
   let localDraftFound = $state<string | null>(null);
+  let localDraftRecord = $state<StoredDraft | null>(null);
+  let draftConfirmOverwrite = $state(false);
+  let projectDisableLocalDraft = $state(false);
+  let docHasSensitiveRefs = $state(false);
+  let lastSyncedRouteDocUid = $state<string | null>(null);
+
+  const effectiveDisableLocalDraft = $derived(
+    Boolean(
+      disableLocalDraft ||
+        projectDisableLocalDraft ||
+        docHasSensitiveRefs ||
+        activeDoc?.disable_local_draft ||
+        activeDoc?.is_sensitive,
+    ),
+  );
+
+  const draftVersionConflict = $derived(
+    Boolean(activeDoc && hasDraftVersionConflict(localDraftRecord, activeDoc.current_version)),
+  );
 
   let collabOpen = $state(false);
   let collabTab = $state<CollabTab>("table_refs");
@@ -224,6 +254,7 @@
   let EditorComp = $state<Component<any> | null>(null);
   let editorInstance = $state<any>(null);
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
 
   const canEditActive = $derived(Boolean(activeDoc && canWrite && leaseToken && !leaseTakenOver));
@@ -386,13 +417,44 @@
   }
 
   function draftCtrlFor(docUid: string): DraftController {
-    return new DraftController(window.localStorage, userUid, `doc:${docUid}`, false);
+    return createBrowserDraftController(userUid, `doc:${docUid}`, effectiveDisableLocalDraft);
+  }
+
+  $effect(() => {
+    const policyDisabled = effectiveDisableLocalDraft;
+    if (policyDisabled && activeDoc) {
+      draftCtrlFor(activeDoc.doc_uid).setSensitivePolicy(true);
+      localDraftFound = null;
+      localDraftRecord = null;
+      draftConfirmOverwrite = false;
+    }
+  });
+
+  async function loadProjectSensitivePolicy(): Promise<void> {
+    try {
+      const res = await apiRequest<{
+        config?: {
+          allowed_actions_policy?: { allow_draft?: boolean };
+          disable_local_draft?: boolean;
+        };
+      }>(`/api/v1/projects/${encodeURIComponent(projectUid)}/ai-config`);
+      projectDisableLocalDraft = Boolean(
+        res.config?.disable_local_draft === true ||
+          res.config?.allowed_actions_policy?.allow_draft === false,
+      );
+    } catch {
+      projectDisableLocalDraft = false;
+    }
   }
 
   function clearTimers(): void {
     if (autoSaveTimer) {
       clearTimeout(autoSaveTimer);
       autoSaveTimer = null;
+    }
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
     }
     if (renewTimer) {
       clearInterval(renewTimer);
@@ -466,12 +528,18 @@
           `/api/v1/docs/backlinks?target_type=document&target_uid=${encodeURIComponent(docUid)}`,
         ),
         apiRequest<{ comments: DocCommentItem[] }>(`/api/v1/docs/${encodeURIComponent(docUid)}/comments`),
-        apiRequest<{ table_refs: unknown[] }>(`/api/v1/docs/${encodeURIComponent(docUid)}/table-refs`),
+        apiRequest<{
+          table_refs: Array<{ redacted_field_uids?: string[] }>;
+        }>(`/api/v1/docs/${encodeURIComponent(docUid)}/table-refs`),
       ]);
       docLinks = lRes.links;
       docBacklinks = bRes.backlinks;
       docComments = cRes.comments;
-      tableRefsCount = Array.isArray(trRes.table_refs) ? trRes.table_refs.length : 0;
+      const refsList = Array.isArray(trRes.table_refs) ? trRes.table_refs : [];
+      tableRefsCount = refsList.length;
+      docHasSensitiveRefs = refsList.some(
+        (r) => Array.isArray(r?.redacted_field_uids) && r.redacted_field_uids.length > 0,
+      );
     } catch {
       // Ignore secondary panel errors.
     }
@@ -761,7 +829,30 @@
     }
   }
 
-  async function openDoc(docUid: string): Promise<void> {
+  function extractLeaseHolderLabel(e: unknown): string {
+    if (e && typeof e === "object") {
+      const apiErr = e as Partial<ApiError>;
+      const details =
+        apiErr.details && typeof apiErr.details === "object"
+          ? (apiErr.details as Record<string, unknown>)
+          : null;
+      if (typeof details?.holder_uid === "string" && details.holder_uid.trim()) {
+        return details.holder_uid.trim();
+      }
+      if (typeof details?.detail === "string" && details.detail.trim()) {
+        const cleaned = details.detail.replace(/^locked by\s+/i, "").trim();
+        if (cleaned) return cleaned;
+      }
+      if (typeof apiErr.message === "string" && apiErr.message.trim()) {
+        const m = /locked by\s+(\S+)/i.exec(apiErr.message);
+        if (m?.[1]) return m[1];
+      }
+    }
+    return tf("docs.lease_unknown_holder");
+  }
+
+  async function openDoc(docUid: string, opts: { syncUrl?: boolean } = {}): Promise<void> {
+    const syncUrl = opts.syncUrl ?? true;
     await releaseCurrentLease();
     errorMsg = null;
     infoMsg = null;
@@ -774,25 +865,37 @@
     collabOpen = false;
     activeDiff = null;
     localDraftFound = null;
+    localDraftRecord = null;
+    draftConfirmOverwrite = false;
+    docHasSensitiveRefs = false;
     tableRefsCount = 0;
 
     await ensureEditorLoaded();
     try {
       const res = await apiRequest<{ document: DocDetail }>(`/api/v1/docs/${encodeURIComponent(docUid)}`);
       activeDoc = res.document;
+      lastSyncedRouteDocUid = res.document.doc_uid;
+      if (syncUrl) {
+        onNavigate?.(
+          `/projects/${encodeURIComponent(projectUid)}/docs/${encodeURIComponent(res.document.doc_uid)}`,
+        );
+      }
       editTitle = res.document.title;
       editBlocks = res.document.blocks;
       saveState = "idle";
-
-      const existingDraft = draftCtrlFor(docUid).loadLocal();
-      if (existingDraft) {
-        localDraftFound = existingDraft.content;
-      }
 
       if (canWrite) {
         await tryAcquireLease(docUid);
       }
       await loadDocExtras(docUid);
+
+      if (!effectiveDisableLocalDraft) {
+        const existingDraft = await draftCtrlFor(docUid).loadLocalAsync();
+        if (existingDraft && activeDoc?.doc_uid === docUid) {
+          localDraftRecord = existingDraft;
+          localDraftFound = existingDraft.content;
+        }
+      }
     } catch (e) {
       errorMsg =
         e && typeof e === "object" && "message_id" in e ? tf((e as ApiError).message_id) : tf("system.error.internal");
@@ -809,10 +912,10 @@
       lockedByOther = null;
       leaseTakenOver = false;
       startRenewLoop(docUid);
-    } catch (e: any) {
-      if (e && e.status === 423) {
+    } catch (e: unknown) {
+      if (e && typeof e === "object" && "status" in e && (e as ApiError).status === 423) {
         leaseToken = null;
-        lockedByOther = e.detail || "another member";
+        lockedByOther = extractLeaseHolderLabel(e);
       }
     }
   }
@@ -859,14 +962,39 @@
     }
   }
 
+  function persistLocalDraftNow(): DraftController | null {
+    if (!activeDoc) return null;
+    const ctrl = draftCtrlFor(activeDoc.doc_uid);
+    const payload = JSON.stringify({ title: editTitle, blocks: editBlocks });
+    ctrl.saveLocal(payload, Date.now(), activeDoc.current_version);
+    return ctrl;
+  }
+
+  function scheduleDraftAndAutoSave(): void {
+    if (!activeDoc) return;
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = null;
+      persistLocalDraftNow();
+    }, 350);
+
+    if (!canEditActive) return;
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      autoSaveTimer = null;
+      void persistSave("auto");
+    }, 2500);
+  }
+
   function handleBlocksChanged(nextBlocks: DocBlockDTO[]): void {
     editBlocks = nextBlocks;
     saveState = "dirty";
-    if (!activeDoc || !canEditActive) return;
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(() => {
-      void persistSave("auto");
-    }, 2500);
+    scheduleDraftAndAutoSave();
+  }
+
+  function handleTitleInput(): void {
+    saveState = "dirty";
+    scheduleDraftAndAutoSave();
   }
 
   async function persistSave(kind: "manual" | "auto" | "named"): Promise<void> {
@@ -874,6 +1002,15 @@
     if (autoSaveTimer) {
       clearTimeout(autoSaveTimer);
       autoSaveTimer = null;
+    }
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      persistLocalDraftNow();
+      saveState = "failed";
+      return;
     }
     saveState = "saving";
     errorMsg = null;
@@ -910,10 +1047,14 @@
         snapshotName = "";
         await loadVersions();
       }
-      draftCtrlFor(activeDoc.doc_uid).clearLocal();
+      await draftCtrlFor(activeDoc.doc_uid).clearLocalAsync();
       localDraftFound = null;
+      localDraftRecord = null;
+      draftConfirmOverwrite = false;
     } catch (e: any) {
       saveState = "failed";
+      // Immediately persist uncommitted edits locally when offline, network fails, or 423 lease lost!
+      persistLocalDraftNow();
       if (e && (e.status === 423 || e.code === "LEASE_INVALID_OR_EXPIRED")) {
         leaseTakenOver = true;
         leaseToken = null;
@@ -929,27 +1070,49 @@
   function saveAsLocalDraft(): void {
     if (!activeDoc) return;
     const payload = JSON.stringify({ title: editTitle, blocks: editBlocks });
-    draftCtrlFor(activeDoc.doc_uid).saveLocal(payload, Date.now(), activeDoc.current_version);
-    infoMsg = tf("docs.draft_saved");
+    const res = draftCtrlFor(activeDoc.doc_uid).saveLocal(
+      payload,
+      Date.now(),
+      activeDoc.current_version,
+    );
+    infoMsg =
+      res.reason === "sensitive_policy_disabled"
+        ? tf("docs.draft_policy_disabled")
+        : tf("docs.draft_saved");
+  }
+
+  function applyLocalDraftRestore(): void {
+    if (!activeDoc || !localDraftFound) return;
+    try {
+      const parsed = JSON.parse(localDraftFound) as { title?: string; blocks?: DocBlockDTO[] };
+      if (typeof parsed.title === "string") editTitle = parsed.title;
+      if (Array.isArray(parsed.blocks)) editBlocks = parsed.blocks;
+      saveState = "dirty";
+      localDraftFound = null;
+      localDraftRecord = null;
+      draftConfirmOverwrite = false;
+    } catch {
+      localDraftFound = null;
+      localDraftRecord = null;
+      draftConfirmOverwrite = false;
+    }
   }
 
   function restoreLocalDraft(): void {
     if (!activeDoc || !localDraftFound) return;
-    try {
-      const parsed = JSON.parse(localDraftFound) as { title?: string; blocks?: DocBlockDTO[] };
-      if (parsed.title) editTitle = parsed.title;
-      if (Array.isArray(parsed.blocks)) editBlocks = parsed.blocks;
-      saveState = "dirty";
-      localDraftFound = null;
-    } catch {
-      localDraftFound = null;
+    if (draftVersionConflict && !draftConfirmOverwrite) {
+      draftConfirmOverwrite = true;
+      return;
     }
+    applyLocalDraftRestore();
   }
 
   function discardLocalDraft(): void {
     if (!activeDoc) return;
-    draftCtrlFor(activeDoc.doc_uid).clearLocal();
+    void draftCtrlFor(activeDoc.doc_uid).clearLocalAsync();
     localDraftFound = null;
+    localDraftRecord = null;
+    draftConfirmOverwrite = false;
   }
 
   async function loadVersions(): Promise<void> {
@@ -1006,8 +1169,13 @@
       editBlocks = res.receipt.blocks;
       saveState = "idle";
       await loadVersions();
-    } catch (e: any) {
-      errorMsg = e?.detail || tf("docs.save_status_failed");
+    } catch (e: unknown) {
+      if (e && typeof e === "object" && "message_id" in e) {
+        const apiErr = e as ApiError;
+        errorMsg = tf(apiErr.message_id);
+      } else {
+        errorMsg = tf("docs.save_status_failed");
+      }
     }
   }
 
@@ -1021,7 +1189,8 @@
     }
   }
 
-  async function backToList(): Promise<void> {
+  async function backToList(opts: { syncUrl?: boolean } = {}): Promise<void> {
+    const syncUrl = opts.syncUrl ?? true;
     fullscreen = false;
     exportBlockedMsgId = null;
     exportedMdResult = null;
@@ -1030,10 +1199,27 @@
     collabOpen = false;
     await releaseCurrentLease();
     activeDoc = null;
+    lastSyncedRouteDocUid = null;
     docFreshness = null;
     docAiToolsOpen = false;
+    if (syncUrl) {
+      onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/docs`);
+    }
     await loadList();
   }
+
+  $effect(() => {
+    const routeDocUid = initialDocUid ?? null;
+    if (routeDocUid) {
+      if (lastSyncedRouteDocUid !== routeDocUid && activeDoc?.doc_uid !== routeDocUid) {
+        lastSyncedRouteDocUid = routeDocUid;
+        void openDoc(routeDocUid, { syncUrl: false });
+      }
+    } else if (lastSyncedRouteDocUid !== null && activeDoc !== null) {
+      lastSyncedRouteDocUid = null;
+      void backToList({ syncUrl: false });
+    }
+  });
 
   function handlePageHide(): void {
     if (activeDoc && leaseToken) {
@@ -1061,6 +1247,7 @@
 
   onMount(() => {
     window.addEventListener("pagehide", handlePageHide);
+    void loadProjectSensitivePolicy();
     void loadList();
   });
 
@@ -1581,13 +1768,54 @@
       {/if}
 
       {#if localDraftFound}
-        <div class="nk-alert-success doc-banner" role="status" data-testid="doc-draft-banner">
-          <span>{tf("docs.draft_found")}</span>
+        <div
+          class={draftVersionConflict ? "nk-alert-error doc-banner" : "nk-alert-success doc-banner"}
+          role="status"
+          data-testid="doc-draft-banner"
+        >
+          <span>
+            {#if draftVersionConflict && activeDoc && localDraftRecord?.baseVersion !== undefined}
+              {tf("docs.draft_version_conflict", {
+                draftVersion: localDraftRecord.baseVersion,
+                currentVersion: activeDoc.current_version,
+              })}
+            {:else}
+              {tf("docs.draft_found")}
+            {/if}
+          </span>
           <div class="nk-row">
-            <button type="button" class="nk-button nk-button-primary" onclick={restoreLocalDraft} data-testid="doc-draft-restore-btn">
-              {tf("docs.draft_restore")}
-            </button>
-            <button type="button" class="nk-btn-ghost" onclick={discardLocalDraft} data-testid="doc-draft-discard-btn">
+            {#if draftVersionConflict && draftConfirmOverwrite}
+              <button
+                type="button"
+                class="nk-button nk-button-danger"
+                onclick={applyLocalDraftRestore}
+                data-testid="doc-draft-confirm-restore-btn"
+              >
+                {tf("docs.draft_restore_confirm")}
+              </button>
+              <button
+                type="button"
+                class="nk-btn-ghost"
+                onclick={() => (draftConfirmOverwrite = false)}
+              >
+                {tf("docs.draft_restore_cancel")}
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                onclick={restoreLocalDraft}
+                data-testid="doc-draft-restore-btn"
+              >
+                {tf("docs.draft_restore")}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="nk-btn-ghost"
+              onclick={discardLocalDraft}
+              data-testid="doc-draft-discard-btn"
+            >
               {tf("docs.draft_discard")}
             </button>
           </div>
@@ -1743,9 +1971,7 @@
                 placeholder={tf("docs.title_placeholder")}
                 disabled={!canEditActive}
                 bind:value={editTitle}
-                oninput={() => {
-                  saveState = "dirty";
-                }}
+                oninput={handleTitleInput}
                 onkeydown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
