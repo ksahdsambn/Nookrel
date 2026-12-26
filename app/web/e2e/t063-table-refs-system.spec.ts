@@ -111,6 +111,9 @@ test.describe("T063 Structured data table references, auto-number & system audit
     const fCreatedBy = await addField(page, "创建人", "created_by");
     const fUpdatedAt = await addField(page, "修改时间", "updated_at");
 
+    // Switch to classic view to exercise full multi-field record editor form
+    await page.getByTestId("records-view-classic-btn").click();
+
     // Record 1: verify system fields are disabled & readonly, select task and document
     await page.getByTestId("new-record-btn").click();
     await expect(page.getByTestId("record-editor-form")).toBeVisible();

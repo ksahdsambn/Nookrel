@@ -61,6 +61,7 @@
     findPanelOpen: boolean;
     columnsMenuOpen: boolean;
     condPanelOpen: boolean;
+    summaryFooterVisible: boolean;
     selectedCellCount: number;
     selectedRowCount: number;
     hiddenRowCount: number;
@@ -205,7 +206,7 @@
     recordLeasesByUid?: Record<string, GridLeaseSnapshot>;
     initialLayout?: Partial<GridLayoutConfig> | null | undefined;
     onBatchRecords: (ops: GridBatchOp[]) => Promise<boolean>;
-    onCreateRecord?: (values?: Record<string, unknown>) => Promise<void>;
+    onCreateRecord?: (values?: Record<string, unknown>) => Promise<GridRecordItem | null | void>;
     onAddField?: (name: string, fieldType: string, config?: Record<string, unknown>) => Promise<void>;
     onRenameField?: (fieldUid: string, nextName: string) => Promise<void>;
     onDeleteField?: (fieldUid: string) => Promise<void>;
@@ -255,6 +256,8 @@
       editingCell = null;
       pasteModalOpen = false;
       findPanelOpen = false;
+      quickAddDraft = {};
+      quickAddBoolDraft = {};
       sel.reset();
       undoStack = [];
       redoStack = [];
@@ -459,6 +462,64 @@
   let editOriginalValue = $state<unknown>(null);
   let isComposing = $state<boolean>(false);
   let editorInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  let editorSelectEl = $state<HTMLSelectElement | null>(null);
+  let summaryFooterVisible = $state<boolean>(true);
+
+  // Always-ready inline quick-add row state
+  let quickAddDraft = $state<Record<string, string>>({});
+  let quickAddBoolDraft = $state<Record<string, boolean>>({});
+  let quickAddBusy = $state<boolean>(false);
+  let quickAddInputEl = $state<HTMLInputElement | null>(null);
+  let quickColInputEl = $state<HTMLInputElement | null>(null);
+
+  // Single-click-to-edit tracker (zero conflict with drag selection)
+  let pendingClickCell: {
+    recordUid: string;
+    fieldUid: string;
+    x: number;
+    y: number;
+    wasFocused: boolean;
+    wasEmpty: boolean;
+  } | null = null;
+
+  interface InlineSelectOption {
+    id: string;
+    label: string;
+    color?: string;
+  }
+
+  function getSelectOptions(field: GridFieldDef): InlineSelectOption[] {
+    const raw = field.config?.["options"];
+    if (!Array.isArray(raw)) return [];
+    const out: InlineSelectOption[] = [];
+    for (const item of raw) {
+      if (typeof item === "string" && item.trim() !== "") {
+        out.push({ id: item, label: item });
+      } else if (item && typeof item === "object" && !Array.isArray(item)) {
+        const obj = item as Record<string, unknown>;
+        const id = typeof obj["id"] === "string" ? obj["id"] : "";
+        const label = typeof obj["label"] === "string" ? obj["label"] : id;
+        const color = typeof obj["color"] === "string" ? obj["color"] : undefined;
+        if (id) out.push(color !== undefined ? { id, label, color } : { id, label });
+      }
+    }
+    return out;
+  }
+
+  function findSelectOption(field: GridFieldDef, rawVal: unknown): InlineSelectOption | null {
+    if (typeof rawVal !== "string" || rawVal === "") return null;
+    const opts = getSelectOptions(field);
+    return opts.find((o) => o.id === rawVal || o.label === rawVal) ?? null;
+  }
+
+  const firstEditableFieldUid = $derived.by(() => {
+    const primary = visibleFields.find(
+      (f) => f.is_primary && !READONLY_FIELD_TYPES.has(f.field_type),
+    );
+    if (primary) return primary.field_uid;
+    const first = visibleFields.find((f) => !READONLY_FIELD_TYPES.has(f.field_type));
+    return first?.field_uid ?? null;
+  });
 
   // Clipboard & Paste Precheck State (T066)
   let internalClipboardTsv = $state<string>("");
@@ -810,10 +871,25 @@
     noticeMsg = null;
 
     if (ev.shiftKey && sel.anchorCell) {
+      pendingClickCell = null;
       sel.extendToCell(recordUid, fieldUid, true);
     } else if (ev.ctrlKey || ev.metaKey) {
+      pendingClickCell = null;
       sel.toggleOrAppendCell(recordUid, fieldUid);
     } else {
+      const wasFocused =
+        sel.focusCell?.recordUid === recordUid && sel.focusCell?.fieldUid === fieldUid;
+      const rec = recordByUid.get(recordUid);
+      const val = rec?.values[fieldUid];
+      const wasEmpty = val === null || val === undefined || val === "";
+      pendingClickCell = {
+        recordUid,
+        fieldUid,
+        x: ev.clientX,
+        y: ev.clientY,
+        wasFocused,
+        wasEmpty,
+      };
       sel.selectSingleCell(recordUid, fieldUid);
       sel.draggingSelect = true;
     }
@@ -983,13 +1059,17 @@
     editingCell = { recordUid, fieldUid };
     isComposing = false;
     await tick();
-    if (editorInputEl) {
+    if (editorSelectEl) {
+      editorSelectEl.focus();
+    } else if (editorInputEl) {
       editorInputEl.focus();
-      if (initialText !== undefined) {
-        const len = editorInputEl.value.length;
-        editorInputEl.setSelectionRange(len, len);
-      } else {
-        editorInputEl.select();
+      if (editorInputEl.type !== "date") {
+        if (initialText !== undefined) {
+          const len = editorInputEl.value.length;
+          editorInputEl.setSelectionRange(len, len);
+        } else {
+          editorInputEl.select();
+        }
       }
     }
   }
@@ -1169,9 +1249,13 @@
     return commitCellChanges([{ recordUid, fieldUid, before: prevVal, after: nextVal }], true);
   }
 
-  async function commitActiveEdit(moveDelta?: { dr: number; dc: number }): Promise<void> {
+  async function commitActiveEdit(
+    moveDelta?: { dr: number; dc: number },
+    openNextEditor = false,
+  ): Promise<void> {
     if (!editingCell) return;
     const { recordUid, fieldUid } = editingCell;
+    const curRowIdx = visibleRecordIndexByUid.get(recordUid) ?? -1;
     const field = fieldByUid.get(fieldUid);
     const draft = editDraft;
     editingCell = null;
@@ -1187,7 +1271,23 @@
     }
 
     if (moveDelta) {
+      if (moveDelta.dr > 0 && curRowIdx === visibleRecords.length - 1 && quickAddInputEl) {
+        quickAddInputEl.focus();
+        return;
+      }
       moveFocusBy(moveDelta.dr, moveDelta.dc, false);
+      if (openNextEditor && sel.focusCell) {
+        const nextField = fieldByUid.get(sel.focusCell.fieldUid);
+        if (
+          nextField &&
+          !isCellReadonly(sel.focusCell.recordUid, nextField) &&
+          nextField.field_type !== "relation" &&
+          nextField.field_type !== "checkbox"
+        ) {
+          await startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid);
+          return;
+        }
+      }
       restoreGridFocus();
     }
   }
@@ -1208,7 +1308,7 @@
     } else if (ev.key === "Tab") {
       ev.preventDefault();
       ev.stopPropagation();
-      void commitActiveEdit({ dr: 0, dc: ev.shiftKey ? -1 : 1 });
+      void commitActiveEdit({ dr: 0, dc: ev.shiftKey ? -1 : 1 }, true);
     }
   }
 
@@ -2479,11 +2579,13 @@
     }
   }
 
-  function onGlobalPointerUp(): void {
+  function onGlobalPointerUp(ev?: PointerEvent): void {
     if (resizingFieldUid) {
       resizingFieldUid = null;
       emitLayout();
     }
+    const clicked = pendingClickCell;
+    pendingClickCell = null;
     if (sel.draggingSelect) {
       sel.draggingSelect = false;
     }
@@ -2494,6 +2596,119 @@
       if (boundsSnapshot) {
         void commitDragFill(boundsSnapshot);
       }
+      return;
+    }
+    // Smart 1-click inline edit on blank cells, selects/dates, or clicking an already-focused cell
+    if (
+      clicked &&
+      canWrite &&
+      !editingCell &&
+      sel.selectionRanges.length === 1 &&
+      sel.selectionRanges[0]?.startRecordUid === clicked.recordUid &&
+      sel.selectionRanges[0]?.endRecordUid === clicked.recordUid &&
+      sel.selectionRanges[0]?.startFieldUid === clicked.fieldUid &&
+      sel.selectionRanges[0]?.endFieldUid === clicked.fieldUid
+    ) {
+      const dist = ev ? Math.hypot(ev.clientX - clicked.x, ev.clientY - clicked.y) : 0;
+      const field = fieldByUid.get(clicked.fieldUid);
+      if (
+        dist < 5 &&
+        field &&
+        field.field_type !== "checkbox" &&
+        field.field_type !== "relation" &&
+        !isCellReadonly(clicked.recordUid, field)
+      ) {
+        const isPickerField =
+          field.field_type === "status" ||
+          field.field_type === "single_select" ||
+          field.field_type === "date";
+        if (isPickerField || clicked.wasFocused || clicked.wasEmpty) {
+          void startEditing(clicked.recordUid, clicked.fieldUid);
+        }
+      }
+    }
+  }
+
+  // Inline Quick-Add Row creation (Excel / Feishu style)
+  async function commitQuickAddRow(advanceToNextCol = false): Promise<void> {
+    if (!onCreateRecord || !canWrite || busy || localBusy || quickAddBusy) return;
+    const values: Record<string, unknown> = {};
+    for (const f of visibleFields) {
+      if (READONLY_FIELD_TYPES.has(f.field_type)) continue;
+      if (f.field_type === "checkbox") {
+        if (quickAddBoolDraft[f.field_uid]) {
+          values[f.field_uid] = true;
+        }
+        continue;
+      }
+      const raw = (quickAddDraft[f.field_uid] ?? "").trim();
+      if (raw === "") continue;
+      const parsed = parseValueForField(raw, f);
+      if (!parsed.ok) {
+        noticeMsg = ft(parsed.reasonKey);
+        return;
+      }
+      values[f.field_uid] = parsed.value;
+    }
+    if (Object.keys(values).length === 0) return;
+
+    quickAddBusy = true;
+    noticeMsg = null;
+    try {
+      const created = await onCreateRecord(values);
+      quickAddDraft = {};
+      quickAddBoolDraft = {};
+      await tick();
+      if (advanceToNextCol && created && firstEditableFieldUid) {
+        const firstIdx = visibleFields.findIndex((f) => f.field_uid === firstEditableFieldUid);
+        const nextField = visibleFields
+          .slice(firstIdx + 1)
+          .find((f) => !READONLY_FIELD_TYPES.has(f.field_type));
+        if (nextField) {
+          selectSingleCell(created.record_uid, nextField.field_uid);
+          if (nextField.field_type !== "checkbox") {
+            await startEditing(created.record_uid, nextField.field_uid);
+          }
+          return;
+        }
+      }
+      quickAddInputEl?.focus();
+    } finally {
+      quickAddBusy = false;
+    }
+  }
+
+  async function handleAddRowAndEdit(): Promise<void> {
+    if (!onCreateRecord || !canWrite || busy || localBusy) return;
+    noticeMsg = null;
+    const created = await onCreateRecord({});
+    await tick();
+    if (created && firstEditableFieldUid) {
+      selectSingleCell(created.record_uid, firstEditableFieldUid);
+      const rIdx = visibleRecordIndexByUid.get(created.record_uid);
+      const cIdx = visibleFieldIndexByUid.get(firstEditableFieldUid);
+      if (rIdx !== undefined && cIdx !== undefined) {
+        scrollToCell(rIdx, cIdx);
+      }
+      await startEditing(created.record_uid, firstEditableFieldUid);
+    }
+  }
+
+  function handleQuickAddKeyDown(ev: KeyboardEvent, fieldUid: string): void {
+    if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      void commitQuickAddRow(false);
+    } else if (ev.key === "Tab" && !ev.shiftKey && fieldUid === firstEditableFieldUid) {
+      const hasVal = (quickAddDraft[fieldUid] ?? "").trim().length > 0;
+      if (hasVal) {
+        ev.preventDefault();
+        void commitQuickAddRow(true);
+      }
+    } else if (ev.key === "Escape") {
+      quickAddDraft = {};
+      quickAddBoolDraft = {};
+      (ev.currentTarget as HTMLElement).blur();
     }
   }
 
@@ -2502,11 +2717,34 @@
   let quickColName = $state("");
   let quickColType = $state("text");
 
+  $effect(() => {
+    if (quickAddColOpen) {
+      void tick().then(() => quickColInputEl?.focus());
+    }
+  });
+
   async function handleQuickAddColSubmit(ev: SubmitEvent, close: () => void): Promise<void> {
     ev.preventDefault();
     const trimmed = quickColName.trim();
     if (!trimmed || !onAddField || busy) return;
-    await onAddField(trimmed, quickColType);
+    let config: Record<string, unknown> | undefined;
+    if (quickColType === "status") {
+      const isEn = typeof document !== "undefined" && document.documentElement.lang.toLowerCase().startsWith("en");
+      config = {
+        options: isEn
+          ? [
+              { id: "", label: "To Do", color: "#64748b", order: 0 },
+              { id: "", label: "In Progress", color: "#2563eb", order: 1 },
+              { id: "", label: "Done", color: "#16a34a", order: 2 },
+            ]
+          : [
+              { id: "", label: "待办", color: "#64748b", order: 0 },
+              { id: "", label: "进行中", color: "#2563eb", order: 1 },
+              { id: "", label: "已完成", color: "#16a34a", order: 2 },
+            ],
+      };
+    }
+    await onAddField(trimmed, quickColType, config);
     quickColName = "";
     quickColType = "text";
     close();
@@ -2526,6 +2764,15 @@
   }
   export function triggerFullscreen(): void {
     toggleFullscreen();
+  }
+  export function toggleSummaryFooter(): void {
+    summaryFooterVisible = !summaryFooterVisible;
+  }
+  export function focusQuickAdd(): void {
+    quickAddInputEl?.focus();
+  }
+  export function createAndEditRow(): void {
+    void handleAddRowAndEdit();
   }
   export function triggerUndo(): void {
     void handleUndo();
@@ -2573,6 +2820,7 @@
       findPanelOpen,
       columnsMenuOpen,
       condPanelOpen,
+      summaryFooterVisible,
       selectedCellCount,
       selectedRowCount: selectedDistinctRowUids.length,
       hiddenRowCount: hiddenRowUids.length,
@@ -2597,6 +2845,222 @@
     window.removeEventListener("pointercancel", onGlobalPointerUp);
   });
 </script>
+
+{#snippet renderQuickAddCell(field: GridFieldDef)}
+  {#if READONLY_FIELD_TYPES.has(field.field_type)}
+    <span class="nk-grid-qa-ro">—</span>
+  {:else if field.field_type === "checkbox"}
+    <label class="nk-grid-checkbox-wrap">
+      <input
+        type="checkbox"
+        class="nk-grid-checkbox"
+        aria-label={field.name}
+        checked={Boolean(quickAddBoolDraft[field.field_uid])}
+        disabled={busy || localBusy || quickAddBusy}
+        onchange={(ev) => {
+          quickAddBoolDraft = { ...quickAddBoolDraft, [field.field_uid]: ev.currentTarget.checked };
+        }}
+      />
+    </label>
+  {:else if (field.field_type === "status" || field.field_type === "single_select") && getSelectOptions(field).length > 0}
+    <select
+      class="nk-grid-qa-select"
+      aria-label={field.name}
+      data-testid={`grid-quick-add-field-${field.field_uid}`}
+      disabled={busy || localBusy || quickAddBusy}
+      value={quickAddDraft[field.field_uid] ?? ""}
+      onchange={(ev) => {
+        quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
+      }}
+      onkeydown={(ev) => handleQuickAddKeyDown(ev, field.field_uid)}
+    >
+      <option value="">{ft("tables.grid.quick_add_select_placeholder")}</option>
+      {#each getSelectOptions(field) as opt (opt.id)}
+        <option value={opt.id}>{opt.label}</option>
+      {/each}
+    </select>
+  {:else if field.field_type === "date"}
+    <input
+      class="nk-grid-qa-input"
+      type="date"
+      aria-label={field.name}
+      data-testid={`grid-quick-add-field-${field.field_uid}`}
+      disabled={busy || localBusy || quickAddBusy}
+      value={quickAddDraft[field.field_uid] ?? ""}
+      oninput={(ev) => {
+        quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
+      }}
+      onkeydown={(ev) => handleQuickAddKeyDown(ev, field.field_uid)}
+    />
+  {:else if field.field_uid === firstEditableFieldUid}
+    <input
+      class="nk-grid-qa-input is-primary"
+      type="text"
+      aria-label={field.name}
+      placeholder={ft("tables.grid.quick_add_placeholder")}
+      data-testid="grid-quick-add-input"
+      disabled={busy || localBusy || quickAddBusy}
+      bind:this={quickAddInputEl}
+      value={quickAddDraft[field.field_uid] ?? ""}
+      oninput={(ev) => {
+        quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
+      }}
+      onkeydown={(ev) => handleQuickAddKeyDown(ev, field.field_uid)}
+    />
+  {:else}
+    <input
+      class="nk-grid-qa-input"
+      type="text"
+      aria-label={field.name}
+      placeholder={field.name}
+      data-testid={`grid-quick-add-field-${field.field_uid}`}
+      disabled={busy || localBusy || quickAddBusy}
+      value={quickAddDraft[field.field_uid] ?? ""}
+      oninput={(ev) => {
+        quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
+      }}
+      onkeydown={(ev) => handleQuickAddKeyDown(ev, field.field_uid)}
+    />
+  {/if}
+{/snippet}
+
+{#snippet renderCellBody(
+  rec: GridRecordItem,
+  field: GridFieldDef,
+  isEditing: boolean,
+  isReadonly: boolean,
+)}
+  {@const cellVal = rec.values[field.field_uid]}
+  {@const cellMeta = rec.computed_meta?.[field.field_uid]}
+  {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
+  {@const cellRedacted = computedStatus === "redacted" || isRedactedValue(cellVal)}
+  {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
+  {@const showLastValid =
+    !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
+  {#if isEditing}
+    {#if (field.field_type === "status" || field.field_type === "single_select") && getSelectOptions(field).length > 0}
+      <select
+        class="nk-grid-cell-editor nk-grid-cell-select"
+        data-grid-cell-editor="true"
+        data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={editorSelectEl}
+        value={editDraft}
+        onchange={(ev) => {
+          editDraft = ev.currentTarget.value;
+          void commitActiveEdit();
+        }}
+        onkeydown={handleEditorKeyDown}
+        onblur={() => void commitActiveEdit()}
+      >
+        <option value="">{ft("tables.select.none")}</option>
+        {#each getSelectOptions(field) as opt (opt.id)}
+          <option value={opt.id}>{opt.label}</option>
+        {/each}
+      </select>
+    {:else if field.field_type === "date"}
+      <input
+        class="nk-grid-cell-editor"
+        type="date"
+        data-grid-cell-editor="true"
+        data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={editorInputEl}
+        bind:value={editDraft}
+        onchange={() => void commitActiveEdit()}
+        onkeydown={handleEditorKeyDown}
+        onblur={() => void commitActiveEdit()}
+      />
+    {:else}
+      <input
+        class="nk-grid-cell-editor"
+        type="text"
+        data-grid-cell-editor="true"
+        data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={editorInputEl}
+        bind:value={editDraft}
+        oncompositionstart={() => (isComposing = true)}
+        oncompositionend={() => (isComposing = false)}
+        onkeydown={handleEditorKeyDown}
+        onblur={() => {
+          if (!isComposing) void commitActiveEdit();
+        }}
+      />
+    {/if}
+  {:else if cellRedacted}
+    <span class="nk-grid-cell-badge nk-grid-cell-redacted" data-redacted="true">
+      {ft("tables.sensitive.redacted")}
+    </span>
+  {:else if cellErr}
+    <span class="nk-grid-cell-computed">
+      <span
+        class="nk-grid-cell-badge nk-grid-cell-error"
+        data-derived-error={cellErr.code}
+        title={cellErr.message ?? cellErr.code}
+      >
+        {formatDerivedErrorLabel(ft, cellErr)}
+      </span>
+      {#if showLastValid && cellMeta}
+        {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
+        {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
+        <span
+          class="nk-grid-cell-badge nk-grid-cell-last-valid"
+          data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
+          title={lvTime
+            ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
+            : ft("tables.computed.last_valid_title", { value: lvText })}
+        >
+          {ft("tables.computed.last_valid_chip", { value: lvText })}
+        </span>
+      {/if}
+    </span>
+  {:else if computedStatus === "stale"}
+    <span class="nk-grid-cell-computed">
+      <span class="nk-grid-cell-text">
+        {formatCellDisplay(cellVal, field)}
+      </span>
+      <span
+        class="nk-grid-cell-badge nk-grid-cell-stale"
+        data-computed-status="stale"
+        data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
+        title={cellMeta
+          ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
+          : ft("tables.computed.stale")}
+      >
+        {ft("tables.computed.stale")}
+      </span>
+    </span>
+  {:else if field.field_type === "checkbox"}
+    <label
+      class="nk-grid-checkbox-wrap"
+      onpointerdown={(ev) => ev.stopPropagation()}
+    >
+      <input
+        type="checkbox"
+        class="nk-grid-checkbox"
+        aria-label={field.name}
+        checked={cellVal === true || cellVal === "true" || cellVal === 1}
+        disabled={isReadonly || busy || localBusy}
+        onchange={(ev) =>
+          void applySingleCellChange(rec.record_uid, field.field_uid, ev.currentTarget.checked)}
+      />
+    </label>
+  {:else if (field.field_type === "status" || field.field_type === "single_select") && findSelectOption(field, cellVal)}
+    {@const matchedOpt = findSelectOption(field, cellVal)!}
+    <span
+      class="nk-grid-status-pill"
+      style={`--nk-pill-dot: ${matchedOpt.color || "var(--nk-accent)"};`}
+    >
+      <span class="nk-grid-status-dot" aria-hidden="true"></span>
+      <span>{matchedOpt.label}</span>
+    </span>
+  {:else}
+    <span class="nk-grid-cell-text">
+      {formatCellDisplay(cellVal, field)}
+    </span>
+  {/if}
+{/snippet}
 
 <div
   class={`nk-grid-shell ${fullscreen ? "is-fullscreen" : ""} ${hideToolbar ? "is-frameless" : ""}`}
@@ -3589,6 +4053,7 @@
                           aria-label={ft("tables.grid.col_name_placeholder")}
                           placeholder={ft("tables.grid.col_name_placeholder")}
                           data-testid="grid-quick-col-name"
+                          bind:this={quickColInputEl}
                           bind:value={quickColName}
                         />
                         <select
@@ -3639,53 +4104,7 @@
         </div>
 
         <!-- Virtualized Body Spacer -->
-        {#if visibleRecords.length === 0}
-          <div class="nk-grid-empty-body" role="rowgroup" data-testid="grid-empty-rows">
-            <div class="nk-grid-empty-inner" role="row" aria-rowindex={2}>
-              <div class="nk-empty-state" role="gridcell" aria-colindex={1}>
-                <div class="nk-grid-empty-icon">
-                  <Icon name="table" size={28} />
-                </div>
-                <div class="nk-grid-empty-title">{ft("tables.grid.empty_title")}</div>
-                <p class="nk-grid-empty-desc">{ft("tables.grid.empty_desc")}</p>
-                {#if canWrite}
-                  <div class="nk-grid-empty-actions">
-                    {#if onCreateRecord}
-                      <button
-                        type="button"
-                        class="nk-button nk-button-primary"
-                        disabled={busy || localBusy}
-                        data-testid="grid-empty-add-row-btn"
-                        onclick={() => void onCreateRecord?.()}
-                      >
-                        <Icon name="plus" size={15} />
-                        <span>{ft("tables.grid.empty_add_first_row")}</span>
-                      </button>
-                    {/if}
-                    {#if onOpenFieldsDrawer || onAddField}
-                      <button
-                        type="button"
-                        class="nk-button"
-                        disabled={busy}
-                        data-testid="grid-empty-add-col-btn"
-                        onclick={() => {
-                          if (onOpenFieldsDrawer) {
-                            onOpenFieldsDrawer();
-                          } else {
-                            quickAddColOpen = true;
-                          }
-                        }}
-                      >
-                        <Icon name="columns" size={15} />
-                        <span>{ft("tables.grid.add_col_inline")}</span>
-                      </button>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            </div>
-          </div>
-        {:else}
+        {#if visibleRecords.length > 0}
           <div
             class="nk-grid-body"
             role="rowgroup"
@@ -3755,10 +4174,6 @@
                     {@const cellVal = rec.values[field.field_uid]}
                     {@const cellMeta = rec.computed_meta?.[field.field_uid]}
                     {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
-                    {@const cellRedacted = computedStatus === "redacted" || isRedactedValue(cellVal)}
-                    {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
-                    {@const showLastValid =
-                      !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
                     <div
                       class={`nk-grid-cell is-frozen ${isSelected ? "is-selected" : ""} ${isFocused ? "is-focused" : ""} ${isReadonly ? "is-readonly" : ""} ${wrapText ? "is-wrap" : ""} ${cfTone ? `nk-cf-${cfTone}` : ""} ${isCellInFillPreview(rIdx, fIdx) ? "is-fill-preview" : ""}`}
                       style={`width: ${colW}px;`}
@@ -3776,70 +4191,7 @@
                       onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
-                      {#if isEditing}
-                        <input
-                          class="nk-grid-cell-editor"
-                          type="text"
-                          data-grid-cell-editor="true"
-                          data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
-                          aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
-                          bind:this={editorInputEl}
-                          bind:value={editDraft}
-                          oncompositionstart={() => (isComposing = true)}
-                          oncompositionend={() => (isComposing = false)}
-                          onkeydown={handleEditorKeyDown}
-                          onblur={() => {
-                            if (!isComposing) void commitActiveEdit();
-                          }}
-                        />
-                      {:else if cellRedacted}
-                        <span class="nk-grid-cell-badge nk-grid-cell-redacted" data-redacted="true">
-                          {ft("tables.sensitive.redacted")}
-                        </span>
-                      {:else if cellErr}
-                        <span class="nk-grid-cell-computed">
-                          <span
-                            class="nk-grid-cell-badge nk-grid-cell-error"
-                            data-derived-error={cellErr.code}
-                            title={cellErr.message ?? cellErr.code}
-                          >
-                            {formatDerivedErrorLabel(ft, cellErr)}
-                          </span>
-                          {#if showLastValid && cellMeta}
-                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
-                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
-                            <span
-                              class="nk-grid-cell-badge nk-grid-cell-last-valid"
-                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
-                              title={lvTime
-                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
-                                : ft("tables.computed.last_valid_title", { value: lvText })}
-                            >
-                              {ft("tables.computed.last_valid_chip", { value: lvText })}
-                            </span>
-                          {/if}
-                        </span>
-                      {:else if computedStatus === "stale"}
-                        <span class="nk-grid-cell-computed">
-                          <span class="nk-grid-cell-text">
-                            {formatCellDisplay(cellVal, field)}
-                          </span>
-                          <span
-                            class="nk-grid-cell-badge nk-grid-cell-stale"
-                            data-computed-status="stale"
-                            data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
-                            title={cellMeta
-                              ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
-                              : ft("tables.computed.stale")}
-                          >
-                            {ft("tables.computed.stale")}
-                          </span>
-                        </span>
-                      {:else}
-                        <span class="nk-grid-cell-text">
-                          {formatCellDisplay(cellVal, field)}
-                        </span>
-                      {/if}
+                      {@render renderCellBody(rec, field, isEditing, isReadonly)}
                       {#if isFillHandleCell(rIdx, fIdx) && !isEditing}
                         <button
                           type="button"
@@ -3873,10 +4225,6 @@
                     {@const cellVal = rec.values[field.field_uid]}
                     {@const cellMeta = rec.computed_meta?.[field.field_uid]}
                     {@const computedStatus = getComputedStatus(cellVal, cellMeta)}
-                    {@const cellRedacted = computedStatus === "redacted" || isRedactedValue(cellVal)}
-                    {@const cellErr = cellRedacted ? null : getComputedError(cellVal, cellMeta)}
-                    {@const showLastValid =
-                      !cellRedacted && computedStatus === "error" && hasLastValidValue(cellMeta)}
                     <div
                       class={`nk-grid-cell is-virtual-col ${isSelected ? "is-selected" : ""} ${isFocused ? "is-focused" : ""} ${isReadonly ? "is-readonly" : ""} ${wrapText ? "is-wrap" : ""} ${cfTone ? `nk-cf-${cfTone}` : ""} ${isCellInFillPreview(rIdx, col.colIdx) ? "is-fill-preview" : ""}`}
                       style={`left: ${col.left}px; width: ${col.width}px;`}
@@ -3894,70 +4242,7 @@
                       onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
-                      {#if isEditing}
-                        <input
-                          class="nk-grid-cell-editor"
-                          type="text"
-                          data-grid-cell-editor="true"
-                          data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
-                          aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
-                          bind:this={editorInputEl}
-                          bind:value={editDraft}
-                          oncompositionstart={() => (isComposing = true)}
-                          oncompositionend={() => (isComposing = false)}
-                          onkeydown={handleEditorKeyDown}
-                          onblur={() => {
-                            if (!isComposing) void commitActiveEdit();
-                          }}
-                        />
-                      {:else if cellRedacted}
-                        <span class="nk-grid-cell-badge nk-grid-cell-redacted" data-redacted="true">
-                          {ft("tables.sensitive.redacted")}
-                        </span>
-                      {:else if cellErr}
-                        <span class="nk-grid-cell-computed">
-                          <span
-                            class="nk-grid-cell-badge nk-grid-cell-error"
-                            data-derived-error={cellErr.code}
-                            title={cellErr.message ?? cellErr.code}
-                          >
-                            {formatDerivedErrorLabel(ft, cellErr)}
-                          </span>
-                          {#if showLastValid && cellMeta}
-                            {@const lvText = formatDerivedCellValue(cellMeta.last_valid_value, ft)}
-                            {@const lvTime = formatComputedTimestamp(cellMeta.last_valid_at_ms, locale)}
-                            <span
-                              class="nk-grid-cell-badge nk-grid-cell-last-valid"
-                              data-testid={`computed-last-valid-${rec.record_uid}-${field.field_uid}`}
-                              title={lvTime
-                                ? ft("tables.computed.last_valid_title_at", { value: lvText, time: lvTime })
-                                : ft("tables.computed.last_valid_title", { value: lvText })}
-                            >
-                              {ft("tables.computed.last_valid_chip", { value: lvText })}
-                            </span>
-                          {/if}
-                        </span>
-                      {:else if computedStatus === "stale"}
-                        <span class="nk-grid-cell-computed">
-                          <span class="nk-grid-cell-text">
-                            {formatCellDisplay(cellVal, field)}
-                          </span>
-                          <span
-                            class="nk-grid-cell-badge nk-grid-cell-stale"
-                            data-computed-status="stale"
-                            data-testid={`computed-stale-${rec.record_uid}-${field.field_uid}`}
-                            title={cellMeta
-                              ? ft("tables.computed.stale_title", { seq: cellMeta.recalc_seq })
-                              : ft("tables.computed.stale")}
-                          >
-                            {ft("tables.computed.stale")}
-                          </span>
-                        </span>
-                      {:else}
-                        <span class="nk-grid-cell-text">
-                          {formatCellDisplay(cellVal, field)}
-                        </span>
-                      {/if}
+                      {@render renderCellBody(rec, field, isEditing, isReadonly)}
                       {#if isFillHandleCell(rIdx, col.colIdx) && !isEditing}
                         <button
                           type="button"
@@ -3975,156 +4260,223 @@
           </div>
         {/if}
 
-        {#if canWrite && onCreateRecord && visibleRecords.length > 0}
-          <div class="nk-grid-ghost-row-wrap" role="rowgroup">
-            <div role="row" aria-rowindex={visibleRecords.length + 2}>
-              <div role="gridcell" aria-colindex={1} style="width: 100%;">
-                <button
-                  type="button"
-                  class="nk-grid-ghost-add-row"
-                  disabled={busy || localBusy}
-                  data-testid={hideToolbar ? "grid-add-row-btn" : "grid-add-row-inline-btn"}
-                  onclick={() => void onCreateRecord?.()}
+        <!-- Always-Ready Inline Quick-Add Row (Excel / Feishu Style — Row 1 when empty!) -->
+        {#if canWrite && onCreateRecord}
+          <div class="nk-grid-quick-add-wrap" role="rowgroup" data-testid="grid-quick-add-row">
+            <div
+              class="nk-grid-row nk-grid-quick-add-row"
+              role="row"
+              aria-rowindex={visibleRecords.length + 2}
+            >
+              <div
+                class="nk-grid-sticky-left"
+                role="presentation"
+                style={`width: ${frozenColOffsets.totalWidth}px;`}
+              >
+                <div
+                  class="nk-grid-row-header nk-grid-qa-header"
+                  style={`width: ${ROW_HEADER_WIDTH}px;`}
+                  role="rowheader"
+                  aria-colindex={1}
                 >
-                  <Icon name="plus" size={14} />
-                  <span>{ft("tables.grid.add_row_inline")}</span>
-                </button>
+                  <button
+                    type="button"
+                    class="nk-grid-qa-plus-btn"
+                    disabled={busy || localBusy || quickAddBusy}
+                    aria-label={ft("tables.grid.add_row_inline")}
+                    title={ft("tables.grid.add_row_inline")}
+                    data-testid={hideToolbar ? "grid-add-row-btn" : "grid-add-row-inline-btn"}
+                    onclick={() => {
+                      const hasDraft =
+                        Object.values(quickAddDraft).some((v) => v.trim() !== "") ||
+                        Object.values(quickAddBoolDraft).some(Boolean);
+                      if (hasDraft) {
+                        void commitQuickAddRow(false);
+                      } else {
+                        void handleAddRowAndEdit();
+                      }
+                    }}
+                  >
+                    <Icon name="plus" size={14} />
+                    <span class="nk-sr-only">{ft("tables.grid.add_row_inline")}</span>
+                  </button>
+                </div>
+                {#each frozenCols as field, fIdx (field.field_uid)}
+                  {@const colW = getColWidth(field.field_uid)}
+                  <div
+                    class="nk-grid-cell nk-grid-qa-cell is-frozen"
+                    style={`width: ${colW}px;`}
+                    role="gridcell"
+                    aria-colindex={fIdx + 2}
+                  >
+                    {@render renderQuickAddCell(field)}
+                  </div>
+                {/each}
+              </div>
+
+              <div
+                class="nk-grid-scroll-pane"
+                role="presentation"
+                style={`width: ${scrollColMetrics.totalWidth}px;`}
+              >
+                {#each renderedScrollCols as col (col.field.field_uid)}
+                  <div
+                    class="nk-grid-cell nk-grid-qa-cell is-virtual-col"
+                    style={`left: ${col.left}px; width: ${col.width}px;`}
+                    role="gridcell"
+                    aria-colindex={col.colIdx + 2}
+                  >
+                    {@render renderQuickAddCell(col.field)}
+                  </div>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {:else if visibleRecords.length === 0}
+          <div class="nk-grid-readonly-empty" role="rowgroup" data-testid="grid-empty-rows">
+            <div role="row" aria-rowindex={2}>
+              <div role="gridcell" aria-colindex={1} class="nk-muted" style="padding: 1.5rem 1rem;">
+                {ft("tables.record_empty")}
               </div>
             </div>
           </div>
         {/if}
 
-        <!-- Sticky Column Summary Footer Row (T067) -->
-        <div class="nk-grid-footer-row" role="rowgroup" data-testid="grid-summary-footer">
-          <div
-            class="nk-grid-row nk-grid-footer"
-            role="row"
-            aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord && visibleRecords.length > 0 ? 3 : 2)}
-          >
+        <!-- Sticky Column Summary Footer Row (hidden on empty tables!) -->
+        {#if visibleRecords.length > 0 && summaryFooterVisible}
+          <div class="nk-grid-footer-row" role="rowgroup" data-testid="grid-summary-footer">
             <div
-              class="nk-grid-sticky-left"
-              role="presentation"
-              style={`width: ${frozenColOffsets.totalWidth}px;`}
+              class="nk-grid-row nk-grid-footer"
+              role="row"
+              aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord ? 4 : 2)}
             >
               <div
-                class="nk-grid-row-header"
-                style={`width: ${ROW_HEADER_WIDTH}px;`}
-                role="rowheader"
-                aria-colindex={1}
+                class="nk-grid-sticky-left"
+                role="presentation"
+                style={`width: ${frozenColOffsets.totalWidth}px;`}
               >
-                {ft("tables.grid.summary_label")}
+                <div
+                  class="nk-grid-row-header"
+                  style={`width: ${ROW_HEADER_WIDTH}px;`}
+                  role="rowheader"
+                  aria-colindex={1}
+                >
+                  {ft("tables.grid.summary_label")}
+                </div>
+                {#each frozenCols as field, fIdx (field.field_uid)}
+                  {@const colW = getColWidth(field.field_uid)}
+                  <div
+                    class="nk-grid-summary-cell is-frozen"
+                    style={`width: ${colW}px;`}
+                    role="gridcell"
+                    aria-colindex={fIdx + 2}
+                    data-testid={`grid-summary-${field.field_uid}`}
+                  >
+                    <select
+                      class="nk-grid-summary-select"
+                      aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
+                      data-testid={`grid-summary-mode-${field.field_uid}`}
+                      value={summaryModes[field.field_uid] ?? "none"}
+                      onchange={(ev) =>
+                        setSummaryMode(
+                          field.field_uid,
+                          (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
+                        )}
+                    >
+                      <option value="none">{ft("tables.grid.summary.none")}</option>
+                      <option value="count">{ft("tables.grid.summary.count")}</option>
+                      <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
+                      <option value="sum">{ft("tables.grid.summary.sum")}</option>
+                      <option value="avg">{ft("tables.grid.summary.avg")}</option>
+                      <option value="min">{ft("tables.grid.summary.min")}</option>
+                      <option value="max">{ft("tables.grid.summary.max")}</option>
+                    </select>
+                    <span
+                      class="nk-grid-summary-value"
+                      data-testid={`grid-summary-val-${field.field_uid}`}
+                    >
+                      {summaryTextByFieldUid.get(field.field_uid) ?? ""}
+                    </span>
+                  </div>
+                {/each}
               </div>
-              {#each frozenCols as field, fIdx (field.field_uid)}
-                {@const colW = getColWidth(field.field_uid)}
-                <div
-                  class="nk-grid-summary-cell is-frozen"
-                  style={`width: ${colW}px;`}
-                  role="gridcell"
-                  aria-colindex={fIdx + 2}
-                  data-testid={`grid-summary-${field.field_uid}`}
-                >
-                  <select
-                    class="nk-grid-summary-select"
-                    aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
-                    data-testid={`grid-summary-mode-${field.field_uid}`}
-                    value={summaryModes[field.field_uid] ?? "none"}
-                    onchange={(ev) =>
-                      setSummaryMode(
-                        field.field_uid,
-                        (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
-                      )}
-                  >
-                    <option value="none">{ft("tables.grid.summary.none")}</option>
-                    <option value="count">{ft("tables.grid.summary.count")}</option>
-                    <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
-                    <option value="sum">{ft("tables.grid.summary.sum")}</option>
-                    <option value="avg">{ft("tables.grid.summary.avg")}</option>
-                    <option value="min">{ft("tables.grid.summary.min")}</option>
-                    <option value="max">{ft("tables.grid.summary.max")}</option>
-                  </select>
-                  <span
-                    class="nk-grid-summary-value"
-                    data-testid={`grid-summary-val-${field.field_uid}`}
-                  >
-                    {summaryTextByFieldUid.get(field.field_uid) ?? ""}
-                  </span>
-                </div>
-              {/each}
-            </div>
 
-            <div
-              class="nk-grid-scroll-pane"
-              role="presentation"
-              style={`width: ${scrollColMetrics.totalWidth}px;`}
-            >
-              {#each renderedScrollCols as col (col.field.field_uid)}
-                {@const field = col.field}
-                <div
-                  class="nk-grid-summary-cell is-virtual-col"
-                  style={`left: ${col.left}px; width: ${col.width}px;`}
-                  role="gridcell"
-                  aria-colindex={col.colIdx + 2}
-                  data-testid={`grid-summary-${field.field_uid}`}
-                >
-                  <select
-                    class="nk-grid-summary-select"
-                    aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
-                    data-testid={`grid-summary-mode-${field.field_uid}`}
-                    value={summaryModes[field.field_uid] ?? "none"}
-                    onchange={(ev) =>
-                      setSummaryMode(
-                        field.field_uid,
-                        (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
-                      )}
+              <div
+                class="nk-grid-scroll-pane"
+                role="presentation"
+                style={`width: ${scrollColMetrics.totalWidth}px;`}
+              >
+                {#each renderedScrollCols as col (col.field.field_uid)}
+                  {@const field = col.field}
+                  <div
+                    class="nk-grid-summary-cell is-virtual-col"
+                    style={`left: ${col.left}px; width: ${col.width}px;`}
+                    role="gridcell"
+                    aria-colindex={col.colIdx + 2}
+                    data-testid={`grid-summary-${field.field_uid}`}
                   >
-                    <option value="none">{ft("tables.grid.summary.none")}</option>
-                    <option value="count">{ft("tables.grid.summary.count")}</option>
-                    <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
-                    <option value="sum">{ft("tables.grid.summary.sum")}</option>
-                    <option value="avg">{ft("tables.grid.summary.avg")}</option>
-                    <option value="min">{ft("tables.grid.summary.min")}</option>
-                    <option value="max">{ft("tables.grid.summary.max")}</option>
-                  </select>
-                  <span
-                    class="nk-grid-summary-value"
-                    data-testid={`grid-summary-val-${field.field_uid}`}
-                  >
-                    {summaryTextByFieldUid.get(field.field_uid) ?? ""}
-                  </span>
-                </div>
-              {/each}
+                    <select
+                      class="nk-grid-summary-select"
+                      aria-label={`${ft("tables.grid.summary_label")} ${field.name}`}
+                      data-testid={`grid-summary-mode-${field.field_uid}`}
+                      value={summaryModes[field.field_uid] ?? "none"}
+                      onchange={(ev) =>
+                        setSummaryMode(
+                          field.field_uid,
+                          (ev.currentTarget as HTMLSelectElement).value as SummaryMode,
+                        )}
+                    >
+                      <option value="none">{ft("tables.grid.summary.none")}</option>
+                      <option value="count">{ft("tables.grid.summary.count")}</option>
+                      <option value="non_empty">{ft("tables.grid.summary.non_empty")}</option>
+                      <option value="sum">{ft("tables.grid.summary.sum")}</option>
+                      <option value="avg">{ft("tables.grid.summary.avg")}</option>
+                      <option value="min">{ft("tables.grid.summary.min")}</option>
+                      <option value="max">{ft("tables.grid.summary.max")}</option>
+                    </select>
+                    <span
+                      class="nk-grid-summary-value"
+                      data-testid={`grid-summary-val-${field.field_uid}`}
+                    >
+                      {summaryTextByFieldUid.get(field.field_uid) ?? ""}
+                    </span>
+                  </div>
+                {/each}
+              </div>
             </div>
           </div>
-        </div>
+        {/if}
       </div>
     </div>
   {/if}
 
-  <!-- Status Footer -->
-  <div class="nk-grid-statusbar" data-testid="grid-statusbar">
-    <span class="nk-muted" data-testid="grid-selection-status">
-      {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
-    </span>
-    <div class="nk-row">
-      <span class="nk-muted" data-testid="grid-render-stats">
-        {ft("tables.grid.stats_rendered", {
-          rows: renderedRows.length,
-          totalRows: totalRecordCount ?? visibleRecords.length,
-        })}
+  <!-- Status Footer (hidden on empty tables for clean canvas) -->
+  {#if visibleRecords.length > 0}
+    <div class="nk-grid-statusbar" data-testid="grid-statusbar">
+      <span class="nk-muted" data-testid="grid-selection-status">
+        {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
       </span>
-      {#if hasMore && onLoadMore}
-        <button
-          type="button"
-          class="nk-button nk-grid-btn"
-          disabled={busy || localBusy}
-          data-testid="grid-load-more-btn"
-          onclick={() => void onLoadMore?.()}
-        >
-          {ft("tables.grid.load_more_pages")}
-        </button>
-      {/if}
+      <div class="nk-row">
+        <span class="nk-muted" data-testid="grid-render-stats">
+          {ft("tables.grid.stats_rendered", {
+            rows: renderedRows.length,
+            totalRows: totalRecordCount ?? visibleRecords.length,
+          })}
+        </span>
+        {#if hasMore && onLoadMore}
+          <button
+            type="button"
+            class="nk-button nk-grid-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-load-more-btn"
+            onclick={() => void onLoadMore?.()}
+          >
+            {ft("tables.grid.load_more_pages")}
+          </button>
+        {/if}
+      </div>
     </div>
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -4651,12 +5003,16 @@
   .nk-grid-cell-editor {
     width: 100%;
     height: calc(100% - 4px);
-    padding: 0 0.35rem;
-    border: 1px solid var(--nk-accent);
+    padding: 0 0.4rem;
+    border: 1.5px solid var(--nk-accent);
     border-radius: 5px;
     font: inherit;
     background: var(--nk-surface-elevated);
     color: var(--nk-text);
+  }
+
+  .nk-grid-cell-select {
+    cursor: pointer;
   }
 
   .nk-grid-fill-handle {
@@ -4673,6 +5029,144 @@
     touch-action: none;
   }
 
+  .nk-grid-checkbox-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  .nk-grid-checkbox {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--nk-accent);
+    cursor: pointer;
+    margin: 0;
+  }
+
+  .nk-grid-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.14rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--nk-pill-dot, var(--nk-accent)) 14%, transparent);
+    color: var(--nk-text);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nk-grid-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: var(--nk-pill-dot, var(--nk-accent));
+    flex-shrink: 0;
+  }
+
+  .nk-grid-quick-add-wrap {
+    position: relative;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    background: color-mix(in srgb, var(--nk-surface-subtle) 55%, transparent);
+  }
+
+  .nk-grid-quick-add-row {
+    position: relative;
+    height: 42px;
+    display: flex;
+    align-items: stretch;
+  }
+
+  .nk-grid-qa-header {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .nk-grid-qa-plus-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--nk-text-muted);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-grid-qa-plus-btn:hover:not(:disabled) {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+  }
+
+  .nk-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .nk-grid-qa-cell {
+    padding: 0 0.35rem;
+    cursor: text;
+  }
+
+  .nk-grid-qa-input,
+  .nk-grid-qa-select {
+    width: 100%;
+    height: 32px;
+    padding: 0 0.45rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--nk-text);
+    font: inherit;
+    font-size: 0.86rem;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .nk-grid-qa-input::placeholder {
+    color: var(--nk-text-muted);
+    opacity: 0.72;
+  }
+
+  .nk-grid-qa-input:hover,
+  .nk-grid-qa-select:hover {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-grid-qa-input:focus,
+  .nk-grid-qa-select:focus {
+    outline: none;
+    background: var(--nk-surface-elevated);
+    border-color: var(--nk-accent);
+  }
+
+  .nk-grid-qa-select {
+    cursor: pointer;
+    color: var(--nk-text-muted);
+  }
+
+  .nk-grid-qa-ro {
+    color: var(--nk-text-muted);
+    opacity: 0.5;
+    padding-left: 0.4rem;
+    font-size: 0.84rem;
+  }
+
   .nk-grid-ghost-row-wrap {
     border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
     background: transparent;
@@ -4680,16 +5174,16 @@
 
   .nk-grid-ghost-add-row {
     width: 100%;
-    height: 38px;
+    height: 34px;
     padding: 0 0.85rem;
     border: none;
     background: transparent;
     color: var(--nk-text-muted);
     font: inherit;
-    font-size: 0.84rem;
+    font-size: 0.8rem;
     display: flex;
     align-items: center;
-    gap: 0.38rem;
+    gap: 0.35rem;
     cursor: pointer;
     text-align: left;
     transition: background 110ms ease, color 110ms ease;

@@ -2063,8 +2063,15 @@
     }
   }
 
-  async function handleGridCreateRecord(values?: Record<string, unknown>): Promise<void> {
-    await handleGridBatch([{ op: "create", values: values ?? {} }]);
+  async function handleGridCreateRecord(values?: Record<string, unknown>): Promise<RecordItem | null> {
+    const prevUids = new Set(records.map((r) => r.record_uid));
+    const ok = await handleGridBatch([{ op: "create", values: values ?? {} }]);
+    if (!ok) return null;
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const rec = records[i];
+      if (rec && !prevUids.has(rec.record_uid)) return rec;
+    }
+    return null;
   }
 
   async function handleGridLoadMore(): Promise<void> {
@@ -3389,12 +3396,14 @@
     }
   }
 
-  // Tower-style progressive disclosure UI state
+  // Progressive disclosure UI state
   let createPopoverOpen = $state(false);
   let createMode = $state<"table" | "workbook">("table");
+  let viewPopoverOpen = $state(false);
   let fieldsDrawerOpen = $state(false);
   let toolsPopoverOpen = $state(false);
   let lockDrawerOpen = $state(false);
+  let filterBarRef = $state<FilterSortGroupBar | null>(null);
   let gridRef = $state<VirtualTableGrid | null>(null);
   let gridControls = $state<GridControlsState>({
     canUndo: false,
@@ -3407,68 +3416,60 @@
     findPanelOpen: false,
     columnsMenuOpen: false,
     condPanelOpen: false,
+    summaryFooterVisible: true,
     selectedCellCount: 0,
     selectedRowCount: 0,
     hiddenRowCount: 0,
   });
 
-  const aiMenuItems = $derived.by((): ActionMenuItem[] => {
-    const items: ActionMenuItem[] = [];
-    if (activeTable) {
-      items.push(
-        {
-          id: "ai-ops",
-          label: t("ai.table_ops.open_btn"),
-          icon: "sparkles",
-          active: aiTableOpsOpen,
-          testid: "ai-table-ops-open-btn",
-          onSelect: () => toggleAiTableOps(),
-        },
-        {
-          id: "ai-autofill",
-          label: t("ai.autofill.open_btn"),
-          icon: "sparkles",
-          active: aiAutofillOpen,
-          testid: "ai-autofill-open-btn",
-          onSelect: () => toggleAiAutofill(),
-        },
-        {
-          id: "ai-samples",
-          label: t("ai.samples.open_btn"),
-          icon: "table",
-          active: sampleDrawerOpen,
-          testid: "table-samples-open-btn",
-          onSelect: () => toggleSampleDrawer(),
-        },
-      );
+  function handlePrimaryNewRecord(): void {
+    if (recordsViewMode === "grid" && gridRef) {
+      void gridRef.createAndEditRow();
+      return;
     }
-    if (canWrite) {
-      items.push({
-        id: "ai-blueprint",
-        label: t("ai.table_bp.open_btn"),
-        icon: "plus",
-        dividerBefore: items.length > 0,
-        active: aiBlueprintOpen,
-        testid: "ai-table-builder-open-btn",
-        onSelect: () => toggleAiBlueprint(),
-      });
-    }
-    return items;
+    void startNewRecord();
+  }
+
+  const activeViewDisplayLabel = $derived.by(() => {
+    if (activeSavedView) return activeSavedView.name;
+    if (recordsViewMode === "kanban") return ft("tables.view.kanban_short");
+    if (recordsViewMode === "calendar") return ft("tables.view.calendar_short");
+    if (recordsViewMode === "gallery") return ft("tables.view.gallery_short");
+    if (recordsViewMode === "form") return ft("tables.view.form_short");
+    if (recordsViewMode === "classic") return ft("tables.view.classic_short");
+    return ft("tables.view.table_short");
+  });
+
+  const activeViewDisplayIcon = $derived.by((): "table" | "kanban" | "calendar" | "grid" | "list" => {
+    if (recordsViewMode === "kanban") return "kanban";
+    if (recordsViewMode === "calendar") return "calendar";
+    if (recordsViewMode === "gallery") return "grid";
+    if (recordsViewMode === "classic" || recordsViewMode === "form") return "list";
+    return "table";
   });
 
   const tableMoreMenuItems = $derived.by((): ActionMenuItem[] => {
     if (!activeTable) return [];
     const tbl = activeTable;
     const isSelfLocked = Boolean(schemaLeaseToken && schemaLeaseTableUid === tbl.table_uid);
-    const items: ActionMenuItem[] = [
-      {
-        id: "fields",
-        label: ft("tables.fields_heading"),
-        icon: "columns",
-        testid: "more-open-fields-btn",
-        onSelect: () => (fieldsDrawerOpen = true),
-      },
-    ];
+    const items: ActionMenuItem[] = [];
+    if (canWrite) {
+      items.push({
+        id: "new-record-form",
+        label: ft("tables.record_new_form_btn"),
+        icon: "plus",
+        disabled: busy,
+        testid: "more-new-record-form-btn",
+        onSelect: () => void startNewRecord(),
+      });
+    }
+    items.push({
+      id: "fields",
+      label: ft("tables.fields_heading"),
+      icon: "columns",
+      testid: "more-open-fields-btn",
+      onSelect: () => (fieldsDrawerOpen = true),
+    });
     if (canWrite) {
       items.push({
         id: "batch-update",
@@ -3479,6 +3480,33 @@
         onSelect: () => openBatchUpdateModal(),
       });
     }
+    items.push(
+      {
+        id: "ai-ops",
+        label: t("ai.table_ops.open_btn"),
+        icon: "sparkles",
+        dividerBefore: true,
+        active: aiTableOpsOpen,
+        testid: "ai-table-ops-open-btn",
+        onSelect: () => toggleAiTableOps(),
+      },
+      {
+        id: "ai-autofill",
+        label: t("ai.autofill.open_btn"),
+        icon: "sparkles",
+        active: aiAutofillOpen,
+        testid: "ai-autofill-open-btn",
+        onSelect: () => toggleAiAutofill(),
+      },
+      {
+        id: "ai-samples",
+        label: t("ai.samples.open_btn"),
+        icon: "table",
+        active: sampleDrawerOpen,
+        testid: "table-samples-open-btn",
+        onSelect: () => toggleSampleDrawer(),
+      },
+    );
     items.push(
       {
         id: "export-csv",
@@ -3646,32 +3674,34 @@
   use:spotlight
   data-testid="tables-workspace"
 >
-  <!-- ROW 1: Slim Unified Top Bar (Table/Workbook Switcher + Compact "+ 新建" Popover | Primary "+ 新增记录" + "AI" + "⋯") -->
+  <!-- ROW 1: Clean Sheet/Workbook Switcher Bar -->
   <header class="nk-toolbar nk-tbl-topbar">
     <div class="nk-toolbar-left nk-tbl-switcher-wrap">
-      <div class="nk-pill-tabs nk-tbl-type-pills" role="group" aria-label={ft("tables.title")} data-testid="tables-type-filter">
-        <button
-          type="button"
-          class="nk-pill-tab"
-          class:is-active={resourceTypeFilter === "all"}
-          data-testid="filter-type-all"
-          onclick={() => (resourceTypeFilter = "all")}
-        >{ft("tables.filter.all")}</button>
-        <button
-          type="button"
-          class="nk-pill-tab"
-          class:is-active={resourceTypeFilter === "tables"}
-          data-testid="filter-type-tables"
-          onclick={() => (resourceTypeFilter = "tables")}
-        >{ft("tables.filter.tables")}</button>
-        <button
-          type="button"
-          class="nk-pill-tab"
-          class:is-active={resourceTypeFilter === "workbooks"}
-          data-testid="filter-type-workbooks"
-          onclick={() => (resourceTypeFilter = "workbooks")}
-        >{ft("tables.filter.workbooks")}</button>
-      </div>
+      {#if workbooksList.length > 0}
+        <div class="nk-pill-tabs nk-tbl-type-pills" role="group" aria-label={ft("tables.title")} data-testid="tables-type-filter">
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "all"}
+            data-testid="filter-type-all"
+            onclick={() => (resourceTypeFilter = "all")}
+          >{ft("tables.filter.all")}</button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "tables"}
+            data-testid="filter-type-tables"
+            onclick={() => (resourceTypeFilter = "tables")}
+          >{ft("tables.filter.tables")}</button>
+          <button
+            type="button"
+            class="nk-pill-tab"
+            class:is-active={resourceTypeFilter === "workbooks"}
+            data-testid="filter-type-workbooks"
+            onclick={() => (resourceTypeFilter = "workbooks")}
+          >{ft("tables.filter.workbooks")}</button>
+        </div>
+      {/if}
 
       <div class="nk-tbl-tabs-rail" data-testid="table-list-tabs">
         {#if resourceTypeFilter !== "workbooks"}
@@ -3855,30 +3885,6 @@
           </button>
         {/if}
 
-        {#if canWrite}
-          <button
-            type="button"
-            class="nk-button nk-button-primary nk-tbl-primary-cta"
-            disabled={busy}
-            data-testid="new-record-btn"
-            onclick={startNewRecord}
-          >
-            <Icon name="plus" size={15} />
-            <span>{ft("tables.record_new_btn")}</span>
-          </button>
-        {/if}
-
-        <ActionMenu
-          items={aiMenuItems}
-          label={ft("tables.ai_menu_btn")}
-          triggerText={ft("tables.ai_menu_btn")}
-          triggerIcon="sparkles"
-          align="right"
-          compact={true}
-          testid="tables-ai-menu-btn"
-          menuTestid="tables-ai-menu"
-        />
-
         <ActionMenu
           items={tableMoreMenuItems}
           label={ft("tables.more_menu_btn")}
@@ -3892,86 +3898,125 @@
     </div>
   </header>
 
-  <!-- ROW 2: Slim View Switcher + Saved Views | Filter / Sort / Group + Fields Drawer + Grid Tools -->
+  <!-- ROW 2: Minimalist Single-Line Action Bar (View Dropdown | Filter / Sort / Tools / + New Record) -->
   {#if activeTable && !loading}
     <div class="nk-subtoolbar nk-tbl-viewbar">
       <div class="nk-toolbar-left nk-tbl-viewbar-left">
-        <div
-          class="nk-pill-tabs"
-          role="group"
-          aria-label={ft("tables.view_switcher_label")}
+        <Popover
+          bind:open={viewPopoverOpen}
+          align="left"
+          width="23rem"
+          label={ft("tables.view_switcher_label")}
+          testid="tables-view-switcher-popover"
         >
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={recordsViewMode === "grid" || recordsViewMode === "classic"}
-            aria-pressed={recordsViewMode === "grid"}
-            data-testid="records-view-grid-btn"
-            onclick={() => (recordsViewMode = "grid")}
-          >
-            <Icon name="table" size={13} />
-            <span>{ft("tables.view.table_short")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={recordsViewMode === "kanban"}
-            aria-pressed={recordsViewMode === "kanban"}
-            data-testid="records-view-kanban-btn"
-            onclick={() => (recordsViewMode = "kanban")}
-          >
-            <Icon name="kanban" size={13} />
-            <span>{ft("tables.view.kanban_short")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={recordsViewMode === "calendar"}
-            aria-pressed={recordsViewMode === "calendar"}
-            data-testid="records-view-calendar-btn"
-            onclick={() => (recordsViewMode = "calendar")}
-          >
-            <Icon name="calendar" size={13} />
-            <span>{ft("tables.view.calendar_short")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-pill-tab"
-            class:is-active={recordsViewMode === "gallery"}
-            aria-pressed={recordsViewMode === "gallery"}
-            data-testid="records-view-gallery-btn"
-            onclick={() => (recordsViewMode = "gallery")}
-          >
-            <Icon name="grid" size={13} />
-            <span>{ft("tables.view.gallery_short")}</span>
-          </button>
-        </div>
+          {#snippet trigger({ toggle, open })}
+            <button
+              type="button"
+              class="nk-btn-ghost nk-tbl-view-trigger"
+              class:is-active={open}
+              aria-expanded={open}
+              data-testid="tables-view-switcher-btn"
+              onclick={toggle}
+            >
+              <Icon name={activeViewDisplayIcon} size={14} />
+              <span>{activeViewDisplayLabel}</span>
+              <Icon name="chevron-down" size={12} />
+            </button>
+          {/snippet}
+          {#snippet children({ close })}
+            <div class="nk-tbl-view-pop">
+              <div
+                class="nk-pill-tabs nk-tbl-view-pop-pills"
+                role="group"
+                aria-label={ft("tables.view_switcher_label")}
+              >
+                <button
+                  type="button"
+                  class="nk-pill-tab"
+                  class:is-active={recordsViewMode === "grid" || recordsViewMode === "classic"}
+                  aria-pressed={recordsViewMode === "grid"}
+                  data-testid="records-view-grid-btn"
+                  onclick={() => {
+                    recordsViewMode = "grid";
+                    close();
+                  }}
+                >
+                  <Icon name="table" size={13} />
+                  <span>{ft("tables.view.table_short")}</span>
+                </button>
+                <button
+                  type="button"
+                  class="nk-pill-tab"
+                  class:is-active={recordsViewMode === "kanban"}
+                  aria-pressed={recordsViewMode === "kanban"}
+                  data-testid="records-view-kanban-btn"
+                  onclick={() => {
+                    recordsViewMode = "kanban";
+                    close();
+                  }}
+                >
+                  <Icon name="kanban" size={13} />
+                  <span>{ft("tables.view.kanban_short")}</span>
+                </button>
+                <button
+                  type="button"
+                  class="nk-pill-tab"
+                  class:is-active={recordsViewMode === "calendar"}
+                  aria-pressed={recordsViewMode === "calendar"}
+                  data-testid="records-view-calendar-btn"
+                  onclick={() => {
+                    recordsViewMode = "calendar";
+                    close();
+                  }}
+                >
+                  <Icon name="calendar" size={13} />
+                  <span>{ft("tables.view.calendar_short")}</span>
+                </button>
+                <button
+                  type="button"
+                  class="nk-pill-tab"
+                  class:is-active={recordsViewMode === "gallery"}
+                  aria-pressed={recordsViewMode === "gallery"}
+                  data-testid="records-view-gallery-btn"
+                  onclick={() => {
+                    recordsViewMode = "gallery";
+                    close();
+                  }}
+                >
+                  <Icon name="grid" size={13} />
+                  <span>{ft("tables.view.gallery_short")}</span>
+                </button>
+              </div>
 
-        <span class="nk-tbl-vsep" aria-hidden="true"></span>
+              <div class="nk-tbl-pop-divider"></div>
 
-        <SavedViewsBar
-          {ft}
-          views={savedViews}
-          {activeViewUid}
-          {isProjectAdmin}
-          {busy}
-          allowedViewTypes={["grid", "kanban", "calendar", "gallery", "form"]}
-          defaultCreateType="grid"
-          showViewTypeSelect={true}
-          onSelectView={handleSelectSavedView}
-          onCreateView={handleCreateSavedView}
-          onSaveViewConfig={handleSaveSavedViewConfig}
-          onRenameView={handleRenameSavedView}
-          onDuplicateView={handleDuplicateSavedView}
-          onToggleFavoriteView={handleToggleFavoriteSavedView}
-          onSetDefaultView={handleSetDefaultSavedView}
-          onDeleteView={handleDeleteSavedView}
-        />
+              <SavedViewsBar
+                {ft}
+                views={savedViews}
+                {activeViewUid}
+                {isProjectAdmin}
+                {busy}
+                allowedViewTypes={["grid", "kanban", "calendar", "gallery", "form"]}
+                defaultCreateType="grid"
+                showViewTypeSelect={true}
+                onSelectView={handleSelectSavedView}
+                onCreateView={handleCreateSavedView}
+                onSaveViewConfig={handleSaveSavedViewConfig}
+                onRenameView={handleRenameSavedView}
+                onDuplicateView={handleDuplicateSavedView}
+                onToggleFavoriteView={handleToggleFavoriteSavedView}
+                onSetDefaultView={handleSetDefaultSavedView}
+                onDeleteView={handleDeleteSavedView}
+              />
+            </div>
+          {/snippet}
+        </Popover>
       </div>
 
       <div class="nk-toolbar-right nk-tbl-viewbar-right">
         {#if recordsViewMode !== "form"}
           <FilterSortGroupBar
+            bind:this={filterBarRef}
             {ft}
             tableUid={activeTable.table_uid}
             fields={activeTable.fields}
@@ -3980,46 +4025,68 @@
             groups={activeGroups}
             totalMatched={queryTotalMatched}
             {busy}
+            hideGroupTrigger={true}
             onQueryParamsChanged={handleQueryParamsChanged}
           />
         {/if}
 
-        <button
-          type="button"
-          class="nk-btn-ghost nk-tbl-sub-btn"
-          class:is-active={fieldsDrawerOpen}
-          aria-expanded={fieldsDrawerOpen}
-          data-testid="open-fields-drawer-btn"
-          onclick={() => (fieldsDrawerOpen = true)}
+        <Popover
+          bind:open={toolsPopoverOpen}
+          align="right"
+          width="18.5rem"
+          label={ft("tables.tools_menu_btn")}
+          testid="grid-tools-popover"
         >
-          <Icon name="columns" size={14} />
-          <span>{ft("tables.fields_drawer_btn")}</span>
-          <span class="nk-tbl-mini-count">{activeTable.fields.length}</span>
-        </button>
+          {#snippet trigger({ toggle, open })}
+            <button
+              type="button"
+              class="nk-btn-ghost nk-tbl-sub-btn"
+              class:is-active={open || fieldsDrawerOpen || gridControls.findPanelOpen || gridControls.columnsMenuOpen || gridControls.condPanelOpen}
+              aria-expanded={open}
+              data-testid="grid-tools-menu-btn"
+              onclick={toggle}
+            >
+              <Icon name="sliders" size={14} />
+              <span>{ft("tables.tools_menu_btn")}</span>
+            </button>
+          {/snippet}
+          {#snippet children({ close })}
+            <div class="nk-tbl-tools-pop">
+              <div class="nk-tbl-tools-list">
+                <button
+                  type="button"
+                  class="nk-tbl-tool-item"
+                  class:is-active={fieldsDrawerOpen}
+                  data-testid="open-fields-drawer-btn"
+                  onclick={() => {
+                    fieldsDrawerOpen = true;
+                    close();
+                  }}
+                >
+                  <Icon name="columns" size={14} />
+                  <span>{ft("tables.fields_drawer_btn")}</span>
+                  <span class="nk-tbl-mini-count nk-tbl-tool-item-meta">{activeTable?.fields.length ?? 0}</span>
+                </button>
+                {#if recordsViewMode !== "form"}
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
+                    class:is-active={activeGroups.length > 0}
+                    data-testid="tools-open-group-btn"
+                    onclick={() => {
+                      close();
+                      filterBarRef?.openGroupPopover();
+                    }}
+                  >
+                    <Icon name="group" size={14} />
+                    <span>{ft("tables.query.group_btn", { count: activeGroups.length })}</span>
+                  </button>
+                {/if}
+              </div>
 
-        {#if recordsViewMode === "grid"}
-          <Popover
-            bind:open={toolsPopoverOpen}
-            align="right"
-            width="18.5rem"
-            label={ft("tables.tools_menu_btn")}
-            testid="grid-tools-popover"
-          >
-            {#snippet trigger({ toggle, open })}
-              <button
-                type="button"
-                class="nk-btn-ghost nk-tbl-sub-btn"
-                class:is-active={open || gridControls.findPanelOpen || gridControls.columnsMenuOpen || gridControls.condPanelOpen}
-                aria-expanded={open}
-                data-testid="grid-tools-menu-btn"
-                onclick={toggle}
-              >
-                <Icon name="sliders" size={14} />
-                <span>{ft("tables.tools_menu_btn")}</span>
-              </button>
-            {/snippet}
-            {#snippet children({ close })}
-              <div class="nk-tbl-tools-pop">
+              {#if recordsViewMode === "grid"}
+                <div class="nk-tbl-pop-divider"></div>
+
                 {#if canWrite}
                   <div class="nk-tbl-tools-row">
                     <button
@@ -4120,6 +4187,20 @@
                   <button
                     type="button"
                     class="nk-tbl-tool-item"
+                    class:is-active={gridControls.summaryFooterVisible}
+                    aria-pressed={gridControls.summaryFooterVisible}
+                    data-testid="grid-summary-toggle-btn"
+                    onclick={() => {
+                      gridRef?.toggleSummaryFooter();
+                      close();
+                    }}
+                  >
+                    <Icon name="hash" size={14} />
+                    <span>{gridControls.summaryFooterVisible ? ft("tables.grid.summary_toggle_hide") : ft("tables.grid.summary_toggle_show")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-tbl-tool-item"
                     class:is-active={gridControls.fullscreen}
                     data-testid="grid-fullscreen-btn"
                     onclick={() => {
@@ -4172,9 +4253,22 @@
                     <option value="64">{ft("tables.grid.row_height_tall")}</option>
                   </select>
                 </label>
-              </div>
-            {/snippet}
-          </Popover>
+              {/if}
+            </div>
+          {/snippet}
+        </Popover>
+
+        {#if canWrite && recordsViewMode !== "form"}
+          <button
+            type="button"
+            class="nk-button nk-button-primary nk-tbl-primary-cta"
+            disabled={busy}
+            data-testid="new-record-btn"
+            onclick={handlePrimaryNewRecord}
+          >
+            <Icon name="plus" size={14} />
+            <span>{ft("tables.record_new_btn")}</span>
+          </button>
         {/if}
       </div>
     </div>
@@ -5787,6 +5881,31 @@
     height: 16px;
     background: var(--nk-hairline, var(--nk-border));
     margin: 0 0.1rem;
+  }
+
+  .nk-tbl-view-trigger {
+    padding: 0.28rem 0.62rem;
+    font-size: 0.83rem;
+    font-weight: 550;
+    gap: 0.35rem;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 999px;
+    background: var(--nk-surface-subtle);
+  }
+
+  .nk-tbl-view-pop {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .nk-tbl-view-pop-pills {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .nk-tbl-tool-item-meta {
+    margin-left: auto;
   }
 
   .nk-tbl-sub-btn {

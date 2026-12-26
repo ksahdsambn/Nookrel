@@ -118,9 +118,108 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await page.getByTestId("duplicate-structure-btn").click();
     await expect(page.getByTestId("tables-info")).toBeVisible();
     await expect(
-      page.getByTestId("records-empty").or(page.getByTestId("grid-empty-hint")),
+      page.getByTestId("records-empty").or(page.getByTestId("grid-quick-add-row")),
     ).toBeVisible();
 
+    await ctx.close();
+  });
+
+  test("Excel-style inline quick-add, 1-click controls, and clean empty grid", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const origin = new URL(BASE).origin;
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T059 Inline Team",
+          admin_username: "admin59inline",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+    }
+
+    const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin59inline", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(lr.status()).toBe(200);
+    const csrf = (await lr.json()).csrf_token as string;
+
+    const suf = Date.now().toString(36);
+    const projResp = await page.request.post(`${BASE}/api/v1/projects`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { name: `Inline Grid ${suf}`, description: "T059 Inline UX" },
+    });
+    expect(projResp.status()).toBe(201);
+    const puid = (await projResp.json()).project.project_uid as string;
+
+    await page.goto(`${BASE}/projects/${puid}/tables`);
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+
+    // Create table via Popover
+    await page.getByTestId("open-create-menu-btn").click();
+    await page.getByTestId("new-table-name-input").fill("快捷录入表");
+    await page.getByTestId("create-table-btn").click();
+    await expect(page.getByTestId("active-table-name")).toHaveText("快捷录入表");
+
+    // Empty table: summary footer and statusbar stay hidden, while quick-add input sits directly under headers
+    await expect(page.getByTestId("grid-summary-footer")).toHaveCount(0);
+    await expect(page.getByTestId("grid-statusbar")).toHaveCount(0);
+    const quickInput = page.getByTestId("grid-quick-add-input");
+    await expect(quickInput).toBeVisible();
+
+    // Add a status column and a checkbox column via header "+" quick-add popover
+    await page.getByTestId("grid-add-col-header-btn").click();
+    await page.getByTestId("grid-quick-col-name").fill("进度");
+    await page.getByTestId("grid-quick-col-type").selectOption("status");
+    await page.getByTestId("grid-quick-col-submit").click();
+
+    await page.getByTestId("grid-add-col-header-btn").click();
+    await page.getByTestId("grid-quick-col-name").fill("已确认");
+    await page.getByTestId("grid-quick-col-type").selectOption("checkbox");
+    await page.getByTestId("grid-quick-col-submit").click();
+
+    // 1. Type directly into always-ready inline quick-add row + Enter -> creates first row immediately
+    await quickInput.fill("第一条内联记录");
+    await quickInput.press("Enter");
+    const dataRows = page.locator('[role="row"][data-testid^="grid-row-"]');
+    const firstRow = dataRows.first();
+    await expect(firstRow).toContainText("第一条内联记录");
+    // Summary footer appears automatically once rows exist
+    await expect(page.getByTestId("grid-summary-footer")).toBeVisible();
+
+    // 2. Clicking "+ 新增记录" in Grid view immediately inserts a row and focuses inline editor
+    await page.getByTestId("new-record-btn").click();
+    const cellEditor = page.locator('[data-grid-cell-editor="true"]');
+    await expect(cellEditor).toBeVisible();
+    await cellEditor.fill("按钮一键内联新增");
+    await cellEditor.press("Enter");
+    await expect(dataRows).toHaveCount(2);
+    await expect(page.getByTestId("virtual-table-grid")).toContainText("按钮一键内联新增");
+
+    // 3. Single-click status cell opens native <select> inline dropdown with default options
+    const statusCell = firstRow.locator('[role="gridcell"]').nth(1);
+    await statusCell.click();
+    const selectEditor = page.locator('select[data-grid-cell-editor="true"]');
+    await expect(selectEditor).toBeVisible();
+    const optValues = await selectEditor.locator("option").evaluateAll((els) =>
+      els.map((e) => (e as HTMLOptionElement).value).filter((v) => v !== ""),
+    );
+    expect(optValues.length).toBeGreaterThanOrEqual(3);
+    await selectEditor.selectOption(optValues[1]!);
+    await expect(firstRow).toContainText("进行中");
+
+    // 4. Single-click checkbox toggles directly
+    const firstCheck = firstRow.locator('input[type="checkbox"].nk-grid-checkbox').first();
+    await expect(firstCheck).not.toBeChecked();
+    await firstCheck.click();
+    await expect(firstCheck).toBeChecked();
+
+    await runAxe(page);
     await ctx.close();
   });
 });

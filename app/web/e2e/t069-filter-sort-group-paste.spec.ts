@@ -359,8 +359,8 @@ test.describe("T069 Filter Condition Groups, Multi-Level Sort, Nested Grouping &
     await page.getByTestId("sort-field-1").selectOption(fScore);
     await page.getByTestId("sort-dir-1").selectOption("desc");
 
-    // Nested 2-level grouping: region -> status
-    await page.getByTestId("toggle-group-panel").click();
+    // Nested 2-level grouping: region -> status (opened from Tools popover)
+    await page.getByTestId("tools-open-group-btn").click();
     await expect(page.getByTestId("group-builder-panel")).toBeVisible();
     await page.getByTestId("add-group-level-btn").click();
     await page.getByTestId("group-field-0").selectOption(fRegion);

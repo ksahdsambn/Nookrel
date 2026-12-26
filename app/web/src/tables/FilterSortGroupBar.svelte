@@ -33,6 +33,7 @@
     groups,
     totalMatched = null,
     busy = false,
+    hideGroupTrigger = false,
     onQueryParamsChanged,
   }: {
     ft: Translator;
@@ -43,6 +44,7 @@
     groups: GroupLevelSpec[];
     totalMatched?: number | null;
     busy?: boolean;
+    hideGroupTrigger?: boolean;
     onQueryParamsChanged: (params: {
       filter: FilterGroup;
       sorts: SortSpec[];
@@ -115,6 +117,12 @@
   let filterOpen = $state(false);
   let sortOpen = $state(false);
   let groupOpen = $state(false);
+
+  export function openGroupPopover(): void {
+    filterOpen = false;
+    sortOpen = false;
+    groupOpen = true;
+  }
 
   const fieldByUid = $derived.by(() => {
     const map = new Map<string, FieldDef>();
@@ -806,110 +814,112 @@
     {/snippet}
   </Popover>
 
-  <!-- Group Popover -->
-  <Popover
-    bind:open={groupOpen}
-    align="right"
-    width="26rem"
-    label={ft("tables.query.group_btn", { count: draftGroups.length })}
-    testid="group-builder-panel"
-  >
-    {#snippet trigger({ toggle, open })}
-      <button
-        type="button"
-        class="nk-btn-ghost nk-q-trigger"
-        class:is-active={open || draftGroups.length > 0}
-        aria-expanded={open}
-        data-testid="toggle-group-panel"
-        onclick={() => {
-          filterOpen = false;
-          sortOpen = false;
-          toggle();
-        }}
-      >
-        <Icon name="group" size={14} />
-        <span>{ft("tables.query.group_btn", { count: draftGroups.length })}</span>
-      </button>
-    {/snippet}
-    {#snippet children({ close })}
-      <div class="nk-q-pop-body">
-        {#if draftGroups.length === 0}
-          <p class="nk-q-hint">{ft("tables.query.no_groups_hint")}</p>
-        {:else}
-          <div class="nk-q-nodes">
-            {#each draftGroups as g, idx (idx)}
-              <div class="nk-q-cond-row" data-testid={`group-level-${idx}`}>
-                <span class="nk-badge nk-badge--muted">{ft("tables.query.group_level_badge", { level: idx + 1 })}</span>
-                <select
-                  class="nk-input nk-q-select"
-                  value={g.field_uid}
-                  aria-label={ft("tables.query.field_label")}
-                  data-testid={`group-field-${idx}`}
-                  onchange={(e) => handleGroupFieldChange(idx, e)}
-                >
-                  {#each fields as f (f.field_uid)}
-                    <option value={f.field_uid}>{f.name}</option>
-                  {/each}
-                </select>
-                <select
-                  class="nk-input nk-q-select"
-                  value={g.direction}
-                  aria-label={ft("tables.query.sort_direction_label")}
-                  data-testid={`group-dir-${idx}`}
-                  onchange={(e) => handleGroupDirChange(idx, e)}
-                >
-                  <option value="asc">{ft("tables.query.sort.asc")}</option>
-                  <option value="desc">{ft("tables.query.sort.desc")}</option>
-                </select>
-                <button
-                  type="button"
-                  class="nk-icon-btn nk-icon-btn--sm"
-                  disabled={busy}
-                  aria-label={ft("tables.query.remove_btn")}
-                  data-testid={`group-remove-${idx}`}
-                  onclick={() => removeGroupLevel(idx)}
-                >
-                  <Icon name="close" size={13} />
-                </button>
-              </div>
-            {/each}
-          </div>
-        {/if}
-        <div class="nk-q-pop-foot nk-q-pop-foot--split">
-          <button
-            type="button"
-            class="nk-btn-ghost nk-q-sm-btn"
-            disabled={busy || fields.length === 0 || draftGroups.length >= 4}
-            data-testid="add-group-level-btn"
-            onclick={addGroupLevel}
-          >
-            <Icon name="plus" size={13} />
-            <span>{ft("tables.query.add_group_level")}</span>
-          </button>
-          <div class="nk-q-row">
+  <!-- Group Popover (shown inline only when active or when not folded into Tools menu) -->
+  {#if !hideGroupTrigger || draftGroups.length > 0 || groupOpen}
+    <Popover
+      bind:open={groupOpen}
+      align="right"
+      width="26rem"
+      label={ft("tables.query.group_btn", { count: draftGroups.length })}
+      testid="group-builder-panel"
+    >
+      {#snippet trigger({ toggle, open })}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-q-trigger"
+          class:is-active={open || draftGroups.length > 0}
+          aria-expanded={open}
+          data-testid="toggle-group-panel"
+          onclick={() => {
+            filterOpen = false;
+            sortOpen = false;
+            toggle();
+          }}
+        >
+          <Icon name="group" size={14} />
+          <span>{ft("tables.query.group_btn", { count: draftGroups.length })}</span>
+        </button>
+      {/snippet}
+      {#snippet children({ close })}
+        <div class="nk-q-pop-body">
+          {#if draftGroups.length === 0}
+            <p class="nk-q-hint">{ft("tables.query.no_groups_hint")}</p>
+          {:else}
+            <div class="nk-q-nodes">
+              {#each draftGroups as g, idx (idx)}
+                <div class="nk-q-cond-row" data-testid={`group-level-${idx}`}>
+                  <span class="nk-badge nk-badge--muted">{ft("tables.query.group_level_badge", { level: idx + 1 })}</span>
+                  <select
+                    class="nk-input nk-q-select"
+                    value={g.field_uid}
+                    aria-label={ft("tables.query.field_label")}
+                    data-testid={`group-field-${idx}`}
+                    onchange={(e) => handleGroupFieldChange(idx, e)}
+                  >
+                    {#each fields as f (f.field_uid)}
+                      <option value={f.field_uid}>{f.name}</option>
+                    {/each}
+                  </select>
+                  <select
+                    class="nk-input nk-q-select"
+                    value={g.direction}
+                    aria-label={ft("tables.query.sort_direction_label")}
+                    data-testid={`group-dir-${idx}`}
+                    onchange={(e) => handleGroupDirChange(idx, e)}
+                  >
+                    <option value="asc">{ft("tables.query.sort.asc")}</option>
+                    <option value="desc">{ft("tables.query.sort.desc")}</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="nk-icon-btn nk-icon-btn--sm"
+                    disabled={busy}
+                    aria-label={ft("tables.query.remove_btn")}
+                    data-testid={`group-remove-${idx}`}
+                    onclick={() => removeGroupLevel(idx)}
+                  >
+                    <Icon name="close" size={13} />
+                  </button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          <div class="nk-q-pop-foot nk-q-pop-foot--split">
             <button
               type="button"
-              class="nk-btn-ghost"
-              disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
-              data-testid="query-reset-btn"
-              onclick={() => handleResetAll(close)}
+              class="nk-btn-ghost nk-q-sm-btn"
+              disabled={busy || fields.length === 0 || draftGroups.length >= 4}
+              data-testid="add-group-level-btn"
+              onclick={addGroupLevel}
             >
-              {ft("tables.query.reset_btn")}
+              <Icon name="plus" size={13} />
+              <span>{ft("tables.query.add_group_level")}</span>
             </button>
-            <button
-              type="button"
-              class="nk-button nk-button-primary"
-              disabled={busy}
-              data-testid="query-apply-btn"
-              onclick={() => handleApplyQuery(close)}
-            >
-              {ft("tables.query.apply_btn")}
-            </button>
+            <div class="nk-q-row">
+              <button
+                type="button"
+                class="nk-btn-ghost"
+                disabled={busy || (!hasAnyDraftQuery && !hasAnyActiveQuery)}
+                data-testid="query-reset-btn"
+                onclick={() => handleResetAll(close)}
+              >
+                {ft("tables.query.reset_btn")}
+              </button>
+              <button
+                type="button"
+                class="nk-button nk-button-primary"
+                disabled={busy}
+                data-testid="query-apply-btn"
+                onclick={() => handleApplyQuery(close)}
+              >
+                {ft("tables.query.apply_btn")}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    {/snippet}
-  </Popover>
+      {/snippet}
+    </Popover>
+  {/if}
 
   {#if hasAnyActiveQuery}
     {#if totalMatched !== null}

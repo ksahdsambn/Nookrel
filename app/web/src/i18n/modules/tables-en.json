@@ -705,6 +705,10 @@
   "tables.view.gallery_short": "Gallery",
   "tables.grid.add_col_inline": "Add Column",
   "tables.grid.add_row_inline": "Click to add a row",
+  "tables.grid.quick_add_placeholder": "Type and press Enter to add…",
+  "tables.grid.quick_add_select_placeholder": "Select…",
+  "tables.grid.summary_toggle_show": "Show Summary Row",
+  "tables.grid.summary_toggle_hide": "Hide Summary Row",
   "tables.grid.empty_title": "No records yet",
   "tables.grid.empty_desc": "Add your first record to get started, or add columns to shape your table.",
   "tables.grid.empty_add_first_row": "Add First Record",
@@ -713,6 +717,7 @@
   "tables.grid.all_fields_drawer_link": "All Field Settings…",
   "tables.lock_status_title": "Schema Edit Lock",
   "tables.export_section_label": "Export & Sync",
+  "tables.record_new_form_btn": "New Record (Form)",
   "tables.record_modal_title_new": "New Record",
   "tables.record_modal_title_edit": "Edit Record",
   "tables.close_btn": "Close"

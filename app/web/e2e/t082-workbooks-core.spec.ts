@@ -63,7 +63,9 @@ test.describe("T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Le
     // 2. Open project Tables tab (ordinary structured data tables view)
     await page.goto(`${BASE}/projects/${projectUid}/tables`, { waitUntil: "networkidle" });
     await expect(page.getByTestId("tables-workspace")).toBeVisible();
-    await expect(page.getByTestId("tables-type-filter")).toBeVisible();
+    // Resource type filter stays hidden until at least one workbook exists
+    await expect(page.getByTestId("tables-type-filter")).toHaveCount(0);
+    await expect(page.getByTestId("open-create-menu-btn")).toBeVisible();
 
     // Verify ZERO workbook chunks or .wasm were requested on ordinary tables page!
     const wbRequestsBefore = requestedUrls.filter(

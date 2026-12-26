@@ -705,6 +705,10 @@
   "tables.view.gallery_short": "画廊",
   "tables.grid.add_col_inline": "添加列",
   "tables.grid.add_row_inline": "点击添加一行",
+  "tables.grid.quick_add_placeholder": "输入内容，回车直接新建…",
+  "tables.grid.quick_add_select_placeholder": "选择…",
+  "tables.grid.summary_toggle_show": "显示汇总栏",
+  "tables.grid.summary_toggle_hide": "隐藏汇总栏",
   "tables.grid.empty_title": "还没有数据记录",
   "tables.grid.empty_desc": "添加第一条记录开始使用，或添加列来自定义数据结构。",
   "tables.grid.empty_add_first_row": "添加第一条记录",
@@ -713,6 +717,7 @@
   "tables.grid.all_fields_drawer_link": "高级字段管理…",
   "tables.lock_status_title": "表结构编辑权",
   "tables.export_section_label": "导出与同步",
+  "tables.record_new_form_btn": "表单新建记录",
   "tables.record_modal_title_new": "新增记录",
   "tables.record_modal_title_edit": "编辑记录",
   "tables.close_btn": "关闭"

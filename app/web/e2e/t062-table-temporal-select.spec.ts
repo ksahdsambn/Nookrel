@@ -126,6 +126,9 @@ test.describe("T062 Structured data table temporal, select & option lifecycle", 
     expect(optInProgressId.startsWith("opt_")).toBe(true);
     expect(optDoneId.startsWith("opt_")).toBe(true);
 
+    // Switch to classic view to exercise full multi-field record editor form
+    await page.getByTestId("records-view-classic-btn").click();
+
     // Create Record 1
     await page.getByTestId("new-record-btn").click();
     await expect(page.getByTestId("record-editor-form")).toBeVisible();

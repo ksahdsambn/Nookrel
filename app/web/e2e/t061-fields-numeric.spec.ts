@@ -108,6 +108,9 @@ test.describe("T061 Structured data table basic text & numeric/currency fields",
       rounding: "half_up",
     });
 
+    // Switch to classic view to exercise full multi-field record editor form & basic-records-table
+    await page.getByTestId("records-view-classic-btn").click();
+
     // Reject invalid email with visible tables-error alert
     await page.getByTestId("new-record-btn").click();
     await expect(page.getByTestId("record-editor-form")).toBeVisible();
