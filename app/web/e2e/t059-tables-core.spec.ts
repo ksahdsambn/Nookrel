@@ -172,6 +172,12 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     const quickInput = page.getByTestId("grid-quick-add-input");
     await expect(quickInput).toBeVisible();
 
+    // Verify user can explicitly toggle Summary Row ON even on an empty table, then back OFF
+    await page.getByTestId("grid-summary-toggle-btn").click();
+    await expect(page.getByTestId("grid-summary-footer")).toBeVisible();
+    await page.getByTestId("grid-summary-toggle-btn").click();
+    await expect(page.getByTestId("grid-summary-footer")).toHaveCount(0);
+
     // Add a status column and a checkbox column via header "+" quick-add popover
     await page.getByTestId("grid-add-col-header-btn").click();
     await page.getByTestId("grid-quick-col-name").fill("进度");
@@ -189,17 +195,23 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     const dataRows = page.locator('[role="row"][data-testid^="grid-row-"]');
     const firstRow = dataRows.first();
     await expect(firstRow).toContainText("第一条内联记录");
-    // Summary footer appears automatically once rows exist
+    // Re-enable summary footer and confirm it shows on populated table
+    await page.getByTestId("grid-summary-toggle-btn").click();
     await expect(page.getByTestId("grid-summary-footer")).toBeVisible();
 
     // 2. Clicking "+ 新增记录" in Grid view immediately inserts a row and focuses inline editor
+    // Also verify double-clicking the active editor does NOT wipe typed input
     await page.getByTestId("new-record-btn").click();
     const cellEditor = page.locator('[data-grid-cell-editor="true"]');
     await expect(cellEditor).toBeVisible();
     await cellEditor.fill("按钮一键内联新增");
+    await cellEditor.dblclick();
+    await expect(cellEditor).toHaveValue("按钮一键内联新增");
     await cellEditor.press("Enter");
     await expect(dataRows).toHaveCount(2);
     await expect(page.getByTestId("virtual-table-grid")).toContainText("按钮一键内联新增");
+    // Pressing Enter on the last row focuses the quick-add input for rapid entry
+    await expect(quickInput).toBeFocused();
 
     // 3. Single-click status cell opens native <select> inline dropdown with default options
     const statusCell = firstRow.locator('[role="gridcell"]').nth(1);

@@ -258,6 +258,7 @@
       findPanelOpen = false;
       quickAddDraft = {};
       quickAddBoolDraft = {};
+      summaryFooterPref = "auto";
       sel.reset();
       undoStack = [];
       redoStack = [];
@@ -463,12 +464,21 @@
   let isComposing = $state<boolean>(false);
   let editorInputEl = $state<HTMLInputElement | HTMLTextAreaElement | null>(null);
   let editorSelectEl = $state<HTMLSelectElement | null>(null);
-  let summaryFooterVisible = $state<boolean>(true);
+  let summaryFooterPref = $state<"auto" | "show" | "hide">("auto");
+  const effectiveSummaryVisible = $derived(
+    summaryFooterPref === "show"
+      ? true
+      : summaryFooterPref === "hide"
+        ? false
+        : visibleRecords.length > 0,
+  );
 
   // Always-ready inline quick-add row state
   let quickAddDraft = $state<Record<string, string>>({});
   let quickAddBoolDraft = $state<Record<string, boolean>>({});
   let quickAddBusy = $state<boolean>(false);
+  let quickAddComposing = $state<boolean>(false);
+  let quickAddRowEl = $state<HTMLDivElement | null>(null);
   let quickAddInputEl = $state<HTMLInputElement | null>(null);
   let quickColInputEl = $state<HTMLInputElement | null>(null);
 
@@ -864,6 +874,13 @@
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     if (
       editingCell &&
+      editingCell.recordUid === recordUid &&
+      editingCell.fieldUid === fieldUid
+    ) {
+      return;
+    }
+    if (
+      editingCell &&
       (editingCell.recordUid !== recordUid || editingCell.fieldUid !== fieldUid)
     ) {
       void commitActiveEdit();
@@ -1033,6 +1050,13 @@
     fieldUid: string,
     initialText?: string,
   ): Promise<void> {
+    if (
+      editingCell &&
+      editingCell.recordUid === recordUid &&
+      editingCell.fieldUid === fieldUid
+    ) {
+      return;
+    }
     const field = fieldByUid.get(fieldUid);
     const rec = recordByUid.get(recordUid);
     if (!field || !rec) return;
@@ -1055,7 +1079,16 @@
       return;
     }
     editOriginalValue = rec.values[fieldUid] ?? null;
-    editDraft = initialText !== undefined ? initialText : rawEditableString(editOriginalValue);
+    const matchedOpt =
+      field.field_type === "status" || field.field_type === "single_select"
+        ? findSelectOption(field, editOriginalValue)
+        : null;
+    editDraft =
+      initialText !== undefined
+        ? initialText
+        : matchedOpt
+          ? matchedOpt.id
+          : rawEditableString(editOriginalValue);
     editingCell = { recordUid, fieldUid };
     isComposing = false;
     await tick();
@@ -1256,6 +1289,7 @@
     if (!editingCell) return;
     const { recordUid, fieldUid } = editingCell;
     const curRowIdx = visibleRecordIndexByUid.get(recordUid) ?? -1;
+    const curColIdx = visibleFieldIndexByUid.get(fieldUid) ?? -1;
     const field = fieldByUid.get(fieldUid);
     const draft = editDraft;
     editingCell = null;
@@ -1271,8 +1305,14 @@
     }
 
     if (moveDelta) {
-      if (moveDelta.dr > 0 && curRowIdx === visibleRecords.length - 1 && quickAddInputEl) {
-        quickAddInputEl.focus();
+      const isAtLastRow = curRowIdx === visibleRecords.length - 1;
+      const isAtLastCell = isAtLastRow && curColIdx === visibleFields.length - 1;
+      if (
+        ((moveDelta.dr > 0 && isAtLastRow) || (moveDelta.dc > 0 && isAtLastCell)) &&
+        canWrite &&
+        onCreateRecord
+      ) {
+        focusQuickAdd();
         return;
       }
       moveFocusBy(moveDelta.dr, moveDelta.dc, false);
@@ -2695,7 +2735,7 @@
   }
 
   function handleQuickAddKeyDown(ev: KeyboardEvent, fieldUid: string): void {
-    if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+    if (ev.isComposing || quickAddComposing || ev.key === "Process" || ev.keyCode === 229) return;
     if (ev.key === "Enter" && !ev.shiftKey) {
       ev.preventDefault();
       void commitQuickAddRow(false);
@@ -2728,8 +2768,8 @@
     const trimmed = quickColName.trim();
     if (!trimmed || !onAddField || busy) return;
     let config: Record<string, unknown> | undefined;
+    const isEn = typeof document !== "undefined" && document.documentElement.lang.toLowerCase().startsWith("en");
     if (quickColType === "status") {
-      const isEn = typeof document !== "undefined" && document.documentElement.lang.toLowerCase().startsWith("en");
       config = {
         options: isEn
           ? [
@@ -2738,9 +2778,23 @@
               { id: "", label: "Done", color: "#16a34a", order: 2 },
             ]
           : [
-              { id: "", label: "待办", color: "#64748b", order: 0 },
+              { id: "", label: "待开始", color: "#64748b", order: 0 },
               { id: "", label: "进行中", color: "#2563eb", order: 1 },
               { id: "", label: "已完成", color: "#16a34a", order: 2 },
+            ],
+      };
+    } else if (quickColType === "single_select") {
+      config = {
+        options: isEn
+          ? [
+              { id: "", label: "Option 1", color: "#2563eb", order: 0 },
+              { id: "", label: "Option 2", color: "#7c3aed", order: 1 },
+              { id: "", label: "Option 3", color: "#16a34a", order: 2 },
+            ]
+          : [
+              { id: "", label: "选项 1", color: "#2563eb", order: 0 },
+              { id: "", label: "选项 2", color: "#7c3aed", order: 1 },
+              { id: "", label: "选项 3", color: "#16a34a", order: 2 },
             ],
       };
     }
@@ -2766,10 +2820,17 @@
     toggleFullscreen();
   }
   export function toggleSummaryFooter(): void {
-    summaryFooterVisible = !summaryFooterVisible;
+    summaryFooterPref = effectiveSummaryVisible ? "hide" : "show";
   }
   export function focusQuickAdd(): void {
-    quickAddInputEl?.focus();
+    if (quickAddInputEl) {
+      quickAddInputEl.focus();
+      return;
+    }
+    const fallback = quickAddRowEl?.querySelector<HTMLElement>(
+      'input:not(:disabled), select:not(:disabled)',
+    );
+    fallback?.focus();
   }
   export function createAndEditRow(): void {
     void handleAddRowAndEdit();
@@ -2820,7 +2881,7 @@
       findPanelOpen,
       columnsMenuOpen,
       condPanelOpen,
-      summaryFooterVisible,
+      summaryFooterVisible: effectiveSummaryVisible,
       selectedCellCount,
       selectedRowCount: selectedDistinctRowUids.length,
       hiddenRowCount: hiddenRowUids.length,
@@ -2902,6 +2963,8 @@
       disabled={busy || localBusy || quickAddBusy}
       bind:this={quickAddInputEl}
       value={quickAddDraft[field.field_uid] ?? ""}
+      oncompositionstart={() => (quickAddComposing = true)}
+      oncompositionend={() => (quickAddComposing = false)}
       oninput={(ev) => {
         quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
       }}
@@ -2916,6 +2979,8 @@
       data-testid={`grid-quick-add-field-${field.field_uid}`}
       disabled={busy || localBusy || quickAddBusy}
       value={quickAddDraft[field.field_uid] ?? ""}
+      oncompositionstart={() => (quickAddComposing = true)}
+      oncompositionend={() => (quickAddComposing = false)}
       oninput={(ev) => {
         quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
       }}
@@ -4262,7 +4327,7 @@
 
         <!-- Always-Ready Inline Quick-Add Row (Excel / Feishu Style — Row 1 when empty!) -->
         {#if canWrite && onCreateRecord}
-          <div class="nk-grid-quick-add-wrap" role="rowgroup" data-testid="grid-quick-add-row">
+          <div class="nk-grid-quick-add-wrap" role="rowgroup" data-testid="grid-quick-add-row" bind:this={quickAddRowEl}>
             <div
               class="nk-grid-row nk-grid-quick-add-row"
               role="row"
@@ -4342,13 +4407,13 @@
           </div>
         {/if}
 
-        <!-- Sticky Column Summary Footer Row (hidden on empty tables!) -->
-        {#if visibleRecords.length > 0 && summaryFooterVisible}
+        <!-- Sticky Column Summary Footer Row (hidden by default on empty tables; toggleable in Tools) -->
+        {#if effectiveSummaryVisible}
           <div class="nk-grid-footer-row" role="rowgroup" data-testid="grid-summary-footer">
             <div
               class="nk-grid-row nk-grid-footer"
               role="row"
-              aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord ? 4 : 2)}
+              aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord ? 3 : 2)}
             >
               <div
                 class="nk-grid-sticky-left"
@@ -5167,33 +5232,6 @@
     font-size: 0.84rem;
   }
 
-  .nk-grid-ghost-row-wrap {
-    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
-    background: transparent;
-  }
-
-  .nk-grid-ghost-add-row {
-    width: 100%;
-    height: 34px;
-    padding: 0 0.85rem;
-    border: none;
-    background: transparent;
-    color: var(--nk-text-muted);
-    font: inherit;
-    font-size: 0.8rem;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    cursor: pointer;
-    text-align: left;
-    transition: background 110ms ease, color 110ms ease;
-  }
-
-  .nk-grid-ghost-add-row:hover:not(:disabled) {
-    background: var(--nk-surface-hover);
-    color: var(--nk-accent);
-  }
-
   .nk-grid-summary-cell {
     display: flex;
     align-items: center;
@@ -5263,53 +5301,6 @@
     padding: 0.05rem 0.4rem;
     border-radius: 6px;
     font-size: 0.78rem;
-  }
-
-  .nk-grid-empty-body {
-    padding: 3.5rem 1.5rem;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 280px;
-  }
-
-  .nk-grid-empty-inner {
-    max-width: 24rem;
-    text-align: center;
-  }
-
-  .nk-grid-empty-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 3rem;
-    height: 3rem;
-    border-radius: 14px;
-    background: var(--nk-surface-subtle);
-    color: var(--nk-accent);
-    margin-bottom: 0.75rem;
-  }
-
-  .nk-grid-empty-title {
-    font-size: 0.96rem;
-    font-weight: 650;
-    color: var(--nk-text);
-    margin-bottom: 0.3rem;
-  }
-
-  .nk-grid-empty-desc {
-    margin: 0 0 1.1rem 0;
-    font-size: 0.84rem;
-    color: var(--nk-text-muted);
-    line-height: 1.5;
-  }
-
-  .nk-grid-empty-actions {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
   }
 
   .nk-grid-statusbar {

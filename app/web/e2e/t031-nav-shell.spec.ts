@@ -92,8 +92,10 @@ test.describe("T031 four-nav shell, utility bar, breadcrumbs, back state & mobil
     await expect(navLinks).toHaveCount(4);
     await page.getByTestId("topbar-ai-btn").click();
     await expect(page.getByTestId("ai-sidebar")).toBeVisible();
-    const box = await page.getByTestId("ai-sidebar").boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(300);
+    await expect(page.getByTestId("ai-close-btn")).toBeVisible();
+    await expect
+      .poll(async () => (await page.getByTestId("ai-sidebar").boundingBox())?.width ?? 0)
+      .toBeGreaterThanOrEqual(300);
     await page.getByTestId("ai-close-btn").click();
 
     const mobileA11y = await page.evaluate(async () => {

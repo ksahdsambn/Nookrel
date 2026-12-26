@@ -3416,7 +3416,7 @@
     findPanelOpen: false,
     columnsMenuOpen: false,
     condPanelOpen: false,
-    summaryFooterVisible: true,
+    summaryFooterVisible: false,
     selectedCellCount: 0,
     selectedRowCount: 0,
     hiddenRowCount: 0,
@@ -5874,13 +5874,6 @@
     align-items: center;
     gap: 0.35rem;
     flex-wrap: wrap;
-  }
-
-  .nk-tbl-vsep {
-    width: 1px;
-    height: 16px;
-    background: var(--nk-hairline, var(--nk-border));
-    margin: 0 0.1rem;
   }
 
   .nk-tbl-view-trigger {
