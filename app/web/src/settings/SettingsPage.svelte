@@ -95,6 +95,19 @@
   let smtpTestResult = $state<{ ok: boolean; text: string } | null>(null);
 
   let members = $state<SessionUser[]>([]);
+  const humanMembers = $derived(members.filter((m) => m.account_kind !== "agent"));
+  let newMemberUsername = $state("");
+  let newMemberEmail = $state("");
+  let newMemberPassword = $state("");
+  let newMemberRole = $state<"member" | "root_admin">("member");
+  let newMemberCanCreate = $state(false);
+  let showMemberInvitePanel = $state(false);
+  let memberInviteUser = $state("");
+  let memberInviteEmail = $state("");
+  let memberInviteRole = $state<"member" | "root_admin">("member");
+  let memberInviteSendMail = $state(false);
+  let lastMemberInvitePath = $state<string | null>(null);
+  let lastMemberTempPwd = $state<{ username: string; password: string } | null>(null);
   let offboardPreview = $state<OffboardingPreview | null>(null);
   let handoverToUid = $state("");
   let busy = $state(false);
@@ -287,8 +300,15 @@
     if (err && typeof err === "object" && "message_id" in err) {
       const apiErr = err as ApiError;
       const translated = t(apiErr.message_id);
-      if (translated && translated !== apiErr.message_id) return translated;
-      if (apiErr.message) return apiErr.message;
+      const base = translated && translated !== apiErr.message_id ? translated : "";
+      const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
+      if (base) {
+        if (detail && detail !== base && apiErr.code === "INVALID_INPUT") {
+          return `${base} (${detail})`;
+        }
+        return base;
+      }
+      if (detail) return detail;
     }
     return t("system.error.internal");
   }
@@ -371,6 +391,114 @@
       });
       infoMsg = t("settings.members.updated");
       await loadMembers();
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function enableMember(targetUserUid: string): Promise<void> {
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      await apiRequest("/api/v1/admin/members/enable", {
+        method: "POST",
+        csrf: true,
+        body: { target_user_uid: targetUserUid },
+      });
+      infoMsg = t("settings.members.enabled_ok");
+      await loadMembers();
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function createMember(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    const role = newMemberRole;
+    try {
+      const res = await apiRequest<{ username: string; team_role?: string }>(
+        "/api/v1/auth/admin/users",
+        {
+          method: "POST",
+          csrf: true,
+          body: {
+            username: newMemberUsername.trim(),
+            email: newMemberEmail.trim() || null,
+            password: newMemberPassword,
+            team_role: role,
+            can_create_project: role === "root_admin" ? true : newMemberCanCreate,
+          },
+        },
+      );
+      infoMsg =
+        (res.team_role ?? role) === "root_admin"
+          ? t("settings.members.created_admin_ok", { username: res.username })
+          : t("settings.members.created_member_ok", { username: res.username });
+      newMemberUsername = "";
+      newMemberEmail = "";
+      newMemberPassword = "";
+      newMemberRole = "member";
+      newMemberCanCreate = false;
+      await loadMembers();
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function issueMemberTempPassword(targetUserUid: string, username: string): Promise<void> {
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    lastMemberTempPwd = null;
+    try {
+      const res = await apiRequest<{ temp_password_once: string }>(
+        "/api/v1/auth/admin/temp-password",
+        {
+          method: "POST",
+          csrf: true,
+          body: { target_user_uid: targetUserUid },
+        },
+      );
+      lastMemberTempPwd = { username, password: res.temp_password_once };
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function createMemberInvite(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    lastMemberInvitePath = null;
+    try {
+      const res = await apiRequest<{ invite_path: string }>("/api/v1/auth/admin/invites", {
+        method: "POST",
+        csrf: true,
+        body: {
+          target_username: memberInviteUser.trim() || null,
+          target_email: memberInviteEmail.trim() || null,
+          team_role: memberInviteRole,
+          send_email: memberInviteSendMail,
+        },
+      });
+      lastMemberInvitePath = res.invite_path;
+      memberInviteUser = "";
+      memberInviteEmail = "";
+      memberInviteRole = "member";
+      memberInviteSendMail = false;
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -1158,11 +1286,136 @@
             <ViewStateBanner {t} state="forbidden" />
           {:else}
             <h2>{t("settings.members.title")}</h2>
+            <p class="nk-muted nk-set-section-desc">{t("settings.members.subtitle")}</p>
+
+            <div class="nk-set-subpanel" data-testid="members-create-section">
+              <h3>{t("settings.members.create_title")}</h3>
+              <p class="nk-muted nk-set-subdesc">{t("settings.members.create_desc")}</p>
+              <form
+                onsubmit={(e) => void createMember(e)}
+                class="nk-set-create-form"
+                data-testid="members-create-form"
+              >
+                <div class="nk-set-form-grid">
+                  <div class="nk-field">
+                    <label for="nk-members-create-user">{t("auth.invite.username")}</label>
+                    <input
+                      id="nk-members-create-user"
+                      class="nk-input"
+                      type="text"
+                      autocomplete="off"
+                      required
+                      placeholder={t("settings.members.create_username_placeholder")}
+                      data-testid="members-create-username"
+                      bind:value={newMemberUsername}
+                    />
+                  </div>
+                  <div class="nk-field">
+                    <label for="nk-members-create-pwd">{t("auth.invite.password")}</label>
+                    <input
+                      id="nk-members-create-pwd"
+                      class="nk-input"
+                      type="password"
+                      autocomplete="new-password"
+                      required
+                      minlength="8"
+                      placeholder={t("settings.members.create_password_placeholder")}
+                      data-testid="members-create-password"
+                      bind:value={newMemberPassword}
+                    />
+                  </div>
+                  <div class="nk-field">
+                    <label for="nk-members-create-role">{t("settings.members.create_role")}</label>
+                    <select
+                      id="nk-members-create-role"
+                      class="nk-input"
+                      data-testid="members-create-role"
+                      bind:value={newMemberRole}
+                    >
+                      <option value="member">{t("settings.members.role_member_option")}</option>
+                      <option value="root_admin">{t("settings.members.role_admin_option")}</option>
+                    </select>
+                  </div>
+                  <div class="nk-field">
+                    <label for="nk-members-create-email">{t("auth.invite.email")}</label>
+                    <input
+                      id="nk-members-create-email"
+                      class="nk-input"
+                      type="email"
+                      autocomplete="off"
+                      placeholder={t("settings.members.create_email_placeholder")}
+                      data-testid="members-create-email"
+                      bind:value={newMemberEmail}
+                    />
+                  </div>
+                </div>
+
+                {#if newMemberRole === "member"}
+                  <label class="nk-smtp-check nk-set-create-check" for="nk-members-create-can-project">
+                    <input
+                      id="nk-members-create-can-project"
+                      type="checkbox"
+                      data-testid="members-create-can-project"
+                      bind:checked={newMemberCanCreate}
+                    />
+                    <span>{t("settings.members.create_can_project")}</span>
+                  </label>
+                {:else}
+                  <p class="nk-muted nk-set-admin-hint" data-testid="members-create-admin-hint">
+                    {t("settings.members.create_admin_hint")}
+                  </p>
+                {/if}
+
+                <div class="nk-row" style="margin-top: 0.35rem;">
+                  <button
+                    type="submit"
+                    class="nk-button liquid-glass-primary"
+                    disabled={busy}
+                    data-testid="members-create-submit"
+                  >
+                    <Icon name="user" size={14} />
+                    <span>
+                      {newMemberRole === "root_admin"
+                        ? t("settings.members.create_submit_admin")
+                        : t("settings.members.create_submit_member")}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="nk-settings-divider"></div>
+
+            <h3>{t("settings.members.list_title")}</h3>
+            {#if lastMemberTempPwd}
+              <div class="nk-set-callout" role="status" data-testid="members-issued-temp-pwd">
+                <span class="nk-mono">
+                  {t("settings.members.temp_pwd_for", {
+                    username: lastMemberTempPwd.username,
+                    password: lastMemberTempPwd.password,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  class="nk-button nk-set-mini-btn"
+                  onclick={() => {
+                    lastMemberTempPwd = null;
+                  }}
+                >
+                  {t("app.tools.close")}
+                </button>
+              </div>
+            {/if}
             <ul class="nk-settings-list" data-testid="settings-members-list">
-              {#each members as m (m.user_uid)}
+              {#each humanMembers as m (m.user_uid)}
                 <li class="nk-settings-member-row" data-testid={`member-row-${m.username_norm}`}>
                   <div class="nk-settings-member-info">
-                    <strong>{m.username}</strong>
+                    <div class="nk-set-member-heading">
+                      <strong>{m.username}</strong>
+                      {#if m.email}
+                        <span class="nk-muted nk-set-member-email">{m.email}</span>
+                      {/if}
+                    </div>
                     <div class="nk-settings-member-chips">
                       <span class={`liquid-glass-chip nk-set-chip ${m.team_role === "root_admin" ? "is-admin" : ""}`}>
                         {m.team_role === "root_admin"
@@ -1174,61 +1427,93 @@
                           ? t("settings.members.can_create_on")
                           : t("settings.members.can_create_off")}
                       </span>
+                      {#if m.user_uid === user.user_uid}
+                        <span class="liquid-glass-chip nk-set-chip is-self">
+                          {t("settings.members.current_account")}
+                        </span>
+                      {/if}
+                      {#if m.status !== "active"}
+                        <span class="liquid-glass-chip nk-set-chip is-disabled">
+                          {t("settings.members.status_disabled")}
+                        </span>
+                      {/if}
                     </div>
                   </div>
-                  <div class="nk-row" style="gap: 0.4rem;">
-                    {#if m.team_role === "member"}
-                      <button
-                        type="button"
-                        class="nk-button nk-set-mini-btn"
-                        disabled={busy}
-                        data-testid={`promote-${m.username_norm}`}
-                        onclick={() => void updateMemberRole(m.user_uid, { team_role: "root_admin" })}
-                      >
-                        {t("settings.members.promote")}
-                      </button>
-                      <button
-                        type="button"
-                        class="nk-button nk-set-mini-btn"
-                        disabled={busy}
-                        data-testid={`toggle-create-${m.username_norm}`}
-                        onclick={() =>
-                          void updateMemberRole(m.user_uid, {
-                            can_create_project: !m.can_create_project,
-                          })}
-                      >
-                        {m.can_create_project
-                          ? t("settings.members.revoke_create")
-                          : t("settings.members.grant_create")}
-                      </button>
+                  <div class="nk-row" style="gap: 0.4rem; flex-wrap: wrap;">
+                    {#if m.status === "active"}
+                      {#if m.team_role === "member"}
+                        <button
+                          type="button"
+                          class="nk-button nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`promote-${m.username_norm}`}
+                          onclick={() => void updateMemberRole(m.user_uid, { team_role: "root_admin" })}
+                        >
+                          {t("settings.members.promote")}
+                        </button>
+                        <button
+                          type="button"
+                          class="nk-button nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`toggle-create-${m.username_norm}`}
+                          onclick={() =>
+                            void updateMemberRole(m.user_uid, {
+                              can_create_project: !m.can_create_project,
+                            })}
+                        >
+                          {m.can_create_project
+                            ? t("settings.members.revoke_create")
+                            : t("settings.members.grant_create")}
+                        </button>
+                      {:else}
+                        <button
+                          type="button"
+                          class="nk-button nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`demote-${m.username_norm}`}
+                          onclick={() => void updateMemberRole(m.user_uid, { team_role: "member" })}
+                        >
+                          {t("settings.members.demote")}
+                        </button>
+                      {/if}
+                      {#if m.user_uid !== user.user_uid}
+                        <button
+                          type="button"
+                          class="nk-button nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`temp-pwd-${m.username_norm}`}
+                          onclick={() => void issueMemberTempPassword(m.user_uid, m.username)}
+                        >
+                          {t("auth.admin.issue_temp_pwd")}
+                        </button>
+                        <button
+                          type="button"
+                          class="nk-button nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`offboard-${m.username_norm}`}
+                          onclick={() => void openOffboardPreview(m.user_uid)}
+                        >
+                          {t("settings.offboard.btn")}
+                        </button>
+                        <button
+                          type="button"
+                          class="nk-button nk-button-danger nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`disable-${m.username_norm}`}
+                          onclick={() => void disableMember(m.user_uid)}
+                        >
+                          {t("settings.members.disable")}
+                        </button>
+                      {/if}
                     {:else}
                       <button
                         type="button"
                         class="nk-button nk-set-mini-btn"
                         disabled={busy}
-                        data-testid={`demote-${m.username_norm}`}
-                        onclick={() => void updateMemberRole(m.user_uid, { team_role: "member" })}
+                        data-testid={`enable-${m.username_norm}`}
+                        onclick={() => void enableMember(m.user_uid)}
                       >
-                        {t("settings.members.demote")}
-                      </button>
-                    {/if}
-                    {#if m.user_uid !== user.user_uid && m.status === "active"}
-                      <button
-                        type="button"
-                        class="nk-button nk-set-mini-btn"
-                        disabled={busy}
-                        data-testid={`offboard-${m.username_norm}`}
-                        onclick={() => void openOffboardPreview(m.user_uid)}
-                      >
-                        {t("settings.offboard.btn")}
-                      </button>
-                      <button
-                        type="button"
-                        class="nk-button nk-button-danger nk-set-mini-btn"
-                        disabled={busy}
-                        onclick={() => void disableMember(m.user_uid)}
-                      >
-                        {t("settings.members.disable")}
+                        {t("settings.members.enable")}
                       </button>
                     {/if}
                   </div>
@@ -1272,6 +1557,93 @@
                 </button>
               </div>
             {/if}
+
+            <div class="nk-settings-divider"></div>
+
+            <div class="nk-set-invite-section" data-testid="members-invite-section">
+              <div class="nk-set-invite-head">
+                <div>
+                  <h3>{t("settings.members.invite_section_title")}</h3>
+                  <p class="nk-muted nk-set-subdesc">{t("settings.members.invite_desc")}</p>
+                </div>
+                <button
+                  type="button"
+                  class="nk-button nk-set-mini-btn"
+                  aria-expanded={showMemberInvitePanel}
+                  data-testid="members-invite-toggle"
+                  onclick={() => {
+                    showMemberInvitePanel = !showMemberInvitePanel;
+                  }}
+                >
+                  {showMemberInvitePanel
+                    ? t("settings.members.invite_section_collapse")
+                    : t("settings.members.invite_section_toggle")}
+                </button>
+              </div>
+              {#if showMemberInvitePanel}
+                <form
+                  onsubmit={(e) => void createMemberInvite(e)}
+                  class="nk-set-create-form"
+                  data-testid="members-invite-form"
+                >
+                  <div class="nk-set-form-grid">
+                    <div class="nk-field">
+                      <label for="nk-members-inv-user">{t("auth.admin.invite_target_user")}</label>
+                      <input
+                        id="nk-members-inv-user"
+                        class="nk-input"
+                        type="text"
+                        bind:value={memberInviteUser}
+                      />
+                    </div>
+                    <div class="nk-field">
+                      <label for="nk-members-inv-email">{t("auth.admin.invite_target_email")}</label>
+                      <input
+                        id="nk-members-inv-email"
+                        class="nk-input"
+                        type="email"
+                        bind:value={memberInviteEmail}
+                      />
+                    </div>
+                    <div class="nk-field">
+                      <label for="nk-members-inv-role">{t("settings.members.invite_role")}</label>
+                      <select
+                        id="nk-members-inv-role"
+                        class="nk-input"
+                        data-testid="members-invite-role"
+                        bind:value={memberInviteRole}
+                      >
+                        <option value="member">{t("settings.members.role_member_option")}</option>
+                        <option value="root_admin">{t("settings.members.role_admin_option")}</option>
+                      </select>
+                    </div>
+                  </div>
+                  {#if status.mail_enabled}
+                    <label class="nk-smtp-check nk-set-create-check" for="nk-members-inv-mail">
+                      <input
+                        id="nk-members-inv-mail"
+                        type="checkbox"
+                        bind:checked={memberInviteSendMail}
+                      />
+                      <span>{t("auth.admin.invite_send_mail")}</span>
+                    </label>
+                  {/if}
+                  <button
+                    type="submit"
+                    class="nk-button liquid-glass-primary"
+                    disabled={busy}
+                    data-testid="members-invite-submit"
+                  >
+                    {t("auth.admin.invite_submit")}
+                  </button>
+                </form>
+                {#if lastMemberInvitePath}
+                  <p class="nk-mono nk-set-callout" data-testid="members-issued-invite-path">
+                    {t("auth.admin.invite_created", { path: lastMemberInvitePath })}
+                  </p>
+                {/if}
+              {/if}
+            </div>
           {/if}
         {:else if activeTab === "agents"}
           {#if user.team_role !== "root_admin"}
@@ -1590,6 +1962,89 @@
     flex-direction: column;
   }
 
+  .nk-set-section-desc {
+    margin: -0.55rem 0 1rem 0;
+    font-size: 0.9rem;
+  }
+
+  .nk-set-subpanel {
+    padding: 1rem 1.1rem;
+    border-radius: 0.95rem;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(148, 163, 184, 0.05);
+  }
+
+  .nk-set-subpanel h3,
+  .nk-set-invite-section h3,
+  .nk-settings-card h3 {
+    margin: 0 0 0.45rem 0;
+    font-size: 0.98rem;
+    font-weight: 650;
+  }
+
+  .nk-set-subdesc {
+    margin: 0 0 0.85rem 0;
+    font-size: 0.86rem;
+  }
+
+  .nk-set-create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .nk-set-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.1rem 0.85rem;
+  }
+
+  .nk-set-create-check {
+    margin-bottom: 0.45rem;
+  }
+
+  .nk-set-admin-hint {
+    margin: 0 0 0.45rem 0;
+    font-size: 0.85rem;
+  }
+
+  .nk-set-member-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.45rem;
+  }
+
+  .nk-set-member-email {
+    font-size: 0.83rem;
+  }
+
+  .nk-set-callout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    margin: 0.55rem 0 0.75rem 0;
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.75rem;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    overflow-wrap: anywhere;
+  }
+
+  .nk-set-invite-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
+  .nk-set-invite-head .nk-set-subdesc {
+    margin-bottom: 0.6rem;
+  }
+
   .nk-settings-member-row {
     display: flex;
     flex-wrap: wrap;
@@ -1643,12 +2098,30 @@
     background: rgba(45, 212, 191, 0.16);
   }
 
+  .nk-set-chip.is-self {
+    color: #0369a1;
+    background: rgba(56, 189, 248, 0.16);
+  }
+
+  .nk-set-chip.is-disabled {
+    color: #b91c1c;
+    background: rgba(248, 113, 113, 0.18);
+  }
+
   :global(html[data-theme="dark"]) .nk-set-chip.is-admin {
     color: #c4b5fd;
   }
 
   :global(html[data-theme="dark"]) .nk-set-chip.is-ok {
     color: #5eead4;
+  }
+
+  :global(html[data-theme="dark"]) .nk-set-chip.is-self {
+    color: #7dd3fc;
+  }
+
+  :global(html[data-theme="dark"]) .nk-set-chip.is-disabled {
+    color: #fca5a5;
   }
 
   .nk-set-mini-btn {
@@ -1721,6 +2194,10 @@
     }
 
     .nk-smtp-row-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .nk-set-form-grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }

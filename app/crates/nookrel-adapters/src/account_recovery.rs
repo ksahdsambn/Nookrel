@@ -1507,7 +1507,7 @@ impl AccountRecoveryService {
                     "SELECT u.user_uid, tm.role
                      FROM users u
                      JOIN team_memberships tm ON tm.user_id = u.id
-                     WHERE u.id = ?1 AND u.status = 'active'",
+                     WHERE u.id = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1",
                     [admin_user_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )

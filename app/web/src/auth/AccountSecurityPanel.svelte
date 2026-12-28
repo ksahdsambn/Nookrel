@@ -22,6 +22,7 @@
 
   let devices = $state<SessionDevice[]>([]);
   let members = $state<SessionUser[]>([]);
+  const humanMembers = $derived(members.filter((m) => m.account_kind !== "agent"));
   let errorMsg = $state<string | null>(null);
   let infoMsg = $state<string | null>(null);
   let busy = $state(false);
@@ -39,17 +40,25 @@
   let createUsername = $state("");
   let createEmail = $state("");
   let createPassword = $state("");
+  let createRole = $state<"member" | "root_admin">("member");
 
   // Admin invite
   let inviteTargetUser = $state("");
   let inviteTargetEmail = $state("");
+  let inviteRole = $state<"member" | "root_admin">("member");
   let inviteSendMail = $state(false);
   let lastInvitePath = $state<string | null>(null);
   let lastTempPwd = $state<string | null>(null);
 
   function formatApiError(err: unknown): string {
     if (err && typeof err === "object" && "message_id" in err) {
-      return t((err as ApiError).message_id);
+      const apiErr = err as ApiError;
+      const base = t(apiErr.message_id);
+      const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
+      if (detail && detail !== base && apiErr.code === "INVALID_INPUT") {
+        return `${base} (${detail})`;
+      }
+      return base;
     }
     return t("system.error.internal");
   }
@@ -180,12 +189,14 @@
           username: createUsername,
           email: createEmail.trim() || null,
           password: createPassword,
+          team_role: createRole,
         },
       });
       infoMsg = t("auth.admin.create_user_ok", { username: res.username });
       createUsername = "";
       createEmail = "";
       createPassword = "";
+      createRole = "member";
       await loadMembers();
     } catch (e) {
       errorMsg = formatApiError(e);
@@ -206,12 +217,14 @@
         body: {
           target_username: inviteTargetUser.trim() || null,
           target_email: inviteTargetEmail.trim() || null,
+          team_role: inviteRole,
           send_email: inviteSendMail,
         },
       });
       lastInvitePath = res.invite_path;
       inviteTargetUser = "";
       inviteTargetEmail = "";
+      inviteRole = "member";
     } catch (e) {
       errorMsg = formatApiError(e);
     } finally {
@@ -391,6 +404,13 @@
           <label for="nk-adm-pwd">{t("auth.invite.password")}</label>
           <input id="nk-adm-pwd" class="nk-input" type="password" autocomplete="new-password" bind:value={createPassword} required />
         </div>
+        <div class="nk-field">
+          <label for="nk-adm-role">{t("auth.admin.team_role")}</label>
+          <select id="nk-adm-role" class="nk-input" data-testid="adm-create-role" bind:value={createRole}>
+            <option value="member">{t("settings.members.role_member_option")}</option>
+            <option value="root_admin">{t("settings.members.role_admin_option")}</option>
+          </select>
+        </div>
         <button type="submit" class="nk-button liquid-glass-primary" disabled={busy}>
           {t("auth.admin.create_user_submit")}
         </button>
@@ -407,6 +427,13 @@
         <div class="nk-field">
           <label for="nk-adm-inv-email">{t("auth.admin.invite_target_email")}</label>
           <input id="nk-adm-inv-email" class="nk-input" type="email" bind:value={inviteTargetEmail} />
+        </div>
+        <div class="nk-field">
+          <label for="nk-adm-inv-role">{t("settings.members.invite_role")}</label>
+          <select id="nk-adm-inv-role" class="nk-input" data-testid="adm-invite-role" bind:value={inviteRole}>
+            <option value="member">{t("settings.members.role_member_option")}</option>
+            <option value="root_admin">{t("settings.members.role_admin_option")}</option>
+          </select>
         </div>
         {#if status.mail_enabled}
           <label class="nk-row" style="margin-bottom: 0.75rem;">
@@ -429,7 +456,7 @@
         <p class="nk-mono nk-sec-callout" data-testid="issued-temp-pwd">{t("auth.admin.temp_pwd_result", { password: lastTempPwd })}</p>
       {/if}
       <ul class="nk-sec-list">
-        {#each members as m (m.user_uid)}
+        {#each humanMembers as m (m.user_uid)}
           <li class="nk-sec-row">
             <span>
               <strong>{m.username}</strong>

@@ -92,4 +92,90 @@ test.describe("T033 avatar, personal preferences, team roles, create-project per
     await ctxMember.close();
     await ctxAdmin.close();
   });
+
+  test("root_admin can create admins and members, disable/re-enable accounts, and issue role invites in /settings/members", async ({
+    browser,
+  }) => {
+    const ctxOwner = await browser.newContext();
+    const pageOwner = await ctxOwner.newPage();
+
+    await ensureUserAndLoginUi(pageOwner, {
+      initToken,
+      teamName: "Members Create Team",
+      username: "nookrel_root",
+      password: "RootOwnerPass!2026",
+      locale: "zh-CN",
+    });
+    await expect(pageOwner).toHaveURL(/\/projects$/);
+
+    // 1. Open /settings/members and directly create a new root_admin
+    await pageOwner.goto("/settings/members");
+    await expect(pageOwner.getByTestId("members-create-form")).toBeVisible();
+    await pageOwner.getByTestId("members-create-username").fill("sub_admin");
+    await pageOwner.getByTestId("members-create-password").fill("SubAdminPass!2026");
+    await pageOwner.getByTestId("members-create-role").selectOption("root_admin");
+    await expect(pageOwner.getByTestId("members-create-admin-hint")).toBeVisible();
+    await pageOwner.getByTestId("members-create-submit").click();
+
+    await expect(pageOwner.getByTestId("settings-info")).toContainText("sub_admin");
+    const subAdminRow = pageOwner.getByTestId("member-row-sub_admin");
+    await expect(subAdminRow).toBeVisible();
+    await expect(subAdminRow).toContainText("根团队管理员");
+
+    // 2. Newly created root_admin logs in and creates a regular member with project creation permission
+    const ctxSubAdmin = await browser.newContext();
+    const pageSubAdmin = await ctxSubAdmin.newPage();
+    await pageSubAdmin.goto("/");
+    await pageSubAdmin.fill("#nk-login-id", "sub_admin");
+    await pageSubAdmin.fill("#nk-login-pwd", "SubAdminPass!2026");
+    await pageSubAdmin.getByRole("button", { name: "登录" }).click();
+    await expect(pageSubAdmin).toHaveURL(/\/projects$/);
+
+    await pageSubAdmin.goto("/settings/members");
+    await pageSubAdmin.getByTestId("members-create-username").fill("new_member");
+    await pageSubAdmin.getByTestId("members-create-password").fill("NewMemberPass!2026");
+    await pageSubAdmin.getByTestId("members-create-role").selectOption("member");
+    await pageSubAdmin.getByTestId("members-create-can-project").check();
+    await pageSubAdmin.getByTestId("members-create-submit").click();
+
+    const newMemberRow = pageSubAdmin.getByTestId("member-row-new_member");
+    await expect(newMemberRow).toBeVisible();
+    await expect(newMemberRow).toContainText("普通成员");
+    await expect(newMemberRow).toContainText("允许新建项目");
+
+    // 3. Disable and re-enable member account
+    await pageSubAdmin.getByTestId("disable-new_member").click();
+    await expect(newMemberRow).toContainText("已禁用");
+    await expect(pageSubAdmin.getByTestId("enable-new_member")).toBeVisible();
+    await pageSubAdmin.getByTestId("enable-new_member").click();
+    await expect(pageSubAdmin.getByTestId("disable-new_member")).toBeVisible();
+
+    // 4. Toggle invitation tool and issue a root_admin invite link
+    await pageSubAdmin.getByTestId("members-invite-toggle").click();
+    await expect(pageSubAdmin.getByTestId("members-invite-form")).toBeVisible();
+    await pageSubAdmin.fill("#nk-members-inv-user", "future_admin");
+    await pageSubAdmin.getByTestId("members-invite-role").selectOption("root_admin");
+    await pageSubAdmin.getByTestId("members-invite-submit").click();
+    await expect(pageSubAdmin.getByTestId("members-issued-invite-path")).toContainText("/invite/");
+
+    // 5. Verify zero axe-core violations in zh-CN and en
+    await pageSubAdmin.addScriptTag({ content: axeSource });
+    const zhA11y = await pageSubAdmin.evaluate(async () => {
+      // @ts-expect-error axe injected globally
+      return await window.axe.run(document);
+    });
+    expect(zhA11y.violations).toEqual([]);
+
+    await pageSubAdmin.getByTestId("tool-avatar").click();
+    await pageSubAdmin.getByRole("button", { name: "English" }).click();
+    await expect(pageSubAdmin.locator("html")).toHaveAttribute("lang", "en");
+    const enA11y = await pageSubAdmin.evaluate(async () => {
+      // @ts-expect-error axe injected globally
+      return await window.axe.run(document);
+    });
+    expect(enA11y.violations).toEqual([]);
+
+    await ctxSubAdmin.close();
+    await ctxOwner.close();
+  });
 });

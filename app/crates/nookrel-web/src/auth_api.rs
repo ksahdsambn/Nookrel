@@ -1619,6 +1619,7 @@ struct AdminCreateUserBody {
     email: Option<String>,
     password: String,
     team_role: Option<String>,
+    can_create_project: Option<bool>,
     locale: Option<String>,
 }
 
@@ -1641,16 +1642,32 @@ async fn admin_create_user(
             Ok(v) => v,
             Err(r) => return r,
         };
-    let role = body.team_role.as_deref().unwrap_or("member");
+    let role = body
+        .team_role
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("member");
+    if role != "member" && role != "root_admin" {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "INVALID_INPUT",
+            "auth.error.invalid_input",
+            "invalid team_role: must be 'root_admin' or 'member'",
+            rid,
+        );
+    }
+    let effective_can_create = role == "root_admin" || body.can_create_project.unwrap_or(false);
     match svc
         .onboarding
-        .admin_create_user(
+        .admin_create_user_with_options(
             sess.user_id,
             &rid,
             &body.username,
             body.email.as_deref().filter(|s| !s.trim().is_empty()),
             &body.password,
             role,
+            body.can_create_project,
             body.locale.as_deref(),
         )
         .await
@@ -1662,6 +1679,8 @@ async fn admin_create_user(
                     "user_uid": u.user_uid,
                     "username": u.username_norm,
                     "email": u.email_norm,
+                    "team_role": role,
+                    "can_create_project": effective_can_create,
                 })),
             )
                 .into_response(),
@@ -1671,6 +1690,13 @@ async fn admin_create_user(
             "FORBIDDEN",
             "auth.error.forbidden",
             "administrator privilege required",
+            rid,
+        ),
+        Err(OnboardingError::InvalidRole) => api_err(
+            StatusCode::BAD_REQUEST,
+            "INVALID_INPUT",
+            "auth.error.invalid_input",
+            "invalid team_role: must be 'root_admin' or 'member'",
             rid,
         ),
         Err(OnboardingError::Identity(ie)) => map_identity_err(&ie, rid),
@@ -1744,6 +1770,7 @@ struct InviteProjectGrantInput {
 struct CreateInviteBody {
     target_username: Option<String>,
     target_email: Option<String>,
+    team_role: Option<String>,
     ttl_ms: Option<i64>,
     send_email: Option<bool>,
     mail_locale: Option<String>,
@@ -1769,14 +1796,30 @@ async fn admin_create_invite(
             Ok(v) => v,
             Err(r) => return r,
         };
+    let role = body
+        .team_role
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("member");
+    if role != "member" && role != "root_admin" {
+        return api_err(
+            StatusCode::BAD_REQUEST,
+            "INVALID_INPUT",
+            "auth.error.invalid_input",
+            "invalid team_role: must be 'root_admin' or 'member'",
+            rid,
+        );
+    }
     let ttl = body.ttl_ms.unwrap_or(DEFAULT_INVITE_TTL_MS);
     let issued = match svc
         .onboarding
-        .create_invite(
+        .create_invite_with_role(
             sess.user_id,
             &rid,
             body.target_username.as_deref(),
             body.target_email.as_deref(),
+            role,
             ttl,
             now_ms(),
         )
@@ -1789,6 +1832,15 @@ async fn admin_create_invite(
                 "FORBIDDEN",
                 "auth.error.forbidden",
                 "administrator privilege required",
+                rid,
+            );
+        }
+        Err(OnboardingError::InvalidRole) => {
+            return api_err(
+                StatusCode::BAD_REQUEST,
+                "INVALID_INPUT",
+                "auth.error.invalid_input",
+                "invalid team_role: must be 'root_admin' or 'member'",
                 rid,
             );
         }
@@ -1877,6 +1929,7 @@ async fn admin_create_invite(
                 "raw_token_once": issued.raw_token_once,
                 "target_username": issued.target_username_norm,
                 "target_email": issued.target_email_norm,
+                "team_role": issued.team_role,
                 "expires_at_ms": issued.expires_at_ms,
                 "mail_sent": mail_sent,
             })),
@@ -2756,7 +2809,10 @@ async fn admin_update_member_role(
         }
     }
 
+    let resulting_is_root_admin = body.team_role.as_deref() == Some("root_admin")
+        || (body.team_role.is_none() && target_profile.team_role == "root_admin");
     if let Some(can_create) = body.can_create_project
+        && !resulting_is_root_admin
         && let Err(e) = svc
             .sessions
             .admin_update_member_permissions(
@@ -2869,6 +2925,93 @@ async fn admin_disable_member(
             "FORBIDDEN",
             "auth.error.forbidden",
             "administrator privilege required",
+            rid,
+        ),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "system.error.internal",
+            e.to_string(),
+            rid,
+        ),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct AdminEnableMemberBody {
+    target_user_uid: String,
+}
+
+async fn admin_enable_member(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<AdminEnableMemberBody>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
+        Ok(Some(p))
+            if p.team_role == "root_admin" && p.account_kind == "human" && p.status == "active" =>
+        {
+            p
+        }
+        _ => {
+            return api_err(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "auth.error.forbidden",
+                "administrator privilege required",
+                rid,
+            );
+        }
+    };
+    let Some(target_id) = svc
+        .sessions
+        .find_user_id_by_uid(&body.target_user_uid)
+        .await
+        .ok()
+        .flatten()
+    else {
+        return api_err(
+            StatusCode::NOT_FOUND,
+            "USER_NOT_FOUND",
+            "auth.error.user_not_found",
+            "user not found",
+            rid,
+        );
+    };
+    match svc
+        .governance
+        .enable_user(&me.user_uid, target_id, &rid, now_ms())
+        .await
+    {
+        Ok(()) => with_private_headers(
+            (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response(),
+        ),
+        Err(GovernanceError::Forbidden) => api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "auth.error.forbidden",
+            "administrator privilege required",
+            rid,
+        ),
+        Err(GovernanceError::UserNotFound) => api_err(
+            StatusCode::NOT_FOUND,
+            "USER_NOT_FOUND",
+            "auth.error.user_not_found",
+            "user not found",
             rid,
         ),
         Err(e) => api_err(
@@ -3070,6 +3213,7 @@ pub fn auth_routes() -> Router<WebState> {
         .route("/api/v1/admin/smtp/test", post(admin_test_smtp))
         .route("/api/v1/admin/members/role", post(admin_update_member_role))
         .route("/api/v1/admin/members/disable", post(admin_disable_member))
+        .route("/api/v1/admin/members/enable", post(admin_enable_member))
         .route("/api/v1/auth/status", get(auth_status))
         .route("/api/v1/auth/setup", post(auth_setup))
         .route("/api/v1/auth/login", post(auth_login))

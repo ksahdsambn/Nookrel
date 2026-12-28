@@ -139,7 +139,7 @@ impl GovernanceService {
                     "SELECT COUNT(*)
                      FROM users u
                      JOIN team_memberships tm ON tm.user_id = u.id
-                     WHERE u.user_uid = ?1 AND u.status = 'active' AND tm.role = 'root_admin'",
+                     WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1 AND tm.role = 'root_admin'",
                     [&actor],
                     |r| r.get(0),
                 )?;
@@ -232,7 +232,7 @@ impl GovernanceService {
                     "SELECT COUNT(*)
                      FROM users u
                      JOIN team_memberships tm ON tm.user_id = u.id
-                     WHERE u.user_uid = ?1 AND u.status = 'active' AND tm.role = 'root_admin'",
+                     WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1 AND tm.role = 'root_admin'",
                     [&actor],
                     |r| r.get(0),
                 )?;
@@ -320,6 +320,76 @@ impl GovernanceService {
                     "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                      VALUES (?1, ?2, 'admin.disable_user', 'allowed', ?3, ?4)",
                     params![rid, actor, format!("disabled {target_uid}: {rsn}"), now_ms.to_string()],
+                )?;
+                tx.commit()?;
+                Ok(Ok(()))
+            })
+            .await?;
+        res
+    }
+
+    /// Re-enable a previously disabled human account and append an audit entry.
+    pub async fn enable_user(
+        &self,
+        actor_uid: &str,
+        target_user_id: i64,
+        request_id: &str,
+        now_ms: i64,
+    ) -> Result<(), GovernanceError> {
+        let actor = actor_uid.to_owned();
+        let rid = request_id.to_owned();
+        let res: Result<(), GovernanceError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let actor_is_admin: i64 = tx.query_row(
+                    "SELECT COUNT(*)
+                     FROM users u
+                     JOIN team_memberships tm ON tm.user_id = u.id
+                     WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1 AND tm.role = 'root_admin'",
+                    [&actor],
+                    |r| r.get(0),
+                )?;
+                if actor_is_admin == 0 {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.enable_user",
+                        "actor is not active root_admin",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::Forbidden));
+                }
+                let target: Option<(String, String)> = tx
+                    .query_row(
+                        "SELECT user_uid, account_kind FROM users WHERE id = ?1",
+                        [target_user_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let Some((target_uid, account_kind)) = target else {
+                    return Ok(Err(GovernanceError::UserNotFound));
+                };
+                if account_kind != "human" {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.enable_user_agent_blocked",
+                        "agent accounts must be managed via agent lifecycle",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::Forbidden));
+                }
+                tx.execute(
+                    "UPDATE users SET status = 'active', updated_at = ?1 WHERE id = ?2",
+                    params![now_ms.to_string(), target_user_id],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'admin.enable_user', 'allowed', ?3, ?4)",
+                    params![rid, actor, format!("enabled {target_uid}"), now_ms.to_string()],
                 )?;
                 tx.commit()?;
                 Ok(Ok(()))

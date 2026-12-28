@@ -22,6 +22,8 @@ pub enum OnboardingError {
     PublicRegistrationDisabled,
     #[error("administrator privilege required")]
     Forbidden,
+    #[error("invalid team role: must be 'root_admin' or 'member'")]
+    InvalidRole,
     #[error("invitation must bind at least a target username or target email")]
     InviteTargetRequired,
     #[error("invalid invitation token")]
@@ -54,6 +56,7 @@ pub struct IssuedInvite {
     pub invite_path: String,
     pub target_username_norm: Option<String>,
     pub target_email_norm: Option<String>,
+    pub team_role: String,
     pub expires_at_ms: i64,
 }
 
@@ -73,6 +76,14 @@ fn random_hex(bytes_len: usize) -> Result<String, OnboardingError> {
         let _ = write!(&mut out, "{b:02x}");
     }
     Ok(out)
+}
+
+fn normalize_team_role(raw: &str) -> Result<&'static str, OnboardingError> {
+    match raw.trim() {
+        "root_admin" => Ok("root_admin"),
+        "member" => Ok("member"),
+        _ => Err(OnboardingError::InvalidRole),
+    }
 }
 
 fn resolve_locale(visitor_locale: Option<&str>) -> &'static str {
@@ -139,7 +150,7 @@ impl OnboardingService {
                     "SELECT u.user_uid, tm.role
                      FROM users u
                      JOIN team_memberships tm ON tm.user_id = u.id
-                     WHERE u.id = ?1 AND u.status = 'active'",
+                     WHERE u.id = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1",
                     [actor_user_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
@@ -172,7 +183,7 @@ impl OnboardingService {
         }
     }
 
-    /// Admin directly creates a team member without requiring any mail service.
+    /// Admin directly creates a team member or root_admin without requiring any mail service.
     #[allow(clippy::too_many_arguments)]
     pub async fn admin_create_user(
         &self,
@@ -184,20 +195,41 @@ impl OnboardingService {
         team_role: &str,
         locale: Option<&str>,
     ) -> Result<CreatedUser, OnboardingError> {
+        self.admin_create_user_with_options(
+            admin_user_id,
+            request_id,
+            username,
+            email,
+            password,
+            team_role,
+            None,
+            locale,
+        )
+        .await
+    }
+
+    /// Admin directly creates a team member or root_admin with explicit project-creation flag.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn admin_create_user_with_options(
+        &self,
+        admin_user_id: i64,
+        request_id: &str,
+        username: &str,
+        email: Option<&str>,
+        password: &str,
+        team_role: &str,
+        can_create_project: Option<bool>,
+        locale: Option<&str>,
+    ) -> Result<CreatedUser, OnboardingError> {
         let admin_uid = self
             .assert_root_admin(admin_user_id, request_id, "admin.create_user")
             .await?;
+        let role = normalize_team_role(team_role)?.to_owned();
         let _ = normalize_username(username)?;
         let _ = normalize_email(email)?;
         validate_password(password)?;
         let pwd_hash = self.hasher.hash_password(password).await?;
         let saved_locale = locale.unwrap_or("").trim().to_owned();
-        let role = if team_role == "root_admin" {
-            "root_admin"
-        } else {
-            "member"
-        }
-        .to_owned();
 
         let rid = request_id.to_owned();
         let uname = username.to_owned();
@@ -219,7 +251,7 @@ impl OnboardingService {
                     Err(e) => return Ok(Err(OnboardingError::Identity(e))),
                 };
                 let now = OffsetDateTime::now_utc().unix_timestamp().to_string();
-                let can_create = i64::from(role == "root_admin");
+                let can_create = i64::from(role == "root_admin" || can_create_project.unwrap_or(false));
                 tx.execute(
                     "INSERT INTO team_memberships (user_id, team_id, role, can_create_project, joined_at)
                      VALUES (?1, 1, ?2, ?3, ?4)",
@@ -243,9 +275,34 @@ impl OnboardingService {
         ttl_ms: i64,
         now_ms: i64,
     ) -> Result<IssuedInvite, OnboardingError> {
+        self.create_invite_with_role(
+            admin_user_id,
+            request_id,
+            target_username,
+            target_email,
+            "member",
+            ttl_ms,
+            now_ms,
+        )
+        .await
+    }
+
+    /// Issue a target-identity-bound expiring team invitation link with an explicit role.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_invite_with_role(
+        &self,
+        admin_user_id: i64,
+        request_id: &str,
+        target_username: Option<&str>,
+        target_email: Option<&str>,
+        team_role: &str,
+        ttl_ms: i64,
+        now_ms: i64,
+    ) -> Result<IssuedInvite, OnboardingError> {
         let admin_uid = self
             .assert_root_admin(admin_user_id, request_id, "admin.create_invite")
             .await?;
+        let role = normalize_team_role(team_role)?.to_owned();
 
         let target_u = match target_username.map(str::trim).filter(|s| !s.is_empty()) {
             Some(u) => Some(normalize_username(u)?),
@@ -264,6 +321,7 @@ impl OnboardingService {
         let inv_uid_db = invite_uid.clone();
         let tu_db = target_u.clone();
         let te_db = target_e.clone();
+        let role_db = role.clone();
         let rid = request_id.to_owned();
         self.pool
             .write(move |conn| {
@@ -272,13 +330,14 @@ impl OnboardingService {
                     "INSERT INTO team_invitations (
                         invite_uid, token_hash, created_by_user_id, target_username_norm,
                         target_email_norm, team_role, expires_at_ms, created_at_ms
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, 'member', ?6, ?7)",
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                     params![
                         inv_uid_db,
                         token_hash,
                         admin_user_id,
                         tu_db,
                         te_db,
+                        role_db,
                         expires_at_ms,
                         now_ms
                     ],
@@ -289,7 +348,7 @@ impl OnboardingService {
                     params![
                         rid,
                         admin_uid,
-                        format!("created invite {inv_uid_db}"),
+                        format!("created invite {inv_uid_db} role={role_db}"),
                         now_ms.to_string()
                     ],
                 )?;
@@ -304,6 +363,7 @@ impl OnboardingService {
             raw_token_once: raw_token,
             target_username_norm: target_u,
             target_email_norm: target_e,
+            team_role: role,
             expires_at_ms,
         })
     }
@@ -472,10 +532,11 @@ impl OnboardingService {
                 };
 
                 let now_str = now_ms.to_string();
+                let can_create = role == "root_admin";
                 tx.execute(
                     "INSERT INTO team_memberships (user_id, team_id, role, can_create_project, joined_at)
-                     VALUES (?1, 1, ?2, 0, ?3)",
-                    params![user.id, role, now_str],
+                     VALUES (?1, 1, ?2, ?3, ?4)",
+                    params![user.id, role, i64::from(can_create), now_str],
                 )?;
                 tx.execute(
                     "UPDATE team_invitations
@@ -492,7 +553,7 @@ impl OnboardingService {
                 Ok(Ok(AcceptedInviteResult {
                     user,
                     team_role: role,
-                    can_create_project: false,
+                    can_create_project: can_create,
                 }))
             })
             .await?;

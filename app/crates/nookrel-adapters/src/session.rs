@@ -1064,7 +1064,7 @@ impl SessionService {
                 let actor_is_admin: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM users u
                      JOIN team_memberships tm ON tm.user_id = u.id
-                     WHERE u.user_uid = ?1 AND u.status = 'active' AND tm.role = 'root_admin'",
+                     WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1 AND tm.role = 'root_admin'",
                     [&actor],
                     |r| r.get(0),
                 )?;

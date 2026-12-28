@@ -64,7 +64,9 @@ async fn is_root_admin(svc: &crate::auth_api::AppServices, user_id: i64) -> bool
         .await
         .ok()
         .flatten()
-        .is_some_and(|p| p.team_role == "root_admin")
+        .is_some_and(|p| {
+            p.team_role == "root_admin" && p.account_kind == "human" && p.status == "active"
+        })
 }
 
 async fn preview_offboarding(
