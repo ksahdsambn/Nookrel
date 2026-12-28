@@ -32,7 +32,10 @@ pub fn ai_model_routes() -> Router<WebState> {
             delete(revoke_outbound_target),
         )
         .route("/api/v1/ai/models", get(list_models).post(create_model))
-        .route("/api/v1/ai/models/{model_uid}", patch(update_model))
+        .route(
+            "/api/v1/ai/models/{model_uid}",
+            patch(update_model).delete(delete_model),
+        )
         .route(
             "/api/v1/ai/models/{model_uid}/rotate-key",
             post(rotate_model_key),
@@ -330,6 +333,35 @@ async fn update_model(
         Ok(model) => {
             with_private_headers((StatusCode::OK, Json(json!({ "model": model }))).into_response())
         }
+        Err(e) => map_ai_err(e, rid),
+    }
+}
+
+async fn delete_model(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    extensions: Extensions,
+    Path(model_uid): Path<String>,
+) -> Response {
+    let rid = request_id(&headers);
+    let (services, actor_uid) =
+        match require_root_admin(&state, &jar, &headers, &extensions, true, &rid).await {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    match services
+        .ai_models
+        .delete_model(&actor_uid, &rid, &model_uid)
+        .await
+    {
+        Ok(()) => with_private_headers(
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "model_uid": model_uid })),
+            )
+                .into_response(),
+        ),
         Err(e) => map_ai_err(e, rid),
     }
 }

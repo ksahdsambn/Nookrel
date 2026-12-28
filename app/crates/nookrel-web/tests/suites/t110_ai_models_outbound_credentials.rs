@@ -879,3 +879,295 @@ async fn t110_root_admin_auto_approves_public_https_model_and_holds_highest_perm
         .await;
     assert_eq!(st, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn t110_model_edit_adapter_and_delete_cleans_secrets_and_references() {
+    let h = TestHarness::new("edit-delete").await;
+    let (root_cookie, root_csrf, root_id, root_uid) = h.setup_root_and_login().await;
+    let (member_cookie, member_csrf, _, _) = h
+        .create_member_and_login(root_id, "member_ed", "MemberPass!123")
+        .await;
+
+    // Create a project so we can bind default_model_uid in project_ai_configs.
+    let proj = h
+        .services
+        .projects
+        .create_blank_project(
+            root_id,
+            &root_uid,
+            "req-proj-ed",
+            CreateProjectInput {
+                name: "Edit Delete AI Project".to_owned(),
+                description: "Verify edit/delete cascade cleanup".to_owned(),
+                icon: "folder".to_owned(),
+                color: "#2563eb".to_owned(),
+                owner_user_id: Some(root_id),
+                group_name: String::new(),
+                start_date: None,
+                end_date: None,
+                timezone: "UTC".to_owned(),
+            },
+            1_700_000_000_000,
+        )
+        .await
+        .expect("create project");
+
+    // 1. Create model endpoint with initial capabilities populated.
+    let (st, created_val, _) = h
+        .request_json(
+            Method::POST,
+            "/api/v1/ai/models",
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "name": "Editable Model",
+                "adapter_kind": "openai_compatible",
+                "base_url": "https://api.first-host.example/v1",
+                "model_id": "gpt-old",
+                "api_key": "sk-edit-delete-v1",
+                "is_default": true,
+                "capabilities": {
+                    "streaming": true,
+                    "tools": true,
+                    "probed_at_ms": 1700000000000i64
+                }
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let model_uid = created_val["model"]["model_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Rotate key once so both v1 and v2 secret rows exist in provider_secrets.
+    let (st, rot_val, _) = h
+        .request_json(
+            Method::POST,
+            &format!("/api/v1/ai/models/{model_uid}/rotate-key"),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "api_key": "sk-edit-delete-v2" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rot_val["model"]["key_version"], 2);
+
+    // 2. Non-root-admin cannot delete a model endpoint (403 ADMIN_REQUIRED).
+    let (st, err_val, _) = h
+        .request_json(
+            Method::DELETE,
+            &format!("/api/v1/ai/models/{model_uid}"),
+            &member_cookie,
+            Some(&member_csrf),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(err_val["code"], "ADMIN_REQUIRED");
+
+    // 3. Edit name, adapter_kind, base_url (auto-approved), model_id, context window & quotas.
+    //    Changing endpoint identity MUST clear stale capability probe data.
+    let (st, updated_val, _) = h
+        .request_json(
+            Method::PATCH,
+            &format!("/api/v1/ai/models/{model_uid}"),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "name": "Renamed Anthropic Model",
+                "adapter_kind": "anthropic_native",
+                "base_url": "https://api.second-host.example/v1",
+                "model_id": "claude-new",
+                "context_window_tokens": 65536,
+                "timeout_ms": 45000,
+                "daily_token_limit": 50000,
+                "monthly_token_limit": 1000000
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(updated_val["model"]["name"], "Renamed Anthropic Model");
+    assert_eq!(updated_val["model"]["adapter_kind"], "anthropic_native");
+    assert_eq!(
+        updated_val["model"]["base_url"],
+        "https://api.second-host.example/v1"
+    );
+    assert_eq!(updated_val["model"]["model_id"], "claude-new");
+    assert_eq!(updated_val["model"]["context_window_tokens"], 65536);
+    assert_eq!(updated_val["model"]["timeout_ms"], 45000);
+    assert_eq!(updated_val["model"]["daily_token_limit"], 50000);
+    assert_eq!(updated_val["model"]["monthly_token_limit"], 1000000);
+    assert_eq!(updated_val["model"]["capabilities"], json!({}));
+
+    // Second public HTTPS host was auto-approved.
+    let (st, tgts_val, _) = h
+        .request_json(
+            Method::GET,
+            "/api/v1/ai/outbound-targets",
+            &root_cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(tgts_val["targets"].as_array().unwrap().iter().any(|t| {
+        t["host"] == "api.second-host.example" && t["port"] == 443 && t["status"] == "approved"
+    }));
+
+    // Invalid adapter_kind is rejected with 400 INVALID_INPUT.
+    let (st, bad_val, _) = h
+        .request_json(
+            Method::PATCH,
+            &format!("/api/v1/ai/models/{model_uid}"),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "adapter_kind": "unsupported_proto" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(bad_val["code"], "INVALID_INPUT");
+
+    // 4. Bind model to global routing, project_ai_configs.default_model_uid, and embedding_index_state.
+    let (st, _, _) = h
+        .request_json(
+            Method::PUT,
+            "/api/v1/ai/routing",
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "scope_type": "global",
+                "purpose": "chat",
+                "model_uid": model_uid
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::PUT,
+            &format!("/api/v1/projects/{}/ai-config", proj.project_uid),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "default_model_uid": model_uid })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let muid_emb = model_uid.clone();
+    h.services
+        .pool
+        .write(move |conn| {
+            conn.execute(
+                "UPDATE embedding_index_state
+                 SET enabled = 1, active_model_uid = ?1, active_dimensions = 1536
+                 WHERE id = 1",
+                [muid_emb],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("seed embedding_index_state");
+
+    // 5. Delete model endpoint -> cleans secrets, routing, project default, embedding state & logs audit.
+    let (st, del_val, _) = h
+        .request_json(
+            Method::DELETE,
+            &format!("/api/v1/ai/models/{model_uid}"),
+            &root_cookie,
+            Some(&root_csrf),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_val["ok"], true);
+    assert_eq!(del_val["model_uid"], model_uid);
+
+    // Deleting again returns 404.
+    let (st, _, _) = h
+        .request_json(
+            Method::DELETE,
+            &format!("/api/v1/ai/models/{model_uid}"),
+            &root_cookie,
+            Some(&root_csrf),
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Gone from list endpoint.
+    let (st, list_val, _) = h
+        .request_json(Method::GET, "/api/v1/ai/models", &root_cookie, None, None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !list_val["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["model_uid"] == model_uid)
+    );
+
+    // Verify all dependent rows, v1+v2 secrets, project ref, embedding state & audit log.
+    let muid_chk = model_uid.clone();
+    let puid_chk = proj.project_uid.clone();
+    let (sec_cnt, route_cnt, proj_def, emb_enabled, emb_uid, audit_cnt): (
+        i64,
+        i64,
+        Option<String>,
+        i64,
+        String,
+        i64,
+    ) = h
+        .services
+        .pool
+        .read(move |conn| {
+            let p_exact = format!("ai_model:{muid_chk}");
+            let p_ver = format!("ai_model:{muid_chk}:v%");
+            let sec_cnt: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM provider_secrets
+                 WHERE provider_name = ?1 OR provider_name LIKE ?2",
+                [&p_exact, &p_ver],
+                |r| r.get(0),
+            )?;
+            let route_cnt: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM ai_model_routing WHERE model_uid = ?1",
+                [&muid_chk],
+                |r| r.get(0),
+            )?;
+            let proj_def: Option<String> = conn.query_row(
+                "SELECT default_model_uid FROM project_ai_configs WHERE project_uid = ?1",
+                [&puid_chk],
+                |r| r.get(0),
+            )?;
+            let (emb_enabled, emb_uid): (i64, String) = conn.query_row(
+                "SELECT enabled, active_model_uid FROM embedding_index_state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let audit_pattern = format!("%model_uid={muid_chk}%");
+            let audit_cnt: i64 = conn.query_row(
+                "SELECT COUNT(1) FROM audit_logs
+                 WHERE action = 'ai.model.deleted' AND detail LIKE ?1",
+                [&audit_pattern],
+                |r| r.get(0),
+            )?;
+            Ok((
+                sec_cnt,
+                route_cnt,
+                proj_def,
+                emb_enabled,
+                emb_uid,
+                audit_cnt,
+            ))
+        })
+        .await
+        .expect("verify delete cleanup");
+    assert_eq!(sec_cnt, 0, "all v1 and v2 provider secrets must be deleted");
+    assert_eq!(route_cnt, 0, "global routing entry must be cascaded");
+    assert_eq!(proj_def, None, "project default_model_uid must be cleared");
+    assert_eq!(emb_enabled, 0, "embedding index must be disabled");
+    assert_eq!(emb_uid, "", "embedding active_model_uid must be cleared");
+    assert_eq!(audit_cnt, 1, "ai.model.deleted audit log must be recorded");
+}

@@ -64,7 +64,11 @@ test.describe("T110 Settings -> AI Models Panel", () => {
     await expect(page.getByTestId("ai-models-panel")).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("heading", { level: 2, name: "AI 模型与出站控制" })).toBeVisible();
 
-    // 2. Approve an outbound target (127.0.0.1:18080, allow_http=true, allow_private_ip=true)
+    // 2. Outbound target allowlist is collapsed by default; expand it and approve 127.0.0.1:18080
+    const outboundToggle = page.getByTestId("outbound-targets-toggle");
+    await expect(outboundToggle).toHaveAttribute("aria-expanded", "false");
+    await outboundToggle.click();
+    await expect(outboundToggle).toHaveAttribute("aria-expanded", "true");
     await page.getByTestId("target-host-input").fill("127.0.0.1");
     await page.getByTestId("target-port-input").fill("18080");
     await page.getByTestId("target-allow-http").check();
@@ -153,6 +157,35 @@ test.describe("T110 Settings -> AI Models Panel", () => {
       page.getByRole("heading", { level: 3, name: "Global Purpose Routing" }),
     ).toBeVisible();
 
+    await runAxe(page);
+
+    // 6b. Edit the model endpoint (name, adapter, model_id) and verify changes persist
+    await page.getByTestId(`model-edit-${modelUid}`).click();
+    await expect(page.getByTestId(`model-edit-form-${modelUid}`)).toBeVisible();
+    await page.getByTestId(`model-edit-name-${modelUid}`).fill("Updated Model 110");
+    await page.getByTestId(`model-edit-adapter-${modelUid}`).selectOption("anthropic_native");
+    await page.getByTestId(`model-edit-model-id-${modelUid}`).fill("mock-claude-updated");
+    const editModelRespP = page.waitForResponse(
+      (r) => r.url().includes(`/api/v1/ai/models/${modelUid}`) && r.request().method() === "PATCH",
+    );
+    await page.getByTestId(`model-edit-save-${modelUid}`).click();
+    const editModelResp = await editModelRespP;
+    expect(editModelResp.status(), await editModelResp.text()).toBe(200);
+    await expect(page.getByTestId(`model-row-${modelUid}`)).toContainText("Updated Model 110");
+    await expect(page.getByTestId(`model-row-${modelUid}`)).toContainText("anthropic_native");
+    await expect(page.getByTestId(`model-row-${modelUid}`)).toContainText("mock-claude-updated");
+
+    // 6c. Delete the model endpoint via inline confirmation bar and verify route resets cleanly
+    await page.getByTestId(`model-delete-${modelUid}`).click();
+    await expect(page.getByTestId(`model-delete-confirm-bar-${modelUid}`)).toBeVisible();
+    const deleteModelRespP = page.waitForResponse(
+      (r) => r.url().includes(`/api/v1/ai/models/${modelUid}`) && r.request().method() === "DELETE",
+    );
+    await page.getByTestId(`model-delete-confirm-${modelUid}`).click();
+    const deleteModelResp = await deleteModelRespP;
+    expect(deleteModelResp.status(), await deleteModelResp.text()).toBe(200);
+    await expect(page.getByTestId(`model-row-${modelUid}`)).toHaveCount(0);
+    await expect(page.getByTestId("route-select-chat")).toHaveValue("");
     await runAxe(page);
 
     // 7. Create a regular member and verify they do NOT see the /settings/models admin tab

@@ -204,7 +204,8 @@ test.describe("T111 Connection Test, 5-Capability Probe & Zero-Model-Call on Loc
       await page.goto(`${BASE}/settings/models`);
       await expect(page.getByTestId("ai-models-panel")).toBeVisible({ timeout: 15000 });
 
-      // 2. Approve target pointing to the local mock OpenAI server
+      // 2. Expand outbound targets panel and approve target pointing to the local mock OpenAI server
+      await page.getByTestId("outbound-targets-toggle").click();
       await page.getByTestId("target-host-input").fill(mock.host);
       await page.getByTestId("target-port-input").fill(String(mock.port));
       await page.getByTestId("target-allow-http").check();

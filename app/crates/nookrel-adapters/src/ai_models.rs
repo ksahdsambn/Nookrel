@@ -147,6 +147,7 @@ fn default_member_mode() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateAiModelInput {
     pub name: Option<String>,
+    pub adapter_kind: Option<String>,
     pub base_url: Option<String>,
     pub model_id: Option<String>,
     pub enabled: Option<bool>,
@@ -1121,6 +1122,7 @@ impl AiModelService {
         input: UpdateAiModelInput,
     ) -> Result<AiModelRecord, AiModelError> {
         let mut current = self.get_model(model_uid).await?;
+        let mut endpoint_identity_changed = false;
 
         if let Some(name) = input.name {
             let trimmed = name.trim().to_owned();
@@ -1131,12 +1133,27 @@ impl AiModelService {
             }
             current.name = trimmed;
         }
+        if let Some(adapter_kind) = input.adapter_kind {
+            let trimmed = adapter_kind.trim().to_owned();
+            if !ALLOWED_ADAPTER_KINDS.contains(&trimmed.as_str()) {
+                return Err(AiModelError::InvalidInput(format!(
+                    "unsupported adapter_kind: {trimmed}"
+                )));
+            }
+            if trimmed != current.adapter_kind {
+                current.adapter_kind = trimmed;
+                endpoint_identity_changed = true;
+            }
+        }
         let auto_approve = input.auto_approve_outbound;
         if let Some(base_url) = input.base_url {
             let trimmed = base_url.trim().trim_end_matches('/').to_owned();
             self.ensure_model_url_outbound_approved(actor_uid, request_id, &trimmed, auto_approve)
                 .await?;
-            current.base_url = trimmed;
+            if trimmed != current.base_url {
+                current.base_url = trimmed;
+                endpoint_identity_changed = true;
+            }
         }
         if let Some(model_id) = input.model_id {
             let trimmed = model_id.trim().to_owned();
@@ -1145,7 +1162,10 @@ impl AiModelService {
                     "model_id must be 1..=200 chars".to_owned(),
                 ));
             }
-            current.model_id = trimmed;
+            if trimmed != current.model_id {
+                current.model_id = trimmed;
+                endpoint_identity_changed = true;
+            }
         }
         if let Some(enabled) = input.enabled {
             current.enabled = enabled;
@@ -1206,6 +1226,8 @@ impl AiModelService {
         }
         if let Some(cap) = input.capabilities {
             current.capabilities = cap;
+        } else if endpoint_identity_changed {
+            current.capabilities = serde_json::json!({});
         }
 
         let now = now_ms();
@@ -1227,13 +1249,15 @@ impl AiModelService {
                 }
                 tx.execute(
                     "UPDATE ai_models
-                     SET name = ?1, base_url = ?2, model_id = ?3, enabled = ?4, is_default = ?5,
-                         context_window_tokens = ?6, timeout_ms = ?7,
-                         daily_token_limit = ?8, monthly_token_limit = ?9,
-                         allowed_member_mode = ?10, capabilities_json = ?11, updated_at_ms = ?12
-                     WHERE model_uid = ?13",
+                     SET name = ?1, adapter_kind = ?2, base_url = ?3, model_id = ?4,
+                         enabled = ?5, is_default = ?6,
+                         context_window_tokens = ?7, timeout_ms = ?8,
+                         daily_token_limit = ?9, monthly_token_limit = ?10,
+                         allowed_member_mode = ?11, capabilities_json = ?12, updated_at_ms = ?13
+                     WHERE model_uid = ?14",
                     params![
                         updated_rec.name,
+                        updated_rec.adapter_kind,
                         updated_rec.base_url,
                         updated_rec.model_id,
                         i64::from(updated_rec.enabled),
@@ -1267,7 +1291,10 @@ impl AiModelService {
                     params![
                         rid,
                         actor,
-                        format!("model_uid={}", updated_rec.model_uid),
+                        format!(
+                            "model_uid={} adapter={}",
+                            updated_rec.model_uid, updated_rec.adapter_kind
+                        ),
                         now.to_string()
                     ],
                 )?;
@@ -1277,6 +1304,94 @@ impl AiModelService {
             .await?;
 
         Ok(current)
+    }
+
+    pub async fn delete_model(
+        &self,
+        actor_uid: &str,
+        request_id: &str,
+        model_uid: &str,
+    ) -> Result<(), AiModelError> {
+        let muid = model_uid.trim().to_owned();
+        if muid.is_empty() {
+            return Err(AiModelError::NotFound(format!(
+                "model not found: {model_uid}"
+            )));
+        }
+        let now = now_ms();
+        let actor = actor_uid.to_owned();
+        let rid = request_id.to_owned();
+
+        let deleted = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let row: Option<(String, String, String)> = tx
+                    .query_row(
+                        "SELECT secret_uid, name, model_id FROM ai_models WHERE model_uid = ?1",
+                        [&muid],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                let Some((secret_uid, name, model_id)) = row else {
+                    return Ok(false);
+                };
+
+                tx.execute(
+                    "UPDATE project_ai_configs
+                     SET default_model_uid = NULL, updated_by_uid = ?1, updated_at_ms = ?2
+                     WHERE default_model_uid = ?3",
+                    params![actor, now, muid],
+                )?;
+                tx.execute(
+                    "UPDATE tbl_ai_fill_configs
+                     SET model_uid = NULL, model_id = NULL, updated_at_ms = ?1
+                     WHERE model_uid = ?2",
+                    params![now, muid],
+                )?;
+                tx.execute(
+                    "UPDATE embedding_index_state
+                     SET enabled = 0, active_model_uid = '', active_dimensions = 0,
+                         updated_by_uid = ?1, updated_at_ms = ?2
+                     WHERE id = 1 AND active_model_uid = ?3",
+                    params![actor, now, muid],
+                )?;
+                tx.execute(
+                    "DELETE FROM ai_model_member_access WHERE model_uid = ?1",
+                    [&muid],
+                )?;
+                tx.execute("DELETE FROM ai_model_routing WHERE model_uid = ?1", [&muid])?;
+                tx.execute("DELETE FROM ai_models WHERE model_uid = ?1", [&muid])?;
+                tx.execute(
+                    "DELETE FROM provider_secrets
+                     WHERE secret_uid = ?1 OR provider_name = ?2 OR provider_name LIKE ?3",
+                    params![
+                        secret_uid,
+                        format!("ai_model:{muid}"),
+                        format!("ai_model:{muid}:v%")
+                    ],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'ai.model.deleted', 'allowed', ?3, ?4)",
+                    params![
+                        rid,
+                        actor,
+                        format!("model_uid={muid} name={name} model_id={model_id}"),
+                        now.to_string()
+                    ],
+                )?;
+                tx.commit()?;
+                Ok(true)
+            })
+            .await?;
+
+        if !deleted {
+            return Err(AiModelError::NotFound(format!(
+                "model not found: {model_uid}"
+            )));
+        }
+        Ok(())
     }
 
     pub async fn rotate_model_key(
