@@ -11,7 +11,7 @@
 //! - Version pointer updates preserving all prior immutable versions readable.
 //! - Deterministic fault-injection hooks (`FailPoint`) for crash-consistency verification.
 
-use crate::authz::resolve_effective_membership_subject;
+use crate::authz::resolve_effective_project_role;
 use crate::db::{DbError, DbPool};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -258,19 +258,17 @@ impl FileStore {
             .pool
             .read(move |conn| {
                 Ok((|| -> Result<(i64, Option<i64>), FileStoreError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_chk)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_chk],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_chk],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(FileStoreError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileStoreError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_chk)?;
+                    let role = role.ok_or(FileStoreError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileStoreError::Forbidden);
                     }
@@ -398,19 +396,17 @@ impl FileStore {
             .pool
             .read(move |conn| {
                 Ok((|| -> Result<(i64, Option<i64>), FileStoreError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_chk)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_chk],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_chk],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(FileStoreError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileStoreError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_chk)?;
+                    let role = role.ok_or(FileStoreError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileStoreError::Forbidden);
                     }
@@ -577,18 +573,19 @@ impl FileStore {
                     let tx = conn.transaction()?;
 
                     // Re-verify live membership at commit time (conditional commit!)
-                    let (eff_subject, _) =
-                        resolve_effective_membership_subject(&tx, &actor_uid_s)?;
-                    let role: Option<String> = tx
+                    let proj_active: Option<i64> = tx
                         .query_row(
-                            "SELECT pm.role FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.id = ?2 AND p.deleted_at_ms IS NULL AND p.archived_at_ms IS NULL",
-                            params![eff_subject, project_id],
+                            "SELECT id FROM projects
+                             WHERE id = ?1 AND deleted_at_ms IS NULL AND archived_at_ms IS NULL",
+                            params![project_id],
                             |r| r.get(0),
                         )
                         .optional()?;
+                    if proj_active.is_none() {
+                        return Err(FileStoreError::NotFound);
+                    }
+                    let (_, _, role) =
+                        resolve_effective_project_role(&tx, project_id, &actor_uid_s)?;
                     match role.as_deref() {
                         Some("viewer") => return Err(FileStoreError::Forbidden),
                         None => return Err(FileStoreError::NotFound),
@@ -767,7 +764,18 @@ impl FileStore {
             .pool
             .read(move |conn| {
                 Ok((|| -> Result<(StoredFileVersion, String), FileStoreError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_uid)?;
+                    let pid: i64 = conn
+                        .query_row(
+                            "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![project_uid],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                        .ok_or(FileStoreError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_uid)?;
+                    if role.is_none() {
+                        return Err(FileStoreError::NotFound);
+                    }
                     let row = if let Some(ref vuid) = version_uid {
                         conn.query_row(
                             "SELECT f.file_uid, fv.version_uid, fv.version_no, p.project_uid,
@@ -777,14 +785,12 @@ impl FileStore {
                                     fv.uploaded_by_uid, fv.created_at_ms, b.rel_path
                              FROM files f
                              JOIN projects p ON p.id = f.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             JOIN file_versions fv ON fv.file_id = f.id AND fv.version_uid = ?4
+                             JOIN file_versions fv ON fv.file_id = f.id AND fv.version_uid = ?3
                              JOIN file_blobs b ON b.id = fv.blob_id
                              LEFT JOIN file_folders ff ON ff.id = f.folder_id
-                             WHERE p.project_uid = ?2 AND f.file_uid = ?3
+                             WHERE p.id = ?1 AND f.file_uid = ?2
                                AND p.deleted_at_ms IS NULL AND f.deleted_at_ms IS NULL",
-                            params![eff_subject, project_uid, file_uid, vuid],
+                            params![pid, file_uid, vuid],
                             |r| {
                                 Ok((
                                     StoredFileVersion {
@@ -819,14 +825,12 @@ impl FileStore {
                                     fv.uploaded_by_uid, fv.created_at_ms, b.rel_path
                              FROM files f
                              JOIN projects p ON p.id = f.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
                              JOIN file_versions fv ON fv.file_id = f.id AND fv.version_uid = f.current_version_uid
                              JOIN file_blobs b ON b.id = fv.blob_id
                              LEFT JOIN file_folders ff ON ff.id = f.folder_id
-                             WHERE p.project_uid = ?2 AND f.file_uid = ?3
+                             WHERE p.id = ?1 AND f.file_uid = ?2
                                AND p.deleted_at_ms IS NULL AND f.deleted_at_ms IS NULL",
-                            params![eff_subject, project_uid, file_uid],
+                            params![pid, file_uid],
                             |r| {
                                 Ok((
                                     StoredFileVersion {

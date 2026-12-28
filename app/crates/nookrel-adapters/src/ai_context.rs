@@ -1,7 +1,7 @@
 //! Project AI Context, 10-Attribute Policy, Cross-Project Authorization,
 //! Project Switch Isolation & Unapproved/Sensitive Field Stripping (T113).
 
-use crate::authz::resolve_effective_membership_subject;
+use crate::authz::{is_active_human_root_admin_conn, resolve_effective_membership_subject};
 use crate::db::{DbError, DbPool};
 use crate::observability::{record_denied_audit, redact_secrets};
 use rusqlite::{OptionalExtension, params};
@@ -327,17 +327,28 @@ impl AiContextService {
         let ok = self
             .pool
             .read(move |conn| {
+                let proj_id: Option<i64> = conn
+                    .query_row(
+                        "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
+                        params![p],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(pid) = proj_id else {
+                    return Ok(false);
+                };
+                if is_active_human_root_admin_conn(conn, &u)? {
+                    return Ok(true);
+                }
                 let (eff_subject, _) = resolve_effective_membership_subject(conn, &u)?;
                 let found: Option<i64> = conn
                     .query_row(
                         "SELECT 1
                          FROM project_memberships pm
-                         JOIN projects p ON p.id = pm.project_id
-                         WHERE p.project_uid = ?1
-                           AND p.deleted_at_ms IS NULL
+                         WHERE pm.project_id = ?1
                            AND pm.subject_uid = ?2
                          LIMIT 1",
-                        params![p, eff_subject],
+                        params![pid, eff_subject],
                         |r| r.get(0),
                     )
                     .optional()?;
@@ -357,18 +368,29 @@ impl AiContextService {
         let ok = self
             .pool
             .read(move |conn| {
+                let proj_id: Option<i64> = conn
+                    .query_row(
+                        "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
+                        params![p],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(pid) = proj_id else {
+                    return Ok(false);
+                };
+                if is_active_human_root_admin_conn(conn, &u)? {
+                    return Ok(true);
+                }
                 let (eff_subject, _) = resolve_effective_membership_subject(conn, &u)?;
                 let found: Option<i64> = conn
                     .query_row(
                         "SELECT 1
                          FROM project_memberships pm
-                         JOIN projects p ON p.id = pm.project_id
-                         WHERE p.project_uid = ?1
-                           AND p.deleted_at_ms IS NULL
+                         WHERE pm.project_id = ?1
                            AND pm.subject_uid = ?2
                            AND pm.role = 'project_admin'
                          LIMIT 1",
-                        params![p, eff_subject],
+                        params![pid, eff_subject],
                         |r| r.get(0),
                     )
                     .optional()?;

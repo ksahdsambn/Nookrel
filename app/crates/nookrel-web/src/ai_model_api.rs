@@ -97,7 +97,7 @@ fn map_ai_err(err: AiModelError, rid: String) -> Response {
         AiModelError::OutboundDenied(m) => api_err(
             StatusCode::FORBIDDEN,
             "OUTBOUND_DENIED",
-            "auth.error.forbidden",
+            "ai.error.outbound_denied",
             redact_secrets(&m),
             rid,
         ),
@@ -627,7 +627,7 @@ fn map_runtime_err(err: AiRuntimeError, rid: String) -> Response {
         AiRuntimeError::OutboundDenied(m) => api_err(
             StatusCode::FORBIDDEN,
             "OUTBOUND_DENIED",
-            "auth.error.forbidden",
+            "ai.error.outbound_denied",
             redact_secrets(&m),
             rid,
         ),
@@ -640,7 +640,7 @@ fn map_runtime_err(err: AiRuntimeError, rid: String) -> Response {
                 StatusCode::FORBIDDEN,
                 Json(json!({
                     "code": "MODEL_DISABLED",
-                    "message_id": "auth.error.forbidden",
+                    "message_id": "ai.error.model_disabled",
                     "message": message,
                     "request_id": rid,
                     "run_uid": run_uid,
@@ -658,7 +658,7 @@ fn map_runtime_err(err: AiRuntimeError, rid: String) -> Response {
                 StatusCode::FORBIDDEN,
                 Json(json!({
                     "code": "OUTBOUND_DENIED",
-                    "message_id": "auth.error.forbidden",
+                    "message_id": "ai.error.outbound_denied",
                     "message": redact_secrets(&message),
                     "request_id": rid,
                     "run_uid": run_uid,

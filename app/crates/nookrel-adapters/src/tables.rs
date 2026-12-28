@@ -552,13 +552,6 @@ fn resolve_field_access_context_in_conn(
         } else {
             channel
         };
-    let project_role: Option<String> = conn
-        .query_row(
-            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-            params![project_id, &effective_uid],
-            |r| r.get(0),
-        )
-        .optional()?;
     let team_role: Option<String> = if effective_kind == SubjectKind::Agent || is_agent {
         None
     } else {
@@ -566,8 +559,24 @@ fn resolve_field_access_context_in_conn(
             "SELECT tm.role
              FROM users u
              JOIN team_memberships tm ON tm.user_id = u.id
-             WHERE u.user_uid = ?1",
+             WHERE u.user_uid = ?1 AND u.status = 'active'",
             [subject_uid],
+            |r| r.get(0),
+        )
+        .optional()?
+    };
+    let is_team_admin = !is_agent
+        && effective_kind != SubjectKind::Agent
+        && matches!(
+            team_role.as_deref(),
+            Some("root_admin" | "team_owner" | "team_admin")
+        );
+    let project_role: Option<String> = if is_team_admin {
+        Some("project_admin".to_owned())
+    } else {
+        conn.query_row(
+            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
+            params![project_id, &effective_uid],
             |r| r.get(0),
         )
         .optional()?
@@ -645,6 +654,24 @@ impl TableService {
                 };
                 let (effective_uid, is_agent) =
                     crate::authz::resolve_effective_membership_subject(conn, &uuid)?;
+                if !is_agent {
+                    let team_role: Option<String> = conn
+                        .query_row(
+                            "SELECT tm.role
+                             FROM users u
+                             JOIN team_memberships tm ON tm.user_id = u.id
+                             WHERE u.id = ?1 AND u.status = 'active' AND u.account_kind = 'human'",
+                            [user_id],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    if matches!(
+                        team_role.as_deref(),
+                        Some("root_admin" | "team_owner" | "team_admin")
+                    ) {
+                        return Ok((true, true, is_active));
+                    }
+                }
                 let proj_role: Option<String> = conn
                     .query_row(
                         "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
@@ -656,21 +683,7 @@ impl TableService {
                     let can_write = role != "viewer";
                     return Ok((true, can_write, is_active));
                 }
-                if is_agent {
-                    return Ok((false, false, is_active));
-                }
-                let team_role: Option<String> = conn
-                    .query_row(
-                        "SELECT role FROM team_memberships WHERE user_id = ?1",
-                        [user_id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let is_team_admin = matches!(
-                    team_role.as_deref(),
-                    Some("root_admin" | "team_owner" | "team_admin")
-                );
-                Ok((is_team_admin, is_team_admin, is_active))
+                Ok((false, false, is_active))
             })
             .await?;
         Ok(res)
@@ -714,7 +727,10 @@ impl TableService {
                 }
                 let team_role: Option<String> = conn
                     .query_row(
-                        "SELECT role FROM team_memberships WHERE user_id = ?1",
+                        "SELECT tm.role
+                         FROM users u
+                         JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.id = ?1 AND u.status = 'active' AND u.account_kind = 'human'",
                         [user_id],
                         |r| r.get(0),
                     )
@@ -3492,7 +3508,7 @@ impl TableService {
                                    )
                                    OR EXISTS (
                                        SELECT 1 FROM team_memberships tm
-                                       WHERE tm.user_id = u.id AND tm.role IN ('team_owner', 'team_admin')
+                                       WHERE tm.user_id = u.id AND tm.role IN ('root_admin', 'team_owner', 'team_admin')
                                    )
                                )
                              ORDER BY u.username_raw ASC, u.id ASC",
@@ -3594,24 +3610,36 @@ impl TableService {
                 } else {
                     channel
                 };
-                let project_role: Option<String> = conn
-                    .query_row(
-                        "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-                        params![project_id, &effective_uid],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
                 let team_role: Option<String> =
                     if effective_kind == SubjectKind::Agent || is_agent {
                         None
                     } else {
                         conn.query_row(
-                            "SELECT role FROM team_memberships WHERE user_id = ?1",
+                            "SELECT tm.role
+                             FROM users u
+                             JOIN team_memberships tm ON tm.user_id = u.id
+                             WHERE u.id = ?1 AND u.status = 'active'",
                             [user_id],
                             |r| r.get(0),
                         )
                         .optional()?
                     };
+                let is_team_admin = !is_agent
+                    && effective_kind != SubjectKind::Agent
+                    && matches!(
+                        team_role.as_deref(),
+                        Some("root_admin" | "team_owner" | "team_admin")
+                    );
+                let project_role: Option<String> = if is_team_admin {
+                    Some("project_admin".to_owned())
+                } else {
+                    conn.query_row(
+                        "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
+                        params![project_id, &effective_uid],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                };
                 Ok(Ok(FieldAccessContext {
                     subject_uid: effective_uid,
                     subject_kind: effective_kind,

@@ -218,8 +218,11 @@ impl MineService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<MineWorkspace, MineError> {
-                    let (effective_uid, _) =
+                    let (effective_uid, is_agent) =
                         crate::authz::resolve_effective_membership_subject(conn, &user_uid)?;
+                    let is_root = !is_agent
+                        && crate::authz::is_active_human_root_admin_conn(conn, &user_uid)?;
+                    let is_root_i64 = i64::from(is_root);
                     let default_home: String = conn
                         .query_row(
                             "SELECT default_home FROM user_preferences WHERE user_id = ?1",
@@ -236,10 +239,13 @@ impl MineService {
                             "SELECT t.id, t.task_uid, t.title
                              FROM tasks t
                              JOIN projects p ON p.id = t.project_id
-                             JOIN project_memberships pm ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.deleted_at_ms IS NULL AND t.parent_task_id IS NULL",
+                             WHERE p.deleted_at_ms IS NULL AND t.parent_task_id IS NULL
+                               AND (?2 = 1 OR EXISTS (
+                                   SELECT 1 FROM project_memberships pm
+                                   WHERE pm.project_id = p.id AND pm.subject_uid = ?1
+                               ))",
                         )?;
-                        for r in pstmt.query_map(params![effective_uid], |row| {
+                        for r in pstmt.query_map(params![effective_uid, is_root_i64], |row| {
                             Ok((
                                 row.get::<_, i64>(0)?,
                                 row.get::<_, String>(1)?,
@@ -267,13 +273,17 @@ impl MineService {
                                     t.updated_by_uid, t.completed_at_ms
                              FROM tasks t
                              JOIN projects p ON p.id = t.project_id
-                             JOIN project_memberships pm ON pm.project_id = p.id AND pm.subject_uid = ?1
                              WHERE p.deleted_at_ms IS NULL
                                AND t.is_cancelled = 0
+                               AND (?3 = 1 OR EXISTS (
+                                   SELECT 1 FROM project_memberships pm
+                                   WHERE pm.project_id = p.id AND pm.subject_uid = ?1
+                               ))
                                AND (t.assignee_uid IN (?1, ?2) OR t.created_by_uid IN (?1, ?2) OR (t.status = 'done' AND t.updated_by_uid IN (?1, ?2)))
                              ORDER BY COALESCE(t.due_date, '9999-12-31') ASC, t.id DESC",
                         )?;
-                        let rows = tstmt.query_map(params![effective_uid, user_uid], |r| {
+                        let rows =
+                            tstmt.query_map(params![effective_uid, user_uid, is_root_i64], |r| {
                             Ok((
                                 r.get::<_, String>(0)?,
                                 r.get::<_, String>(1)?,
@@ -393,7 +403,7 @@ impl MineService {
                             ))
                         })? {
                             let (puid, pname, deleted_at, mem_uid) = r?;
-                            if deleted_at.is_none() && mem_uid.is_some() {
+                            if deleted_at.is_none() && (is_root || mem_uid.is_some()) {
                                 favorites.push(MineFavoriteItem {
                                     project_uid: puid,
                                     project_name: pname,
@@ -418,15 +428,18 @@ impl MineService {
                             "SELECT p.project_uid, p.name, up.last_visited_at_ms
                              FROM user_project_prefs up
                              JOIN projects p ON p.id = up.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?2
                              WHERE up.user_id = ?1
                                AND up.last_visited_at_ms IS NOT NULL
                                AND p.deleted_at_ms IS NULL
+                               AND (?3 = 1 OR EXISTS (
+                                   SELECT 1 FROM project_memberships pm
+                                   WHERE pm.project_id = p.id AND pm.subject_uid = ?2
+                               ))
                              ORDER BY up.last_visited_at_ms DESC
                              LIMIT 10",
                         )?;
-                        for r in rstmt.query_map(params![user_id, effective_uid], |row| {
+                        for r in
+                            rstmt.query_map(params![user_id, effective_uid, is_root_i64], |row| {
                             Ok(MineRecentItem {
                                 project_uid: row.get(0)?,
                                 project_name: row.get(1)?,
@@ -448,16 +461,19 @@ impl MineService {
                              FROM comment_mentions cm
                              JOIN comments c ON c.id = cm.comment_id
                              JOIN projects p ON p.id = c.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
                              LEFT JOIN users u ON u.user_uid = c.author_uid
                              WHERE cm.mentioned_uid IN (?1, ?2)
                                AND c.deleted_at_ms IS NULL
                                AND p.deleted_at_ms IS NULL
+                               AND (?3 = 1 OR EXISTS (
+                                   SELECT 1 FROM project_memberships pm
+                                   WHERE pm.project_id = p.id AND pm.subject_uid = ?1
+                               ))
                              ORDER BY c.created_at_ms DESC
                              LIMIT 30",
                         )?;
-                        for r in mstmt.query_map(params![effective_uid, user_uid], |row| {
+                        for r in
+                            mstmt.query_map(params![effective_uid, user_uid, is_root_i64], |row| {
                             let body: String = row.get(6)?;
                             let excerpt: String = body.chars().take(120).collect();
                             Ok(MineMentionItem {

@@ -117,7 +117,7 @@ fn map_tool_err(err: AiToolError, rid: String) -> Response {
             AiContextError::OutboundPolicyDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),

@@ -1,7 +1,7 @@
 //! File Center service: folders, file listings, move (preserving references),
 //! version history links, task/comment attachments, and delete impact preview (T052).
 
-use crate::authz::resolve_effective_membership_subject;
+use crate::authz::resolve_effective_project_role;
 use crate::db::{DbError, DbPool};
 use crate::file_store::{FileStoreError, validate_safe_name};
 use rusqlite::{OptionalExtension, params};
@@ -141,18 +141,18 @@ impl FileCenterService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<(Vec<FolderRecord>, Vec<FileEntryRecord>), FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let pid: i64 = conn
                         .query_row(
-                            "SELECT p.id FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
+                            "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
                             |r| r.get(0),
                         )
                         .optional()?
                         .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    if role.is_none() {
+                        return Err(FileCenterError::NotFound);
+                    }
 
                     let cur_fid: Option<i64> = if let Some(ref fuid) = folder_s {
                         if fuid.trim().is_empty() {
@@ -252,19 +252,17 @@ impl FileCenterService {
         self.pool
             .write(move |conn| {
                 Ok((|| -> Result<FolderRecord, FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(FileCenterError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(FileCenterError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileCenterError::Forbidden);
                     }
@@ -320,19 +318,17 @@ impl FileCenterService {
         self.pool
             .write(move |conn| {
                 Ok((|| -> Result<(), FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(FileCenterError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(FileCenterError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileCenterError::Forbidden);
                     }
@@ -381,20 +377,21 @@ impl FileCenterService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<Vec<FileVersionItem>, FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let file_id: i64 = conn
+                    let (pid, file_id): (i64, i64) = conn
                         .query_row(
-                            "SELECT f.id FROM files f
+                            "SELECT p.id, f.id FROM files f
                              JOIN projects p ON p.id = f.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND f.file_uid = ?3
+                             WHERE p.project_uid = ?1 AND f.file_uid = ?2
                                AND p.deleted_at_ms IS NULL AND f.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, file_s],
-                            |r| r.get(0),
+                            params![proj_s, file_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .optional()?
                         .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    if role.is_none() {
+                        return Err(FileCenterError::NotFound);
+                    }
 
                     let mut stmt = conn.prepare(
                         "SELECT version_uid, version_no, original_name, detected_mime, size_bytes,
@@ -457,21 +454,20 @@ impl FileCenterService {
         self.pool
             .write(move |conn| {
                 Ok((|| -> Result<FileReferenceItem, FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row: Option<(i64, String, String, Option<i64>)> = conn
+                    let (pid, fname, archived): (i64, String, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, f.name, pm.role, p.archived_at_ms
+                            "SELECT p.id, f.name, p.archived_at_ms
                              FROM files f
                              JOIN projects p ON p.id = f.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND f.file_uid = ?3
+                             WHERE p.project_uid = ?1 AND f.file_uid = ?2
                                AND p.deleted_at_ms IS NULL AND f.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, file_s],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                            params![proj_s, file_s],
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                         )
-                        .optional()?;
-                    let (pid, fname, role, archived) = row.ok_or(FileCenterError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(FileCenterError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileCenterError::Forbidden);
                     }
@@ -510,18 +506,18 @@ impl FileCenterService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<Vec<FileReferenceItem>, FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let pid: i64 = conn
                         .query_row(
-                            "SELECT p.id FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
+                            "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
                             |r| r.get(0),
                         )
                         .optional()?
                         .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    if role.is_none() {
+                        return Err(FileCenterError::NotFound);
+                    }
 
                     let mut stmt = conn.prepare(
                         "SELECT fr.file_uid, f.name, fr.file_version_uid, fr.target_type,
@@ -564,20 +560,21 @@ impl FileCenterService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<FileDeleteImpact, FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let (pid, file_id, name): (i64, i64, String) = conn
                         .query_row(
                             "SELECT p.id, f.id, f.name FROM files f
                              JOIN projects p ON p.id = f.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND f.file_uid = ?3
+                             WHERE p.project_uid = ?1 AND f.file_uid = ?2
                                AND p.deleted_at_ms IS NULL AND f.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, file_s],
+                            params![proj_s, file_s],
                             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                         )
                         .optional()?
                         .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    if role.is_none() {
+                        return Err(FileCenterError::NotFound);
+                    }
 
                     let version_count: i64 = conn.query_row(
                         "SELECT COUNT(*) FROM file_versions WHERE file_id = ?1",
@@ -638,19 +635,17 @@ impl FileCenterService {
         self.pool
             .write(move |conn| {
                 Ok((|| -> Result<(), FileCenterError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(FileCenterError::NotFound)?;
+                        .optional()?
+                        .ok_or(FileCenterError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(FileCenterError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(FileCenterError::Forbidden);
                     }

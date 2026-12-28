@@ -641,5 +641,241 @@ async fn t110_outbound_policy_models_credentials_routing_and_ssrf_redirect() {
         .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert_eq!(ssrf_val["code"], "OUTBOUND_DENIED");
+    assert_eq!(ssrf_val["message_id"], "ai.error.outbound_denied");
     let _ = server_task.await;
+}
+
+#[tokio::test]
+async fn t110_root_admin_auto_approves_public_https_model_and_holds_highest_permissions() {
+    let h = TestHarness::new("root-supreme").await;
+    let (root_cookie, root_csrf, root_id, root_uid) = h.setup_root_and_login().await;
+    let (_bob_cookie, _bob_csrf, bob_id, bob_uid) = h
+        .create_member_and_login(root_id, "bob_owner", "BobPass!123")
+        .await;
+
+    // 1. Root admin creates a public HTTPS model WITHOUT pre-approving the outbound target first.
+    let (st, created_val, _) = h
+        .request_json(
+            Method::POST,
+            "/api/v1/ai/models",
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "name": "Public HTTPS Endpoint",
+                "adapter_kind": "openai_compatible",
+                "base_url": "https://api.openai-proxy.example/v1",
+                "model_id": "group/text-mod",
+                "api_key": "sk-public-https-auto-approve"
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(created_val["model"]["model_id"], "group/text-mod");
+
+    // Outbound target is automatically recorded and approved in ai_outbound_targets.
+    let (st, tgts_val, _) = h
+        .request_json(
+            Method::GET,
+            "/api/v1/ai/outbound-targets",
+            &root_cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(tgts_val["targets"].as_array().unwrap().iter().any(|t| {
+        t["host"] == "api.openai-proxy.example" && t["port"] == 443 && t["status"] == "approved"
+    }));
+
+    // 2. Unapproved HTTP/private model without auto_approve_outbound fails with ai.error.outbound_denied (NOT auth.error.forbidden).
+    let (st, denied_val, _) = h
+        .request_json(
+            Method::POST,
+            "/api/v1/ai/models",
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "name": "Local Unapproved",
+                "adapter_kind": "openai_compatible",
+                "base_url": "http://127.0.0.1:19999/v1",
+                "model_id": "local-model",
+                "api_key": "sk-local-test"
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(denied_val["code"], "OUTBOUND_DENIED");
+    assert_eq!(denied_val["message_id"], "ai.error.outbound_denied");
+
+    // 3. Cloud metadata endpoint is STILL unconditionally blocked even with auto_approve_outbound=true.
+    let (st, meta_val, _) = h
+        .request_json(
+            Method::POST,
+            "/api/v1/ai/models",
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "name": "Cloud Metadata Blocked",
+                "adapter_kind": "openai_compatible",
+                "base_url": "http://169.254.169.254/latest/meta-data",
+                "model_id": "meta-model",
+                "api_key": "sk-meta-test",
+                "auto_approve_outbound": true
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(meta_val["code"], "OUTBOUND_DENIED");
+    assert_eq!(meta_val["message_id"], "ai.error.outbound_denied");
+
+    // 4. Root admin has highest permissions on another member's private project (even when not in project_memberships or downgraded to viewer).
+    let bob_uid_db = bob_uid.clone();
+    h.services
+        .pool
+        .write(move |conn| {
+            conn.execute(
+                "UPDATE team_memberships SET can_create_project = 1
+                 WHERE user_id = (SELECT id FROM users WHERE user_uid = ?1)",
+                [bob_uid_db],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("grant bob create_project");
+
+    let bob_proj = h
+        .services
+        .projects
+        .create_blank_project(
+            bob_id,
+            &bob_uid,
+            "req-bob-proj",
+            CreateProjectInput {
+                name: "Bob Private Project".to_owned(),
+                description: "Not shared with root_admin".to_owned(),
+                icon: "folder".to_owned(),
+                color: "#2563eb".to_owned(),
+                owner_user_id: Some(bob_id),
+                group_name: String::new(),
+                start_date: None,
+                end_date: None,
+                timezone: "UTC".to_owned(),
+            },
+            1_700_000_000_000,
+        )
+        .await
+        .expect("create bob project");
+
+    // Explicitly add root_admin as a viewer to ensure root_admin is NEVER downgraded.
+    h.services
+        .projects
+        .upsert_project_member(
+            bob_id,
+            &bob_uid,
+            "req-add-root-viewer",
+            &bob_proj.project_uid,
+            &root_uid,
+            "human",
+            "viewer",
+            "",
+            1_700_000_000_001,
+        )
+        .await
+        .expect("insert viewer row for root_admin");
+
+    // Root admin still sees my_role == project_admin.
+    let (st, proj_list, _) = h
+        .request_json(Method::GET, "/api/v1/projects", &root_cookie, None, None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let listed = proj_list["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["project_uid"] == bob_proj.project_uid)
+        .expect("bob project visible to root_admin");
+    assert_eq!(listed["my_role"], "project_admin");
+
+    // Root admin can create tasks, comment, create folders, read files, view progress & activity.
+    let (st, task_val, _) = h
+        .request_json(
+            Method::POST,
+            &format!("/api/v1/projects/{}/tasks", bob_proj.project_uid),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "title": "Root Admin Task" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let task_uid = task_val["task_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, _) = h
+        .request_json(
+            Method::POST,
+            &format!("/api/v1/projects/{}/comments", bob_proj.project_uid),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({
+                "resource_type": "task",
+                "resource_uid": task_uid,
+                "body": "Root admin comment"
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::POST,
+            &format!("/api/v1/projects/{}/folders", bob_proj.project_uid),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "name": "RootFolder" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::GET,
+            &format!("/api/v1/projects/{}/files", bob_proj.project_uid),
+            &root_cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::GET,
+            &format!("/api/v1/projects/{}/activity", bob_proj.project_uid),
+            &root_cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::GET,
+            &format!("/api/v1/projects/{}/progress", bob_proj.project_uid),
+            &root_cookie,
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = h
+        .request_json(
+            Method::POST,
+            &format!("/api/v1/projects/{}/progress/meta", bob_proj.project_uid),
+            &root_cookie,
+            Some(&root_csrf),
+            Some(json!({ "health_status": "normal" })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
 }

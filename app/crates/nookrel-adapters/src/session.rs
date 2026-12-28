@@ -1102,8 +1102,10 @@ impl SessionService {
                 }
                 if promote_to_admin {
                     tx.execute(
-                        "UPDATE team_memberships SET role = 'root_admin', can_create_project = 1 WHERE user_id = ?1",
-                        [target_user_id],
+                        "INSERT INTO team_memberships (user_id, team_id, role, can_create_project, joined_at)
+                         VALUES (?1, 1, 'root_admin', 1, ?2)
+                         ON CONFLICT(user_id) DO UPDATE SET role = 'root_admin', can_create_project = 1",
+                        params![target_user_id, now_ms.to_string()],
                     )?;
                     tx.execute(
                         "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)

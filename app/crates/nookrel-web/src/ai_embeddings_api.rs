@@ -48,7 +48,7 @@ fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
         AiEmbeddingError::OutboundDenied(m) => api_err(
             StatusCode::FORBIDDEN,
             "OUTBOUND_DENIED",
-            "auth.error.forbidden",
+            "ai.error.outbound_denied",
             redact_secrets(&m),
             rid,
         ),
@@ -91,7 +91,7 @@ fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
             AiModelError::OutboundDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),
@@ -135,7 +135,7 @@ fn map_embedding_err(err: AiEmbeddingError, rid: String) -> Response {
             AiContextError::OutboundPolicyDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_POLICY_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),

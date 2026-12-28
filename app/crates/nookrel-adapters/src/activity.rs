@@ -211,18 +211,25 @@ impl ActivityService {
         self.pool
             .read(move |conn| {
                 Ok((|| -> Result<Vec<ActivityRecord>, ActivityError> {
-                    let (effective_uid, _) =
+                    let (effective_uid, is_agent) =
                         crate::authz::resolve_effective_membership_subject(conn, &actor_uid)?;
-                    // If project_uid specified, verify caller is a member of that project (else uniform 404!)
+                    let is_root_i64 = i64::from(
+                        !is_agent
+                            && crate::authz::is_active_human_root_admin_conn(conn, &actor_uid)?,
+                    );
+                    // If project_uid specified, verify caller is root_admin or member of that project (else uniform 404!)
                     if let Some(ref puid) = query.project_uid
                         && !puid.trim().is_empty()
                     {
                         let visible: bool = conn
                             .query_row(
                                 "SELECT 1 FROM projects p
-                                 JOIN project_memberships pm ON pm.project_id = p.id AND pm.subject_uid = ?1
-                                 WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                                params![effective_uid, puid.trim()],
+                                 WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL
+                                   AND (?3 = 1 OR EXISTS (
+                                       SELECT 1 FROM project_memberships pm
+                                       WHERE pm.project_id = p.id AND pm.subject_uid = ?1
+                                   ))",
+                                params![effective_uid, puid.trim(), is_root_i64],
                                 |_| Ok(true),
                             )
                             .optional()?
@@ -257,13 +264,16 @@ impl ActivityService {
                                 a.batch_items_json, a.created_at_ms
                          FROM activity_entries a
                          JOIN projects p ON p.id = a.project_id
-                         JOIN project_memberships pm ON pm.project_id = a.project_id AND pm.subject_uid = ?1
                          WHERE p.deleted_at_ms IS NULL
+                           AND (?2 = 1 OR EXISTS (
+                               SELECT 1 FROM project_memberships pm
+                               WHERE pm.project_id = a.project_id AND pm.subject_uid = ?1
+                           ))
                          ORDER BY a.created_at_ms DESC, a.id DESC
                          LIMIT 200",
                     )?;
                     let all_rows = stmt
-                        .query_map(params![effective_uid], |r| {
+                        .query_map(params![effective_uid, is_root_i64], |r| {
                             let auid: String = r.get(3)?;
                             let items_str: String = r.get(14)?;
                             let batch_items: Vec<BatchActivityItem> =

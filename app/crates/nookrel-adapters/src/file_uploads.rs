@@ -1,7 +1,7 @@
 //! Bounded chunked file upload sessions, resume, cancel, single-publish
 //! idempotency, expired staging cleanup, and live revocation enforcement (T051).
 
-use crate::authz::resolve_effective_membership_subject;
+use crate::authz::resolve_effective_project_role;
 use crate::db::{DbError, DbPool};
 use crate::file_security::{FileBudget, FileSecurityError, inspect_and_sanitize_file};
 use crate::file_store::{
@@ -217,19 +217,17 @@ impl FileUploadService {
             .pool
             .write(move |conn| {
                 Ok((|| -> Result<Option<String>, UploadError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row: Option<(i64, String, Option<i64>)> = conn
+                    let (pid, archived): (i64, Option<i64>) = conn
                         .query_row(
-                            "SELECT p.id, pm.role, p.archived_at_ms
-                             FROM projects p
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                            "SELECT id, archived_at_ms FROM projects
+                             WHERE project_uid = ?1 AND deleted_at_ms IS NULL",
+                            params![proj_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
-                        .optional()?;
-                    let (pid, role, archived) = row.ok_or(UploadError::NotFound)?;
+                        .optional()?
+                        .ok_or(UploadError::NotFound)?;
+                    let (_, _, role) = resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(UploadError::NotFound)?;
                     if archived.is_some() || role == "viewer" {
                         return Err(UploadError::Forbidden);
                     }
@@ -329,29 +327,26 @@ impl FileUploadService {
             .read(move |conn| {
                 Ok((|| -> Result<UploadSessionInfo, UploadError> {
                     // Live project authz check: revoked members CANNOT query or resume old sessions!
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let row = conn
                         .query_row(
-                            "SELECT s.file_name, s.total_size_bytes, s.chunk_size_bytes, s.total_chunks,
+                            "SELECT p.id, s.file_name, s.total_size_bytes, s.chunk_size_bytes, s.total_chunks,
                                     s.status, s.published_file_uid, s.published_version_uid, s.expires_at_ms,
-                                    s.created_by_uid, pm.role
+                                    s.created_by_uid
                              FROM file_upload_sessions s
                              JOIN projects p ON p.id = s.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND s.session_uid = ?3 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, sess_s],
+                             WHERE p.project_uid = ?1 AND s.session_uid = ?2 AND p.deleted_at_ms IS NULL",
+                            params![proj_s, sess_s],
                             |r| {
                                 Ok((
-                                    r.get::<_, String>(0)?,
-                                    r.get::<_, i64>(1)?,
+                                    r.get::<_, i64>(0)?,
+                                    r.get::<_, String>(1)?,
                                     r.get::<_, i64>(2)?,
                                     r.get::<_, i64>(3)?,
-                                    r.get::<_, String>(4)?,
-                                    r.get::<_, Option<String>>(5)?,
+                                    r.get::<_, i64>(4)?,
+                                    r.get::<_, String>(5)?,
                                     r.get::<_, Option<String>>(6)?,
-                                    r.get::<_, i64>(7)?,
-                                    r.get::<_, String>(8)?,
+                                    r.get::<_, Option<String>>(7)?,
+                                    r.get::<_, i64>(8)?,
                                     r.get::<_, String>(9)?,
                                 ))
                             },
@@ -359,6 +354,7 @@ impl FileUploadService {
                         .optional()?
                         .ok_or(UploadError::NotFound)?;
                     let (
+                        pid,
                         file_name,
                         total_size_bytes,
                         chunk_size_bytes,
@@ -368,8 +364,10 @@ impl FileUploadService {
                         published_version_uid,
                         expires_at_ms,
                         created_by_uid,
-                        role,
                     ) = row;
+                    let (eff_subject, _, role) =
+                        resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(UploadError::NotFound)?;
                     if created_by_uid != actor_s
                         && created_by_uid != eff_subject
                         && role != "project_admin"
@@ -448,24 +446,21 @@ impl FileUploadService {
             .pool
             .read(move |conn| {
                 Ok((|| -> Result<bool, UploadError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let row = conn
                         .query_row(
-                            "SELECT s.chunk_size_bytes, s.total_chunks, s.status, s.expires_at_ms,
-                                    s.created_by_uid, pm.role, p.archived_at_ms
+                            "SELECT p.id, s.chunk_size_bytes, s.total_chunks, s.status, s.expires_at_ms,
+                                    s.created_by_uid, p.archived_at_ms
                              FROM file_upload_sessions s
                              JOIN projects p ON p.id = s.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND s.session_uid = ?3 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, sess_s],
+                             WHERE p.project_uid = ?1 AND s.session_uid = ?2 AND p.deleted_at_ms IS NULL",
+                            params![proj_s, sess_s],
                             |r| {
                                 Ok((
                                     r.get::<_, i64>(0)?,
                                     r.get::<_, i64>(1)?,
-                                    r.get::<_, String>(2)?,
-                                    r.get::<_, i64>(3)?,
-                                    r.get::<_, String>(4)?,
+                                    r.get::<_, i64>(2)?,
+                                    r.get::<_, String>(3)?,
+                                    r.get::<_, i64>(4)?,
                                     r.get::<_, String>(5)?,
                                     r.get::<_, Option<i64>>(6)?,
                                 ))
@@ -473,7 +468,18 @@ impl FileUploadService {
                         )
                         .optional()?
                         .ok_or(UploadError::NotFound)?;
-                    let (chunk_size, total_chunks, status, expires_at_ms, created_by, role, archived) = row;
+                    let (
+                        pid,
+                        chunk_size,
+                        total_chunks,
+                        status,
+                        expires_at_ms,
+                        created_by,
+                        archived,
+                    ) = row;
+                    let (eff_subject, _, role) =
+                        resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(UploadError::NotFound)?;
                     if archived.is_some()
                         || role == "viewer"
                         || (created_by != actor_s && created_by != eff_subject)
@@ -572,33 +578,30 @@ impl FileUploadService {
             .pool
             .read(move |conn| {
                 Ok((|| -> Result<_, UploadError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
                     let row = conn
                         .query_row(
-                            "SELECT ff.folder_uid, s.file_name, s.declared_mime, s.total_size_bytes,
+                            "SELECT p.id, ff.folder_uid, s.file_name, s.declared_mime, s.total_size_bytes,
                                     s.total_chunks, s.expected_blake3, s.status, s.expires_at_ms,
                                     s.published_file_uid, s.published_version_uid,
-                                    s.created_by_uid, pm.role, p.archived_at_ms
+                                    s.created_by_uid, p.archived_at_ms
                              FROM file_upload_sessions s
                              JOIN projects p ON p.id = s.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
                              LEFT JOIN file_folders ff ON ff.id = s.folder_id
-                             WHERE p.project_uid = ?2 AND s.session_uid = ?3 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, sess_s],
+                             WHERE p.project_uid = ?1 AND s.session_uid = ?2 AND p.deleted_at_ms IS NULL",
+                            params![proj_s, sess_s],
                             |r| {
                                 Ok((
-                                    r.get::<_, Option<String>>(0)?,
-                                    r.get::<_, String>(1)?,
+                                    r.get::<_, i64>(0)?,
+                                    r.get::<_, Option<String>>(1)?,
                                     r.get::<_, String>(2)?,
-                                    r.get::<_, i64>(3)?,
+                                    r.get::<_, String>(3)?,
                                     r.get::<_, i64>(4)?,
-                                    r.get::<_, Option<String>>(5)?,
-                                    r.get::<_, String>(6)?,
-                                    r.get::<_, i64>(7)?,
-                                    r.get::<_, Option<String>>(8)?,
+                                    r.get::<_, i64>(5)?,
+                                    r.get::<_, Option<String>>(6)?,
+                                    r.get::<_, String>(7)?,
+                                    r.get::<_, i64>(8)?,
                                     r.get::<_, Option<String>>(9)?,
-                                    r.get::<_, String>(10)?,
+                                    r.get::<_, Option<String>>(10)?,
                                     r.get::<_, String>(11)?,
                                     r.get::<_, Option<i64>>(12)?,
                                 ))
@@ -607,6 +610,7 @@ impl FileUploadService {
                         .optional()?
                         .ok_or(UploadError::NotFound)?;
                     let (
+                        pid,
                         folder_uid,
                         file_name,
                         declared_mime,
@@ -618,9 +622,11 @@ impl FileUploadService {
                         pub_file,
                         pub_ver,
                         created_by,
-                        role,
                         archived,
                     ) = row;
+                    let (eff_subject, _, role) =
+                        resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(UploadError::NotFound)?;
                     if archived.is_some()
                         || role == "viewer"
                         || (created_by != actor_s && created_by != eff_subject)
@@ -831,21 +837,24 @@ impl FileUploadService {
         self.pool
             .write(move |conn| {
                 Ok((|| -> Result<(), UploadError> {
-                    let (eff_subject, _) = resolve_effective_membership_subject(conn, &actor_s)?;
-                    let row = conn
+                    let (pid, created_by): (i64, String) = conn
                         .query_row(
-                            "SELECT s.created_by_uid, pm.role
+                            "SELECT p.id, s.created_by_uid
                              FROM file_upload_sessions s
                              JOIN projects p ON p.id = s.project_id
-                             JOIN project_memberships pm
-                               ON pm.project_id = p.id AND pm.subject_uid = ?1
-                             WHERE p.project_uid = ?2 AND s.session_uid = ?3 AND p.deleted_at_ms IS NULL",
-                            params![eff_subject, proj_s, sess_s],
-                            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                             WHERE p.project_uid = ?1 AND s.session_uid = ?2 AND p.deleted_at_ms IS NULL",
+                            params![proj_s, sess_s],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .optional()?
                         .ok_or(UploadError::NotFound)?;
-                    if row.0 != actor_s && row.0 != eff_subject && row.1 != "project_admin" {
+                    let (eff_subject, _, role) =
+                        resolve_effective_project_role(conn, pid, &actor_s)?;
+                    let role = role.ok_or(UploadError::NotFound)?;
+                    if created_by != actor_s
+                        && created_by != eff_subject
+                        && role != "project_admin"
+                    {
                         return Err(UploadError::Forbidden);
                     }
                     conn.execute(

@@ -5,7 +5,7 @@ use crate::ai_providers::{
     ConnectionTestResult, ModelCapabilities, ProviderError, ProviderRequestConfig,
     probe_model_capabilities, run_connection_test,
 };
-use crate::authz::resolve_effective_membership_subject;
+use crate::authz::{is_active_human_root_admin_conn, resolve_effective_membership_subject};
 use crate::config::MasterKeyMaterial;
 use crate::credentials::{CredentialError, CredentialService, MasterKeyRing};
 use crate::db::{DbError, DbPool};
@@ -13,7 +13,7 @@ use crate::limits::ResourceGovernor;
 use crate::observability::{record_denied_audit, redact_secrets};
 pub use crate::outbound::is_cloud_metadata_host;
 use crate::outbound::{
-    ApprovedTarget, OutboundError, OutboundPolicy, is_private_or_special_ip,
+    ApprovedTarget, OutboundError, OutboundPolicy, is_cloud_metadata_ip, is_private_or_special_ip,
     validate_outbound_target, validate_redirect_chain,
 };
 use rusqlite::{OptionalExtension, params};
@@ -124,6 +124,8 @@ pub struct CreateAiModelInput {
     pub allowed_member_uids: Vec<String>,
     #[serde(default)]
     pub capabilities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub auto_approve_outbound: bool,
 }
 
 fn default_adapter_kind() -> String {
@@ -156,6 +158,8 @@ pub struct UpdateAiModelInput {
     pub allowed_member_mode: Option<String>,
     pub allowed_member_uids: Option<Vec<String>>,
     pub capabilities: Option<serde_json::Value>,
+    #[serde(default)]
+    pub auto_approve_outbound: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -730,6 +734,79 @@ impl AiModelService {
         Ok((host, ips))
     }
 
+    /// Ensure a model endpoint `base_url` is permitted by outbound policy.
+    ///
+    /// Because `create_model` / `update_model` are `root_admin`-only operations:
+    /// - Cloud metadata hosts/IPs are ALWAYS unconditionally rejected.
+    /// - Public HTTPS targets (`https://`, non-localhost, non-private IPs) are automatically
+    ///   approved in `ai_outbound_targets` (and audited) if not already approved.
+    /// - When `auto_approve_outbound` is explicitly `true`, non-metadata HTTP or private/loopback
+    ///   targets are also approved on save (still unconditionally blocking cloud metadata).
+    async fn ensure_model_url_outbound_approved(
+        &self,
+        actor_uid: &str,
+        request_id: &str,
+        url: &str,
+        auto_approve_outbound: bool,
+    ) -> Result<(String, Vec<IpAddr>), AiModelError> {
+        let (scheme, host, port) = parse_url_parts(url)?;
+        if is_cloud_metadata_host(&host) {
+            return Err(AiModelError::OutboundDenied(format!(
+                "cloud metadata endpoint is unconditionally forbidden: {host}"
+            )));
+        }
+        let ips = resolve_host_ips(&host, port, true).await?;
+        for &ip in &ips {
+            if is_cloud_metadata_ip(ip) {
+                return Err(AiModelError::OutboundDenied(format!(
+                    "cloud metadata endpoint is unconditionally forbidden: {ip}"
+                )));
+            }
+        }
+        let policy = self.load_outbound_policy().await?;
+        match validate_outbound_target(url, &ips, &policy) {
+            Ok(()) => return Ok((host, ips)),
+            Err(
+                OutboundError::TargetNotApproved { .. }
+                | OutboundError::DisallowedScheme(_)
+                | OutboundError::PrivateIpForbidden(_),
+            ) => {
+                let is_loopback_name = host == "localhost" || host.ends_with(".localhost");
+                let needs_http = scheme == "http";
+                let needs_private =
+                    is_loopback_name || ips.iter().any(|ip| is_private_or_special_ip(*ip));
+                let safe_public_https = !needs_http && !needs_private;
+                if safe_public_https || auto_approve_outbound {
+                    let existing = policy
+                        .approved_targets
+                        .iter()
+                        .find(|t| t.host.eq_ignore_ascii_case(&host) && t.port == port);
+                    let allow_http = needs_http || existing.is_some_and(|t| t.allow_http);
+                    let allow_private_ip =
+                        needs_private || existing.is_some_and(|t| t.allow_private_ip);
+                    self.create_outbound_target(
+                        actor_uid,
+                        request_id,
+                        CreateOutboundTargetInput {
+                            host: host.clone(),
+                            port,
+                            allow_http,
+                            allow_private_ip,
+                        },
+                    )
+                    .await?;
+                    let updated_policy = self.load_outbound_policy().await?;
+                    validate_outbound_target(url, &ips, &updated_policy)
+                        .map_err(map_outbound_err)?;
+                    return Ok((host, ips));
+                }
+            }
+            Err(other) => return Err(map_outbound_err(other)),
+        }
+        validate_outbound_target(url, &ips, &policy).map_err(map_outbound_err)?;
+        Ok((host, ips))
+    }
+
     pub async fn list_models(
         &self,
         actor_uid: &str,
@@ -905,8 +982,15 @@ impl AiModelService {
             ));
         }
 
-        // Enforce default-deny outbound allowlist before storing secret or model.
-        self.validate_url_against_policy(&base_url, true).await?;
+        // Enforce outbound policy before storing secret or model (auto-approves safe public HTTPS
+        // targets for root_admin, or non-metadata targets when explicitly requested).
+        self.ensure_model_url_outbound_approved(
+            actor_uid,
+            request_id,
+            &base_url,
+            input.auto_approve_outbound,
+        )
+        .await?;
 
         let now = now_ms();
         let model_uid = gen_uid("mdl")?;
@@ -1047,9 +1131,11 @@ impl AiModelService {
             }
             current.name = trimmed;
         }
+        let auto_approve = input.auto_approve_outbound;
         if let Some(base_url) = input.base_url {
             let trimmed = base_url.trim().trim_end_matches('/').to_owned();
-            self.validate_url_against_policy(&trimmed, true).await?;
+            self.ensure_model_url_outbound_approved(actor_uid, request_id, &trimmed, auto_approve)
+                .await?;
             current.base_url = trimmed;
         }
         if let Some(model_id) = input.model_id {
@@ -1282,17 +1368,29 @@ impl AiModelService {
         let ok = self
             .pool
             .read(move |conn| {
+                let proj_id: Option<i64> = conn
+                    .query_row(
+                        "SELECT id FROM projects WHERE project_uid = ?1 AND deleted_at_ms IS NULL LIMIT 1",
+                        params![p],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(pid) = proj_id else {
+                    return Ok(false);
+                };
+                if is_active_human_root_admin_conn(conn, &u)? {
+                    return Ok(true);
+                }
                 let (eff_subject, _) = resolve_effective_membership_subject(conn, &u)?;
                 let found: Option<i64> = conn
                     .query_row(
                         "SELECT 1
                          FROM project_memberships pm
-                         JOIN projects p ON p.id = pm.project_id
-                         WHERE p.project_uid = ?1
+                         WHERE pm.project_id = ?1
                            AND pm.subject_uid = ?2
                            AND pm.role = 'project_admin'
                          LIMIT 1",
-                        params![p, eff_subject],
+                        params![pid, eff_subject],
                         |r| r.get(0),
                     )
                     .optional()?;

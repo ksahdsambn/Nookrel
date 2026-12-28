@@ -466,14 +466,7 @@ fn resolve_project_access(
         return Err(TaskError::NotFound);
     }
 
-    let (effective_uid, _) = crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
-    let role: Option<String> = conn
-        .query_row(
-            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-            params![project_id, effective_uid],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let (_, _, role) = crate::authz::resolve_effective_project_role(conn, project_id, actor_uid)?;
     let role = role.ok_or(TaskError::NotFound)?;
 
     if require_write {
@@ -519,7 +512,11 @@ fn validate_assignee(
             |r| r.get(0),
         )
         .optional()?;
-    let Some(kind) = member else {
+    let kind = if let Some(k) = member {
+        k
+    } else if crate::authz::is_active_human_root_admin_conn(conn, uid)? {
+        "human".to_owned()
+    } else {
         return Err(TaskError::CrossProjectAssignee);
     };
 
@@ -578,7 +575,11 @@ fn validate_watchers(
                 |r| r.get(0),
             )
             .optional()?;
-        let Some(kind) = kind else {
+        let kind = if let Some(k) = kind {
+            k
+        } else if crate::authz::is_active_human_root_admin_conn(conn, uid)? {
+            "human".to_owned()
+        } else {
             return Err(TaskError::CrossProjectWatcher);
         };
         let norm_kind = if kind == "agent" { "agent" } else { "human" };

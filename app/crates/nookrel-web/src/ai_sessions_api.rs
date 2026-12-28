@@ -88,7 +88,7 @@ fn map_session_err(err: AiSessionError, rid: String) -> Response {
         AiSessionError::OutboundPolicyDenied(m) => api_err(
             StatusCode::FORBIDDEN,
             "OUTBOUND_POLICY_DENIED",
-            "auth.error.forbidden",
+            "ai.error.outbound_denied",
             redact_secrets(&m),
             rid,
         ),
@@ -113,7 +113,7 @@ fn map_session_err(err: AiSessionError, rid: String) -> Response {
             AiModelError::OutboundDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),
@@ -153,7 +153,7 @@ fn map_session_err(err: AiSessionError, rid: String) -> Response {
             AiContextError::OutboundPolicyDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_POLICY_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),
@@ -186,7 +186,7 @@ fn map_session_err(err: AiSessionError, rid: String) -> Response {
             AiRuntimeError::OutboundDenied(m) => api_err(
                 StatusCode::FORBIDDEN,
                 "OUTBOUND_DENIED",
-                "auth.error.forbidden",
+                "ai.error.outbound_denied",
                 redact_secrets(&m),
                 rid,
             ),

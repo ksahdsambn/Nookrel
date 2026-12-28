@@ -262,21 +262,26 @@ impl ProgressService {
             .read(move |conn| {
                 Ok((|| -> Result<ProgressReport, ProgressError> {
                     let names = load_display_names(conn)?;
-                    let (effective_uid, _) =
+                    let (effective_uid, is_agent) =
                         crate::authz::resolve_effective_membership_subject(conn, &actor_uid)?;
+                    let is_root = !is_agent
+                        && crate::authz::is_active_human_root_admin_conn(conn, &actor_uid)?;
 
                     // Load all visible active/archived non-deleted projects for actor_uid
                     let mut pstmt = conn.prepare(
                         "SELECT p.id, p.project_uid, p.name, p.timezone, u.username_raw,
                                 p.health_status, p.manual_progress, p.manual_progress_note
                          FROM projects p
-                         JOIN project_memberships pm ON pm.project_id = p.id AND pm.subject_uid = ?1
                          LEFT JOIN users u ON u.id = p.owner_user_id
                          WHERE p.deleted_at_ms IS NULL
+                           AND (?2 = 1 OR EXISTS (
+                               SELECT 1 FROM project_memberships pm
+                               WHERE pm.project_id = p.id AND pm.subject_uid = ?1
+                           ))
                          ORDER BY p.id ASC",
                     )?;
                     let all_projects: Vec<ProjRow> = pstmt
-                        .query_map(params![effective_uid], |r| {
+                        .query_map(params![effective_uid, i64::from(is_root)], |r| {
                             Ok(ProjRow {
                                 id: r.get(0)?,
                                 project_uid: r.get(1)?,
@@ -650,15 +655,8 @@ impl ProgressService {
                     if deleted_at.is_some() {
                         return Err(ProgressError::NotFound);
                     }
-                    let (effective_uid, is_agent) =
-                        crate::authz::resolve_effective_membership_subject(conn, &actor_uid)?;
-                    let role: Option<String> = conn
-                        .query_row(
-                            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-                            params![pid, effective_uid],
-                            |r| r.get(0),
-                        )
-                        .optional()?;
+                    let (_, is_agent, role) =
+                        crate::authz::resolve_effective_project_role(conn, pid, &actor_uid)?;
                     let role = role.ok_or(ProgressError::NotFound)?;
                     if archived_at.is_some() || status == "archived" {
                         return Err(ProgressError::ArchivedReadOnly);

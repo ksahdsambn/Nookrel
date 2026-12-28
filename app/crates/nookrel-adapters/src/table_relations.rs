@@ -565,14 +565,25 @@ impl RelationService {
                 }
                 let team_role: Option<String> = conn
                     .query_row(
-                        "SELECT role FROM team_memberships WHERE user_id = ?1",
+                        "SELECT tm.role
+                         FROM users u
+                         JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.id = ?1 AND u.status = 'active'",
                         [user_id],
                         |r| r.get(0),
                     )
                     .optional()?;
+                let effective_project_role = if matches!(
+                    team_role.as_deref(),
+                    Some("root_admin" | "team_owner" | "team_admin")
+                ) {
+                    Some("project_admin".to_owned())
+                } else {
+                    project_role
+                };
                 Ok(Ok(ViewerFieldContext::for_human_session(
                     effective_uid,
-                    project_role,
+                    effective_project_role,
                     team_role,
                     mode,
                 )))

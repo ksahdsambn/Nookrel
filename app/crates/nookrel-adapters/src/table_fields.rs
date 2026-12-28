@@ -1223,7 +1223,7 @@ pub fn validate_authorized_reference(
                        )
                        OR EXISTS (
                            SELECT 1 FROM team_memberships tm
-                           WHERE tm.user_id = u.id AND tm.role IN ('team_owner', 'team_admin')
+                           WHERE tm.user_id = u.id AND tm.role IN ('root_admin', 'team_owner', 'team_admin')
                        )
                    )",
                 params![uid, project_id],
@@ -1310,7 +1310,7 @@ pub fn resolve_reference_for_read(
                        )
                        OR EXISTS (
                            SELECT 1 FROM team_memberships tm
-                           WHERE tm.user_id = u.id AND tm.role IN ('team_owner', 'team_admin')
+                           WHERE tm.user_id = u.id AND tm.role IN ('root_admin', 'team_owner', 'team_admin')
                        )
                    )",
                 params![ref_uid, project_id],
@@ -3328,6 +3328,9 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         return true;
     }
 
+    let is_human_root_admin =
+        ctx.subject_kind == SubjectKind::Human && ctx.team_role.as_deref() == Some("root_admin");
+
     // Channel/subject-kind strict gates
     if ctx.channel == FieldAccessChannel::Model || ctx.subject_kind == SubjectKind::Model {
         if !policy.allow_model {
@@ -3335,6 +3338,9 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         }
         // If invoked on behalf of a human subject, they must also be authorized to view the column.
         if ctx.subject_kind == SubjectKind::Human {
+            if is_human_root_admin {
+                return true;
+            }
             let can_human_view =
                 subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
                     || subject_matches_lists(
@@ -3358,6 +3364,9 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
         }
         // If invoked on behalf of a human subject, they must also be authorized to view the column.
         if ctx.subject_kind == SubjectKind::Human {
+            if is_human_root_admin {
+                return true;
+            }
             let can_human_view =
                 subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
                     || subject_matches_lists(
@@ -3372,24 +3381,30 @@ pub fn can_access_field(field: &FieldDef, ctx: &FieldAccessContext) -> bool {
 
     match ctx.channel {
         FieldAccessChannel::View => {
-            subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
+            is_human_root_admin
+                || subject_matches_lists(ctx, &policy.allow_view_roles, &policy.allow_view_subjects)
                 || subject_matches_lists(ctx, &policy.allow_edit_roles, &policy.allow_edit_subjects)
         }
         FieldAccessChannel::Edit => {
-            subject_matches_lists(ctx, &policy.allow_edit_roles, &policy.allow_edit_subjects)
+            is_human_root_admin
+                || subject_matches_lists(ctx, &policy.allow_edit_roles, &policy.allow_edit_subjects)
         }
-        FieldAccessChannel::Export => subject_matches_lists(
-            ctx,
-            &policy.allow_export_roles,
-            &policy.allow_export_subjects,
-        ),
-        FieldAccessChannel::Outbound => {
-            policy.allow_outbound
-                && subject_matches_lists(
+        FieldAccessChannel::Export => {
+            is_human_root_admin
+                || subject_matches_lists(
                     ctx,
                     &policy.allow_export_roles,
                     &policy.allow_export_subjects,
                 )
+        }
+        FieldAccessChannel::Outbound => {
+            policy.allow_outbound
+                && (is_human_root_admin
+                    || subject_matches_lists(
+                        ctx,
+                        &policy.allow_export_roles,
+                        &policy.allow_export_subjects,
+                    ))
         }
         FieldAccessChannel::Model | FieldAccessChannel::Agent => unreachable!(),
     }

@@ -2639,12 +2639,12 @@
         body.default_value = null;
       }
       if (isProjectAdmin) {
-        const viewRoles = ["team_owner", "team_admin", "project_admin"];
+        const viewRoles = ["root_admin", "team_owner", "team_admin", "project_admin"];
         if (settingsAllowEditorView) viewRoles.push("editor");
         if (settingsAllowViewerView) viewRoles.push("viewer");
-        const editRoles = ["team_owner", "team_admin", "project_admin"];
+        const editRoles = ["root_admin", "team_owner", "team_admin", "project_admin"];
         if (settingsAllowEditorEdit) editRoles.push("editor");
-        const exportRoles = ["team_owner", "team_admin", "project_admin"];
+        const exportRoles = ["root_admin", "team_owner", "team_admin", "project_admin"];
         body.config = {
           ...(field.config ?? {}),
           sensitive_policy: {

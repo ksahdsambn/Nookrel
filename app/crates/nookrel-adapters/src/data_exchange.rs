@@ -353,12 +353,20 @@ fn is_project_or_root_admin_tx(
             "SELECT tm.role
              FROM users u
              JOIN team_memberships tm ON tm.user_id = u.id
-             WHERE u.user_uid = ?1 AND u.status = 'active'",
+             WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human'",
             params![actor_uid],
             |r| r.get(0),
         )
         .optional()?;
-    let (eff_subject, _) = resolve_effective_membership_subject(conn, actor_uid)?;
+    let (eff_subject, is_agent) = resolve_effective_membership_subject(conn, actor_uid)?;
+    let is_root = !is_agent
+        && matches!(
+            team_role.as_deref(),
+            Some("admin" | "root_admin" | "team_owner" | "team_admin")
+        );
+    if is_root {
+        return Ok((true, Some("project_admin".to_owned())));
+    }
     let project_role: Option<String> = conn
         .query_row(
             "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
@@ -366,8 +374,7 @@ fn is_project_or_root_admin_tx(
             |r| r.get(0),
         )
         .optional()?;
-    let is_admin = matches!(team_role.as_deref(), Some("admin" | "root_admin"))
-        || matches!(project_role.as_deref(), Some("project_admin" | "admin"));
+    let is_admin = !is_agent && matches!(project_role.as_deref(), Some("project_admin" | "admin"));
     Ok((is_admin, project_role))
 }
 
@@ -390,10 +397,10 @@ fn require_project_member_tx(
     actor_uid: &str,
 ) -> Result<(bool, String), ExchangeError> {
     let (is_admin, role) = is_project_or_root_admin_tx(conn, project_id, actor_uid)?;
-    if let Some(r) = role {
-        Ok((is_admin, r))
-    } else if is_admin {
+    if is_admin {
         Ok((true, "project_admin".to_owned()))
+    } else if let Some(r) = role {
+        Ok((false, r))
     } else {
         Err(ExchangeError::Forbidden("not a project member".to_owned()))
     }

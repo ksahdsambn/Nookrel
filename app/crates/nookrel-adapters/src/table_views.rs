@@ -4527,7 +4527,7 @@ fn resolve_project_access(
         return Ok(Some(ResolvedAccess {
             project_id,
             role: ProjectRole::TeamAdmin,
-            project_role: proj_role,
+            project_role: Some("project_admin".to_owned()),
             team_role,
             is_active,
             effective_subject_uid: effective_uid,

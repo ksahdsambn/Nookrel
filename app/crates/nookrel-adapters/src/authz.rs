@@ -731,3 +731,27 @@ pub async fn is_active_human_root_admin(pool: &DbPool, user_uid: &str) -> Result
     pool.read(move |conn| is_active_human_root_admin_conn(conn, &uid).map_err(DbError::from))
         .await
 }
+
+/// Resolve `(effective_subject_uid, is_agent, effective_project_role)` for `actor_uid` on `project_id`.
+///
+/// - Active human `root_admin` ALWAYS receives `Some("project_admin")` on any project
+///   (even if not explicitly listed in `project_memberships` or listed with a lower role).
+/// - All other subjects resolve through `resolve_effective_membership_subject` and `project_memberships`.
+pub fn resolve_effective_project_role(
+    conn: &Connection,
+    project_id: i64,
+    actor_uid: &str,
+) -> Result<(String, bool, Option<String>), rusqlite::Error> {
+    let (effective_uid, is_agent) = resolve_effective_membership_subject(conn, actor_uid)?;
+    if !is_agent && is_active_human_root_admin_conn(conn, actor_uid)? {
+        return Ok((effective_uid, false, Some("project_admin".to_owned())));
+    }
+    let role: Option<String> = conn
+        .query_row(
+            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
+            params![project_id, effective_uid],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok((effective_uid, is_agent, role))
+}

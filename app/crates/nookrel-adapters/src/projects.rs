@@ -282,32 +282,24 @@ impl ProjectService {
             .read(move |conn| {
                 let (effective_uid, is_agent) =
                     crate::authz::resolve_effective_membership_subject(conn, &a_uid)?;
-                let is_root_admin: i64 = if is_agent {
-                    0
-                } else {
-                    conn.query_row(
-                        "SELECT COUNT(*) FROM team_memberships WHERE user_id = ?1 AND role = 'root_admin'",
-                        [actor_user_id],
-                        |r| r.get(0),
-                    )
-                    .unwrap_or(0)
-                };
+                let is_root_admin = !is_agent
+                    && crate::authz::is_active_human_root_admin_conn(conn, &a_uid).unwrap_or(false);
 
-                let sql = if is_root_admin > 0 {
+                let sql = if is_root_admin {
                     "SELECT p.id, p.project_uid, p.name, p.description, p.icon, p.color,
                             p.visibility, p.status, p.owner_user_id, u.username_raw,
                             p.group_name, p.start_date, p.end_date, p.timezone,
                             p.health_status, p.manual_progress, p.manual_progress_note,
                             p.created_by_user_id, p.created_at_ms, p.updated_at_ms, p.archived_at_ms,
-                            COALESCE(pm.role, 'project_admin'),
+                            'project_admin',
                             COALESCE(upp.starred, 0),
                             COALESCE(upp.sort_order, 0),
                             upp.last_visited_at_ms
                      FROM projects p
                      LEFT JOIN users u ON u.id = p.owner_user_id
-                     LEFT JOIN project_memberships pm ON pm.project_id = p.id AND pm.subject_uid = ?1
                      LEFT JOIN user_project_prefs upp ON upp.project_id = p.id AND upp.user_id = ?3
                      WHERE p.deleted_at_ms IS NULL AND (?2 = 1 OR p.status = 'active')
+                       AND (?1 IS NOT NULL)
                      ORDER BY COALESCE(upp.sort_order, 0) ASC, p.created_at_ms DESC, p.id DESC"
                 } else {
                     "SELECT p.id, p.project_uid, p.name, p.description, p.icon, p.color,
@@ -1339,7 +1331,7 @@ impl ProjectService {
     /// Preserves all `audit_logs` intact.
     pub async fn permanent_purge_project(
         &self,
-        actor_user_id: i64,
+        _actor_user_id: i64,
         actor_uid: &str,
         request_id: &str,
         project_uid: &str,
@@ -1372,17 +1364,13 @@ impl ProjectService {
                 if is_agent {
                     return Ok(Err(ProjectError::Forbidden));
                 }
-                let is_admin: i64 = tx.query_row(
-                    "SELECT COUNT(*) FROM team_memberships WHERE user_id = ?1 AND role = 'root_admin'",
-                    [actor_user_id],
-                    |r| r.get(0),
-                )?;
+                let is_admin = crate::authz::is_active_human_root_admin_conn(&tx, &a_uid)?;
                 let is_proj_admin: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2 AND role = 'project_admin'",
                     params![pid, effective_uid],
                     |r| r.get(0),
                 )?;
-                if is_admin == 0 && is_proj_admin == 0 {
+                if !is_admin && is_proj_admin == 0 {
                     return Ok(Err(ProjectError::Forbidden));
                 }
                 if pname != confirm {

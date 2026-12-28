@@ -145,14 +145,7 @@ fn resolve_access(
     if deleted_at_ms.is_some() {
         return Err(CommentError::NotFound);
     }
-    let (effective_uid, _) = crate::authz::resolve_effective_membership_subject(conn, actor_uid)?;
-    let role: Option<String> = conn
-        .query_row(
-            "SELECT role FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-            params![project_id, effective_uid],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let (_, _, role) = crate::authz::resolve_effective_project_role(conn, project_id, actor_uid)?;
     let role = role.ok_or(CommentError::NotFound)?;
 
     if require_write {
@@ -222,7 +215,11 @@ fn validate_mentions(
                 |r| r.get(0),
             )
             .optional()?;
-        let Some(kind) = kind else {
+        let kind = if let Some(k) = kind {
+            k
+        } else if crate::authz::is_active_human_root_admin_conn(conn, uid)? {
+            "human".to_owned()
+        } else {
             return Err(CommentError::CrossProjectMention);
         };
         resolved.push((
@@ -248,7 +245,7 @@ fn validate_mentions(
                     |r| r.get(0),
                 )
                 .optional()?;
-            if in_proj.is_none() {
+            if in_proj.is_none() && !crate::authz::is_active_human_root_admin_conn(conn, &uid)? {
                 return Err(CommentError::CrossProjectMention);
             }
             if seen.insert(uid.clone()) {
@@ -285,7 +282,7 @@ fn load_comments_for_resource(
     resource_uid: &str,
     only_comment_uid: Option<&str>,
 ) -> Result<Vec<CommentRecord>, CommentError> {
-    // Build display name map for project members
+    // Build display name map for project members (and active human root_admins)
     let mut name_map: HashMap<String, String> = HashMap::new();
     {
         let mut nstmt = conn.prepare(
@@ -302,6 +299,16 @@ fn load_comments_for_resource(
         })? {
             let (u, n) = row?;
             name_map.insert(u, n);
+        }
+        let mut rstmt = conn.prepare(
+            "SELECT u.user_uid, u.username_raw
+             FROM users u
+             JOIN team_memberships tm ON tm.user_id = u.id
+             WHERE u.account_kind = 'human' AND tm.role = 'root_admin'",
+        )?;
+        for row in rstmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (u, n) = row?;
+            name_map.entry(u).or_insert(n);
         }
     }
 

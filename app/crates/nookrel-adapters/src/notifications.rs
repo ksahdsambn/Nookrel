@@ -347,26 +347,30 @@ impl NotificationService {
                     {
                         return Ok(ReplayOutcome::ResyncRequired { latest_seq: max_seq });
                     }
-                    let (effective_uid, _) =
+                    let (effective_uid, is_agent) =
                         crate::authz::resolve_effective_membership_subject(conn, &actor_uid)?;
+                    let is_root_i64 = i64::from(
+                        !is_agent
+                            && crate::authz::is_active_human_root_admin_conn(conn, &actor_uid)?,
+                    );
                     let mut stmt = conn.prepare(
                         "SELECT e.seq, e.event_uid, e.project_id, e.project_uid, e.target_user_uid,
                                 e.topic, e.payload_json, e.created_at_ms
                          FROM stream_events e
                          WHERE e.seq > ?1
                            AND (
-                               ((e.target_user_uid = ?2 OR e.target_user_uid = ?3) AND (e.project_id IS NULL OR EXISTS (
+                               ((e.target_user_uid = ?2 OR e.target_user_uid = ?3) AND (?4 = 1 OR e.project_id IS NULL OR EXISTS (
                                    SELECT 1 FROM project_memberships pm WHERE pm.project_id = e.project_id AND pm.subject_uid = ?3
                                )))
                                OR
-                               (e.target_user_uid IS NULL AND (e.project_id IS NULL OR EXISTS (
+                               (e.target_user_uid IS NULL AND (?4 = 1 OR e.project_id IS NULL OR EXISTS (
                                    SELECT 1 FROM project_memberships pm WHERE pm.project_id = e.project_id AND pm.subject_uid = ?3
                                )))
                            )
                          ORDER BY e.seq ASC",
                     )?;
                     let rows = stmt
-                        .query_map(params![last_seq, actor_uid, effective_uid], |r| {
+                        .query_map(params![last_seq, actor_uid, effective_uid, is_root_i64], |r| {
                             Ok(StreamEventRecord {
                                 seq: r.get(0)?,
                                 event_uid: r.get(1)?,
@@ -553,8 +557,12 @@ impl NotificationService {
             .read(move |conn| {
                 Ok((|| -> Result<NotificationInbox, NotificationError> {
                     let (_, prefs) = load_prefs_for_uid(conn, &actor_uid)?;
-                    let (effective_uid, _) =
+                    let (effective_uid, is_agent) =
                         crate::authz::resolve_effective_membership_subject(conn, &actor_uid)?;
+                    let is_root_i64 = i64::from(
+                        !is_agent
+                            && crate::authz::is_active_human_root_admin_conn(conn, &actor_uid)?,
+                    );
                     let latest_seq: i64 = conn.query_row(
                         "SELECT COALESCE(MAX(seq), 0) FROM stream_events",
                         [],
@@ -566,14 +574,14 @@ impl NotificationService {
                                 read_at_ms IS NOT NULL, created_at_ms, updated_at_ms
                          FROM notifications n
                          WHERE (n.recipient_uid = ?1 OR n.recipient_uid = ?2)
-                           AND (n.project_id IS NULL OR EXISTS (
+                           AND (?3 = 1 OR n.project_id IS NULL OR EXISTS (
                                SELECT 1 FROM project_memberships pm WHERE pm.project_id = n.project_id AND pm.subject_uid = ?2
                            ))
                          ORDER BY n.updated_at_ms DESC, n.id DESC
                          LIMIT 100",
                     )?;
                     let notifications = stmt
-                        .query_map(params![actor_uid, effective_uid], |r| {
+                        .query_map(params![actor_uid, effective_uid, is_root_i64], |r| {
                             Ok(NotificationRecord {
                                 notif_uid: r.get(0)?,
                                 recipient_uid: r.get(1)?,
@@ -699,17 +707,12 @@ impl NotificationService {
                         )
                         .optional()?;
                     let proj_id = proj_id.ok_or(NotificationError::NotFound)?;
-                    let (effective_uid, _) =
-                        crate::authz::resolve_effective_membership_subject(conn, &actor_uid_owned)?;
-                    let member: bool = conn
-                        .query_row(
-                            "SELECT 1 FROM project_memberships WHERE project_id = ?1 AND subject_uid = ?2",
-                            params![proj_id, effective_uid],
-                            |_| Ok(true),
-                        )
-                        .optional()?
-                        .unwrap_or(false);
-                    if !member {
+                    let (_, _, role) = crate::authz::resolve_effective_project_role(
+                        conn,
+                        proj_id,
+                        &actor_uid_owned,
+                    )?;
+                    if role.is_none() {
                         return Err(NotificationError::NotFound);
                     }
                     let mut stmt = conn.prepare(

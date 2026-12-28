@@ -100,6 +100,7 @@
   let modelMonthlyLimit = $state(0);
   let modelAllowedMode = $state("all");
   let modelIsDefault = $state(false);
+  let modelAutoApproveOutbound = $state(false);
 
   // Key rotation drafts keyed by model_uid
   let rotateKeyDrafts = $state<Record<string, string>>({});
@@ -114,11 +115,22 @@
     if (err && typeof err === "object" && "message_id" in err) {
       const apiErr = err as ApiError;
       const translated = t(apiErr.message_id);
-      if (translated && translated !== apiErr.message_id) {
-        return translated;
+      const base = translated && translated !== apiErr.message_id ? translated : "";
+      const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
+      if (base) {
+        if (
+          detail &&
+          detail !== base &&
+          (apiErr.code === "OUTBOUND_DENIED" ||
+            apiErr.code === "OUTBOUND_POLICY_DENIED" ||
+            apiErr.code === "INVALID_INPUT")
+        ) {
+          return `${base} (${detail})`;
+        }
+        return base;
       }
-      if (apiErr.message) {
-        return apiErr.message;
+      if (detail) {
+        return detail;
       }
     }
     return t("system.error.internal");
@@ -259,6 +271,7 @@
           monthly_token_limit: Number(modelMonthlyLimit),
           allowed_member_mode: modelAllowedMode,
           allowed_member_uids: [],
+          auto_approve_outbound: modelAutoApproveOutbound,
         },
       });
       modelName = "";
@@ -266,6 +279,7 @@
       modelId = "";
       modelApiKey = "";
       modelIsDefault = false;
+      modelAutoApproveOutbound = false;
       infoMsg = t("settings.models.created");
       await loadAll();
     } catch (e) {
@@ -709,6 +723,9 @@
           data-testid="model-base-url-input"
           bind:value={modelBaseUrl}
         />
+        <p class="nk-muted" style="font-size: 0.85em; margin: 0.25rem 0 0;">
+          {t("settings.models.base_url_hint")}
+        </p>
       </div>
       <div class="nk-field">
         <label for="nk-ai-model-id">{t("settings.models.model_id")}</label>
@@ -802,6 +819,16 @@
             bind:checked={modelIsDefault}
           />
           <span>{t("settings.models.is_default")}</span>
+        </label>
+      </div>
+      <div class="nk-field">
+        <label style="display: inline-flex; align-items: center; gap: 0.4rem;">
+          <input
+            type="checkbox"
+            data-testid="model-auto-approve-outbound-checkbox"
+            bind:checked={modelAutoApproveOutbound}
+          />
+          <span>{t("settings.models.auto_approve_outbound")}</span>
         </label>
       </div>
       <button
