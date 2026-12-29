@@ -720,5 +720,21 @@
   "tables.record_new_form_btn": "表单新建记录",
   "tables.record_modal_title_new": "新增记录",
   "tables.record_modal_title_edit": "编辑记录",
-  "tables.close_btn": "关闭"
+  "tables.close_btn": "关闭",
+  "tables.rename_btn": "重命名数据表",
+  "tables.rename_tab_hint": "{name}（双击可重命名）",
+  "tables.rename_form_label": "重命名数据表",
+  "tables.rename_input_label": "数据表名称",
+  "tables.rename_placeholder": "输入数据表名称",
+  "tables.renamed_notice": "数据表名称已更新。",
+  "tables.meta_heading": "数据表名称与说明",
+  "tables.description_label": "数据表说明（可选）",
+  "tables.description_placeholder": "输入数据表用途或说明",
+  "tables.meta_save_btn": "保存表信息",
+  "tables.meta_saved_notice": "数据表信息已保存。",
+  "table.name.invalid": "数据表名称不能为空且长度不能超过 120 个字符。",
+  "table.description.invalid": "数据表说明长度不能超过 2000 个字符。",
+  "table.field.name_invalid": "字段名称不能为空且长度不能超过 120 个字符。",
+  "table.field.invalid_type": "不支持的字段类型。",
+  "table.cursor.invalid": "分页游标无效，请刷新后重试。"
 }

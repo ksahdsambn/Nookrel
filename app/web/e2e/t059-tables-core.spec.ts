@@ -234,4 +234,140 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await runAxe(page);
     await ctx.close();
   });
+
+  test("renames existing data table via tab button, double-click, more menu, and fields drawer with viewer protection & 0 axe violations", async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const origin = new URL(BASE).origin;
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T059 Rename Team",
+          admin_username: "admin59",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+    }
+
+    const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin59", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(lr.status()).toBe(200);
+    const csrf = (await lr.json()).csrf_token as string;
+
+    const suf = Date.now().toString(36);
+    const projResp = await page.request.post(`${BASE}/api/v1/projects`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { name: `表重命名项目 ${suf}`, description: "Table Rename E2E" },
+    });
+    expect(projResp.status()).toBe(201);
+    const puid = (await projResp.json()).project.project_uid as string;
+
+    const tblResp = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        name: "内容排期",
+        fields: [{ name: "名称", field_type: "text", is_primary: true }],
+      },
+    });
+    expect(tblResp.status()).toBe(201);
+    const tuid = (await tblResp.json()).table.table_uid as string;
+
+    // Create a viewer member for read-only verification
+    const viewerUsername = `viewer59_${suf}`;
+    const uResp = await page.request.post(`${BASE}/api/v1/auth/admin/users`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        username: viewerUsername,
+        password: "ViewerPassword123!",
+        display_name: "Viewer 59",
+      },
+    });
+    expect(uResp.status()).toBe(201);
+    const viewerUid = (await uResp.json()).user_uid as string;
+    const memResp = await page.request.post(`${BASE}/api/v1/projects/${puid}/members`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { subject_uid: viewerUid, role: "viewer" },
+    });
+    expect(memResp.status()).toBe(200);
+
+    await page.goto(`${BASE}/projects/${puid}/tables/${tuid}`);
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId("active-table-name")).toHaveText("内容排期");
+    await expect(page.getByTestId(`table-tab-${tuid}`)).toContainText("内容排期");
+
+    // 1. Rename via active tab pencil button + Save button
+    await page.getByTestId("active-table-rename-btn").click();
+    await expect(page.getByTestId("table-rename-form")).toBeVisible();
+    await runAxe(page);
+    await page.getByTestId("table-rename-input").fill("Q3 内容排期");
+    await page.getByTestId("table-rename-save-btn").click();
+    await expect(page.getByTestId("table-rename-form")).toHaveCount(0);
+    await expect(page.getByTestId("active-table-name")).toHaveText("Q3 内容排期");
+    await expect(page.getByTestId(`table-tab-${tuid}`)).toContainText("Q3 内容排期");
+
+    // Subsequent inline record creation MUST succeed with updated schema_version (zero 409 conflict!)
+    const quickInput = page.getByTestId("grid-quick-add-input");
+    await quickInput.fill("改名后首条记录");
+    await quickInput.press("Enter");
+    await expect(page.getByTestId("virtual-table-grid")).toContainText("改名后首条记录");
+    await expect(page.getByTestId("tables-error")).toHaveCount(0);
+
+    // 2. Double-click tab -> Escape cancels cleanly without mutating name
+    await page.getByTestId(`table-tab-${tuid}`).dblclick();
+    await expect(page.getByTestId("table-rename-form")).toBeVisible();
+    await page.getByTestId("table-rename-input").fill("将被取消的临时名称");
+    await page.getByTestId("table-rename-input").press("Escape");
+    await expect(page.getByTestId("table-rename-form")).toHaveCount(0);
+    await expect(page.getByTestId("active-table-name")).toHaveText("Q3 内容排期");
+
+    // 3. Rename via top-right "⋯" menu -> Enter submits
+    await page.getByTestId("tables-more-menu-btn").click();
+    await page.getByTestId("more-rename-table-btn").click();
+    await expect(page.getByTestId("table-rename-form")).toBeVisible();
+    await page.getByTestId("table-rename-input").fill("市场排期总表");
+    await page.getByTestId("table-rename-input").press("Enter");
+    await expect(page.getByTestId("active-table-name")).toHaveText("市场排期总表");
+    await expect(page.getByTestId(`table-tab-${tuid}`)).toContainText("市场排期总表");
+
+    // 4. Rename & edit description via Fields SlideDrawer -> persists across reload
+    await page.getByTestId("open-fields-drawer-btn").click();
+    await expect(page.getByTestId("drawer-table-name-input")).toHaveValue("市场排期总表");
+    await page.getByTestId("drawer-table-name-input").fill("年度营销排期");
+    await page.getByTestId("drawer-table-desc-input").fill("记录各渠道投放计划");
+    await page.getByTestId("drawer-table-meta-save-btn").click();
+    await expect(page.getByTestId("active-table-name")).toHaveText("年度营销排期");
+    await page.keyboard.press("Escape");
+
+    await page.reload();
+    await expect(page.getByTestId("active-table-name")).toHaveText("年度营销排期");
+    await expect(page.getByTestId(`table-tab-${tuid}`)).toContainText("年度营销排期");
+    await expect(page.getByTestId("virtual-table-grid")).toContainText("改名后首条记录");
+    await runAxe(page);
+    await ctx.close();
+
+    // 5. Viewer read-only protection: no rename button, double-click does not open form
+    const viewerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const viewerPage = await viewerCtx.newPage();
+    const vlr = await viewerPage.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: viewerUsername, password: "ViewerPassword123!" },
+      headers: { origin },
+    });
+    expect(vlr.status()).toBe(200);
+
+    await viewerPage.goto(`${BASE}/projects/${puid}/tables/${tuid}`);
+    await expect(viewerPage.getByTestId("active-table-name")).toHaveText("年度营销排期");
+    await expect(viewerPage.getByTestId("active-table-rename-btn")).toHaveCount(0);
+    await viewerPage.getByTestId(`table-tab-${tuid}`).dblclick();
+    await expect(viewerPage.getByTestId("table-rename-form")).toHaveCount(0);
+    await runAxe(viewerPage);
+    await viewerCtx.close();
+  });
 });

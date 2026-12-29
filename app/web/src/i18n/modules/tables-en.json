@@ -720,5 +720,21 @@
   "tables.record_new_form_btn": "New Record (Form)",
   "tables.record_modal_title_new": "New Record",
   "tables.record_modal_title_edit": "Edit Record",
-  "tables.close_btn": "Close"
+  "tables.close_btn": "Close",
+  "tables.rename_btn": "Rename Table",
+  "tables.rename_tab_hint": "{name} (double-click to rename)",
+  "tables.rename_form_label": "Rename Table",
+  "tables.rename_input_label": "Table name",
+  "tables.rename_placeholder": "Enter table name",
+  "tables.renamed_notice": "Table renamed.",
+  "tables.meta_heading": "Table Name & Description",
+  "tables.description_label": "Table description (optional)",
+  "tables.description_placeholder": "Describe this table",
+  "tables.meta_save_btn": "Save Table Info",
+  "tables.meta_saved_notice": "Table details saved.",
+  "table.name.invalid": "Table name cannot be empty and must not exceed 120 characters.",
+  "table.description.invalid": "Table description must not exceed 2000 characters.",
+  "table.field.name_invalid": "Field name cannot be empty and must not exceed 120 characters.",
+  "table.field.invalid_type": "Unsupported field type.",
+  "table.cursor.invalid": "Invalid pagination cursor. Please refresh and retry."
 }

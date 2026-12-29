@@ -934,13 +934,23 @@ impl TableService {
         if name_clean.is_empty() || name_clean.chars().count() > 120 {
             return Err(TableError::Validation("table.name.invalid".to_owned()));
         }
+        if let Some(ref desc) = desc_opt
+            && desc.chars().count() > 2000
+        {
+            return Err(TableError::Validation(
+                "table.description.invalid".to_owned(),
+            ));
+        }
         self.pool
             .write(move |conn| {
-                let project_id = match resolve_project_id(conn, &puid) {
+                let now = now_ms();
+                let skey = table_schema_resource_key(&tuid);
+                let tx = conn.transaction()?;
+                let project_id = match resolve_project_id(&tx, &puid) {
                     Ok(id) => id,
                     Err(e) => return Ok(Err(e)),
                 };
-                let (table_id, cur_schema_ver) = match resolve_table_row(conn, project_id, &tuid) {
+                let (table_id, cur_schema_ver) = match resolve_table_row(&tx, project_id, &tuid) {
                     Ok(r) => r,
                     Err(e) => return Ok(Err(e)),
                 };
@@ -952,9 +962,6 @@ impl TableService {
                         current: cur_schema_ver,
                     }));
                 }
-                let now = now_ms();
-                let skey = table_schema_resource_key(&tuid);
-                let tx = conn.transaction()?;
                 if let Err(e) = verify_resource_lease_in_tx(
                     &tx,
                     &skey,

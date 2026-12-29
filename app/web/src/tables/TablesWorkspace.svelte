@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount, tick, type Component } from "svelte";
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
@@ -1112,8 +1112,13 @@
     onOpenTask?.(taskUid);
   }
 
-  // Create table form
+  // Create / rename table state
   let newTableName = $state("");
+  let renamingTableUid = $state<string | null>(null);
+  let renameTableDraft = $state("");
+  let renameTableInputEl = $state<HTMLInputElement | null>(null);
+  let tableMetaNameDraft = $state("");
+  let tableMetaDescDraft = $state("");
 
   const CURRENCY_CODES = ["CNY", "USD", "EUR", "JPY"] as const;
   const ROUNDING_MODES = ["half_up", "half_even", "floor", "ceil"] as const;
@@ -1261,9 +1266,13 @@
       if (apiErr.code === "VALIDATION_ERROR" || apiErr.code === "CONFLICT") {
         const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
         if (translated !== apiErr.message_id && apiErr.message_id !== "system.error.internal") {
-          return detail && detail !== translated ? `${translated} (${detail})` : translated;
+          return detail && detail !== translated && detail !== apiErr.message_id
+            ? `${translated} (${detail})`
+            : translated;
         }
         if (detail) {
+          const translatedDetail = ft(detail);
+          if (translatedDetail !== detail) return translatedDetail;
           return ft("tables.validation.failed", { detail });
         }
       }
@@ -1615,10 +1624,15 @@
         (activeTable && tables.some((x) => x.table_uid === activeTable!.table_uid)
           ? activeTable.table_uid
           : tables[0]?.table_uid);
+      if (renamingTableUid && !tables.some((x) => x.table_uid === renamingTableUid)) {
+        cancelRenameTable();
+      }
       if (targetUid) {
         await openTable(targetUid, emitNavigate);
       } else {
         activeTable = null;
+        syncTableMetaDraft(null);
+        cancelRenameTable();
         gridLayout = null;
         records = [];
         currencyAggregates = {};
@@ -1716,6 +1730,9 @@
       }
     }
     if (switchedTable) {
+      if (renamingTableUid && renamingTableUid !== tableUid) {
+        cancelRenameTable();
+      }
       await flushGridLayoutSave(false);
       await releaseActiveLeasesQuiet(false);
       gridLayout = null;
@@ -1751,6 +1768,7 @@
       ]);
       gridLayout = layoutRes.layout ?? null;
       activeTable = detailRes.table;
+      syncTableMetaDraft(detailRes.table);
       savedViews = viewsList;
       if (!sameTableRefresh) {
         const defaultView = viewsList.find((v) => v.is_default) ?? null;
@@ -2238,6 +2256,124 @@
       await loadTables(res.table.table_uid, true);
     } catch (e) {
       errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function syncTableMetaDraft(table: TableDetail | null): void {
+    tableMetaNameDraft = table?.name ?? "";
+    tableMetaDescDraft = table?.description ?? "";
+  }
+
+  function startRenameTable(target: { table_uid: string; name: string }): void {
+    if (!canWrite || busy) return;
+    if (gridControls.fullscreen) {
+      gridRef?.triggerFullscreen();
+    }
+    fieldsDrawerOpen = false;
+    errorMsg = null;
+    infoMsg = null;
+    renamingTableUid = target.table_uid;
+    renameTableDraft = target.name;
+    void tick().then(() => {
+      if (renamingTableUid === target.table_uid && renameTableInputEl) {
+        renameTableInputEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+        renameTableInputEl.focus();
+        renameTableInputEl.select();
+      }
+    });
+  }
+
+  function cancelRenameTable(): void {
+    renamingTableUid = null;
+    renameTableDraft = "";
+  }
+
+  function handleRenameTableKeydown(ev: KeyboardEvent): void {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelRenameTable();
+    }
+  }
+
+  async function saveRenameTable(
+    targetUid: string,
+    nextNameRaw: string,
+    nextDescRaw?: string,
+  ): Promise<boolean> {
+    if (!canWrite || busy) return false;
+    const trimmed = nextNameRaw.trim();
+    const nameLen = [...trimmed].length;
+    if (nameLen === 0 || nameLen > 120) {
+      errorMsg = ft("table.name.invalid");
+      return false;
+    }
+    const descClean = nextDescRaw !== undefined ? nextDescRaw.trim() : undefined;
+    if (descClean !== undefined && [...descClean].length > 2000) {
+      errorMsg = ft("table.description.invalid");
+      return false;
+    }
+    const currentDetail = activeTable?.table_uid === targetUid ? activeTable : null;
+    const currentSummary = tables.find((x) => x.table_uid === targetUid) ?? null;
+    const curName = currentDetail?.name ?? currentSummary?.name ?? "";
+    const curDesc = currentDetail?.description ?? currentSummary?.description ?? "";
+    if (trimmed === curName && (descClean === undefined || descClean === curDesc)) {
+      cancelRenameTable();
+      return true;
+    }
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const expectedSchemaVer = currentDetail?.schema_version ?? currentSummary?.schema_version;
+      const leaseTok =
+        schemaLeaseToken && schemaLeaseTableUid === targetUid ? schemaLeaseToken : undefined;
+      const body: Record<string, unknown> = {
+        name: trimmed,
+        schema_lease_token: leaseTok,
+        expected_schema_version: expectedSchemaVer,
+      };
+      if (descClean !== undefined) {
+        body.description = descClean;
+      }
+      const res = await apiRequest<{ table: TableDetail }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(targetUid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body,
+        },
+      );
+      const updated = res.table;
+      tables = tables.map((tItem) =>
+        tItem.table_uid === updated.table_uid
+          ? {
+              ...tItem,
+              name: updated.name,
+              description: updated.description,
+              primary_field_uid: updated.primary_field_uid,
+              schema_version: updated.schema_version,
+              field_count: updated.fields.length,
+              record_count: updated.record_count,
+            }
+          : tItem,
+      );
+      if (activeTable?.table_uid === updated.table_uid) {
+        activeTable = updated;
+        syncTableMetaDraft(updated);
+      }
+      cancelRenameTable();
+      infoMsg =
+        descClean !== undefined ? ft("tables.meta_saved_notice") : ft("tables.renamed_notice");
+      return true;
+    } catch (e) {
+      errorMsg = formatErr(e);
+      if (activeTable?.table_uid === targetUid) {
+        void refreshLeases(targetUid);
+      }
+      return false;
     } finally {
       busy = false;
     }
@@ -3403,6 +3539,12 @@
   let fieldsDrawerOpen = $state(false);
   let toolsPopoverOpen = $state(false);
   let lockDrawerOpen = $state(false);
+
+  $effect(() => {
+    if (fieldsDrawerOpen && activeTable) {
+      syncTableMetaDraft(activeTable);
+    }
+  });
   let filterBarRef = $state<FilterSortGroupBar | null>(null);
   let gridRef = $state<VirtualTableGrid | null>(null);
   let gridControls = $state<GridControlsState>({
@@ -3532,15 +3674,25 @@
       },
     );
     if (canWrite) {
-      items.push({
-        id: "duplicate-structure",
-        label: ft("tables.duplicate_btn"),
-        icon: "copy",
-        disabled: busy,
-        dividerBefore: true,
-        testid: "duplicate-structure-btn",
-        onSelect: () => void handleDuplicateStructure(),
-      });
+      items.push(
+        {
+          id: "rename-table",
+          label: ft("tables.rename_btn"),
+          icon: "edit",
+          disabled: busy,
+          dividerBefore: true,
+          testid: "more-rename-table-btn",
+          onSelect: () => startRenameTable(tbl),
+        },
+        {
+          id: "duplicate-structure",
+          label: ft("tables.duplicate_btn"),
+          icon: "copy",
+          disabled: busy,
+          testid: "duplicate-structure-btn",
+          onSelect: () => void handleDuplicateStructure(),
+        },
+      );
     }
     items.push(
       {
@@ -3706,17 +3858,91 @@
       <div class="nk-tbl-tabs-rail" data-testid="table-list-tabs">
         {#if resourceTypeFilter !== "workbooks"}
           {#each tables as item (item.table_uid)}
-            <button
-              type="button"
-              class="nk-tbl-sheet-tab liquid-glass-chip"
-              class:is-active={activeTable?.table_uid === item.table_uid}
-              data-testid={`table-tab-${item.table_uid}`}
-              onclick={() => void openTable(item.table_uid, true)}
-            >
-              <Icon name="table" size={14} />
-              <span class="nk-tbl-sheet-tab-name">{item.name}</span>
-              <span class="nk-tbl-sheet-tab-count">{item.record_count}</span>
-            </button>
+            {@const isActiveTab = activeTable?.table_uid === item.table_uid}
+            {#if canWrite && renamingTableUid === item.table_uid}
+              <form
+                class="nk-tbl-rename-inline liquid-glass-chip"
+                aria-label={ft("tables.rename_form_label")}
+                data-testid="table-rename-form"
+                onsubmit={(ev) => {
+                  ev.preventDefault();
+                  void saveRenameTable(item.table_uid, renameTableDraft);
+                }}
+              >
+                <Icon name="table" size={14} />
+                <input
+                  bind:this={renameTableInputEl}
+                  class="nk-input nk-tbl-rename-input"
+                  type="text"
+                  maxlength="120"
+                  aria-label={ft("tables.rename_input_label")}
+                  placeholder={ft("tables.rename_placeholder")}
+                  data-testid="table-rename-input"
+                  bind:value={renameTableDraft}
+                  onkeydown={handleRenameTableKeydown}
+                />
+                <button
+                  type="submit"
+                  class="nk-button nk-button-primary nk-tbl-sm-btn"
+                  disabled={busy || !renameTableDraft.trim()}
+                  data-testid="table-rename-save-btn"
+                >
+                  {ft("tables.field_save_btn")}
+                </button>
+                <button
+                  type="button"
+                  class="nk-btn-ghost nk-tbl-sm-btn"
+                  disabled={busy}
+                  data-testid="table-rename-cancel-btn"
+                  onclick={cancelRenameTable}
+                >
+                  {ft("tables.field_cancel_btn")}
+                </button>
+              </form>
+            {:else}
+              <div
+                class="nk-tbl-sheet-tab-group"
+                class:liquid-glass-chip={canWrite && isActiveTab}
+                class:is-active={isActiveTab}
+                class:has-edit={canWrite && isActiveTab}
+              >
+                <button
+                  type="button"
+                  class="nk-tbl-sheet-tab"
+                  class:liquid-glass-chip={!(canWrite && isActiveTab)}
+                  class:is-active={isActiveTab}
+                  data-testid={`table-tab-${item.table_uid}`}
+                  title={canWrite ? ft("tables.rename_tab_hint", { name: item.name }) : item.name}
+                  onclick={() => {
+                    if (renamingTableUid !== item.table_uid) {
+                      void openTable(item.table_uid, true);
+                    }
+                  }}
+                  ondblclick={() => {
+                    if (canWrite && !busy) {
+                      startRenameTable(item);
+                    }
+                  }}
+                >
+                  <Icon name="table" size={14} />
+                  <span class="nk-tbl-sheet-tab-name">{item.name}</span>
+                  <span class="nk-tbl-sheet-tab-count">{item.record_count}</span>
+                </button>
+                {#if canWrite && isActiveTab}
+                  <button
+                    type="button"
+                    class="nk-tbl-tab-edit-btn"
+                    disabled={busy}
+                    aria-label={ft("tables.rename_btn")}
+                    title={ft("tables.rename_btn")}
+                    data-testid="active-table-rename-btn"
+                    onclick={() => startRenameTable(item)}
+                  >
+                    <Icon name="edit" size={13} />
+                  </button>
+                {/if}
+              </div>
+            {/if}
           {/each}
         {/if}
 
@@ -4816,6 +5042,56 @@
     >
       <div class="nk-tbl-drawer-stack">
         {#if canWrite}
+          <form
+            class="nk-tbl-drawer-card"
+            data-testid="table-meta-form"
+            onsubmit={(ev) => {
+              ev.preventDefault();
+              if (activeTable) {
+                void saveRenameTable(activeTable.table_uid, tableMetaNameDraft, tableMetaDescDraft);
+              }
+            }}
+          >
+            <div class="nk-tbl-drawer-sec-title">{ft("tables.meta_heading")}</div>
+            <div class="nk-tbl-form-grid">
+              <label class="nk-tbl-field">
+                <span>{ft("tables.rename_input_label")}</span>
+                <input
+                  class="nk-input"
+                  type="text"
+                  maxlength="120"
+                  placeholder={ft("tables.rename_placeholder")}
+                  data-testid="drawer-table-name-input"
+                  bind:value={tableMetaNameDraft}
+                />
+              </label>
+              <label class="nk-tbl-field">
+                <span>{ft("tables.description_label")}</span>
+                <input
+                  class="nk-input"
+                  type="text"
+                  maxlength="2000"
+                  placeholder={ft("tables.description_placeholder")}
+                  data-testid="drawer-table-desc-input"
+                  bind:value={tableMetaDescDraft}
+                />
+              </label>
+            </div>
+            <div class="nk-row" style="justify-content: flex-end; margin-top: 0.55rem;">
+              <button
+                type="submit"
+                class="nk-button nk-button-primary nk-tbl-sm-btn"
+                disabled={busy ||
+                  !tableMetaNameDraft.trim() ||
+                  (tableMetaNameDraft.trim() === activeTable.name &&
+                    tableMetaDescDraft.trim() === (activeTable.description ?? ""))}
+                data-testid="drawer-table-meta-save-btn"
+              >
+                {ft("tables.meta_save_btn")}
+              </button>
+            </div>
+          </form>
+
           <div class="nk-tbl-drawer-card">
             <form
               class="nk-tbl-add-field-grid"
@@ -5789,6 +6065,21 @@
     gap: 0.2rem;
   }
 
+  .nk-tbl-sheet-tab-group {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    border-radius: 7px;
+  }
+
+  .nk-tbl-sheet-tab-group.has-edit {
+    padding: 0;
+    gap: 0;
+    background: var(--nk-accent-soft);
+    border-radius: 7px;
+    border: 1px solid transparent;
+  }
+
   .nk-tbl-sheet-tab {
     font: inherit;
     display: inline-flex;
@@ -5816,6 +6107,62 @@
     background: var(--nk-accent-soft);
     color: var(--nk-accent);
     font-weight: 600;
+  }
+
+  .nk-tbl-sheet-tab-group.has-edit .nk-tbl-sheet-tab.is-active {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    padding-right: 0.35rem;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .nk-tbl-tab-edit-btn {
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3rem 0.45rem 0.3rem 0.25rem;
+    border: 1px solid transparent;
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
+    background: transparent;
+    color: var(--nk-accent);
+    cursor: pointer;
+    opacity: 0.82;
+    transition: opacity 120ms ease, background 120ms ease;
+  }
+
+  .nk-tbl-tab-edit-btn:hover:not(:disabled),
+  .nk-tbl-tab-edit-btn:focus-visible:not(:disabled) {
+    opacity: 1;
+    background: color-mix(in srgb, var(--nk-accent) 14%, transparent);
+  }
+
+  .nk-tbl-tab-edit-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .nk-tbl-rename-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.35rem 0.16rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--nk-accent) 45%, var(--nk-border));
+    border-radius: 8px;
+    background: var(--nk-surface);
+    color: var(--nk-accent);
+    flex-shrink: 0;
+  }
+
+  .nk-tbl-rename-input {
+    width: 10.5rem;
+    min-width: 7rem;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.84rem;
+    line-height: 1.3;
   }
 
   .nk-tbl-sheet-tab-name {

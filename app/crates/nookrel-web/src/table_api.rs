@@ -428,13 +428,25 @@ fn map_table_err(err: TableError, rid: &str) -> Response {
             msg,
             rid.to_owned(),
         ),
-        TableError::Validation(msg) => api_err(
-            StatusCode::BAD_REQUEST,
-            "VALIDATION_ERROR",
-            "system.error.internal",
-            msg,
-            rid.to_owned(),
-        ),
+        TableError::Validation(msg) => {
+            let base = msg.split(':').next().unwrap_or(msg.as_str());
+            let msg_id = match base {
+                "table.name.invalid" => "table.name.invalid",
+                "table.description.invalid" => "table.description.invalid",
+                "table.field.name_invalid" => "table.field.name_invalid",
+                "table.field.invalid_type" => "table.field.invalid_type",
+                "table.cursor.invalid" => "table.cursor.invalid",
+                "table.batch.empty" => "table.batch.empty",
+                _ => "system.error.internal",
+            };
+            api_err(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                msg_id,
+                msg,
+                rid.to_owned(),
+            )
+        }
         TableError::Forbidden(msg) => api_err(
             StatusCode::FORBIDDEN,
             "FORBIDDEN",

@@ -392,3 +392,321 @@ async fn t059_structured_table_schema_sparse_index_projection_cursor_and_duplica
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn t059_rename_table_updates_metadata_enforces_validation_cas_leases_and_permissions() {
+    let (app, _services, _tmp) = make_app().await;
+
+    // 1. Setup root_admin & login
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/setup",
+        None,
+        None,
+        Some(json!({
+            "init_token": "init-tok-t059",
+            "team_name": "Nookrel Rename Team",
+            "admin_username": "owner_rename",
+            "admin_password": "Password123!@#"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, own_c_opt, own_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "owner_rename", "password": "Password123!@#" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let own_c = own_c_opt.unwrap();
+    let own_csrf = own_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // 2. Create project, editor, and viewer
+    let (st, _, proj) = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "表重命名测试项目" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let puid = proj["project"]["project_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, ed_u) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "username": "editor_rename",
+            "password": "Password123!@#",
+            "display_name": "Editor Rename"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let editor_uid = ed_u["user_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, vw_u) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "username": "viewer_rename",
+            "password": "Password123!@#",
+            "display_name": "Viewer Rename"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let viewer_uid = vw_u["user_uid"].as_str().unwrap().to_owned();
+
+    for (uid, role) in [(&editor_uid, "editor"), (&viewer_uid, "viewer")] {
+        let (st, _, _) = send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{puid}/members"),
+            Some(&own_c),
+            Some(&own_csrf),
+            Some(json!({ "subject_uid": uid, "role": role })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    let (_, ed_c_opt, ed_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "editor_rename", "password": "Password123!@#" })),
+    )
+    .await;
+    let ed_c = ed_c_opt.unwrap();
+    let ed_csrf = ed_l["csrf_token"].as_str().unwrap().to_owned();
+
+    let (_, vw_c_opt, vw_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "viewer_rename", "password": "Password123!@#" })),
+    )
+    .await;
+    let vw_c = vw_c_opt.unwrap();
+    let vw_csrf = vw_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // 3. Create table and 1 record
+    let (st, _, tbl) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "name": "内容排期",
+            "description": "初始说明",
+            "fields": [{ "name": "名称", "field_type": "text", "is_primary": true }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let tuid = tbl["table"]["table_uid"].as_str().unwrap().to_owned();
+    let f_name = tbl["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, rec) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": { f_name.clone(): "发布公告" } })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ruid = rec["record"]["record_uid"].as_str().unwrap().to_owned();
+
+    // 4. Rename table (name only) -> schema_version becomes 2, description & records preserved
+    let (st, _, renamed1) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "name": "  Q3 内容排期表  ",
+            "expected_schema_version": 1
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(renamed1["table"]["table_uid"], tuid);
+    assert_eq!(renamed1["table"]["name"], "Q3 内容排期表");
+    assert_eq!(renamed1["table"]["description"], "初始说明");
+    assert_eq!(renamed1["table"]["schema_version"], 2);
+    assert_eq!(renamed1["table"]["record_count"], 1);
+
+    // 5. Rename table + update description -> schema_version becomes 3
+    let (st, _, renamed2) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "name": "市场内容总表",
+            "description": "统一管理市场排期与素材",
+            "expected_schema_version": 2
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(renamed2["table"]["name"], "市场内容总表");
+    assert_eq!(renamed2["table"]["description"], "统一管理市场排期与素材");
+    assert_eq!(renamed2["table"]["schema_version"], 3);
+
+    // GET /tables and GET /tables/{tuid} and GET /records reflect updated metadata & intact records
+    let (st, _, list_body) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list_body["tables"][0]["name"], "市场内容总表");
+    assert_eq!(
+        list_body["tables"][0]["description"],
+        "统一管理市场排期与素材"
+    );
+    assert_eq!(list_body["tables"][0]["schema_version"], 3);
+
+    let (st, _, recs_body) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(recs_body["records"][0]["record_uid"], ruid);
+    assert_eq!(recs_body["records"][0]["values"][&f_name], "发布公告");
+
+    // 6. Validation errors return structured message_id
+    let (st, _, empty_err) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "   " })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(empty_err["code"], "VALIDATION_ERROR");
+    assert_eq!(empty_err["message_id"], "table.name.invalid");
+
+    let long_name = "表".repeat(121);
+    let (st, _, long_err) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": long_name })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(long_err["code"], "VALIDATION_ERROR");
+    assert_eq!(long_err["message_id"], "table.name.invalid");
+
+    // 7. Stale expected_schema_version -> 409 SCHEMA_VERSION_CONFLICT
+    let (st, _, conflict_err) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "过时版本", "expected_schema_version": 1 })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(conflict_err["code"], "SCHEMA_VERSION_CONFLICT");
+
+    // 8. Schema lease exclusivity: editor holds lease -> owner blocked 423; editor with token succeeds
+    let (st, _, lease_body) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/schema-lease"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let lease_tok = lease_body["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, locked_err) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "被锁定拦截" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::LOCKED);
+    assert_eq!(locked_err["code"], "ALREADY_LOCKED");
+
+    let (st, _, leased_ok) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({
+            "name": "租约持有者重命名",
+            "schema_lease_token": lease_tok,
+            "expected_schema_version": 3
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(leased_ok["table"]["name"], "租约持有者重命名");
+    assert_eq!(leased_ok["table"]["schema_version"], 4);
+
+    // 9. Viewer cannot rename table -> 403 FORBIDDEN
+    let (st, _, _) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&vw_c),
+        Some(&vw_csrf),
+        Some(json!({ "name": "只读越权改名" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
