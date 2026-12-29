@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, type Component } from "svelte";
-  import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
+  import { apiRequest, getCsrfToken } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
   import ActionMenu, { type ActionMenuItem } from "../ui/ActionMenu.svelte";
@@ -11,6 +11,7 @@
   import ViewStateBanner from "../ui/ViewStateBanner.svelte";
   import FilterSortGroupBar from "./FilterSortGroupBar.svelte";
   import SavedViewsBar from "./SavedViewsBar.svelte";
+  import { formatTableApiError } from "./tableErrorFormat";
   import { TableLeaseController } from "./tableLease.svelte";
   import {
     formatComputedTimestamp,
@@ -1152,6 +1153,17 @@
   let renamingFieldUid = $state<string | null>(null);
   let renameFieldDraft = $state("");
 
+  // Classic view inline column header rename state
+  let classicRenamingFieldUid = $state<string | null>(null);
+  let classicRenameFieldDraft = $state("");
+  let classicRenameComposing = $state(false);
+  let classicRenameInputEl = $state<HTMLInputElement | null>(null);
+
+  // Workbook tab inline rename state
+  let renamingWorkbookUid = $state<string | null>(null);
+  let renameWorkbookDraft = $state("");
+  let renameWorkbookInputEl = $state<HTMLInputElement | null>(null);
+
   // T075 Cross-table relation creator state
   const RELATION_CARDINALITIES: RelationCardinality[] = [
     "one_to_one",
@@ -1260,25 +1272,7 @@
   });
 
   function formatErr(err: unknown): string {
-    if (err && typeof err === "object" && "message_id" in err) {
-      const apiErr = err as ApiError;
-      const translated = ft(apiErr.message_id);
-      if (apiErr.code === "VALIDATION_ERROR" || apiErr.code === "CONFLICT") {
-        const detail = typeof apiErr.message === "string" ? apiErr.message.trim() : "";
-        if (translated !== apiErr.message_id && apiErr.message_id !== "system.error.internal") {
-          return detail && detail !== translated && detail !== apiErr.message_id
-            ? `${translated} (${detail})`
-            : translated;
-        }
-        if (detail) {
-          const translatedDetail = ft(detail);
-          if (translatedDetail !== detail) return translatedDetail;
-          return ft("tables.validation.failed", { detail });
-        }
-      }
-      return translated;
-    }
-    return ft("system.error.internal");
+    return formatTableApiError(err, ft, activeTable?.fields ?? []);
   }
 
   async function refreshLeases(tableUid: string): Promise<void> {
@@ -1604,10 +1598,65 @@
       await loadWorkbooks();
       await openWorkbook(res.workbook.workbook_uid, true);
     } catch (err) {
-      const ae = err as ApiError;
-      errorMsg = ae?.message ?? String(err);
+      errorMsg = formatErr(err);
     } finally {
       busy = false;
+    }
+  }
+
+  function startRenameWorkbook(wb: WorkbookListItem): void {
+    if (!canWrite || busy) return;
+    renamingWorkbookUid = wb.workbook_uid;
+    renameWorkbookDraft = wb.name;
+    void tick().then(() => {
+      renameWorkbookInputEl?.focus();
+      renameWorkbookInputEl?.select();
+    });
+  }
+
+  function cancelRenameWorkbook(): void {
+    renamingWorkbookUid = null;
+    renameWorkbookDraft = "";
+  }
+
+  async function saveRenameWorkbook(wbUid: string, nextName: string): Promise<void> {
+    if (!canWrite) return;
+    const trimmed = nextName.trim();
+    if (!trimmed) {
+      errorMsg = ft("table.name.invalid");
+      return;
+    }
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      const res = await apiRequest<{ workbook: { workbook_uid: string; name: string } }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(wbUid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: { name: trimmed },
+        },
+      );
+      const updatedName = res.workbook?.name ?? trimmed;
+      workbooksList = workbooksList.map((w) =>
+        w.workbook_uid === wbUid ? { ...w, name: updatedName } : w,
+      );
+      renamingWorkbookUid = null;
+      renameWorkbookDraft = "";
+      infoMsg = t("workbooks.renamed_notice");
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function handleRenameWorkbookKeydown(ev: KeyboardEvent): void {
+    if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancelRenameWorkbook();
     }
   }
 
@@ -2027,6 +2076,18 @@
     errorMsg = null;
     infoMsg = null;
     try {
+      const enrichedOps = ops.map((op) => {
+        if (
+          (op.op === "update" || op.op === "delete") &&
+          !op.lease_token &&
+          editingRecordUid &&
+          editingRecordLeaseToken &&
+          op.record_uid === editingRecordUid
+        ) {
+          return { ...op, lease_token: editingRecordLeaseToken };
+        }
+        return op;
+      });
       const res = await apiRequest<BatchRecordsResponse>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/batch`,
         {
@@ -2034,7 +2095,7 @@
           csrf: true,
           body: {
             expected_schema_version: activeTable.schema_version,
-            items: ops,
+            items: enrichedOps,
           },
         },
       );
@@ -2466,6 +2527,47 @@
       errorMsg = formatErr(e);
     } finally {
       busy = false;
+    }
+  }
+
+  function startClassicFieldRename(field: FieldDef): void {
+    if (!canWrite || busy) return;
+    classicRenamingFieldUid = field.field_uid;
+    classicRenameFieldDraft = field.name;
+    classicRenameComposing = false;
+    void tick().then(() => {
+      classicRenameInputEl?.focus();
+      classicRenameInputEl?.select();
+    });
+  }
+
+  function cancelClassicFieldRename(): void {
+    classicRenamingFieldUid = null;
+    classicRenameFieldDraft = "";
+    classicRenameComposing = false;
+  }
+
+  async function saveClassicFieldRename(field: FieldDef): Promise<void> {
+    if (classicRenamingFieldUid !== field.field_uid) return;
+    const trimmed = classicRenameFieldDraft.trim();
+    if (!trimmed || trimmed === field.name) {
+      cancelClassicFieldRename();
+      return;
+    }
+    classicRenamingFieldUid = null;
+    await handleGridRenameField(field.field_uid, trimmed);
+  }
+
+  function handleClassicFieldRenameKeyDown(ev: KeyboardEvent, field: FieldDef): void {
+    if (ev.isComposing || classicRenameComposing || ev.key === "Process" || ev.keyCode === 229) {
+      return;
+    }
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      void saveClassicFieldRename(field);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancelClassicFieldRename();
     }
   }
 
@@ -3260,7 +3362,42 @@
     recordMultiDraft = { ...recordMultiDraft, [fieldUid]: next };
   }
 
-  async function startNewRecord(): Promise<void> {
+  function canonicalExistingFieldValue(cellVal: unknown, field: FieldDef): unknown {
+    if (cellVal === null || cellVal === undefined) return null;
+    if (isReferenceField(field.field_type)) {
+      if (isResolvedReferenceValue(cellVal)) {
+        return cellVal.stale ? null : cellVal.ref_uid;
+      }
+      if (typeof cellVal === "string") return cellVal.trim() === "" ? null : cellVal.trim();
+      return cellVal;
+    }
+    if (field.field_type === "currency") {
+      if (isCurrencyValue(cellVal)) {
+        return { amount: String(cellVal.amount).trim(), currency: cellVal.currency.trim() };
+      }
+      return cellVal;
+    }
+    if (field.field_type === "checkbox") {
+      return cellVal === true;
+    }
+    if (field.field_type === "multi_select") {
+      const arr = Array.isArray(cellVal)
+        ? cellVal.filter((x): x is string => typeof x === "string")
+        : [];
+      return arr.length === 0 ? null : arr;
+    }
+    if (field.field_type === "duration") {
+      return formatDurationHms(cellVal);
+    }
+    if (field.field_type === "text") {
+      const s = editCellValue(cellVal);
+      return s === "" ? null : s;
+    }
+    const s = editCellValue(cellVal).trim();
+    return s === "" ? null : s;
+  }
+
+  async function startNewRecord(prefill?: Record<string, unknown>): Promise<void> {
     if (!activeTable) return;
     if (editingRecordUid && editingRecordLeaseToken) {
       await releaseActiveRecordLease();
@@ -3271,13 +3408,40 @@
     const boolDraft: Record<string, boolean> = {};
     const multiDraft: Record<string, string[]> = {};
     for (const f of activeTable.fields) {
-      draft[f.field_uid] = "";
+      const initialVal =
+        prefill && Object.prototype.hasOwnProperty.call(prefill, f.field_uid)
+          ? prefill[f.field_uid]
+          : f.default_value;
       if (f.field_type === "currency") {
-        ccyDraft[f.field_uid] = getDefaultCurrency(f);
+        if (isCurrencyValue(initialVal)) {
+          draft[f.field_uid] = String(initialVal.amount);
+          ccyDraft[f.field_uid] = initialVal.currency;
+        } else {
+          draft[f.field_uid] =
+            initialVal !== null && initialVal !== undefined ? String(initialVal) : "";
+          ccyDraft[f.field_uid] = getDefaultCurrency(f);
+        }
       } else if (f.field_type === "checkbox") {
-        boolDraft[f.field_uid] = false;
+        boolDraft[f.field_uid] = initialVal === true;
+        draft[f.field_uid] = "";
       } else if (f.field_type === "multi_select") {
-        multiDraft[f.field_uid] = [];
+        multiDraft[f.field_uid] = Array.isArray(initialVal)
+          ? initialVal.filter((x): x is string => typeof x === "string")
+          : [];
+        draft[f.field_uid] = "";
+      } else if (isReferenceField(f.field_type)) {
+        if (isResolvedReferenceValue(initialVal)) {
+          draft[f.field_uid] = initialVal.stale ? "" : initialVal.ref_uid;
+        } else if (typeof initialVal === "string") {
+          draft[f.field_uid] = initialVal;
+        } else {
+          draft[f.field_uid] = "";
+        }
+      } else if (f.field_type === "duration") {
+        draft[f.field_uid] =
+          initialVal === null || initialVal === undefined ? "" : formatDurationHms(initialVal);
+      } else {
+        draft[f.field_uid] = editCellValue(initialVal);
       }
     }
     recordDraft = draft;
@@ -3376,6 +3540,9 @@
     busy = true;
     errorMsg = null;
     try {
+      const current = editingRecordUid
+        ? records.find((r) => r.record_uid === editingRecordUid)
+        : undefined;
       const payload: Record<string, unknown> = {};
       for (const f of activeTable.fields) {
         if (
@@ -3389,48 +3556,95 @@
           continue;
         }
         const raw = recordDraft[f.field_uid] ?? "";
+        let nextVal: unknown;
+        let includeOnCreate = true;
         if (f.field_type === "currency") {
           const trimmedAmt = raw.trim();
           if (trimmedAmt === "") {
-            if (!creatingRecord) payload[f.field_uid] = null;
+            nextVal = null;
+            includeOnCreate = false;
           } else {
             const ccy = (recordCurrencyDraft[f.field_uid] ?? getDefaultCurrency(f)).trim() || "CNY";
-            payload[f.field_uid] = { amount: trimmedAmt, currency: ccy };
+            nextVal = { amount: trimmedAmt, currency: ccy };
           }
         } else if (f.field_type === "checkbox") {
           const val = Boolean(recordBoolDraft[f.field_uid]);
-          if (!creatingRecord || val || !isSensitiveField(f)) {
-            payload[f.field_uid] = val;
-          }
+          nextVal = val;
+          includeOnCreate = val || !isSensitiveField(f);
         } else if (f.field_type === "multi_select") {
           const selected = recordMultiDraft[f.field_uid] ?? [];
           if (selected.length === 0) {
-            if (!creatingRecord) payload[f.field_uid] = null;
+            nextVal = null;
+            includeOnCreate = false;
           } else {
-            payload[f.field_uid] = selected;
+            nextVal = selected;
           }
         } else if (f.field_type === "date") {
           const trimmed = raw.trim();
           if (trimmed === "") {
-            if (!creatingRecord) payload[f.field_uid] = null;
+            nextVal = null;
+            includeOnCreate = false;
           } else {
-            payload[f.field_uid] = trimmed;
+            nextVal = trimmed;
           }
         } else if (f.field_type === "text") {
           if (raw === "") {
-            if (!creatingRecord) payload[f.field_uid] = null;
+            nextVal = null;
+            includeOnCreate = false;
           } else {
-            payload[f.field_uid] = raw;
+            nextVal = raw;
           }
         } else {
           const trimmed = raw.trim();
           if (trimmed === "") {
-            if (!creatingRecord) payload[f.field_uid] = null;
+            nextVal = null;
+            includeOnCreate = false;
           } else {
-            payload[f.field_uid] = trimmed;
+            nextVal = trimmed;
+          }
+        }
+
+        if (creatingRecord) {
+          if (includeOnCreate) {
+            payload[f.field_uid] = nextVal;
+          }
+        } else if (editingRecordUid) {
+          const prevCanon = canonicalExistingFieldValue(current?.values[f.field_uid], f);
+          if (JSON.stringify(prevCanon) !== JSON.stringify(nextVal)) {
+            payload[f.field_uid] = nextVal;
           }
         }
       }
+
+      if (creatingRecord) {
+        for (const f of activeTable.fields) {
+          if (
+            !f.is_required ||
+            isSystemReadonlyField(f.field_type) ||
+            f.field_type === "relation" ||
+            isDerivedField(f.field_type)
+          ) {
+            continue;
+          }
+          const hasDefault =
+            f.default_value !== null &&
+            f.default_value !== undefined &&
+            !(typeof f.default_value === "string" && f.default_value.trim() === "") &&
+            !(Array.isArray(f.default_value) && f.default_value.length === 0);
+          if (hasDefault) continue;
+          const v = payload[f.field_uid];
+          const present =
+            v !== null &&
+            v !== undefined &&
+            !(typeof v === "string" && v.trim() === "") &&
+            !(Array.isArray(v) && v.length === 0);
+          if (!present) {
+            errorMsg = ft("tables.field.required_named", { field: f.name });
+            return;
+          }
+        }
+      }
+
       const wasCreating = creatingRecord;
       if (creatingRecord) {
         await apiRequest(
@@ -3445,20 +3659,21 @@
           },
         );
       } else if (editingRecordUid) {
-        const current = records.find((r) => r.record_uid === editingRecordUid);
-        await apiRequest(
-          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(editingRecordUid)}`,
-          {
-            method: "PATCH",
-            csrf: true,
-            body: {
-              values: payload,
-              expected_version: current?.version,
-              expected_schema_version: activeTable.schema_version,
-              lease_token: editingRecordLeaseToken ?? undefined,
+        if (Object.keys(payload).length > 0) {
+          await apiRequest(
+            `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/records/${encodeURIComponent(editingRecordUid)}`,
+            {
+              method: "PATCH",
+              csrf: true,
+              body: {
+                values: payload,
+                expected_version: current?.version,
+                expected_schema_version: activeTable.schema_version,
+                lease_token: editingRecordLeaseToken ?? undefined,
+              },
             },
-          },
-        );
+          );
+        }
         await releaseActiveRecordLease();
       }
       creatingRecord = false;
@@ -3812,6 +4027,11 @@
         void loadWorkbooks();
         void openWorkbook(nextWbUid, true);
       }}
+      onRenamed={(wbUid: string, nextName: string) => {
+        workbooksList = workbooksList.map((w) =>
+          w.workbook_uid === wbUid ? { ...w, name: nextName } : w,
+        );
+      }}
     />
   {:else}
     <section class="nk-sheet liquid-glass nk-tbl-loading-sheet" use:liquidGlass data-testid="workbook-lazy-loading">
@@ -3949,16 +4169,64 @@
         {#if resourceTypeFilter !== "tables" && workbooksList.length > 0}
           <div class="nk-tbl-wb-inline" data-testid="workbook-list-tabs">
             {#each workbooksList as wb (wb.workbook_uid)}
-              <button
-                type="button"
-                class="nk-tbl-sheet-tab nk-tbl-sheet-tab--wb liquid-glass-chip"
-                data-testid={`workbook-tab-${wb.workbook_uid}`}
-                onclick={() => void openWorkbook(wb.workbook_uid, true)}
-              >
-                <Icon name="grid" size={14} />
-                <span class="nk-tbl-sheet-tab-name">{wb.name}</span>
-                <span class="nk-badge nk-badge--muted">{ft("tables.workbook.badge")}</span>
-              </button>
+              {#if canWrite && renamingWorkbookUid === wb.workbook_uid}
+                <form
+                  class="nk-tbl-rename-inline liquid-glass-chip"
+                  aria-label={t("workbooks.rename_btn")}
+                  data-testid={`workbook-rename-form-${wb.workbook_uid}`}
+                  onsubmit={(ev) => {
+                    ev.preventDefault();
+                    void saveRenameWorkbook(wb.workbook_uid, renameWorkbookDraft);
+                  }}
+                >
+                  <Icon name="grid" size={14} />
+                  <input
+                    bind:this={renameWorkbookInputEl}
+                    class="nk-input nk-tbl-rename-input"
+                    type="text"
+                    maxlength="120"
+                    aria-label={t("workbooks.rename_placeholder")}
+                    placeholder={t("workbooks.rename_placeholder")}
+                    data-testid={`workbook-rename-input-${wb.workbook_uid}`}
+                    bind:value={renameWorkbookDraft}
+                    onkeydown={handleRenameWorkbookKeydown}
+                  />
+                  <button
+                    type="submit"
+                    class="nk-button nk-button-primary nk-tbl-sm-btn"
+                    disabled={busy || !renameWorkbookDraft.trim()}
+                    data-testid={`workbook-rename-save-${wb.workbook_uid}`}
+                  >
+                    {ft("tables.field_save_btn")}
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-btn-ghost nk-tbl-sm-btn"
+                    disabled={busy}
+                    onclick={cancelRenameWorkbook}
+                  >
+                    {ft("tables.field_cancel_btn")}
+                  </button>
+                </form>
+              {:else}
+                <button
+                  type="button"
+                  class="nk-tbl-sheet-tab nk-tbl-sheet-tab--wb liquid-glass-chip"
+                  data-testid={`workbook-tab-${wb.workbook_uid}`}
+                  title={canWrite ? ft("tables.rename_tab_hint", { name: wb.name }) : wb.name}
+                  onclick={() => void openWorkbook(wb.workbook_uid, true)}
+                  ondblclick={(ev) => {
+                    if (canWrite && !busy) {
+                      ev.stopPropagation();
+                      startRenameWorkbook(wb);
+                    }
+                  }}
+                >
+                  <Icon name="grid" size={14} />
+                  <span class="nk-tbl-sheet-tab-name">{wb.name}</span>
+                  <span class="nk-badge nk-badge--muted">{ft("tables.workbook.badge")}</span>
+                </button>
+              {/if}
             {/each}
           </div>
         {/if}
@@ -4805,10 +5073,12 @@
           {hasMore}
           hideToolbar={true}
           {recordLeasesByUid}
+          {refCandidatesByKind}
           initialLayout={gridLayout}
           onLayoutChange={handleGridLayoutChange}
           onBatchRecords={handleGridBatch}
           onCreateRecord={handleGridCreateRecord}
+          onOpenNewRecordForm={(prefill) => void startNewRecord(prefill)}
           onLoadMore={handleGridLoadMore}
           onAddField={handleGridAddField}
           onRenameField={handleGridRenameField}
@@ -4837,8 +5107,48 @@
             <thead>
               <tr>
                 {#each activeTable.fields as field (field.field_uid)}
-                  <th data-testid={`col-header-${field.field_uid}`}>
-                    <span>{field.name}</span>
+                  <th
+                    data-testid={`col-header-${field.field_uid}`}
+                    ondblclick={() => {
+                      if (canWrite && !busy) startClassicFieldRename(field);
+                    }}
+                  >
+                    {#if classicRenamingFieldUid === field.field_uid}
+                      <input
+                        bind:this={classicRenameInputEl}
+                        class="nk-input nk-tbl-classic-col-rename-input"
+                        type="text"
+                        maxlength="120"
+                        aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
+                        data-testid={`classic-col-rename-input-${field.field_uid}`}
+                        bind:value={classicRenameFieldDraft}
+                        oncompositionstart={() => (classicRenameComposing = true)}
+                        oncompositionend={() => (classicRenameComposing = false)}
+                        onkeydown={(ev) => handleClassicFieldRenameKeyDown(ev, field)}
+                        onblur={() => {
+                          if (!classicRenameComposing) void saveClassicFieldRename(field);
+                        }}
+                      />
+                    {:else}
+                      <span class="nk-tbl-classic-col-head">
+                        <span class={field.is_required ? "nk-tbl-classic-col-label is-required" : "nk-tbl-classic-col-label"}>{field.name}</span>
+                        {#if canWrite}
+                          <button
+                            type="button"
+                            class="nk-tbl-classic-col-rename-btn"
+                            aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
+                            title={ft("tables.field.rename_col_aria", { name: field.name })}
+                            data-testid={`classic-col-rename-btn-${field.field_uid}`}
+                            onclick={(ev) => {
+                              ev.stopPropagation();
+                              startClassicFieldRename(field);
+                            }}
+                          >
+                            <Icon name="edit" size={12} />
+                          </button>
+                        {/if}
+                      </span>
+                    {/if}
                     {#if field.is_primary}
                       <span class="nk-badge nk-badge--muted" data-testid={`primary-field-badge-${field.field_uid}`}>
                         {ft("tables.field.primary_badge")}
@@ -4870,6 +5180,9 @@
                     <td
                       data-testid={`cell-${rec.record_uid}-${field.field_uid}`}
                       data-computed-status={computedStatus ?? undefined}
+                      ondblclick={() => {
+                        if (canWrite && !busy) void startEditRecord(rec);
+                      }}
                     >
                       {#if cellRedacted}
                         <span
@@ -5394,6 +5707,16 @@
                       aria-label={ft("tables.field_rename_btn")}
                       data-testid={`rename-field-input-${field.field_uid}`}
                       bind:value={renameFieldDraft}
+                      onkeydown={(ev) => {
+                        if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+                        if (ev.key === "Enter") {
+                          ev.preventDefault();
+                          void saveRenameField(field.field_uid);
+                        } else if (ev.key === "Escape") {
+                          ev.preventDefault();
+                          renamingFieldUid = null;
+                        }
+                      }}
                     />
                     <button
                       type="button"
@@ -5816,8 +6139,8 @@
             </label>
           {:else if isReferenceField(field.field_type)}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <select class="nk-input" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <select class="nk-input" aria-required={field.is_required ? "true" : undefined} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
                 <option value="">{ft("tables.ref.none")}</option>
                 {#each refCandidatesByKind[field.field_type] ?? [] as cand (cand.uid)}
                   <option value={cand.uid}>{cand.label}</option>
@@ -5826,9 +6149,9 @@
             </label>
           {:else if field.field_type === "currency"}
             <div class="nk-tbl-field">
-              <span>{field.name}</span>
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
               <div class="nk-row" style="gap: 0.35rem;">
-                <input class="nk-input" style="flex: 1; min-width: 0;" type="text" aria-label={`${field.name} ${ft("tables.currency.amount_label")}`} data-testid={`record-input-${field.field_uid}-amount`} bind:value={recordDraft[field.field_uid]} />
+                <input class="nk-input" style="flex: 1; min-width: 0;" type="text" aria-required={field.is_required ? "true" : undefined} aria-label={`${field.name} ${ft("tables.currency.amount_label")}`} data-testid={`record-input-${field.field_uid}-amount`} bind:value={recordDraft[field.field_uid]} />
                 <select class="nk-input" style="max-width: 5.5rem;" aria-label={`${field.name} ${ft("tables.currency.code_label")}`} data-testid={`record-input-${field.field_uid}-currency`} bind:value={recordCurrencyDraft[field.field_uid]}>
                   {#each CURRENCY_CODES as code (code)}
                     <option value={code}>{code}</option>
@@ -5838,28 +6161,28 @@
             </div>
           {:else if field.field_type === "date"}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <input class="nk-input" type="date" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <input class="nk-input" type="date" aria-required={field.is_required ? "true" : undefined} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
             </label>
           {:else if field.field_type === "datetime"}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <input class="nk-input" type="text" placeholder={ft("tables.datetime.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <input class="nk-input" type="text" aria-required={field.is_required ? "true" : undefined} placeholder={ft("tables.datetime.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
             </label>
           {:else if field.field_type === "duration"}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <input class="nk-input" type="text" placeholder={ft("tables.duration.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <input class="nk-input" type="text" aria-required={field.is_required ? "true" : undefined} placeholder={ft("tables.duration.placeholder")} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
             </label>
           {:else if field.field_type === "checkbox"}
             <label class="nk-row" style="gap: 0.45rem; padding: 0.3rem 0;">
               <input type="checkbox" data-testid={`record-input-${field.field_uid}`} bind:checked={recordBoolDraft[field.field_uid]} />
-              <span>{field.name}</span>
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
             </label>
           {:else if field.field_type === "status" || field.field_type === "single_select"}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <select class="nk-input" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <select class="nk-input" aria-required={field.is_required ? "true" : undefined} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]}>
                 <option value="">{ft("tables.select.none")}</option>
                 {#each getFieldOptions(field) as opt (opt.id)}
                   <option value={opt.id}>{opt.label}</option>
@@ -5868,7 +6191,7 @@
             </label>
           {:else if field.field_type === "multi_select"}
             <fieldset class="nk-tbl-fieldset">
-              <legend>{field.name}</legend>
+              <legend>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</legend>
               <div class="nk-row" style="flex-wrap: wrap; gap: 0.55rem;">
                 {#each getFieldOptions(field) as opt (opt.id)}
                   <label class="nk-row" style="gap: 0.25rem;">
@@ -5885,8 +6208,8 @@
             </fieldset>
           {:else}
             <label class="nk-tbl-field">
-              <span>{field.name}</span>
-              <input class="nk-input" type="text" data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
+              <span>{field.name}{#if field.is_required}<span class="nk-tbl-req-mark" aria-hidden="true">*</span>{/if}</span>
+              <input class="nk-input" type="text" aria-required={field.is_required ? "true" : undefined} data-testid={`record-input-${field.field_uid}`} bind:value={recordDraft[field.field_uid]} />
             </label>
           {/if}
         {/each}
@@ -5983,6 +6306,7 @@
       recordUid={detailRecordUid}
       tableSchemaVersion={activeTable?.schema_version ?? 1}
       {canWrite}
+      leaseToken={detailRecordUid && editingRecordUid === detailRecordUid ? editingRecordLeaseToken : null}
       returnLabel={returnPath
         ? returnKind === "task"
           ? ft("tables.detail.back_to_task")
@@ -6651,5 +6975,57 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+
+  .nk-tbl-req-mark {
+    color: var(--nk-danger, #c83232);
+    margin-left: 0.15rem;
+    font-weight: 700;
+  }
+
+  .nk-tbl-classic-col-label.is-required::after {
+    content: " *";
+    color: var(--nk-danger, #c83232);
+    font-weight: 700;
+  }
+
+  .nk-tbl-classic-col-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-classic-col-rename-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--nk-text-muted);
+    cursor: pointer;
+    opacity: 0.35;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+  }
+
+  th:hover .nk-tbl-classic-col-rename-btn,
+  .nk-tbl-classic-col-rename-btn:focus-visible {
+    opacity: 1;
+  }
+
+  .nk-tbl-classic-col-rename-btn:hover {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+  }
+
+  .nk-tbl-classic-col-rename-input {
+    min-width: 6.5rem;
+    max-width: 12rem;
+    height: 28px;
+    padding: 0.15rem 0.4rem;
+    font-size: 0.84rem;
   }
 </style>

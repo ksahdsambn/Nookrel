@@ -171,5 +171,10 @@
   "workbooks.refs_drawer_title": "Named Ranges & Comments",
   "workbooks.sheet_actions_label": "Sheet Actions",
   "workbooks.find_btn": "Find & Replace",
-  "workbooks.status_ready": "Ready"
+  "workbooks.status_ready": "Ready",
+  "workbooks.rename_btn": "Rename Workbook",
+  "workbooks.rename_placeholder": "Enter workbook name",
+  "workbooks.renamed_notice": "Workbook renamed.",
+  "workbooks.grid.add_rows_btn": "+ Add 10 Rows",
+  "workbooks.grid.add_cols_btn": "+ Add 4 Cols"
 }

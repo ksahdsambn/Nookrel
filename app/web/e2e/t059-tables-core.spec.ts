@@ -370,4 +370,160 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await runAxe(viewerPage);
     await viewerCtx.close();
   });
+
+  test("required-primary table row creation, inline column header rename, row name editing & multi_select fixes", async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const origin = new URL(BASE).origin;
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T059 Required Team",
+          admin_username: "admin59req",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+    }
+
+    const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin59req", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(lr.status()).toBe(200);
+    const csrf = (await lr.json()).csrf_token as string;
+
+    await page.request.post(`${BASE}/api/v1/auth/locale`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { locale: "zh-CN" },
+    });
+
+    const suf = Date.now().toString(36);
+    const projResp = await page.request.post(`${BASE}/api/v1/projects`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { name: `ArgusFA-${suf}`, description: "Required primary field & inline rename E2E" },
+    });
+    expect(projResp.status()).toBe(201);
+    const puid = (await projResp.json()).project.project_uid as string;
+
+    const tblResp = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        name: "Argus文本资产",
+        fields: [
+          { name: "名称", field_type: "text", is_primary: true, is_required: true },
+          {
+            name: "状态",
+            field_type: "status",
+            config: {
+              options: [
+                { id: "opt_todo", label: "待开始", color: "#64748b", order: 0 },
+                { id: "opt_doing", label: "进行中", color: "#2563eb", order: 1 },
+                { id: "opt_done", label: "已完成", color: "#16a34a", order: 2 },
+              ],
+            },
+          },
+          {
+            name: "标签",
+            field_type: "multi_select",
+            config: {
+              options: [
+                { id: "tag_core", label: "核心", color: "#2563eb", order: 0 },
+                { id: "tag_ext", label: "外包", color: "#16a34a", order: 1 },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(tblResp.status()).toBe(201);
+    const tblJson = await tblResp.json();
+    const tuid = tblJson.table.table_uid as string;
+    const fields = tblJson.table.fields as Array<{ field_uid: string; name: string }>;
+    const fName = fields[0]!.field_uid;
+    const fStatus = fields[1]!.field_uid;
+    const fTags = fields[2]!.field_uid;
+
+    await page.goto(`${BASE}/projects/${puid}/tables/${tuid}`);
+    await expect(page.getByTestId("virtual-table-grid")).toBeVisible();
+
+    // 1. Clicking "+ 新增记录" on required-primary table opens staged inline row with ZERO error banner
+    await page.getByTestId("new-record-btn").click();
+    await expect(page.getByTestId("tables-error")).toHaveCount(0);
+    await expect(page.getByTestId("grid-pending-new-row")).toBeVisible();
+    const pendingEditor = page.getByTestId(`grid-pending-editor-${fName}`);
+    await expect(pendingEditor).toBeVisible();
+    await pendingEditor.fill("首批资产A");
+    await pendingEditor.press("Enter");
+    await expect(page.getByTestId("grid-pending-new-row")).toHaveCount(0);
+    const dataRows = page.locator('[role="row"][data-testid^="grid-row-"]');
+    await expect(dataRows).toHaveCount(1);
+    await expect(dataRows.first()).toContainText("首批资产A");
+
+    // 2. Typing into quick-add row then clicking "+ 新增记录" commits the typed row instead of discarding
+    await page.getByTestId("grid-quick-add-input").fill("第二批资产B");
+    await page.getByTestId("new-record-btn").click();
+    await expect(page.getByTestId("tables-error")).toHaveCount(0);
+    await expect(dataRows).toHaveCount(2);
+    await expect(dataRows.nth(1)).toContainText("第二批资产B");
+
+    // 3. Pressing Enter in empty quick-add shows friendly named notice (not raw fld_...)
+    await page.getByTestId("grid-quick-add-input").click();
+    await page.getByTestId("grid-quick-add-input").press("Enter");
+    await expect(page.getByTestId("tables-error")).toHaveCount(0);
+    await expect(page.getByTestId("grid-notice")).toContainText("名称");
+    await expect(page.getByTestId("grid-notice")).not.toContainText("fld_");
+
+    // 4. Direct column header rename via double-click on frozen primary column "名称" -> "资产名称"
+    await page.getByTestId(`grid-col-header-${fName}`).dblclick();
+    const renameNameInput = page.getByTestId(`grid-col-header-rename-input-${fName}`);
+    await expect(renameNameInput).toBeVisible();
+    await renameNameInput.fill("资产名称");
+    await renameNameInput.press("Enter");
+    await expect(page.getByTestId(`grid-col-header-${fName}`)).toHaveText("资产名称");
+
+    // 5. Direct column header rename via header edit icon button on "状态" -> "流转状态"
+    await page.getByTestId(`grid-col-header-${fStatus}`).hover();
+    await page.getByTestId(`grid-col-header-rename-btn-${fStatus}`).click();
+    const renameStatusInput = page.getByTestId(`grid-col-header-rename-input-${fStatus}`);
+    await expect(renameStatusInput).toBeVisible();
+    await renameStatusInput.fill("流转状态");
+    await renameStatusInput.press("Enter");
+    await expect(page.getByTestId(`grid-col-header-${fStatus}`)).toHaveText("流转状态");
+
+    // Reload and verify renamed columns persist
+    await page.reload();
+    await expect(page.getByTestId(`grid-col-header-${fName}`)).toHaveText("资产名称");
+    await expect(page.getByTestId(`grid-col-header-${fStatus}`)).toHaveText("流转状态");
+
+    // 6. Modify row name via row-header double-click
+    const firstRowTestId = await dataRows.first().getAttribute("data-testid");
+    const rec1Uid = firstRowTestId!.replace("grid-row-", "");
+    await page.getByTestId(`grid-row-header-${rec1Uid}`).dblclick();
+    const rowNameEditor = page.getByTestId(`grid-editor-${rec1Uid}-${fName}`);
+    await expect(rowNameEditor).toBeVisible();
+    await rowNameEditor.fill("首批资产A-已改名");
+    await rowNameEditor.press("Enter");
+    await expect(page.getByTestId(`grid-cell-${rec1Uid}-${fName}`)).toHaveText("首批资产A-已改名");
+
+    // 7. Inline edit multi_select column with comma-separated labels -> resolves to option IDs & persists
+    await page.getByTestId(`grid-cell-${rec1Uid}-${fTags}`).dblclick();
+    const tagsEditor = page.getByTestId(`grid-editor-${rec1Uid}-${fTags}`);
+    await expect(tagsEditor).toBeVisible();
+    await tagsEditor.fill("核心, 外包");
+    await tagsEditor.press("Enter");
+    await expect(page.getByTestId(`grid-cell-${rec1Uid}-${fTags}`)).toHaveText("核心, 外包");
+
+    await page.reload();
+    await expect(page.getByTestId(`grid-cell-${rec1Uid}-${fName}`)).toHaveText("首批资产A-已改名");
+    await expect(page.getByTestId(`grid-cell-${rec1Uid}-${fTags}`)).toHaveText("核心, 外包");
+
+    await runAxe(page);
+    await ctx.close();
+  });
 });

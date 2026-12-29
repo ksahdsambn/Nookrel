@@ -441,6 +441,45 @@ impl WorkbookService {
         self.get_workbook(proj_uid_ret, wb_uid_ret).await
     }
 
+    pub async fn rename_workbook(
+        &self,
+        project_uid: String,
+        workbook_uid: String,
+        name: String,
+        now_ms: i64,
+    ) -> Result<WorkbookDetail, WorkbookError> {
+        let trimmed = name.trim().to_owned();
+        if trimmed.is_empty() || trimmed.chars().count() > 120 {
+            return Err(WorkbookError::Validation("table.name.invalid".to_owned()));
+        }
+        let proj_uid_ret = project_uid.clone();
+        let wb_uid_ret = workbook_uid.clone();
+        self.pool
+            .write(move |conn| {
+                let changed = conn.execute(
+                    "UPDATE wb_workbooks
+                     SET name = ?1, updated_at_ms = ?2
+                     WHERE workbook_uid = ?3
+                       AND deleted_at_ms IS NULL
+                       AND project_id = (SELECT id FROM projects WHERE project_uid = ?4)",
+                    params![trimmed, now_ms, workbook_uid, project_uid],
+                )?;
+                if changed == 0 {
+                    return Err(DbError::InvalidConfig("workbook_not_found".to_owned()));
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| match e {
+                DbError::InvalidConfig(m) if m == "workbook_not_found" => {
+                    WorkbookError::NotFound("workbook".to_owned())
+                }
+                other => WorkbookError::Db(other),
+            })?;
+
+        self.get_workbook(proj_uid_ret, wb_uid_ret).await
+    }
+
     pub async fn get_workbook(
         &self,
         project_uid: String,

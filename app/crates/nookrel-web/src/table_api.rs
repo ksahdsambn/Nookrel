@@ -437,6 +437,37 @@ fn map_table_err(err: TableError, rid: &str) -> Response {
                 "table.field.invalid_type" => "table.field.invalid_type",
                 "table.cursor.invalid" => "table.cursor.invalid",
                 "table.batch.empty" => "table.batch.empty",
+                "table.field.required" => "table.field.required",
+                "table.field.system_readonly" => "table.field.system_readonly",
+                "table.field.unknown" => "table.field.unknown",
+                "table.field.option_not_found" | "table.field.option_invalid" => {
+                    "table.field.option_not_found"
+                }
+                "table.field.multi_select_invalid" => "table.field.multi_select_invalid",
+                "table.field.reference_unauthorized" => "table.field.reference_unauthorized",
+                "table.field.reference_invalid" => "table.field.reference_invalid",
+                "table.field.integer_invalid" => "table.field.integer_invalid",
+                "table.field.number_invalid" | "table.field.number_overflow" => {
+                    "table.field.number_invalid"
+                }
+                "table.field.checkbox_invalid" => "table.field.checkbox_invalid",
+                "table.field.date_invalid" | "table.field.datetime_invalid" => {
+                    "table.field.date_invalid"
+                }
+                "table.field.duration_invalid" => "table.field.duration_invalid",
+                "table.field.email_invalid" => "table.field.email_invalid",
+                "table.field.phone_invalid" => "table.field.phone_invalid",
+                "table.field.url_invalid" => "table.field.url_invalid",
+                "table.field.text_invalid" => "table.field.text_invalid",
+                "table.field.select_options_invalid" => "table.field.select_options_invalid",
+                "table.field.default_invalid" => "table.field.default_invalid",
+                "table.field.cannot_delete_primary" => "table.field.cannot_delete_primary",
+                "table.field.cannot_delete_last" => "table.field.cannot_delete_last",
+                "table.field.reorder_invalid" => "table.field.reorder_invalid",
+                "table.field.edit_forbidden" => "tables.sensitive.forbidden",
+                "table.currency.invalid" | "table.currency.amount_required" => {
+                    "table.field.number_invalid"
+                }
                 _ => "system.error.internal",
             };
             api_err(
@@ -447,20 +478,39 @@ fn map_table_err(err: TableError, rid: &str) -> Response {
                 rid.to_owned(),
             )
         }
-        TableError::Forbidden(msg) => api_err(
-            StatusCode::FORBIDDEN,
-            "FORBIDDEN",
-            "tables.sensitive.forbidden",
-            msg,
-            rid.to_owned(),
-        ),
-        TableError::Conflict(msg) => api_err(
-            StatusCode::CONFLICT,
-            "CONFLICT",
-            "system.error.internal",
-            msg,
-            rid.to_owned(),
-        ),
+        TableError::Forbidden(msg) => {
+            let msg_id = if msg == "tables.sensitive.policy_admin_only"
+                || msg == "tables.sensitive.forbidden"
+                || msg.starts_with("table.field.edit_forbidden")
+            {
+                "tables.sensitive.forbidden"
+            } else {
+                "auth.error.forbidden"
+            };
+            api_err(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                msg_id,
+                msg,
+                rid.to_owned(),
+            )
+        }
+        TableError::Conflict(msg) => {
+            let base = msg.split(':').next().unwrap_or(msg.as_str());
+            let msg_id = match base {
+                "table.field.unique_violation" => "table.field.unique_violation",
+                "table.field.unique_violation_existing" => "table.field.unique_violation_existing",
+                "table.field.has_dependencies" => "table.field.has_dependencies",
+                _ => "system.error.internal",
+            };
+            api_err(
+                StatusCode::CONFLICT,
+                "CONFLICT",
+                msg_id,
+                msg,
+                rid.to_owned(),
+            )
+        }
         TableError::Locked {
             holder_uid,
             expires_at_ms,

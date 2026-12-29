@@ -5,8 +5,9 @@
   Zero hardcoded UI strings: every label resolves through `ft(...)`.
 -->
 <script lang="ts">
-  import { apiRequest, type ApiError } from "../api/client";
+  import { apiRequest } from "../api/client";
   import { spotlight } from "../ui/liquidGlass";
+  import { formatTableApiError } from "./tableErrorFormat";
   import type {
     FieldDef,
     FormFieldDescriptor,
@@ -61,10 +62,7 @@
   }
 
   function formatErr(err: unknown): string {
-    if (err && typeof err === "object" && "message_id" in err) {
-      return ft((err as ApiError).message_id);
-    }
-    return ft("system.error.internal");
+    return formatTableApiError(err, ft, schema?.fields ?? fields);
   }
 
   function unwrapFormSchema(

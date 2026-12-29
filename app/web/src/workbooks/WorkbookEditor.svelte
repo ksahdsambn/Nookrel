@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, type Component } from "svelte";
+  import { onDestroy, onMount, tick, type Component } from "svelte";
   import { apiRequest, getCsrfToken, type ApiError } from "../api/client";
   import type { Locale, MessageCatalog, MessageParams } from "../i18n/index";
   import { formatFeatureMessage, loadFeatureCatalog } from "../i18n/feature";
@@ -112,6 +112,7 @@
     canWrite?: boolean;
     onBack: () => void;
     onSwitchWorkbook?: (workbookUid: string) => void;
+    onRenamed?: (workbookUid: string, nextName: string) => void;
   }
 
   let {
@@ -123,6 +124,7 @@
     canWrite = true,
     onBack,
     onSwitchWorkbook,
+    onRenamed,
   }: Props = $props();
 
   let switchedWorkbookUid = $state<string | null>(null);
@@ -141,17 +143,47 @@
     return formatFeatureMessage(locale, featCatalog, t, id, params);
   }
 
-  const VISIBLE_ROWS = 16;
-  const VISIBLE_COLS = 8;
+  const BASE_VISIBLE_ROWS = 16;
+  const BASE_VISIBLE_COLS = 8;
+  const MAX_VISIBLE_ROWS = 200;
+  const MAX_VISIBLE_COLS = 52;
 
   let detail = $state<WorkbookDetail | null>(null);
   let activeSheetUid = $state("");
   let cellsMap = $state.raw<Record<string, StoredCell>>({});
   const sheetCellsCache = new Map<string, Record<string, StoredCell>>();
+  let extraRows = $state(0);
+  let extraCols = $state(0);
   let selectedRow = $state(0);
   let selectedCol = $state(0);
   let selEndRow = $state(0);
   let selEndCol = $state(0);
+  let formulaInputEl = $state<HTMLInputElement | null>(null);
+
+  // Inline workbook title rename state
+  let wbRenameOpen = $state(false);
+  let wbRenameDraft = $state("");
+  let wbRenameInputEl = $state<HTMLInputElement | null>(null);
+
+  const visibleRowCount = $derived.by(() => {
+    let maxR = BASE_VISIBLE_ROWS - 1;
+    for (const k of Object.keys(cellsMap)) {
+      const r = Number.parseInt(k.split(",")[0] ?? "0", 10);
+      if (Number.isFinite(r) && r + 3 > maxR) maxR = r + 3;
+    }
+    maxR = Math.max(maxR, selectedRow + 2, selEndRow + 2);
+    return Math.min(MAX_VISIBLE_ROWS, Math.max(BASE_VISIBLE_ROWS, maxR + 1) + extraRows);
+  });
+
+  const visibleColCount = $derived.by(() => {
+    let maxC = BASE_VISIBLE_COLS - 1;
+    for (const k of Object.keys(cellsMap)) {
+      const c = Number.parseInt(k.split(",")[1] ?? "0", 10);
+      if (Number.isFinite(c) && c + 2 > maxC) maxC = c + 2;
+    }
+    maxC = Math.max(maxC, selectedCol + 1, selEndCol + 1);
+    return Math.min(MAX_VISIBLE_COLS, Math.max(BASE_VISIBLE_COLS, maxC + 1) + extraCols);
+  });
   let nameBoxInput = $state("A1");
   let copiedSelection = $state<{ sheet_uid: string; r1: number; c1: number; r2: number; c2: number } | null>(null);
   let findText = $state("");
@@ -363,6 +395,8 @@
 
   async function switchSheet(sheetUid: string): Promise<void> {
     activeSheetUid = sheetUid;
+    extraRows = 0;
+    extraCols = 0;
     const curSheet = detail?.sheets.find((s) => s.sheet_uid === sheetUid);
     renameDraft = curSheet?.name ?? "";
     if (typeof window !== "undefined") {
@@ -701,7 +735,7 @@
   async function handleFillSeriesDown(): Promise<void> {
     if (!activeSheetUid) return;
     const rng = currentRangeObj();
-    const dstR2 = Math.min(VISIBLE_ROWS - 1, Math.max(rng.r2 + 3, rng.r1 + 4));
+    const dstR2 = Math.min(visibleRowCount - 1, Math.max(rng.r2 + 3, rng.r1 + 4));
     await runEditOp({
       op: "fill_range",
       sheet_uid: activeSheetUid,
@@ -1107,6 +1141,56 @@
       }
       cellsMap = next;
       sheetCellsCache.set(activeSheetUid, next);
+    }
+  }
+
+  async function startWbRename(): Promise<void> {
+    if (!detail || !canWrite || busy) return;
+    wbRenameDraft = detail.name;
+    wbRenameOpen = true;
+    await tick();
+    wbRenameInputEl?.focus();
+    wbRenameInputEl?.select();
+  }
+
+  function cancelWbRename(): void {
+    wbRenameOpen = false;
+    wbRenameDraft = "";
+  }
+
+  async function saveWbRename(ev: SubmitEvent): Promise<void> {
+    ev.preventDefault();
+    if (!detail || !canWrite) return;
+    const trimmed = wbRenameDraft.trim();
+    if (!trimmed) {
+      errorMsg = ft("table.name.invalid");
+      return;
+    }
+    busy = true;
+    errorMsg = "";
+    infoMsg = "";
+    try {
+      const res = await apiRequest<{ workbook: WorkbookDetail }>(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(currentWorkbookUid)}`,
+        {
+          method: "PATCH",
+          csrf: true,
+          body: { name: trimmed },
+        },
+      );
+      if (res.workbook) {
+        detail = res.workbook;
+      } else {
+        detail = { ...detail, name: trimmed };
+      }
+      wbRenameOpen = false;
+      infoMsg = ft("workbooks.renamed_notice");
+      onRenamed?.(currentWorkbookUid, detail.name);
+    } catch (err) {
+      const ae = err as ApiError;
+      errorMsg = ae?.message_id ? ft(ae.message_id) : (ae?.message ?? String(err));
+    } finally {
+      busy = false;
     }
   }
 
@@ -2252,9 +2336,59 @@
         <span>{ft("workbooks.back")}</span>
       </button>
       <span class="nk-wb-vsep" aria-hidden="true"></span>
-      <h2 class="nk-wb-title" data-testid="wb-title">
-        {detail?.name ?? ft("workbooks.title")}
-      </h2>
+      {#if wbRenameOpen && canWrite}
+        <form class="nk-wb-sheet-rename-inline" onsubmit={saveWbRename} data-testid="wb-rename-form">
+          <input
+            bind:this={wbRenameInputEl}
+            class="nk-input nk-wb-sheet-rename-input"
+            type="text"
+            maxlength="120"
+            aria-label={ft("workbooks.rename_placeholder")}
+            placeholder={ft("workbooks.rename_placeholder")}
+            data-testid="wb-rename-input"
+            bind:value={wbRenameDraft}
+            onkeydown={(ev) => {
+              if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+              if (ev.key === "Escape") {
+                ev.preventDefault();
+                cancelWbRename();
+              }
+            }}
+          />
+          <button
+            type="submit"
+            class="nk-button nk-button-primary nk-wb-mini-btn"
+            disabled={busy || !wbRenameDraft.trim()}
+            data-testid="wb-rename-save-btn"
+          >
+            {ft("workbooks.sheets.rename")}
+          </button>
+          <button type="button" class="nk-btn-ghost nk-wb-mini-btn" onclick={cancelWbRename}>
+            {ft("workbooks.sheets.cancel")}
+          </button>
+        </form>
+      {:else}
+        <h2
+          class="nk-wb-title"
+          data-testid="wb-title"
+          ondblclick={() => void startWbRename()}
+        >
+          {detail?.name ?? ft("workbooks.title")}
+        </h2>
+        {#if canWrite && detail}
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            aria-label={ft("workbooks.rename_btn")}
+            title={ft("workbooks.rename_btn")}
+            data-testid="wb-rename-btn"
+            disabled={busy}
+            onclick={() => void startWbRename()}
+          >
+            <Icon name="edit" size={13} />
+          </button>
+        {/if}
+      {/if}
       {#if lockedByOther}
         <span class="nk-badge nk-badge--warn" data-testid="wb-lease-status">
           {ft("workbooks.lease_locked_by")}
@@ -2542,6 +2676,7 @@
     <span class="nk-wb-fx-badge" data-testid="wb-selected-addr">{formatSelectionAddr()} · fx</span>
     <form class="nk-wb-fx-form" onsubmit={applyCellEdit} data-testid="wb-formula-form">
       <input
+        bind:this={formulaInputEl}
         class="nk-wb-fx-input"
         type="text"
         aria-label={ft("workbooks.formula_label")}
@@ -2611,17 +2746,17 @@
       <thead>
         <tr>
           <th class="nk-wb-corner">#</th>
-          {#each Array.from({ length: VISIBLE_COLS }, (_, c) => c) as c (c)}
+          {#each Array.from({ length: visibleColCount }, (_, c) => c) as c (c)}
             <th scope="col">{colLabel(c)}</th>
           {/each}
         </tr>
       </thead>
       <tbody>
-        {#each Array.from({ length: VISIBLE_ROWS }, (_, r) => r) as r (r)}
+        {#each Array.from({ length: visibleRowCount }, (_, r) => r) as r (r)}
           {#if !(activeSheetMeta().hidden_rows ?? []).includes(r)}
             <tr>
               <th scope="row" class="nk-wb-rowhdr">{r + 1}</th>
-              {#each Array.from({ length: VISIBLE_COLS }, (_, c) => c) as c (c)}
+              {#each Array.from({ length: visibleColCount }, (_, c) => c) as c (c)}
                 {@const cell = cellsMap[`${r},${c}`]}
                 {@const isSel = r >= Math.min(selectedRow, selEndRow) && r <= Math.max(selectedRow, selEndRow) && c >= Math.min(selectedCol, selEndCol) && c <= Math.max(selectedCol, selEndCol)}
                 {@const condBg = cellCondBg(r, c, cell)}
@@ -2641,6 +2776,13 @@
                     aria-label={`${cellAddr(r, c)} ${cell?.display_text ?? ""}`}
                     title={cmt ?? undefined}
                     onclick={(e) => selectCell(r, c, e.shiftKey)}
+                    ondblclick={() => {
+                      selectCell(r, c, false);
+                      if (canWrite) {
+                        formulaInputEl?.focus();
+                        formulaInputEl?.select();
+                      }
+                    }}
                   >
                     {cell?.display_text ?? ""}{#if cmt} *{/if}
                   </button>
@@ -2651,6 +2793,26 @@
         {/each}
       </tbody>
     </table>
+    <div class="nk-wb-expand-bar">
+      <button
+        type="button"
+        class="nk-btn-ghost nk-wb-mini-btn"
+        disabled={visibleRowCount >= MAX_VISIBLE_ROWS}
+        data-testid="wb-add-rows-btn"
+        onclick={() => (extraRows = Math.min(MAX_VISIBLE_ROWS, extraRows + 10))}
+      >
+        {ft("workbooks.grid.add_rows_btn")}
+      </button>
+      <button
+        type="button"
+        class="nk-btn-ghost nk-wb-mini-btn"
+        disabled={visibleColCount >= MAX_VISIBLE_COLS}
+        data-testid="wb-add-cols-btn"
+        onclick={() => (extraCols = Math.min(MAX_VISIBLE_COLS, extraCols + 4))}
+      >
+        {ft("workbooks.grid.add_cols_btn")}
+      </button>
+    </div>
   </div>
 
   <!-- SINGLE-ROW BOTTOM SHEET BAR (Excel / Feishu Style) -->
@@ -3646,5 +3808,14 @@
     width: min(32rem, 100%);
     border-radius: var(--nk-radius-xl, 22px);
     padding: 1.15rem 1.3rem;
+  }
+
+  .nk-wb-expand-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.65rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
+    background: var(--nk-surface-subtle);
   }
 </style>

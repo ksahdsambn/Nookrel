@@ -710,3 +710,299 @@ async fn t059_rename_table_updates_metadata_enforces_validation_cas_leases_and_p
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn t059_required_field_error_mapping_column_rename_and_workbook_rename() {
+    let (app, _services, _tmp) = make_app().await;
+
+    // 1. Setup owner & login
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/setup",
+        None,
+        None,
+        Some(json!({
+            "init_token": "init-tok-t059",
+            "team_name": "Nookrel T059 Validation Team",
+            "admin_username": "owner_val",
+            "admin_password": "Password123!@#"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, own_c_opt, own_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "owner_val", "password": "Password123!@#" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let own_c = own_c_opt.unwrap();
+    let own_csrf = own_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // Create a second editor user to test workbook lease exclusion on rename
+    let (st, _, ed_u) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "username": "editor_val",
+            "display_name": "Editor Val",
+            "password": "Password123!@#"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let editor_uid = ed_u["user_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, proj) = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "表字段校验与工作簿改名测试" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let puid = proj["project"]["project_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/members"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "subject_uid": editor_uid, "role": "editor" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (_, ed_c_opt, ed_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "editor_val", "password": "Password123!@#" })),
+    )
+    .await;
+    let ed_c = ed_c_opt.unwrap();
+    let ed_csrf = ed_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // 2. Create table with required+unique primary column "名称" and status column "状态"
+    let (st, _, tbl) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "name": "文本资产表",
+            "fields": [
+                { "name": "名称", "field_type": "text", "is_primary": true, "is_required": true, "is_unique": true },
+                {
+                    "name": "状态",
+                    "field_type": "status",
+                    "config": {
+                        "options": [
+                            { "id": "todo", "label": "待开始", "order": 0 },
+                            { "id": "done", "label": "已完成", "order": 1 }
+                        ]
+                    }
+                }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let tuid = tbl["table"]["table_uid"].as_str().unwrap().to_owned();
+    let f_name = tbl["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let f_status = tbl["table"]["fields"][1]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 3. Empty create returns structured message_id "table.field.required" (not "system.error.internal")
+    let (st, _, req_err) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": {} })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(req_err["code"], "VALIDATION_ERROR");
+    assert_eq!(req_err["message_id"], "table.field.required");
+    assert!(
+        req_err["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains(&format!("table.field.required:{f_name}"))
+    );
+
+    // 4. Create valid record, then verify unique violation & invalid option return structured message_ids
+    let (st, _, created) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": { f_name.clone(): "资产-01", f_status.clone(): "todo" } })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ruid = created["record"]["record_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, dup_err) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": { f_name.clone(): "资产-01" } })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(dup_err["message_id"], "table.field.unique_violation");
+
+    let (st, _, opt_err) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(
+            json!({ "values": { f_name.clone(): "资产-02", f_status.clone(): "nonexistent_opt" } }),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(opt_err["message_id"], "table.field.option_not_found");
+
+    // 5. Rename both primary field ("名称" -> "资产名称") and status field ("状态" -> "流转状态")
+    let (st, _, ren1) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_name}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "资产名称" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ren1["field"]["name"], "资产名称");
+
+    let (st, _, ren2) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "流转状态" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ren2["field"]["name"], "流转状态");
+
+    // Update row name and verify persisted
+    let (st, _, upd_rec) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{ruid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": { f_name.clone(): "资产-01-已修改" } })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(upd_rec["record"]["values"][&f_name], "资产-01-已修改");
+
+    // 6. Workbook rename endpoint: valid rename, invalid empty name, and lease exclusivity
+    let (st, _, wb_body) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/workbooks"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "初始工作簿" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let wb_uid = wb_body["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, wb_renamed) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/workbooks/{wb_uid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "  Q4 预算工作簿  " })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(wb_renamed["workbook"]["name"], "Q4 预算工作簿");
+
+    let (st, _, wb_bad) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/workbooks/{wb_uid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "   " })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(wb_bad["message_id"], "table.name.invalid");
+
+    // Editor acquires workbook lease -> Owner blocked 423; Editor can rename
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/workbooks/{wb_uid}/lease"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, wb_locked) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/workbooks/{wb_uid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "他人尝试改名" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::LOCKED);
+    assert_eq!(wb_locked["code"], "ALREADY_LOCKED");
+
+    let (st, _, wb_ed_ok) = send_json(
+        &app,
+        "PATCH",
+        &format!("/api/v1/projects/{puid}/workbooks/{wb_uid}"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({ "name": "租约持有者工作簿" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(wb_ed_ok["workbook"]["name"], "租约持有者工作簿");
+}

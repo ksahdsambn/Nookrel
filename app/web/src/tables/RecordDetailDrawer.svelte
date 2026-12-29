@@ -7,6 +7,7 @@
   import { apiRequest, type ApiError } from "../api/client";
   import type { Locale } from "../i18n/index";
   import { liquidGlass } from "../ui/liquidGlass";
+  import { formatTableApiError } from "./tableErrorFormat";
   import {
     formatComputedTimestamp,
     formatDerivedCellValue,
@@ -56,6 +57,7 @@
     recordUid,
     tableSchemaVersion = 1,
     canWrite = false,
+    leaseToken = null,
     returnLabel = null,
     onReturn = null,
     onClose,
@@ -70,6 +72,7 @@
     recordUid: string | null;
     tableSchemaVersion?: number;
     canWrite?: boolean;
+    leaseToken?: string | null;
     returnLabel?: string | null;
     onReturn?: (() => void) | null;
     onClose: () => void;
@@ -117,6 +120,20 @@
     return map;
   });
 
+  const primaryRowDisplayTitle = $derived.by(() => {
+    if (!detail) return "";
+    const primaryField =
+      detail.visible_fields.find((f) => f.is_primary) ?? detail.visible_fields[0] ?? null;
+    if (!primaryField) return "";
+    const raw = detail.record.values[primaryField.field_uid];
+    if (raw === null || raw === undefined || isRedactedValue(raw) || getDerivedError(raw)) {
+      return "";
+    }
+    if (typeof raw === "string") return raw.trim();
+    if (typeof raw === "number" && Number.isFinite(raw)) return String(raw);
+    return "";
+  });
+
   function isReadonlyField(field: FieldDef): boolean {
     return READONLY_SYSTEM_TYPES.has(field.field_type);
   }
@@ -141,10 +158,7 @@
   }
 
   function formatErr(err: unknown): string {
-    if (err && typeof err === "object" && "message_id" in err) {
-      return ft((err as ApiError).message_id);
-    }
-    return ft("system.error.internal");
+    return formatTableApiError(err, ft, detail?.visible_fields ?? []);
   }
 
   function formatHistoryAction(action: string): string {
@@ -501,16 +515,20 @@
       }
 
       const targetTableUid = detail.table_uid || tableUid;
+      const patchBody: Record<string, unknown> = {
+        values: valuesPatch,
+        expected_version: detail.record.version,
+        expected_schema_version: detail.schema_version ?? tableSchemaVersion,
+      };
+      if (leaseToken) {
+        patchBody.lease_token = leaseToken;
+      }
       const res = await apiRequest<{ record: RecordItem }>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(targetTableUid)}/records/${encodeURIComponent(detail.record.record_uid)}`,
         {
           method: "PATCH",
           csrf: true,
-          body: {
-            values: valuesPatch,
-            expected_version: detail.record.version,
-            expected_schema_version: detail.schema_version ?? tableSchemaVersion,
-          },
+          body: patchBody,
         },
       );
       noticeMsg = ft("tables.detail.saved");
@@ -633,7 +651,9 @@
   >
     <header class="nk-drawer-header">
       <div>
-        <h2 class="nk-drawer-title">{ft("tables.detail.title")}</h2>
+        <h2 class="nk-drawer-title" data-testid="record-detail-title">
+          {primaryRowDisplayTitle || ft("tables.detail.title")}
+        </h2>
         {#if detail}
           <div class="nk-drawer-meta">
             <span class="nk-muted" data-testid="record-detail-uid">{detail.record.record_uid}</span>

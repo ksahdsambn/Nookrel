@@ -171,5 +171,10 @@
   "workbooks.refs_drawer_title": "命名区域与批注",
   "workbooks.sheet_actions_label": "工作表操作",
   "workbooks.find_btn": "查找替换",
-  "workbooks.status_ready": "已就绪"
+  "workbooks.status_ready": "已就绪",
+  "workbooks.rename_btn": "重命名工作簿",
+  "workbooks.rename_placeholder": "输入工作簿名称",
+  "workbooks.renamed_notice": "工作簿名称已更新。",
+  "workbooks.grid.add_rows_btn": "+ 增加 10 行",
+  "workbooks.grid.add_cols_btn": "+ 增加 4 列"
 }

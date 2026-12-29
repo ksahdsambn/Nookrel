@@ -32,7 +32,7 @@ pub fn workbook_routes() -> Router<WebState> {
         )
         .route(
             "/api/v1/projects/{project_uid}/workbooks/{workbook_uid}",
-            get(get_workbook),
+            get(get_workbook).patch(rename_workbook),
         )
         .route(
             "/api/v1/projects/{project_uid}/workbooks/{workbook_uid}/chunks",
@@ -333,13 +333,20 @@ fn map_wb_err(err: WorkbookError, rid: &str) -> Response {
                 rid.to_owned(),
             )
         }
-        WorkbookError::Validation(msg) => api_err(
-            StatusCode::BAD_REQUEST,
-            "VALIDATION_ERROR",
-            "common.validation.invalid",
-            &msg,
-            rid.to_owned(),
-        ),
+        WorkbookError::Validation(msg) => {
+            let msg_id = if msg == "table.name.invalid" {
+                "table.name.invalid"
+            } else {
+                "common.validation.invalid"
+            };
+            api_err(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                msg_id,
+                &msg,
+                rid.to_owned(),
+            )
+        }
         WorkbookError::VersionConflict { expected, current } => api_err(
             StatusCode::CONFLICT,
             "VERSION_CONFLICT",
@@ -444,6 +451,11 @@ struct CreateWorkbookReq {
     name: String,
     #[serde(default)]
     date_system: DateSystem,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameWorkbookReq {
+    name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -702,6 +714,88 @@ async fn get_workbook(
                     .into_response(),
             )
         }
+        Err(e) => map_wb_err(e, &rid),
+    }
+}
+
+async fn rename_workbook(
+    State(state): State<WebState>,
+    Path((project_uid, workbook_uid)): Path<(String, String)>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    extensions: Extensions,
+    Json(body): Json<RenameWorkbookReq>,
+) -> Response {
+    let rid = request_id(&headers);
+    let services = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) = match require_active_session(
+        &state,
+        &services,
+        &jar,
+        &headers,
+        &extensions,
+        true,
+        false,
+        &rid,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(r) = require_project_access(
+        &services,
+        &project_uid,
+        sess.user_id,
+        &sess.user_uid,
+        true,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
+    let is_root_admin = services
+        .search_index
+        .is_root_admin(&sess.user_uid)
+        .await
+        .unwrap_or(false);
+    if let Err(r) = require_workbook_derivation_access(
+        &services,
+        &sess.user_uid,
+        is_root_admin,
+        &project_uid,
+        &workbook_uid,
+        &rid,
+    )
+    .await
+    {
+        return r;
+    }
+    let now = now_ms();
+    let res_key = workbook_resource_key(&workbook_uid);
+    if let Ok(Some(l)) = services.edit_lock.inspect_lease(&res_key, now).await
+        && l.holder_uid != sess.user_uid
+    {
+        return api_err(
+            StatusCode::LOCKED,
+            "ALREADY_LOCKED",
+            "workbooks.error.already_locked",
+            format!("locked by {}", l.holder_uid),
+            rid.to_owned(),
+        );
+    }
+    match services
+        .workbooks
+        .rename_workbook(project_uid, workbook_uid, body.name, now)
+        .await
+    {
+        Ok(wb) => with_private_headers(
+            (StatusCode::OK, Json(json!({ "ok": true, "workbook": wb }))).into_response(),
+        ),
         Err(e) => map_wb_err(e, &rid),
     }
 }

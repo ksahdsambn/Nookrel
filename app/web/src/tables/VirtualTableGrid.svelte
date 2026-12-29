@@ -151,6 +151,19 @@
     "relation",
   ]);
 
+  const REFERENCE_FIELD_TYPES = new Set([
+    "member",
+    "agent",
+    "task",
+    "document",
+    "attachment",
+  ]);
+
+  interface GridReferenceCandidate {
+    uid: string;
+    label: string;
+  }
+
   const ROW_HEADER_WIDTH = 72;
   const ADD_COL_WIDTH = 44;
   const DEFAULT_COL_WIDTH = 168;
@@ -177,9 +190,11 @@
     hasMore = false,
     hideToolbar = false,
     recordLeasesByUid = {},
+    refCandidatesByKind = {},
     initialLayout,
     onBatchRecords,
     onCreateRecord,
+    onOpenNewRecordForm,
     onAddField,
     onRenameField,
     onDeleteField,
@@ -204,9 +219,11 @@
     hasMore?: boolean;
     hideToolbar?: boolean;
     recordLeasesByUid?: Record<string, GridLeaseSnapshot>;
+    refCandidatesByKind?: Record<string, GridReferenceCandidate[]>;
     initialLayout?: Partial<GridLayoutConfig> | null | undefined;
     onBatchRecords: (ops: GridBatchOp[]) => Promise<boolean>;
     onCreateRecord?: (values?: Record<string, unknown>) => Promise<GridRecordItem | null | void>;
+    onOpenNewRecordForm?: (prefill?: Record<string, unknown>) => void | Promise<void>;
     onAddField?: (name: string, fieldType: string, config?: Record<string, unknown>) => Promise<void>;
     onRenameField?: (fieldUid: string, nextName: string) => Promise<void>;
     onDeleteField?: (fieldUid: string) => Promise<void>;
@@ -254,6 +271,12 @@
       hasAppliedLoadedLayoutForTable = Boolean(incoming);
       // Reset transient overlays & selection on table switch
       editingCell = null;
+      pendingNewRow = null;
+      pendingNewRowDraft = "";
+      pendingNewRowComposing = false;
+      renamingHeaderFieldUid = null;
+      renamingHeaderDraft = "";
+      renamingHeaderComposing = false;
       pasteModalOpen = false;
       findPanelOpen = false;
       quickAddDraft = {};
@@ -482,6 +505,25 @@
   let quickAddInputEl = $state<HTMLInputElement | null>(null);
   let quickColInputEl = $state<HTMLInputElement | null>(null);
 
+  // Staged inline new row (used when table has required columns without defaults)
+  let pendingNewRow = $state<{
+    values: Record<string, unknown>;
+    editingFieldUid: string | null;
+  } | null>(null);
+  let pendingNewRowDraft = $state<string>("");
+  let pendingNewRowBusy = $state<boolean>(false);
+  let pendingNewRowComposing = $state<boolean>(false);
+  let pendingNewRowEl = $state<HTMLDivElement | null>(null);
+  let pendingNewRowInputEl = $state<HTMLInputElement | null>(null);
+  let pendingNewRowSelectEl = $state<HTMLSelectElement | null>(null);
+
+  // Direct inline column header rename state
+  let renamingHeaderFieldUid = $state<string | null>(null);
+  let renamingHeaderDraft = $state<string>("");
+  let renamingHeaderBusy = $state<boolean>(false);
+  let renamingHeaderComposing = $state<boolean>(false);
+  let renamingHeaderInputEl = $state<HTMLInputElement | null>(null);
+
   // Single-click-to-edit tracker (zero conflict with drag selection)
   let pendingClickCell: {
     recordUid: string;
@@ -518,8 +560,82 @@
 
   function findSelectOption(field: GridFieldDef, rawVal: unknown): InlineSelectOption | null {
     if (typeof rawVal !== "string" || rawVal === "") return null;
+    const trimmed = rawVal.trim();
     const opts = getSelectOptions(field);
-    return opts.find((o) => o.id === rawVal || o.label === rawVal) ?? null;
+    return (
+      opts.find((o) => o.id === trimmed) ??
+      opts.find((o) => o.label === trimmed) ??
+      opts.find((o) => o.label.toLowerCase() === trimmed.toLowerCase()) ??
+      null
+    );
+  }
+
+  function isSingleRefField(field: GridFieldDef): boolean {
+    return REFERENCE_FIELD_TYPES.has(field.field_type) && field.config?.["multiple"] !== true;
+  }
+
+  function getRefCandidates(field: GridFieldDef): GridReferenceCandidate[] {
+    return refCandidatesByKind[field.field_type] ?? [];
+  }
+
+  function extractRefUidValue(val: unknown): string {
+    if (val === null || val === undefined) return "";
+    if (typeof val === "string") return val;
+    if (typeof val === "object" && !Array.isArray(val)) {
+      const obj = val as Record<string, unknown>;
+      if (obj["stale"] === true) return "";
+      if (typeof obj["ref_uid"] === "string") return obj["ref_uid"];
+      if (typeof obj["uid"] === "string") return obj["uid"];
+    }
+    return "";
+  }
+
+  function isFieldEditableForNewRow(field: GridFieldDef): boolean {
+    if (field.is_readonly) return false;
+    if (READONLY_FIELD_TYPES.has(field.field_type)) return false;
+    if (field.config && field.config["readonly"] === true) return false;
+    return true;
+  }
+
+  function isFieldRequiredWithoutDefault(field: GridFieldDef): boolean {
+    if (!field.is_required || !isFieldEditableForNewRow(field)) return false;
+    const def = field.default_value;
+    if (def === null || def === undefined) return true;
+    if (typeof def === "string" && def.trim() === "") return true;
+    if (Array.isArray(def) && def.length === 0) return true;
+    return false;
+  }
+
+  function isDraftValuePresent(field: GridFieldDef, val: unknown): boolean {
+    if (val === null || val === undefined) return false;
+    if (field.field_type === "checkbox") return typeof val === "boolean";
+    if (Array.isArray(val)) return val.length > 0;
+    if (typeof val === "string") return val.trim() !== "";
+    return true;
+  }
+
+  function getMissingRequiredFields(values: Record<string, unknown>): GridFieldDef[] {
+    return fields.filter(
+      (f) => isFieldRequiredWithoutDefault(f) && !isDraftValuePresent(f, values[f.field_uid]),
+    );
+  }
+
+  function buildDefaultNewRowValues(): Record<string, unknown> {
+    const defaults: Record<string, unknown> = {};
+    for (const f of fields) {
+      if (!isFieldEditableForNewRow(f)) continue;
+      if (f.default_value !== null && f.default_value !== undefined && f.default_value !== "") {
+        defaults[f.field_uid] = f.default_value;
+      }
+    }
+    return defaults;
+  }
+
+  function hasQuickAddDraftInput(): boolean {
+    return (
+      Object.values(quickAddDraft).some((v) => v.trim() !== "") ||
+      Object.values(quickAddBoolDraft).some(Boolean)
+    );
   }
 
   const firstEditableFieldUid = $derived.by(() => {
@@ -705,9 +821,23 @@
     return String(val);
   }
 
-  function rawEditableString(val: unknown): string {
+  function rawEditableString(val: unknown, field?: GridFieldDef): string {
     if (val === null || val === undefined) return "";
     if (isRedactedValue(val) || getDerivedError(val) !== null) return "";
+    if (field?.field_type === "multi_select" && Array.isArray(val)) {
+      const opts = getSelectOptions(field);
+      const labelMap = new Map(opts.map((o) => [o.id, o.label]));
+      return val.map((item) => labelMap.get(String(item)) ?? String(item)).join(", ");
+    }
+    if (field && REFERENCE_FIELD_TYPES.has(field.field_type)) {
+      if (Array.isArray(val)) {
+        return val
+          .map((item) => extractRefUidValue(item))
+          .filter((s) => s.length > 0)
+          .join(", ");
+      }
+      return extractRefUidValue(val);
+    }
     if (typeof val === "object") {
       const obj = val as Record<string, unknown>;
       if ("amount" in obj && "currency" in obj) {
@@ -999,6 +1129,13 @@
   }
 
   function handleRowHeaderKeyDown(ev: KeyboardEvent, recordUid: string): void {
+    if (ev.key === "F2" && canWrite && firstEditableFieldUid) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectSingleCell(recordUid, firstEditableFieldUid);
+      void startEditing(recordUid, firstEditableFieldUid);
+      return;
+    }
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
       handleRowHeaderClick(ev as unknown as MouseEvent, recordUid);
@@ -1006,9 +1143,69 @@
   }
 
   function handleColHeaderKeyDown(ev: KeyboardEvent, fieldUid: string): void {
+    if (ev.key === "F2" && canWrite && onRenameField) {
+      const field = fieldByUid.get(fieldUid);
+      if (field) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        void startHeaderRename(field);
+      }
+      return;
+    }
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
       handleColHeaderClick(ev as unknown as MouseEvent, fieldUid);
+    }
+  }
+
+  async function startHeaderRename(field: GridFieldDef): Promise<void> {
+    if (!canWrite || !onRenameField || busy || localBusy || renamingHeaderBusy) return;
+    if (editingCell) {
+      await commitActiveEdit();
+    }
+    renamingHeaderFieldUid = field.field_uid;
+    renamingHeaderDraft = field.name;
+    renamingHeaderComposing = false;
+    await tick();
+    if (renamingHeaderInputEl) {
+      renamingHeaderInputEl.focus();
+      renamingHeaderInputEl.select();
+    }
+  }
+
+  function cancelHeaderRename(): void {
+    renamingHeaderFieldUid = null;
+    renamingHeaderDraft = "";
+    renamingHeaderComposing = false;
+  }
+
+  async function commitHeaderRename(field: GridFieldDef): Promise<void> {
+    if (renamingHeaderFieldUid !== field.field_uid || renamingHeaderBusy) return;
+    const trimmed = renamingHeaderDraft.trim();
+    if (!trimmed || trimmed === field.name || !onRenameField) {
+      cancelHeaderRename();
+      return;
+    }
+    renamingHeaderBusy = true;
+    try {
+      await onRenameField(field.field_uid, trimmed);
+      cancelHeaderRename();
+    } finally {
+      renamingHeaderBusy = false;
+    }
+  }
+
+  function handleHeaderRenameKeyDown(ev: KeyboardEvent, field: GridFieldDef): void {
+    ev.stopPropagation();
+    if (ev.isComposing || renamingHeaderComposing || ev.key === "Process" || ev.keyCode === 229) {
+      return;
+    }
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      void commitHeaderRename(field);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancelHeaderRename();
     }
   }
 
@@ -1088,7 +1285,7 @@
         ? initialText
         : matchedOpt
           ? matchedOpt.id
-          : rawEditableString(editOriginalValue);
+          : rawEditableString(editOriginalValue, field);
     editingCell = { recordUid, fieldUid };
     isComposing = false;
     await tick();
@@ -1210,22 +1407,91 @@
       }
       case "single_select":
       case "status": {
-        const opts = field.config?.["options"];
-        if (Array.isArray(opts) && opts.length > 0) {
-          const allowed = new Set<string>();
-          for (const opt of opts) {
-            if (typeof opt === "string") allowed.add(opt);
-            else if (opt && typeof opt === "object") {
-              const o = opt as Record<string, unknown>;
-              if (typeof o["id"] === "string") allowed.add(o["id"]);
-              if (typeof o["label"] === "string") allowed.add(o["label"]);
-            }
-          }
-          if (allowed.size > 0 && !allowed.has(trimmed)) {
+        const opts = getSelectOptions(field);
+        if (opts.length > 0) {
+          const matched = findSelectOption(field, trimmed);
+          if (!matched) {
             return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_option" };
           }
+          return { ok: true, value: matched.id };
         }
         return { ok: true, value: trimmed };
+      }
+      case "multi_select": {
+        let tokens: string[] = [];
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+          try {
+            const parsedArr = JSON.parse(trimmed);
+            if (Array.isArray(parsedArr)) {
+              tokens = parsedArr
+                .map((x) => (typeof x === "string" ? x.trim() : String(x).trim()))
+                .filter((s) => s.length > 0);
+            } else {
+              return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_option" };
+            }
+          } catch {
+            return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_option" };
+          }
+        } else {
+          tokens = trimmed
+            .split(/[,，;；]/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0);
+        }
+        const opts = getSelectOptions(field);
+        const resolved: string[] = [];
+        const seen = new Set<string>();
+        for (const tok of tokens) {
+          if (opts.length > 0) {
+            const matched = findSelectOption(field, tok);
+            if (!matched) {
+              return { ok: false, reasonKey: "tables.grid.paste_reason.invalid_option" };
+            }
+            if (!seen.has(matched.id)) {
+              seen.add(matched.id);
+              resolved.push(matched.id);
+            }
+          } else if (!seen.has(tok)) {
+            seen.add(tok);
+            resolved.push(tok);
+          }
+        }
+        return { ok: true, value: resolved };
+      }
+      case "member":
+      case "agent":
+      case "task":
+      case "document":
+      case "attachment": {
+        const cands = getRefCandidates(field);
+        const resolveRefToken = (tok: string): string => {
+          const byUid = cands.find((c) => c.uid === tok);
+          if (byUid) return byUid.uid;
+          const byLabel = cands.filter((c) => c.label === tok);
+          if (byLabel.length === 1 && byLabel[0]) return byLabel[0].uid;
+          return tok;
+        };
+        if (field.config?.["multiple"] === true) {
+          let tokens: string[] = [];
+          if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            try {
+              const arr = JSON.parse(trimmed);
+              if (Array.isArray(arr)) {
+                tokens = arr.map((x) => String(x).trim()).filter(Boolean);
+              }
+            } catch {
+              tokens = [];
+            }
+          } else {
+            tokens = trimmed
+              .split(/[,，;；]/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+          }
+          const unique = Array.from(new Set(tokens.map(resolveRefToken)));
+          return { ok: true, value: unique };
+        }
+        return { ok: true, value: resolveRefToken(trimmed) };
       }
       default:
         return { ok: true, value: raw };
@@ -1482,6 +1748,20 @@
           void startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid);
         }
         return;
+      case "F2":
+        ev.preventDefault();
+        if (sel.selectedFieldUids.size === 1 && sel.selectionRanges.length === 0 && canWrite && onRenameField) {
+          const [onlyFieldUid] = [...sel.selectedFieldUids];
+          const colField = onlyFieldUid ? fieldByUid.get(onlyFieldUid) : null;
+          if (colField) {
+            void startHeaderRename(colField);
+            return;
+          }
+        }
+        if (sel.focusCell) {
+          void startEditing(sel.focusCell.recordUid, sel.focusCell.fieldUid);
+        }
+        return;
       case "Escape":
         if (fullscreen) {
           ev.preventDefault();
@@ -1562,7 +1842,7 @@
         if (!field || !cellSet.has(`${rIdx}:${cIdx}`)) {
           line.push("");
         } else {
-          line.push(rawEditableString(rec.values[field.field_uid]));
+          line.push(rawEditableString(rec.values[field.field_uid], field));
         }
       }
       matrix.push(line);
@@ -2035,7 +2315,7 @@
         const field = visibleFields[cIdx];
         if (!field) continue;
         if (findInSelectionOnly && !isCellSelected(rec.record_uid, field.field_uid)) continue;
-        const text = rawEditableString(rec.values[field.field_uid]);
+        const text = rawEditableString(rec.values[field.field_uid], field);
         const hay = findCaseSensitive ? text : text.toLowerCase();
         if (hay.includes(needle)) {
           out.push({ recordUid: rec.record_uid, fieldUid: field.field_uid, rowIdx: rIdx, colIdx: cIdx });
@@ -2078,7 +2358,7 @@
       return;
     }
     const before = rec.values[hit.fieldUid] ?? null;
-    const nextStr = replaceAllOccurrences(rawEditableString(before), findQuery, replaceText);
+    const nextStr = replaceAllOccurrences(rawEditableString(before, field), findQuery, replaceText);
     const parsed = parseValueForField(nextStr, field);
     if (!parsed.ok) {
       noticeMsg = ft(parsed.reasonKey);
@@ -2104,7 +2384,7 @@
         continue;
       }
       const before = rec.values[hit.fieldUid] ?? null;
-      const nextStr = replaceAllOccurrences(rawEditableString(before), findQuery, replaceText);
+      const nextStr = replaceAllOccurrences(rawEditableString(before, field), findQuery, replaceText);
       const parsed = parseValueForField(nextStr, field);
       if (!parsed.ok) continue;
       if (JSON.stringify(before) !== JSON.stringify(parsed.value)) {
@@ -2328,7 +2608,8 @@
     for (const rule of conditionalRules) {
       if (rule.fieldUid !== fieldUid) continue;
       const val = record.values[fieldUid];
-      const str = rawEditableString(val).trim();
+      const cfField = fieldByUid.get(fieldUid);
+      const str = rawEditableString(val, cfField).trim();
       const target = rule.value.trim();
       let matched = false;
       switch (rule.operator) {
@@ -2661,7 +2942,8 @@
         const isPickerField =
           field.field_type === "status" ||
           field.field_type === "single_select" ||
-          field.field_type === "date";
+          field.field_type === "date" ||
+          (isSingleRefField(field) && getRefCandidates(field).length > 0);
         if (isPickerField || clicked.wasFocused || clicked.wasEmpty) {
           void startEditing(clicked.recordUid, clicked.fieldUid);
         }
@@ -2669,15 +2951,218 @@
     }
   }
 
+  function focusQuickAddField(fieldUid: string): void {
+    if (fieldUid === firstEditableFieldUid && quickAddInputEl) {
+      quickAddInputEl.focus();
+      return;
+    }
+    const target = quickAddRowEl?.querySelector<HTMLElement>(
+      `[data-quick-add-field="${fieldUid}"]`,
+    );
+    if (target) {
+      target.focus();
+      return;
+    }
+    focusQuickAdd();
+  }
+
+  function hasPendingUserInput(values: Record<string, unknown>): boolean {
+    const defaults = buildDefaultNewRowValues();
+    for (const [k, v] of Object.entries(values)) {
+      if (v === null || v === undefined || v === "") continue;
+      if (Array.isArray(v) && v.length === 0) continue;
+      if (JSON.stringify(v) !== JSON.stringify(defaults[k])) return true;
+    }
+    return false;
+  }
+
+  async function openPendingNewRowCell(fieldUid: string): Promise<void> {
+    if (!pendingNewRow) return;
+    if (pendingNewRow.editingFieldUid && pendingNewRow.editingFieldUid !== fieldUid) {
+      const saved = storeActivePendingCellDraft();
+      if (!saved) return;
+    }
+    const field = fieldByUid.get(fieldUid);
+    if (!field || !isFieldEditableForNewRow(field)) return;
+    if (field.field_type === "checkbox") {
+      const curr = pendingNewRow.values[fieldUid];
+      const nextVal = !(curr === true || curr === "true" || curr === 1);
+      pendingNewRow = {
+        values: { ...pendingNewRow.values, [fieldUid]: nextVal },
+        editingFieldUid: null,
+      };
+      return;
+    }
+    const existingVal = pendingNewRow.values[fieldUid];
+    const matchedOpt =
+      field.field_type === "status" || field.field_type === "single_select"
+        ? findSelectOption(field, existingVal)
+        : null;
+    pendingNewRowDraft = matchedOpt
+      ? matchedOpt.id
+      : isSingleRefField(field)
+        ? extractRefUidValue(existingVal)
+        : rawEditableString(existingVal, field);
+    pendingNewRow = { ...pendingNewRow, editingFieldUid: fieldUid };
+    pendingNewRowComposing = false;
+    await tick();
+    if (pendingNewRowSelectEl) {
+      pendingNewRowSelectEl.focus();
+    } else if (pendingNewRowInputEl) {
+      pendingNewRowInputEl.focus();
+      if (pendingNewRowInputEl.type !== "date") {
+        pendingNewRowInputEl.select();
+      }
+    }
+  }
+
+  function storeActivePendingCellDraft(): boolean {
+    if (!pendingNewRow || !pendingNewRow.editingFieldUid) return true;
+    const fUid = pendingNewRow.editingFieldUid;
+    const field = fieldByUid.get(fUid);
+    if (!field) return true;
+    const raw = pendingNewRowDraft;
+    if (raw.trim() === "") {
+      const nextVals = { ...pendingNewRow.values };
+      delete nextVals[fUid];
+      pendingNewRow = { ...pendingNewRow, values: nextVals };
+      return true;
+    }
+    const parsed = parseValueForField(raw, field);
+    if (!parsed.ok) {
+      noticeMsg = ft(parsed.reasonKey);
+      return false;
+    }
+    pendingNewRow = {
+      ...pendingNewRow,
+      values: { ...pendingNewRow.values, [fUid]: parsed.value },
+    };
+    return true;
+  }
+
+  function cancelPendingNewRow(): void {
+    pendingNewRow = null;
+    pendingNewRowDraft = "";
+    pendingNewRowComposing = false;
+    noticeMsg = null;
+    restoreGridFocus();
+  }
+
+  async function commitPendingNewRow(): Promise<boolean> {
+    if (!pendingNewRow || !onCreateRecord || !canWrite || pendingNewRowBusy) return false;
+    if (!storeActivePendingCellDraft()) return false;
+    const snapshotValues = { ...pendingNewRow.values };
+    const missing = getMissingRequiredFields(snapshotValues);
+    if (missing.length > 0) {
+      const visibleMissing = missing.find((m) => visibleFieldIndexByUid.has(m.field_uid));
+      if (visibleMissing) {
+        noticeMsg = ft("tables.grid.required_field_prompt", { field: visibleMissing.name });
+        await openPendingNewRowCell(visibleMissing.field_uid);
+        return false;
+      }
+      pendingNewRow = null;
+      pendingNewRowDraft = "";
+      if (onOpenNewRecordForm) {
+        await onOpenNewRecordForm(snapshotValues);
+      } else {
+        noticeMsg = ft("tables.field.required_named", { field: missing[0]!.name });
+      }
+      return false;
+    }
+    pendingNewRowBusy = true;
+    noticeMsg = null;
+    try {
+      const created = await onCreateRecord(snapshotValues);
+      if (created) {
+        pendingNewRow = null;
+        pendingNewRowDraft = "";
+        pendingNewRowComposing = false;
+        await tick();
+        if (firstEditableFieldUid) {
+          selectSingleCell(created.record_uid, firstEditableFieldUid);
+          const rIdx = visibleRecordIndexByUid.get(created.record_uid);
+          const cIdx = visibleFieldIndexByUid.get(firstEditableFieldUid);
+          if (rIdx !== undefined && cIdx !== undefined) {
+            scrollToCell(rIdx, cIdx);
+          }
+        }
+        return true;
+      }
+      return false;
+    } finally {
+      pendingNewRowBusy = false;
+    }
+  }
+
+  function movePendingNewRowCol(delta: number): void {
+    if (!pendingNewRow) return;
+    if (!storeActivePendingCellDraft()) return;
+    const editableVisible = visibleFields.filter(
+      (f) => isFieldEditableForNewRow(f) && f.field_type !== "checkbox",
+    );
+    if (editableVisible.length === 0) return;
+    const curIdx = editableVisible.findIndex((f) => f.field_uid === pendingNewRow?.editingFieldUid);
+    const nextIdx =
+      curIdx < 0
+        ? 0
+        : Math.max(0, Math.min(editableVisible.length - 1, curIdx + delta));
+    const target = editableVisible[nextIdx];
+    if (target) {
+      void openPendingNewRowCell(target.field_uid);
+    }
+  }
+
+  function handlePendingNewRowKeyDown(ev: KeyboardEvent): void {
+    ev.stopPropagation();
+    if (ev.isComposing || pendingNewRowComposing || ev.key === "Process" || ev.keyCode === 229) {
+      return;
+    }
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      void commitPendingNewRow();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      cancelPendingNewRow();
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      movePendingNewRowCol(ev.shiftKey ? -1 : 1);
+    }
+  }
+
+  function handlePendingNewRowBlur(): void {
+    if (pendingNewRowComposing || pendingNewRowBusy) return;
+    setTimeout(() => {
+      if (!pendingNewRow || pendingNewRowBusy) return;
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      if (activeEl && pendingNewRowEl?.contains(activeEl)) {
+        return;
+      }
+      if (!storeActivePendingCellDraft()) return;
+      if (!pendingNewRow) return;
+      const entered = hasPendingUserInput(pendingNewRow.values);
+      const missing = getMissingRequiredFields(pendingNewRow.values);
+      if (!entered) {
+        pendingNewRow = null;
+        pendingNewRowDraft = "";
+        return;
+      }
+      if (missing.length === 0) {
+        void commitPendingNewRow();
+        return;
+      }
+      pendingNewRow = { ...pendingNewRow, editingFieldUid: null };
+    }, 0);
+  }
+
   // Inline Quick-Add Row creation (Excel / Feishu style)
   async function commitQuickAddRow(advanceToNextCol = false): Promise<void> {
     if (!onCreateRecord || !canWrite || busy || localBusy || quickAddBusy) return;
     const values: Record<string, unknown> = {};
     for (const f of visibleFields) {
-      if (READONLY_FIELD_TYPES.has(f.field_type)) continue;
+      if (!isFieldEditableForNewRow(f)) continue;
       if (f.field_type === "checkbox") {
-        if (quickAddBoolDraft[f.field_uid]) {
-          values[f.field_uid] = true;
+        if (quickAddBoolDraft[f.field_uid] !== undefined) {
+          values[f.field_uid] = Boolean(quickAddBoolDraft[f.field_uid]);
         }
         continue;
       }
@@ -2690,20 +3175,40 @@
       }
       values[f.field_uid] = parsed.value;
     }
+
+    const missing = getMissingRequiredFields(values);
+    if (missing.length > 0) {
+      const visibleMissing = missing.find((m) => visibleFieldIndexByUid.has(m.field_uid));
+      if (visibleMissing) {
+        noticeMsg = ft("tables.field.required_named", { field: visibleMissing.name });
+        focusQuickAddField(visibleMissing.field_uid);
+        return;
+      }
+      if (onOpenNewRecordForm) {
+        quickAddDraft = {};
+        quickAddBoolDraft = {};
+        await onOpenNewRecordForm(values);
+        return;
+      }
+      noticeMsg = ft("tables.field.required_named", { field: missing[0]!.name });
+      return;
+    }
+
     if (Object.keys(values).length === 0) return;
 
     quickAddBusy = true;
     noticeMsg = null;
     try {
       const created = await onCreateRecord(values);
+      if (!created) return;
       quickAddDraft = {};
       quickAddBoolDraft = {};
       await tick();
-      if (advanceToNextCol && created && firstEditableFieldUid) {
+      if (advanceToNextCol && firstEditableFieldUid) {
         const firstIdx = visibleFields.findIndex((f) => f.field_uid === firstEditableFieldUid);
         const nextField = visibleFields
           .slice(firstIdx + 1)
-          .find((f) => !READONLY_FIELD_TYPES.has(f.field_type));
+          .find((f) => isFieldEditableForNewRow(f));
         if (nextField) {
           selectSingleCell(created.record_uid, nextField.field_uid);
           if (nextField.field_type !== "checkbox") {
@@ -2719,7 +3224,37 @@
   }
 
   async function handleAddRowAndEdit(): Promise<void> {
-    if (!onCreateRecord || !canWrite || busy || localBusy) return;
+    if (!onCreateRecord || !canWrite || busy || localBusy || pendingNewRowBusy) return;
+    if (pendingNewRow) {
+      await commitPendingNewRow();
+      return;
+    }
+    if (hasQuickAddDraftInput()) {
+      await commitQuickAddRow(false);
+      return;
+    }
+    const missingRequired = getMissingRequiredFields({});
+    if (missingRequired.length > 0) {
+      const hasHiddenRequired = missingRequired.some(
+        (f) => !visibleFieldIndexByUid.has(f.field_uid),
+      );
+      if (hasHiddenRequired && onOpenNewRecordForm) {
+        await onOpenNewRecordForm({});
+        return;
+      }
+      const targetField =
+        missingRequired.find((f) => visibleFieldIndexByUid.has(f.field_uid)) ??
+        missingRequired[0]!;
+      noticeMsg = null;
+      pendingNewRow = {
+        values: buildDefaultNewRowValues(),
+        editingFieldUid: null,
+      };
+      await tick();
+      pendingNewRowEl?.scrollIntoView({ block: "nearest" });
+      await openPendingNewRowCell(targetField.field_uid);
+      return;
+    }
     noticeMsg = null;
     const created = await onCreateRecord({});
     await tick();
@@ -2866,7 +3401,7 @@
     emitLayout();
   }
   export function triggerAddRow(): void {
-    void onCreateRecord?.();
+    void handleAddRowAndEdit();
   }
 
   $effect(() => {
@@ -2907,8 +3442,180 @@
   });
 </script>
 
+{#snippet renderColHeaderContent(field: GridFieldDef)}
+  {#if renamingHeaderFieldUid === field.field_uid}
+    <input
+      class="nk-input nk-grid-col-rename-inline"
+      type="text"
+      maxlength="120"
+      aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
+      data-testid={`grid-col-header-rename-input-${field.field_uid}`}
+      bind:this={renamingHeaderInputEl}
+      bind:value={renamingHeaderDraft}
+      onpointerdown={(ev) => ev.stopPropagation()}
+      onmousedown={(ev) => ev.stopPropagation()}
+      onclick={(ev) => ev.stopPropagation()}
+      ondblclick={(ev) => ev.stopPropagation()}
+      oncompositionstart={() => (renamingHeaderComposing = true)}
+      oncompositionend={() => (renamingHeaderComposing = false)}
+      onkeydown={(ev) => handleHeaderRenameKeyDown(ev, field)}
+      onblur={() => {
+        if (!renamingHeaderComposing) void commitHeaderRename(field);
+      }}
+    />
+  {:else}
+    <span
+      class={`nk-grid-col-title ${field.is_required ? "is-required" : ""}`}
+      title={field.description || field.name}
+    >
+      {field.name}
+    </span>
+    {#if isCellReadonly("", field) && canWrite}
+      <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
+    {/if}
+    {#if canWrite && onRenameField}
+      <button
+        type="button"
+        class="nk-grid-col-rename-btn"
+        draggable={false}
+        aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
+        title={ft("tables.field.rename_col_aria", { name: field.name })}
+        data-testid={`grid-col-header-rename-btn-${field.field_uid}`}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => {
+          ev.stopPropagation();
+          void startHeaderRename(field);
+        }}
+      >
+        <Icon name="edit" size={12} />
+      </button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet renderPendingNewRowCell(field: GridFieldDef)}
+  {@const isEditingPending = pendingNewRow?.editingFieldUid === field.field_uid}
+  {@const cellVal = pendingNewRow?.values[field.field_uid]}
+  {#if !isFieldEditableForNewRow(field)}
+    <span class="nk-grid-qa-ro">—</span>
+  {:else if field.field_type === "checkbox"}
+    <label class="nk-grid-checkbox-wrap" onpointerdown={(ev) => ev.stopPropagation()}>
+      <input
+        type="checkbox"
+        class="nk-grid-checkbox"
+        aria-label={field.name}
+        checked={cellVal === true}
+        disabled={busy || localBusy || pendingNewRowBusy}
+        onchange={(ev) => {
+          if (!pendingNewRow) return;
+          pendingNewRow = {
+            ...pendingNewRow,
+            values: { ...pendingNewRow.values, [field.field_uid]: ev.currentTarget.checked },
+          };
+        }}
+      />
+    </label>
+  {:else if isEditingPending}
+    {#if (field.field_type === "status" || field.field_type === "single_select") && getSelectOptions(field).length > 0}
+      <select
+        class="nk-grid-cell-editor nk-grid-cell-select"
+        data-grid-cell-editor="true"
+        data-testid={`grid-pending-editor-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={pendingNewRowSelectEl}
+        value={pendingNewRowDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
+        onchange={(ev) => {
+          pendingNewRowDraft = ev.currentTarget.value;
+          storeActivePendingCellDraft();
+        }}
+        onkeydown={handlePendingNewRowKeyDown}
+        onblur={handlePendingNewRowBlur}
+      >
+        <option value="">{ft("tables.select.none")}</option>
+        {#each getSelectOptions(field) as opt (opt.id)}
+          <option value={opt.id}>{opt.label}</option>
+        {/each}
+      </select>
+    {:else if isSingleRefField(field) && getRefCandidates(field).length > 0}
+      <select
+        class="nk-grid-cell-editor nk-grid-cell-select"
+        data-grid-cell-editor="true"
+        data-testid={`grid-pending-editor-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={pendingNewRowSelectEl}
+        value={pendingNewRowDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
+        onchange={(ev) => {
+          pendingNewRowDraft = ev.currentTarget.value;
+          storeActivePendingCellDraft();
+        }}
+        onkeydown={handlePendingNewRowKeyDown}
+        onblur={handlePendingNewRowBlur}
+      >
+        <option value="">{ft("tables.ref.none")}</option>
+        {#each getRefCandidates(field) as cand (cand.uid)}
+          <option value={cand.uid}>{cand.label}</option>
+        {/each}
+      </select>
+    {:else if field.field_type === "date"}
+      <input
+        class="nk-grid-cell-editor"
+        type="date"
+        data-grid-cell-editor="true"
+        data-testid={`grid-pending-editor-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={pendingNewRowInputEl}
+        bind:value={pendingNewRowDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
+        onchange={() => storeActivePendingCellDraft()}
+        onkeydown={handlePendingNewRowKeyDown}
+        onblur={handlePendingNewRowBlur}
+      />
+    {:else}
+      <input
+        class="nk-grid-cell-editor"
+        type="text"
+        data-grid-cell-editor="true"
+        data-testid={`grid-pending-editor-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        placeholder={field.is_required
+          ? ft("tables.grid.quick_add_required_placeholder", { field: field.name })
+          : field.name}
+        bind:this={pendingNewRowInputEl}
+        bind:value={pendingNewRowDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
+        oncompositionstart={() => (pendingNewRowComposing = true)}
+        oncompositionend={() => (pendingNewRowComposing = false)}
+        onkeydown={handlePendingNewRowKeyDown}
+        onblur={handlePendingNewRowBlur}
+      />
+    {/if}
+  {:else if cellVal !== undefined && cellVal !== null && cellVal !== ""}
+    <span class="nk-grid-cell-text">{formatCellDisplay(cellVal, field)}</span>
+  {:else}
+    <span class="nk-grid-pending-placeholder">
+      {field.is_required
+        ? ft("tables.grid.quick_add_required_placeholder", { field: field.name })
+        : field.name}
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet renderQuickAddCell(field: GridFieldDef)}
-  {#if READONLY_FIELD_TYPES.has(field.field_type)}
+  {#if !isFieldEditableForNewRow(field)}
     <span class="nk-grid-qa-ro">—</span>
   {:else if field.field_type === "checkbox"}
     <label class="nk-grid-checkbox-wrap">
@@ -2916,6 +3623,7 @@
         type="checkbox"
         class="nk-grid-checkbox"
         aria-label={field.name}
+        data-quick-add-field={field.field_uid}
         checked={Boolean(quickAddBoolDraft[field.field_uid])}
         disabled={busy || localBusy || quickAddBusy}
         onchange={(ev) => {
@@ -2927,6 +3635,7 @@
     <select
       class="nk-grid-qa-select"
       aria-label={field.name}
+      data-quick-add-field={field.field_uid}
       data-testid={`grid-quick-add-field-${field.field_uid}`}
       disabled={busy || localBusy || quickAddBusy}
       value={quickAddDraft[field.field_uid] ?? ""}
@@ -2940,11 +3649,30 @@
         <option value={opt.id}>{opt.label}</option>
       {/each}
     </select>
+  {:else if isSingleRefField(field) && getRefCandidates(field).length > 0}
+    <select
+      class="nk-grid-qa-select"
+      aria-label={field.name}
+      data-quick-add-field={field.field_uid}
+      data-testid={`grid-quick-add-field-${field.field_uid}`}
+      disabled={busy || localBusy || quickAddBusy}
+      value={quickAddDraft[field.field_uid] ?? ""}
+      onchange={(ev) => {
+        quickAddDraft = { ...quickAddDraft, [field.field_uid]: ev.currentTarget.value };
+      }}
+      onkeydown={(ev) => handleQuickAddKeyDown(ev, field.field_uid)}
+    >
+      <option value="">{ft("tables.grid.quick_add_select_placeholder")}</option>
+      {#each getRefCandidates(field) as cand (cand.uid)}
+        <option value={cand.uid}>{cand.label}</option>
+      {/each}
+    </select>
   {:else if field.field_type === "date"}
     <input
       class="nk-grid-qa-input"
       type="date"
       aria-label={field.name}
+      data-quick-add-field={field.field_uid}
       data-testid={`grid-quick-add-field-${field.field_uid}`}
       disabled={busy || localBusy || quickAddBusy}
       value={quickAddDraft[field.field_uid] ?? ""}
@@ -2959,6 +3687,7 @@
       type="text"
       aria-label={field.name}
       placeholder={ft("tables.grid.quick_add_placeholder")}
+      data-quick-add-field={field.field_uid}
       data-testid="grid-quick-add-input"
       disabled={busy || localBusy || quickAddBusy}
       bind:this={quickAddInputEl}
@@ -2975,7 +3704,10 @@
       class="nk-grid-qa-input"
       type="text"
       aria-label={field.name}
-      placeholder={field.name}
+      placeholder={field.is_required
+        ? ft("tables.grid.quick_add_required_placeholder", { field: field.name })
+        : field.name}
+      data-quick-add-field={field.field_uid}
       data-testid={`grid-quick-add-field-${field.field_uid}`}
       disabled={busy || localBusy || quickAddBusy}
       value={quickAddDraft[field.field_uid] ?? ""}
@@ -3011,6 +3743,10 @@
         aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
         bind:this={editorSelectEl}
         value={editDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
         onchange={(ev) => {
           editDraft = ev.currentTarget.value;
           void commitActiveEdit();
@@ -3023,6 +3759,34 @@
           <option value={opt.id}>{opt.label}</option>
         {/each}
       </select>
+    {:else if isSingleRefField(field) && getRefCandidates(field).length > 0}
+      {@const refCands = getRefCandidates(field)}
+      <select
+        class="nk-grid-cell-editor nk-grid-cell-select"
+        data-grid-cell-editor="true"
+        data-testid={`grid-editor-${rec.record_uid}-${field.field_uid}`}
+        aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
+        bind:this={editorSelectEl}
+        value={editDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
+        onchange={(ev) => {
+          editDraft = ev.currentTarget.value;
+          void commitActiveEdit();
+        }}
+        onkeydown={handleEditorKeyDown}
+        onblur={() => void commitActiveEdit()}
+      >
+        <option value="">{ft("tables.ref.none")}</option>
+        {#if editDraft && !refCands.some((c) => c.uid === editDraft)}
+          <option value={editDraft}>{editDraft}</option>
+        {/if}
+        {#each refCands as cand (cand.uid)}
+          <option value={cand.uid}>{cand.label}</option>
+        {/each}
+      </select>
     {:else if field.field_type === "date"}
       <input
         class="nk-grid-cell-editor"
@@ -3032,6 +3796,10 @@
         aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
         bind:this={editorInputEl}
         bind:value={editDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
         onchange={() => void commitActiveEdit()}
         onkeydown={handleEditorKeyDown}
         onblur={() => void commitActiveEdit()}
@@ -3045,6 +3813,10 @@
         aria-label={ft("tables.grid.edit_cell_label", { field: field.name })}
         bind:this={editorInputEl}
         bind:value={editDraft}
+        onpointerdown={(ev) => ev.stopPropagation()}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onclick={(ev) => ev.stopPropagation()}
+        ondblclick={(ev) => ev.stopPropagation()}
         oncompositionstart={() => (isComposing = true)}
         oncompositionend={() => (isComposing = false)}
         onkeydown={handleEditorKeyDown}
@@ -3145,9 +3917,9 @@
         <button
           type="button"
           class="nk-button nk-button-primary nk-grid-btn"
-          disabled={busy || localBusy}
+          disabled={busy || localBusy || pendingNewRowBusy}
           data-testid="grid-add-row-btn"
-          onclick={() => void onCreateRecord?.()}
+          onclick={() => void handleAddRowAndEdit()}
         >
           {ft("tables.grid.add_row")}
         </button>
@@ -3357,126 +4129,6 @@
       </button>
     </div>
   </div>
-  {:else if selectedCellCount > 0 || selectedDistinctRowUids.length > 0 || hiddenRowUids.length > 0 || fullscreen}
-  <!-- Slim Contextual Selection Bar (only appears when user selects cells/rows or is in fullscreen) -->
-  <div class="nk-grid-context-bar" role="toolbar" aria-label={ft("tables.grid.aria_label")} data-testid="grid-selection-bar">
-    <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
-      {#if selectedDistinctRowUids.length > 0}
-        <span class="nk-badge nk-badge--accent">
-          {ft("tables.grid.selected_rows_count", { count: selectedDistinctRowUids.length })}
-        </span>
-      {:else if selectedCellCount > 0}
-        <span class="nk-badge nk-badge--accent">
-          {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
-        </span>
-      {/if}
-      {#if onOpenRecordDetail && activeDetailRecordUid}
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn"
-          data-testid="grid-open-detail-btn"
-          onclick={handleOpenActiveDetail}
-        >
-          <Icon name="panel-right" size={14} />
-          <span>{ft("tables.detail.open_btn")}</span>
-        </button>
-      {/if}
-      {#if selectedCellCount > 0}
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn"
-          data-testid="grid-copy-btn"
-          onclick={() => void handleCopy(false)}
-        >
-          <Icon name="copy" size={14} />
-          <span>{ft("tables.grid.copy")}</span>
-        </button>
-        {#if canWrite}
-          <button
-            type="button"
-            class="nk-btn-ghost nk-grid-ctx-btn"
-            disabled={busy || localBusy}
-            data-testid="grid-cut-btn"
-            onclick={() => void handleCopy(true)}
-          >
-            <span>{ft("tables.grid.cut")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-btn-ghost nk-grid-ctx-btn"
-            disabled={busy || localBusy}
-            data-testid="grid-paste-btn"
-            onclick={() => void openPasteFromClipboard()}
-          >
-            <span>{ft("tables.grid.paste")}</span>
-          </button>
-          <button
-            type="button"
-            class="nk-btn-ghost nk-grid-ctx-btn"
-            disabled={busy || localBusy}
-            data-testid="grid-clear-btn"
-            onclick={() => void handleBatchClear()}
-          >
-            <span>{ft("tables.grid.clear")}</span>
-          </button>
-        {/if}
-      {/if}
-      {#if canWrite && selectedDistinctRowUids.length > 0}
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn"
-          disabled={busy || localBusy}
-          data-testid="grid-duplicate-rows-btn"
-          onclick={() => void handleDuplicateSelectedRows()}
-        >
-          <span>{ft("tables.grid.duplicate_rows")}</span>
-        </button>
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn nk-grid-ctx-danger"
-          disabled={busy || localBusy}
-          data-testid="grid-delete-rows-btn"
-          onclick={() => void handleDeleteSelectedRows()}
-        >
-          <Icon name="trash" size={14} />
-          <span>{ft("tables.grid.delete_rows")}</span>
-        </button>
-      {/if}
-      {#if selectedDistinctRowUids.length > 0}
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn"
-          data-testid="grid-hide-rows-btn"
-          onclick={handleHideSelectedRows}
-        >
-          <Icon name="eye-off" size={14} />
-          <span>{ft("tables.grid.hide_rows")}</span>
-        </button>
-      {/if}
-      {#if hiddenRowUids.length > 0}
-        <button
-          type="button"
-          class="nk-btn-ghost nk-grid-ctx-btn"
-          data-testid="grid-unhide-rows-btn"
-          onclick={handleUnhideAllRows}
-        >
-          <Icon name="eye" size={14} />
-          <span>{ft("tables.grid.unhide_rows", { count: hiddenRowUids.length })}</span>
-        </button>
-      {/if}
-    </div>
-    {#if fullscreen}
-      <button
-        type="button"
-        class="nk-btn-ghost nk-grid-ctx-btn"
-        data-testid="grid-fullscreen-btn"
-        onclick={toggleFullscreen}
-      >
-        <Icon name="minimize" size={14} />
-        <span>{ft("tables.grid.fullscreen_exit")}</span>
-      </button>
-    {/if}
-  </div>
   {/if}
 
   {#if noticeMsg}
@@ -3636,6 +4288,16 @@
                   aria-label={ft("tables.grid.col_rename")}
                   data-testid={`grid-col-rename-input-${f.field_uid}`}
                   bind:value={renameColDraft}
+                  onkeydown={(ev) => {
+                    if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) return;
+                    if (ev.key === "Enter") {
+                      ev.preventDefault();
+                      void handleSaveRenameCol(f.field_uid);
+                    } else if (ev.key === "Escape") {
+                      ev.preventDefault();
+                      renamingColUid = null;
+                    }
+                  }}
                 />
                 <button
                   type="button"
@@ -3961,7 +4623,7 @@
       role="grid"
       tabindex="0"
       aria-label={ft("tables.grid.aria_label")}
-      aria-rowcount={visibleRecords.length + (canWrite && onCreateRecord && visibleRecords.length > 0 ? 3 : 2)}
+      aria-rowcount={visibleRecords.length + (pendingNewRow ? 1 : 0) + (canWrite && onCreateRecord && visibleRecords.length > 0 ? 3 : 2)}
       aria-colcount={visibleFields.length + (canWrite && onAddField ? 2 : 1)}
       data-testid="grid-viewport"
     >
@@ -4003,21 +4665,22 @@
                   tabindex={-1}
                   aria-colindex={fIdx + 2}
                   aria-selected={sel.selectedFieldUids.has(field.field_uid)}
-                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== field.field_uid}
+                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== field.field_uid && renamingHeaderFieldUid !== field.field_uid}
                   data-testid={`grid-col-header-${field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, field.field_uid)}
+                  ondblclick={(ev) => {
+                    if (canWrite && onRenameField && !(ev.target as HTMLElement | null)?.closest(".nk-grid-col-resizer")) {
+                      ev.stopPropagation();
+                      void startHeaderRename(field);
+                    }
+                  }}
                   onkeydown={(ev) => handleColHeaderKeyDown(ev, field.field_uid)}
                   ondragstart={(ev) => handleColDragStart(ev, field.field_uid)}
                   ondragend={() => (draggingFieldUid = null)}
                   ondragover={(ev) => ev.preventDefault()}
                   ondrop={(ev) => void handleColDrop(ev, field.field_uid)}
                 >
-                  <span class="nk-grid-col-title" title={field.description || field.name}>
-                    {field.name}
-                  </span>
-                  {#if isCellReadonly("", field) && canWrite}
-                    <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
-                  {/if}
+                  {@render renderColHeaderContent(field)}
                   <button
                     type="button"
                     class="nk-grid-col-resizer"
@@ -4047,21 +4710,22 @@
                   tabindex={-1}
                   aria-colindex={col.colIdx + 2}
                   aria-selected={sel.selectedFieldUids.has(col.field.field_uid)}
-                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== col.field.field_uid}
+                  draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== col.field.field_uid && renamingHeaderFieldUid !== col.field.field_uid}
                   data-testid={`grid-col-header-${col.field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, col.field.field_uid)}
+                  ondblclick={(ev) => {
+                    if (canWrite && onRenameField && !(ev.target as HTMLElement | null)?.closest(".nk-grid-col-resizer")) {
+                      ev.stopPropagation();
+                      void startHeaderRename(col.field);
+                    }
+                  }}
                   onkeydown={(ev) => handleColHeaderKeyDown(ev, col.field.field_uid)}
                   ondragstart={(ev) => handleColDragStart(ev, col.field.field_uid)}
                   ondragend={() => (draggingFieldUid = null)}
                   ondragover={(ev) => ev.preventDefault()}
                   ondrop={(ev) => void handleColDrop(ev, col.field.field_uid)}
                 >
-                  <span class="nk-grid-col-title" title={col.field.description || col.field.name}>
-                    {col.field.name}
-                  </span>
-                  {#if isCellReadonly("", col.field) && canWrite}
-                    <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
-                  {/if}
+                  {@render renderColHeaderContent(col.field)}
                   <button
                     type="button"
                     class="nk-grid-col-resizer"
@@ -4203,6 +4867,13 @@
                     draggable={canWrite && Boolean(onReorderRecords)}
                     data-testid={`grid-row-header-${rec.record_uid}`}
                     onclick={(ev) => handleRowHeaderClick(ev, rec.record_uid)}
+                    ondblclick={(ev) => {
+                      if (!canWrite || !firstEditableFieldUid) return;
+                      if ((ev.target as HTMLElement | null)?.closest(".nk-grid-row-detail-btn")) return;
+                      ev.stopPropagation();
+                      selectSingleCell(rec.record_uid, firstEditableFieldUid);
+                      void startEditing(rec.record_uid, firstEditableFieldUid);
+                    }}
                     onkeydown={(ev) => handleRowHeaderKeyDown(ev, rec.record_uid)}
                     ondragstart={(ev) => handleRowDragStart(ev, rec.record_uid)}
                     ondragend={() => (draggingRecordUid = null)}
@@ -4325,13 +4996,123 @@
           </div>
         {/if}
 
+        <!-- Staged Inline New Row (when table has unsatisfied required columns) -->
+        {#if pendingNewRow && canWrite && onCreateRecord}
+          <div
+            class="nk-grid-pending-wrap"
+            role="rowgroup"
+            data-testid="grid-pending-new-row"
+            data-pending-new-row="true"
+            bind:this={pendingNewRowEl}
+          >
+            <div
+              class="nk-grid-row nk-grid-pending-row"
+              style={`height: ${effectiveRowHeight}px;`}
+              role="row"
+              aria-rowindex={visibleRecords.length + 2}
+            >
+              <div
+                class="nk-grid-sticky-left"
+                role="presentation"
+                style={`width: ${frozenColOffsets.totalWidth}px;`}
+              >
+                <div
+                  class="nk-grid-row-header nk-grid-pending-header"
+                  style={`width: ${ROW_HEADER_WIDTH}px;`}
+                  role="rowheader"
+                  aria-colindex={1}
+                >
+                  <div class="nk-grid-pending-actions">
+                    <button
+                      type="button"
+                      class="nk-grid-pending-action-btn is-save"
+                      disabled={busy || localBusy || pendingNewRowBusy}
+                      aria-label={ft("tables.grid.pending_row_save")}
+                      title={ft("tables.grid.pending_row_save")}
+                      data-testid="grid-pending-row-save-btn"
+                      onpointerdown={(ev) => ev.preventDefault()}
+                      onclick={() => void commitPendingNewRow()}
+                    >
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      class="nk-grid-pending-action-btn"
+                      disabled={busy || localBusy || pendingNewRowBusy}
+                      aria-label={ft("tables.grid.pending_row_cancel")}
+                      title={ft("tables.grid.pending_row_cancel")}
+                      data-testid="grid-pending-row-cancel-btn"
+                      onpointerdown={(ev) => ev.preventDefault()}
+                      onclick={cancelPendingNewRow}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                {#each frozenCols as field, fIdx (field.field_uid)}
+                  {@const colW = getColWidth(field.field_uid)}
+                  {@const isEditingPending = pendingNewRow.editingFieldUid === field.field_uid}
+                  <div
+                    class={`nk-grid-cell nk-grid-pending-cell is-frozen ${isEditingPending ? "is-focused" : ""}`}
+                    style={`width: ${colW}px;`}
+                    role="gridcell"
+                    tabindex={-1}
+                    aria-colindex={fIdx + 2}
+                    data-testid={`grid-pending-cell-${field.field_uid}`}
+                    onclick={() => {
+                      if (!isEditingPending) void openPendingNewRowCell(field.field_uid);
+                    }}
+                    onkeydown={(ev) => {
+                      if ((ev.key === "Enter" || ev.key === " ") && !isEditingPending) {
+                        ev.preventDefault();
+                        void openPendingNewRowCell(field.field_uid);
+                      }
+                    }}
+                  >
+                    {@render renderPendingNewRowCell(field)}
+                  </div>
+                {/each}
+              </div>
+
+              <div
+                class="nk-grid-scroll-pane"
+                role="presentation"
+                style={`width: ${scrollColMetrics.totalWidth}px;`}
+              >
+                {#each renderedScrollCols as col (col.field.field_uid)}
+                  {@const isEditingPending = pendingNewRow.editingFieldUid === col.field.field_uid}
+                  <div
+                    class={`nk-grid-cell nk-grid-pending-cell is-virtual-col ${isEditingPending ? "is-focused" : ""}`}
+                    style={`left: ${col.left}px; width: ${col.width}px;`}
+                    role="gridcell"
+                    tabindex={-1}
+                    aria-colindex={col.colIdx + 2}
+                    data-testid={`grid-pending-cell-${col.field.field_uid}`}
+                    onclick={() => {
+                      if (!isEditingPending) void openPendingNewRowCell(col.field.field_uid);
+                    }}
+                    onkeydown={(ev) => {
+                      if ((ev.key === "Enter" || ev.key === " ") && !isEditingPending) {
+                        ev.preventDefault();
+                        void openPendingNewRowCell(col.field.field_uid);
+                      }
+                    }}
+                  >
+                    {@render renderPendingNewRowCell(col.field)}
+                  </div>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
+
         <!-- Always-Ready Inline Quick-Add Row (Excel / Feishu Style — Row 1 when empty!) -->
         {#if canWrite && onCreateRecord}
           <div class="nk-grid-quick-add-wrap" role="rowgroup" data-testid="grid-quick-add-row" bind:this={quickAddRowEl}>
             <div
               class="nk-grid-row nk-grid-quick-add-row"
               role="row"
-              aria-rowindex={visibleRecords.length + 2}
+              aria-rowindex={visibleRecords.length + (pendingNewRow ? 3 : 2)}
             >
               <div
                 class="nk-grid-sticky-left"
@@ -4347,20 +5128,11 @@
                   <button
                     type="button"
                     class="nk-grid-qa-plus-btn"
-                    disabled={busy || localBusy || quickAddBusy}
+                    disabled={busy || localBusy || quickAddBusy || pendingNewRowBusy}
                     aria-label={ft("tables.grid.add_row_inline")}
                     title={ft("tables.grid.add_row_inline")}
                     data-testid={hideToolbar ? "grid-add-row-btn" : "grid-add-row-inline-btn"}
-                    onclick={() => {
-                      const hasDraft =
-                        Object.values(quickAddDraft).some((v) => v.trim() !== "") ||
-                        Object.values(quickAddBoolDraft).some(Boolean);
-                      if (hasDraft) {
-                        void commitQuickAddRow(false);
-                      } else {
-                        void handleAddRowAndEdit();
-                      }
-                    }}
+                    onclick={() => void handleAddRowAndEdit()}
                   >
                     <Icon name="plus" size={14} />
                     <span class="nk-sr-only">{ft("tables.grid.add_row_inline")}</span>
@@ -4413,7 +5185,7 @@
             <div
               class="nk-grid-row nk-grid-footer"
               role="row"
-              aria-rowindex={visibleRecords.length + (canWrite && onCreateRecord ? 3 : 2)}
+              aria-rowindex={visibleRecords.length + (pendingNewRow ? 1 : 0) + (canWrite && onCreateRecord ? 3 : 2)}
             >
               <div
                 class="nk-grid-sticky-left"
@@ -4515,6 +5287,151 @@
     </div>
   {/if}
 
+  {#if hideToolbar && (selectedCellCount > 0 || selectedDistinctRowUids.length > 0 || hiddenRowUids.length > 0 || fullscreen)}
+    <!-- Slim Contextual Selection Bar below grid viewport (zero layout shift on double-click!) -->
+    <div
+      class="nk-grid-context-bar"
+      role="toolbar"
+      aria-label={ft("tables.grid.aria_label")}
+      data-testid="grid-selection-bar"
+    >
+      <div class="nk-row" style="gap: 0.35rem; flex-wrap: wrap;">
+        {#if selectedDistinctRowUids.length > 0}
+          <span class="nk-badge nk-badge--accent">
+            {ft("tables.grid.selected_rows_count", { count: selectedDistinctRowUids.length })}
+          </span>
+        {:else if selectedCellCount > 0}
+          <span class="nk-badge nk-badge--accent">
+            {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
+          </span>
+        {/if}
+        {#if onOpenRecordDetail && activeDetailRecordUid}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            data-testid="grid-open-detail-btn"
+            onclick={handleOpenActiveDetail}
+          >
+            <Icon name="panel-right" size={14} />
+            <span>{ft("tables.detail.open_btn")}</span>
+          </button>
+        {/if}
+        {#if selectedCellCount > 0}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            data-testid="grid-copy-btn"
+            onclick={() => void handleCopy(false)}
+          >
+            <Icon name="copy" size={14} />
+            <span>{ft("tables.grid.copy")}</span>
+          </button>
+          {#if canWrite}
+            <button
+              type="button"
+              class="nk-btn-ghost nk-grid-ctx-btn"
+              disabled={busy || localBusy}
+              data-testid="grid-cut-btn"
+              onclick={() => void handleCopy(true)}
+            >
+              <span>{ft("tables.grid.cut")}</span>
+            </button>
+            <button
+              type="button"
+              class="nk-btn-ghost nk-grid-ctx-btn"
+              disabled={busy || localBusy}
+              data-testid="grid-paste-btn"
+              onclick={() => void openPasteFromClipboard()}
+            >
+              <span>{ft("tables.grid.paste")}</span>
+            </button>
+            <button
+              type="button"
+              class="nk-btn-ghost nk-grid-ctx-btn"
+              disabled={busy || localBusy}
+              data-testid="grid-clear-btn"
+              onclick={() => void handleBatchClear()}
+            >
+              <span>{ft("tables.grid.clear")}</span>
+            </button>
+          {/if}
+        {/if}
+        {#if canWrite && selectedDistinctRowUids.length === 1 && firstEditableFieldUid}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-edit-selected-row-btn"
+            onclick={() => {
+              const targetUid = selectedDistinctRowUids[0];
+              if (targetUid && firstEditableFieldUid) {
+                selectSingleCell(targetUid, firstEditableFieldUid);
+                void startEditing(targetUid, firstEditableFieldUid);
+              }
+            }}
+          >
+            <Icon name="edit" size={14} />
+            <span>{ft("tables.grid.edit_row_btn")}</span>
+          </button>
+        {/if}
+        {#if canWrite && selectedDistinctRowUids.length > 0}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            disabled={busy || localBusy}
+            data-testid="grid-duplicate-rows-btn"
+            onclick={() => void handleDuplicateSelectedRows()}
+          >
+            <span>{ft("tables.grid.duplicate_rows")}</span>
+          </button>
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn nk-grid-ctx-danger"
+            disabled={busy || localBusy}
+            data-testid="grid-delete-rows-btn"
+            onclick={() => void handleDeleteSelectedRows()}
+          >
+            <Icon name="trash" size={14} />
+            <span>{ft("tables.grid.delete_rows")}</span>
+          </button>
+        {/if}
+        {#if selectedDistinctRowUids.length > 0}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            data-testid="grid-hide-rows-btn"
+            onclick={handleHideSelectedRows}
+          >
+            <Icon name="eye-off" size={14} />
+            <span>{ft("tables.grid.hide_rows")}</span>
+          </button>
+        {/if}
+        {#if hiddenRowUids.length > 0}
+          <button
+            type="button"
+            class="nk-btn-ghost nk-grid-ctx-btn"
+            data-testid="grid-unhide-rows-btn"
+            onclick={handleUnhideAllRows}
+          >
+            <Icon name="eye" size={14} />
+            <span>{ft("tables.grid.unhide_rows", { count: hiddenRowUids.length })}</span>
+          </button>
+        {/if}
+      </div>
+      {#if fullscreen}
+        <button
+          type="button"
+          class="nk-btn-ghost nk-grid-ctx-btn"
+          data-testid="grid-fullscreen-btn"
+          onclick={toggleFullscreen}
+        >
+          <Icon name="minimize" size={14} />
+          <span>{ft("tables.grid.fullscreen_exit")}</span>
+        </button>
+      {/if}
+    </div>
+  {/if}
+
   <!-- Status Footer (hidden on empty tables for clean canvas) -->
   {#if visibleRecords.length > 0}
     <div class="nk-grid-statusbar" data-testid="grid-statusbar">
@@ -4597,7 +5514,7 @@
     gap: 0.4rem;
     padding: 0.35rem 0.85rem;
     background: var(--nk-accent-soft, rgba(29, 127, 112, 0.08));
-    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-grid-ctx-btn {
@@ -5074,6 +5991,9 @@
     font: inherit;
     background: var(--nk-surface-elevated);
     color: var(--nk-text);
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
   }
 
   .nk-grid-cell-select {
@@ -5200,6 +6120,8 @@
     color: var(--nk-text);
     font: inherit;
     font-size: 0.86rem;
+    user-select: text;
+    -webkit-user-select: text;
     transition: background 120ms ease, border-color 120ms ease;
   }
 
@@ -5339,5 +6261,109 @@
     border: 1px solid var(--nk-hairline, var(--nk-border));
     border-radius: 6px;
     margin-bottom: 0.5rem;
+  }
+
+  .nk-grid-col-title.is-required::after {
+    content: " *";
+    color: var(--nk-danger, #c83232);
+    font-weight: 700;
+  }
+
+  .nk-grid-col-rename-btn {
+    margin-left: auto;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--nk-text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+  }
+
+  .nk-grid-col-header:hover .nk-grid-col-rename-btn,
+  .nk-grid-col-header:focus-within .nk-grid-col-rename-btn,
+  .nk-grid-col-rename-btn:focus-visible {
+    opacity: 1;
+  }
+
+  .nk-grid-col-rename-btn:hover {
+    background: var(--nk-accent-soft);
+    color: var(--nk-accent);
+  }
+
+  .nk-grid-col-rename-inline {
+    width: 100%;
+    min-width: 0;
+    height: 28px;
+    padding: 0 0.4rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+
+  .nk-grid-pending-wrap {
+    position: relative;
+    border-bottom: 1px solid var(--nk-accent);
+    background: color-mix(in srgb, var(--nk-accent-soft) 55%, transparent);
+  }
+
+  .nk-grid-pending-row {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+  }
+
+  .nk-grid-pending-header {
+    padding: 0 0.25rem;
+  }
+
+  .nk-grid-pending-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  .nk-grid-pending-action-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 5px;
+    background: var(--nk-surface-elevated);
+    color: var(--nk-text-muted);
+    font-size: 0.72rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .nk-grid-pending-action-btn.is-save {
+    border-color: var(--nk-accent);
+    background: var(--nk-accent);
+    color: #fff;
+  }
+
+  .nk-grid-pending-cell {
+    cursor: text;
+  }
+
+  .nk-grid-pending-placeholder {
+    color: var(--nk-text-muted);
+    opacity: 0.7;
+    font-size: 0.84rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

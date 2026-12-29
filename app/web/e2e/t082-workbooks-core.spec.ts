@@ -125,6 +125,15 @@ test.describe("T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Le
     await page.getByTestId("wb-restore-v-4").click();
     await expect(page.getByTestId("wb-cell-C1")).toHaveText("51");
 
+    // 7b. Verify workbook rename & dynamic row expansion beyond row 16
+    await page.getByTestId("wb-rename-btn").click();
+    await page.getByTestId("wb-rename-input").fill(`Budget ${suf} Renamed`);
+    await page.getByTestId("wb-rename-save-btn").click();
+    await expect(page.getByTestId("wb-title")).toHaveText(`Budget ${suf} Renamed`);
+
+    await page.getByTestId("wb-add-rows-btn").click();
+    await expect(page.getByTestId("wb-cell-A20")).toBeVisible();
+
     // Verify fullscreen toggle & axe-core in zh-CN
     await page.getByTestId("wb-fullscreen-btn").click();
     await expect(page.getByTestId("workbook-editor")).toHaveClass(/nk-wb-fullscreen/);
