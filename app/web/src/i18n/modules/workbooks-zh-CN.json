@@ -176,5 +176,7 @@
   "workbooks.rename_placeholder": "输入工作簿名称",
   "workbooks.renamed_notice": "工作簿名称已更新。",
   "workbooks.grid.add_rows_btn": "+ 增加 10 行",
-  "workbooks.grid.add_cols_btn": "+ 增加 4 列"
+  "workbooks.grid.add_cols_btn": "+ 增加 4 列",
+  "workbooks.ctx.row_menu": "行操作",
+  "workbooks.ctx.col_menu": "列操作"
 }

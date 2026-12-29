@@ -176,5 +176,7 @@
   "workbooks.rename_placeholder": "Enter workbook name",
   "workbooks.renamed_notice": "Workbook renamed.",
   "workbooks.grid.add_rows_btn": "+ Add 10 Rows",
-  "workbooks.grid.add_cols_btn": "+ Add 4 Cols"
+  "workbooks.grid.add_cols_btn": "+ Add 4 Cols",
+  "workbooks.ctx.row_menu": "Row Actions",
+  "workbooks.ctx.col_menu": "Column Actions"
 }

@@ -463,6 +463,9 @@ fn map_table_err(err: TableError, rid: &str) -> Response {
                 "table.field.default_invalid" => "table.field.default_invalid",
                 "table.field.cannot_delete_primary" => "table.field.cannot_delete_primary",
                 "table.field.cannot_delete_last" => "table.field.cannot_delete_last",
+                "table.field.delete_confirmation_required" => {
+                    "table.field.delete_confirmation_required"
+                }
                 "table.field.reorder_invalid" => "table.field.reorder_invalid",
                 "table.field.edit_forbidden" => "tables.sensitive.forbidden",
                 "table.currency.invalid" | "table.currency.amount_required" => {
@@ -501,6 +504,7 @@ fn map_table_err(err: TableError, rid: &str) -> Response {
                 "table.field.unique_violation" => "table.field.unique_violation",
                 "table.field.unique_violation_existing" => "table.field.unique_violation_existing",
                 "table.field.has_dependencies" => "table.field.has_dependencies",
+                "table.field.cannot_delete_primary" => "table.field.cannot_delete_primary",
                 _ => "system.error.internal",
             };
             api_err(

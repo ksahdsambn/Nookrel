@@ -526,4 +526,180 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await runAxe(page);
     await ctx.close();
   });
+
+  test("deletes columns and rows via header buttons, selection bar, context menus, Delete key, quick-add clear & detail drawer with 0 axe violations", async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const origin = new URL(BASE).origin;
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T059 Delete Team",
+          admin_username: "admin59",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+    }
+
+    const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin59", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(lr.status()).toBe(200);
+    const csrf = (await lr.json()).csrf_token as string;
+
+    await page.request.post(`${BASE}/api/v1/auth/locale`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { locale: "zh-CN" },
+    });
+
+    const suf = Date.now().toString(36);
+    const projResp = await page.request.post(`${BASE}/api/v1/projects`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { name: `列行删除测试-${suf}`, description: "Column & Row Delete E2E" },
+    });
+    expect(projResp.status()).toBe(201);
+    const puid = (await projResp.json()).project.project_uid as string;
+
+    const tblResp = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        name: "凭证清单",
+        fields: [
+          { name: "名称", field_type: "text", is_primary: true, is_required: true },
+          {
+            name: "账户/公钥",
+            field_type: "status",
+            config: {
+              options: [
+                { id: "opt_todo", label: "待开始", color: "#64748b", order: 0 },
+                { id: "opt_doing", label: "进行中", color: "#2563eb", order: 1 },
+                { id: "opt_done", label: "已完成", color: "#16a34a", order: 2 },
+              ],
+            },
+          },
+          { name: "密码/密钥", field_type: "text" },
+          { name: "备注", field_type: "text" },
+        ],
+      },
+    });
+    expect(tblResp.status()).toBe(201);
+    const tblJson = await tblResp.json();
+    const tuid = tblJson.table.table_uid as string;
+    const fields = tblJson.table.fields as Array<{ field_uid: string; name: string }>;
+    const fName = fields[0]!.field_uid;
+    const fStatus = fields[1]!.field_uid;
+    const fSecret = fields[2]!.field_uid;
+    const fNote = fields[3]!.field_uid;
+
+    await page.goto(`${BASE}/projects/${puid}/tables/${tuid}`);
+    await expect(page.getByTestId("virtual-table-grid")).toBeVisible();
+
+    // 1. Dirty quick-add clear: select "进行中" -> clear button appears -> click resets draft
+    const qaStatusSelect = page.getByTestId(`grid-quick-add-field-${fStatus}`);
+    await expect(qaStatusSelect).toBeVisible();
+    await qaStatusSelect.selectOption("opt_doing");
+    await expect(qaStatusSelect).toHaveValue("opt_doing");
+    const qaClearBtn = page.getByTestId("grid-quick-add-clear-btn");
+    await expect(qaClearBtn).toBeVisible();
+    await qaClearBtn.click();
+    await expect(qaStatusSelect).toHaveValue("");
+    await expect(qaClearBtn).toHaveCount(0);
+
+    // 2. Column header delete button -> standalone confirmation modal WITHOUT opening Fields Drawer
+    await page.getByTestId(`grid-col-header-${fNote}`).hover();
+    await page.getByTestId(`grid-col-header-delete-btn-${fNote}`).click();
+    const deleteModal = page.locator('[data-testid="field-delete-preview-panel"]');
+    await expect(deleteModal).toBeVisible();
+    await page.locator('[data-testid="field-delete-confirm-btn"]').click();
+    await expect(deleteModal).toHaveCount(0);
+    await expect(page.getByTestId(`grid-col-header-${fNote}`)).toHaveCount(0);
+
+    // 3. Selecting column header on empty table -> selection bar delete column button
+    await page.getByTestId(`grid-col-header-${fSecret}`).click();
+    await expect(page.getByTestId("grid-selection-bar")).toBeVisible();
+    await expect(page.getByTestId("grid-delete-selected-col-btn")).toBeVisible();
+    await page.getByTestId("grid-delete-selected-col-btn").click();
+    await expect(deleteModal).toBeVisible();
+    await page.locator('[data-testid="field-delete-confirm-btn"]').click();
+    await expect(deleteModal).toHaveCount(0);
+    await expect(page.getByTestId(`grid-col-header-${fSecret}`)).toHaveCount(0);
+
+    // 4. Column right-click context menu & primary column delete protection
+    await page.getByTestId(`grid-col-header-${fName}`).click({ button: "right" });
+    await expect(page.getByTestId("grid-col-context-menu")).toBeVisible();
+    await expect(page.getByTestId("grid-col-ctx-delete")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("grid-col-context-menu")).toHaveCount(0);
+
+    await page.getByTestId(`grid-col-header-${fStatus}`).click({ button: "right" });
+    await expect(page.getByTestId("grid-col-context-menu")).toBeVisible();
+    await expect(page.getByTestId("grid-col-ctx-delete")).toBeEnabled();
+    await page.getByTestId("grid-col-ctx-delete").click();
+    await expect(deleteModal).toBeVisible();
+    await page.locator('[data-testid="field-delete-confirm-btn"]').click();
+    await expect(deleteModal).toHaveCount(0);
+    await expect(page.getByTestId(`grid-col-header-${fStatus}`)).toHaveCount(0);
+
+    // 5. Row creation & all 4 row deletion flows
+    const dataRows = page.locator('[role="row"][data-testid^="grid-row-"]');
+    const quickInput = page.getByTestId("grid-quick-add-input");
+    for (let i = 1; i <= 4; i++) {
+      await quickInput.fill(`行${i}`);
+      await quickInput.press("Enter");
+      await expect(dataRows).toHaveCount(i);
+    }
+
+    const rowUids: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const tid = await dataRows.nth(i).getAttribute("data-testid");
+      rowUids.push(tid!.replace("grid-row-", ""));
+    }
+    const [r1, r2, r3, r4] = rowUids as [string, string, string, string];
+
+    // 5a. Delete 行1 via row header 1-click trash button -> 3 rows
+    await page.getByTestId(`grid-row-header-${r1}`).hover();
+    await page.getByTestId(`grid-row-delete-${r1}`).click();
+    await expect(dataRows).toHaveCount(3);
+
+    // 5b. Delete 行2 via right-click row context menu -> 2 rows
+    await page.getByTestId(`grid-row-header-${r2}`).click({ button: "right" });
+    await expect(page.getByTestId("grid-row-context-menu")).toBeVisible();
+    await page.getByTestId("grid-row-ctx-delete").click();
+    await expect(dataRows).toHaveCount(2);
+
+    // 5c. Delete 行3 via selecting row header + keyboard Delete -> 1 row
+    await page.getByTestId(`grid-row-header-${r3}`).click();
+    await expect(page.getByTestId("grid-selection-bar")).toBeVisible();
+    await page.keyboard.press("Delete");
+    await expect(dataRows).toHaveCount(1);
+
+    // 5d. Delete 行4 via record detail drawer -> drawer closes & 0 rows
+    await page.getByTestId(`grid-row-header-${r4}`).hover();
+    await page.getByTestId(`grid-row-detail-${r4}`).click();
+    await expect(page.getByTestId("record-detail-drawer")).toBeVisible();
+    await page.getByTestId("record-detail-delete-btn").click();
+    await expect(page.getByTestId("record-detail-delete-confirm-btn")).toBeVisible();
+    await page.getByTestId("record-detail-delete-confirm-btn").click();
+    await expect(page.getByTestId("record-detail-drawer")).toHaveCount(0);
+    await expect(dataRows).toHaveCount(0);
+
+    // Reload and confirm persistence + 0 axe violations
+    await page.reload();
+    await expect(page.getByTestId("virtual-table-grid")).toBeVisible();
+    await expect(page.getByTestId(`grid-col-header-${fName}`)).toHaveText("名称");
+    await expect(page.getByTestId(`grid-col-header-${fStatus}`)).toHaveCount(0);
+    await expect(page.getByTestId(`grid-col-header-${fSecret}`)).toHaveCount(0);
+    await expect(page.getByTestId(`grid-col-header-${fNote}`)).toHaveCount(0);
+    await expect(dataRows).toHaveCount(0);
+
+    await runAxe(page);
+    await ctx.close();
+  });
 });

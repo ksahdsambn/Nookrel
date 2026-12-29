@@ -62,6 +62,7 @@
     onReturn = null,
     onClose,
     onRecordUpdated,
+    onRecordDeleted,
     onRelationsUpdated,
     onOpenTask,
   }: {
@@ -77,6 +78,7 @@
     onReturn?: (() => void) | null;
     onClose: () => void;
     onRecordUpdated?: (record: RecordItem) => void;
+    onRecordDeleted?: (recordUid: string) => void;
     onRelationsUpdated?: () => void;
     onOpenTask?: (taskUid: string) => void;
   } = $props();
@@ -84,6 +86,7 @@
   let detail = $state<RecordDetailPayload | null>(null);
   let loading = $state(false);
   let saving = $state(false);
+  let confirmingDelete = $state(false);
   let accessDenied = $state(false);
   let errorMsg = $state<string | null>(null);
   let noticeMsg = $state<string | null>(null);
@@ -347,6 +350,7 @@
     const ruid = recordUid;
     const puid = projectUid;
     const tuid = tableUid;
+    confirmingDelete = false;
     if (ruid && puid && tuid) {
       noticeMsg = null;
       void loadDetail(puid, tuid, ruid);
@@ -638,6 +642,41 @@
   function handleReturnClick(): void {
     onReturn?.();
   }
+
+  function handleCloseClick(): void {
+    confirmingDelete = false;
+    onClose();
+  }
+
+  async function deleteCurrentRecord(): Promise<void> {
+    if (!detail || !canWrite) return;
+    saving = true;
+    errorMsg = null;
+    noticeMsg = null;
+    try {
+      const targetTableUid = detail.table_uid || tableUid;
+      const deletedUid = detail.record.record_uid;
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(targetTableUid)}/records/${encodeURIComponent(deletedUid)}`,
+        {
+          method: "DELETE",
+          csrf: true,
+          body: {
+            expected_version: detail.record.version,
+            expected_schema_version: detail.schema_version ?? tableSchemaVersion,
+            ...(leaseToken ? { lease_token: leaseToken } : {}),
+          },
+        },
+      );
+      confirmingDelete = false;
+      onRecordDeleted?.(deletedUid);
+      onClose();
+    } catch (err) {
+      errorMsg = formatErr(err);
+    } finally {
+      saving = false;
+    }
+  }
 </script>
 
 {#if recordUid}
@@ -684,10 +723,42 @@
             {ft("tables.detail.copy_link")}
           </button>
         {/if}
+        {#if canWrite && detail}
+          {#if !confirmingDelete}
+            <button
+              type="button"
+              class="nk-button nk-button-danger"
+              disabled={saving}
+              data-testid="record-detail-delete-btn"
+              onclick={() => (confirmingDelete = true)}
+            >
+              {ft("tables.detail.delete_btn")}
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="nk-button nk-button-danger"
+              disabled={saving}
+              data-testid="record-detail-delete-confirm-btn"
+              onclick={() => void deleteCurrentRecord()}
+            >
+              {ft("tables.detail.delete_confirm_btn")}
+            </button>
+            <button
+              type="button"
+              class="nk-button"
+              disabled={saving}
+              data-testid="record-detail-delete-cancel-btn"
+              onclick={() => (confirmingDelete = false)}
+            >
+              {ft("tables.detail.delete_cancel_btn")}
+            </button>
+          {/if}
+        {/if}
         <button
           type="button"
           class="nk-button"
-          onclick={onClose}
+          onclick={handleCloseClick}
           aria-label={ft("tables.detail.close")}
           data-testid="record-detail-close"
         >

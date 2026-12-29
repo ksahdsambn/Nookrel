@@ -1005,4 +1005,86 @@ async fn t059_required_field_error_mapping_column_rename_and_workbook_rename() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(wb_ed_ok["workbook"]["name"], "租约持有者工作簿");
+
+    // 7. Field deletion protection & clean field/record deletion
+    let (st, _, del_primary_err) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_name}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "confirm": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(
+        del_primary_err["message_id"],
+        "table.field.cannot_delete_primary"
+    );
+
+    let (st, _, del_unconfirmed_err) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "confirm": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        del_unconfirmed_err["message_id"],
+        "table.field.delete_confirmation_required"
+    );
+
+    let (st, _, del_field_ok) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/fields/{f_status}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "confirm": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_field_ok["result"]["deleted_field_uid"], f_status);
+
+    let (st, _, tbl_after_del_field) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let remaining_fields = tbl_after_del_field["table"]["fields"].as_array().unwrap();
+    assert_eq!(remaining_fields.len(), 1);
+    assert_eq!(remaining_fields[0]["field_uid"], f_name);
+    assert_eq!(tbl_after_del_field["table"]["record_count"], 1);
+
+    let (st, _, del_rec_ok) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{ruid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_rec_ok["ok"], json!(true));
+
+    let (st, _, tbl_after_del_rec) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(tbl_after_del_rec["table"]["record_count"], 0);
 }

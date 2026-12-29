@@ -774,5 +774,20 @@
   "tables.grid.pending_row_cancel": "取消新建",
   "tables.grid.required_field_prompt": "请填写必填列「{field}」后按回车保存。",
   "tables.grid.quick_add_required_placeholder": "填写{field}（必填）…",
-  "tables.grid.edit_row_btn": "编辑行"
+  "tables.grid.edit_row_btn": "编辑行",
+  "table.field.delete_confirmation_required": "请确认删除列操作。",
+  "tables.field.delete_col_aria": "删除列：{name}",
+  "tables.field.set_primary_action": "设为主列",
+  "tables.field.primary_cannot_delete_hint": "主列不可直接删除（可先将其他列设为主列）",
+  "tables.grid.selected_cols_count": "已选 {count} 列",
+  "tables.grid.delete_col_btn": "删除此列",
+  "tables.grid.rename_col_btn": "重命名列",
+  "tables.grid.hide_col_btn": "隐藏此列",
+  "tables.grid.delete_single_row_aria": "删除第 {row} 行",
+  "tables.grid.quick_add_clear": "清空待新建行草稿",
+  "tables.grid.ctx_menu_col_label": "列操作菜单",
+  "tables.grid.ctx_menu_row_label": "行操作菜单",
+  "tables.detail.delete_btn": "删除记录",
+  "tables.detail.delete_confirm_btn": "确认删除",
+  "tables.detail.delete_cancel_btn": "取消"
 }

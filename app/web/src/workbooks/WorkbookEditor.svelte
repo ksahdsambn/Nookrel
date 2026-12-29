@@ -394,6 +394,7 @@
   }
 
   async function switchSheet(sheetUid: string): Promise<void> {
+    closeWbCtxMenu();
     activeSheetUid = sheetUid;
     extraRows = 0;
     extraCols = 0;
@@ -2007,6 +2008,121 @@
   let refsDrawerOpen = $state(false);
   let findPopoverOpen = $state(false);
   let sheetRenameOpen = $state(false);
+  let wbCtxMenu = $state<
+    | { kind: "row"; index: number; x: number; y: number; clientX: number; clientY: number }
+    | { kind: "col"; index: number; x: number; y: number; clientX: number; clientY: number }
+    | null
+  >(null);
+  let wbCtxMenuEl = $state<HTMLDivElement | null>(null);
+
+  async function refineWbCtxMenuPosition(): Promise<void> {
+    await tick();
+    if (!wbCtxMenu || !wbCtxMenuEl || typeof window === "undefined") return;
+    const cur = wbCtxMenu;
+    const rect = wbCtxMenuEl.getBoundingClientRect();
+    const cbLeft = rect.left - cur.x;
+    const cbTop = rect.top - cur.y;
+    const pad = 8;
+    const clampedViewportX = Math.max(
+      pad,
+      Math.min(cur.clientX, Math.max(pad, window.innerWidth - rect.width - pad)),
+    );
+    const clampedViewportY = Math.max(
+      pad,
+      Math.min(cur.clientY, Math.max(pad, window.innerHeight - rect.height - pad)),
+    );
+    const nextX = Math.round(clampedViewportX - cbLeft);
+    const nextY = Math.round(clampedViewportY - cbTop);
+    if (nextX !== cur.x || nextY !== cur.y) {
+      wbCtxMenu = { ...cur, x: nextX, y: nextY };
+    }
+  }
+
+  function closeWbCtxMenu(): void {
+    if (!wbCtxMenu) return;
+    wbCtxMenu = null;
+    unbindCtxMenuListeners();
+  }
+
+  function onCtxWindowPointerDown(ev: PointerEvent): void {
+    const target = ev.target as Node | null;
+    if (wbCtxMenuEl && target && wbCtxMenuEl.contains(target)) return;
+    closeWbCtxMenu();
+  }
+
+  function onCtxWindowClick(ev: MouseEvent): void {
+    const target = ev.target as Node | null;
+    if (wbCtxMenuEl && target && wbCtxMenuEl.contains(target)) return;
+    closeWbCtxMenu();
+  }
+
+  function onCtxWindowKeyDown(ev: KeyboardEvent): void {
+    if (!wbCtxMenu) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeWbCtxMenu();
+    }
+  }
+
+  function bindCtxMenuListeners(): void {
+    if (typeof window === "undefined") return;
+    window.addEventListener("pointerdown", onCtxWindowPointerDown, true);
+    window.addEventListener("click", onCtxWindowClick, true);
+    window.addEventListener("keydown", onCtxWindowKeyDown, true);
+  }
+
+  function unbindCtxMenuListeners(): void {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("pointerdown", onCtxWindowPointerDown, true);
+    window.removeEventListener("click", onCtxWindowClick, true);
+    window.removeEventListener("keydown", onCtxWindowKeyDown, true);
+  }
+
+  function openWbCtxMenu(kind: "row" | "col", index: number, ev: MouseEvent): void {
+    if (!canWrite) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const menuW = 180;
+    const menuH = kind === "row" ? 136 : 98;
+    const maxX = typeof window !== "undefined" ? Math.max(8, window.innerWidth - menuW - 8) : ev.clientX;
+    const maxY = typeof window !== "undefined" ? Math.max(8, window.innerHeight - menuH - 8) : ev.clientY;
+    const x = Math.max(8, Math.min(ev.clientX, maxX));
+    const y = Math.max(8, Math.min(ev.clientY, maxY));
+    wbCtxMenu = { kind, index, x, y, clientX: ev.clientX, clientY: ev.clientY };
+    bindCtxMenuListeners();
+    void refineWbCtxMenuPosition();
+  }
+
+  function handleCtxInsertRow(row: number): void {
+    closeWbCtxMenu();
+    if (!activeSheetUid) return;
+    void runEditOp({ op: "insert_rows", sheet_uid: activeSheetUid, at_row: row, count: 1 });
+  }
+
+  function handleCtxDeleteRow(row: number): void {
+    closeWbCtxMenu();
+    if (!activeSheetUid) return;
+    void runEditOp({ op: "delete_rows", sheet_uid: activeSheetUid, at_row: row, count: 1 });
+  }
+
+  function handleCtxHideRow(row: number): void {
+    closeWbCtxMenu();
+    selectCell(row, selectedCol);
+    void handleHideCurrentRow();
+  }
+
+  function handleCtxInsertCol(col: number): void {
+    closeWbCtxMenu();
+    if (!activeSheetUid) return;
+    void runEditOp({ op: "insert_cols", sheet_uid: activeSheetUid, at_col: col, count: 1 });
+  }
+
+  function handleCtxDeleteCol(col: number): void {
+    closeWbCtxMenu();
+    if (!activeSheetUid) return;
+    void runEditOp({ op: "delete_cols", sheet_uid: activeSheetUid, at_col: col, count: 1 });
+  }
 
   const pasteMenuItems = $derived.by((): ActionMenuItem[] => [
     {
@@ -2301,6 +2417,7 @@
   onDestroy(() => {
     unmounted = true;
     bgJobPollSeq++;
+    unbindCtxMenuListeners();
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", handlePageHide);
     }
@@ -2741,13 +2858,18 @@
   {/if}
 
   <!-- MAIN FULL-HEIGHT SPREADSHEET GRID -->
-  <div class="nk-wb-grid-wrap" style={`font-size: ${zoomPct}%;`} data-testid="wb-grid-wrap">
+  <div class="nk-wb-grid-wrap" style={`font-size: ${zoomPct}%;`} data-testid="wb-grid-wrap" onscroll={closeWbCtxMenu}>
     <table class="nk-wb-grid" role="grid" aria-label={ft("workbooks.title")}>
       <thead>
         <tr>
           <th class="nk-wb-corner">#</th>
           {#each Array.from({ length: visibleColCount }, (_, c) => c) as c (c)}
-            <th scope="col">{colLabel(c)}</th>
+            <th
+              scope="col"
+              class:nk-wb-hdr-interactive={canWrite}
+              data-testid={`wb-col-hdr-${colLabel(c)}`}
+              oncontextmenu={(ev) => openWbCtxMenu("col", c, ev)}
+            >{colLabel(c)}</th>
           {/each}
         </tr>
       </thead>
@@ -2755,7 +2877,13 @@
         {#each Array.from({ length: visibleRowCount }, (_, r) => r) as r (r)}
           {#if !(activeSheetMeta().hidden_rows ?? []).includes(r)}
             <tr>
-              <th scope="row" class="nk-wb-rowhdr">{r + 1}</th>
+              <th
+                scope="row"
+                class="nk-wb-rowhdr"
+                class:nk-wb-hdr-interactive={canWrite}
+                data-testid={`wb-row-hdr-${r + 1}`}
+                oncontextmenu={(ev) => openWbCtxMenu("row", r, ev)}
+              >{r + 1}</th>
               {#each Array.from({ length: visibleColCount }, (_, c) => c) as c (c)}
                 {@const cell = cellsMap[`${r},${c}`]}
                 {@const isSel = r >= Math.min(selectedRow, selEndRow) && r <= Math.max(selectedRow, selEndRow) && c >= Math.min(selectedCol, selEndCol) && c <= Math.max(selectedCol, selEndCol)}
@@ -2814,6 +2942,91 @@
       </button>
     </div>
   </div>
+
+  {#if canWrite && wbCtxMenu?.kind === "row"}
+    {@const ctxRow = wbCtxMenu.index}
+    <div
+      bind:this={wbCtxMenuEl}
+      class="nk-wb-ctx-menu liquid-glass-menu nk-popover-card"
+      role="menu"
+      tabindex="-1"
+      aria-label={ft("workbooks.ctx.row_menu")}
+      style={`left:${wbCtxMenu.x}px;top:${wbCtxMenu.y}px;`}
+      data-testid="wb-row-ctx-menu"
+      oncontextmenu={(ev) => ev.preventDefault()}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-wb-ctx-item"
+        disabled={busy}
+        data-testid="wb-row-ctx-insert"
+        onclick={() => handleCtxInsertRow(ctxRow)}
+      >
+        <Icon name="plus" size={14} />
+        <span>{ft("workbooks.ops.insert_row")}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-wb-ctx-item"
+        disabled={busy}
+        data-testid="wb-row-ctx-hide"
+        onclick={() => handleCtxHideRow(ctxRow)}
+      >
+        <Icon name="eye-off" size={14} />
+        <span>{ft("workbooks.fmt.hide_row")}</span>
+      </button>
+      <div class="nk-wb-ctx-divider" role="separator"></div>
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-wb-ctx-item is-danger"
+        disabled={busy}
+        data-testid="wb-row-ctx-delete"
+        onclick={() => handleCtxDeleteRow(ctxRow)}
+      >
+        <Icon name="trash" size={14} />
+        <span>{ft("workbooks.ops.delete_row")}</span>
+      </button>
+    </div>
+  {:else if canWrite && wbCtxMenu?.kind === "col"}
+    {@const ctxCol = wbCtxMenu.index}
+    <div
+      bind:this={wbCtxMenuEl}
+      class="nk-wb-ctx-menu liquid-glass-menu nk-popover-card"
+      role="menu"
+      tabindex="-1"
+      aria-label={ft("workbooks.ctx.col_menu")}
+      style={`left:${wbCtxMenu.x}px;top:${wbCtxMenu.y}px;`}
+      data-testid="wb-col-ctx-menu"
+      oncontextmenu={(ev) => ev.preventDefault()}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-wb-ctx-item"
+        disabled={busy}
+        data-testid="wb-col-ctx-insert"
+        onclick={() => handleCtxInsertCol(ctxCol)}
+      >
+        <Icon name="plus" size={14} />
+        <span>{ft("workbooks.ops.insert_col")}</span>
+      </button>
+      <div class="nk-wb-ctx-divider" role="separator"></div>
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-wb-ctx-item is-danger"
+        disabled={busy}
+        data-testid="wb-col-ctx-delete"
+        onclick={() => handleCtxDeleteCol(ctxCol)}
+      >
+        <Icon name="trash" size={14} />
+        <span>{ft("workbooks.ops.delete_col")}</span>
+      </button>
+    </div>
+  {/if}
 
   <!-- SINGLE-ROW BOTTOM SHEET BAR (Excel / Feishu Style) -->
   {#if detail}
@@ -3817,5 +4030,64 @@
     padding: 0.4rem 0.65rem;
     border-top: 1px solid var(--nk-hairline, var(--nk-border));
     background: var(--nk-surface-subtle);
+  }
+
+  .nk-wb-hdr-interactive {
+    cursor: context-menu;
+    user-select: none;
+  }
+
+  .nk-wb-ctx-menu {
+    position: fixed;
+    z-index: 140;
+    min-width: 10.5rem;
+    padding: 0.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+  }
+
+  .nk-wb-ctx-divider {
+    height: 1px;
+    background: var(--nk-hairline, var(--nk-divider));
+    margin: 0.24rem 0.2rem;
+  }
+
+  .nk-wb-ctx-item {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.44rem 0.58rem;
+    border: none;
+    border-radius: 0.45rem;
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 0.84rem;
+    font-weight: 450;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-wb-ctx-item:hover:not(:disabled),
+  .nk-wb-ctx-item:focus-visible:not(:disabled) {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-wb-ctx-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .nk-wb-ctx-item.is-danger {
+    color: var(--nk-danger);
+  }
+
+  .nk-wb-ctx-item.is-danger:hover:not(:disabled),
+  .nk-wb-ctx-item.is-danger:focus-visible:not(:disabled) {
+    background: var(--nk-danger-bg);
   }
 </style>

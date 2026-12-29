@@ -774,5 +774,20 @@
   "tables.grid.pending_row_cancel": "Cancel new row",
   "tables.grid.required_field_prompt": "Fill required column \"{field}\" and press Enter to save.",
   "tables.grid.quick_add_required_placeholder": "Enter {field} (required)…",
-  "tables.grid.edit_row_btn": "Edit Row"
+  "tables.grid.edit_row_btn": "Edit Row",
+  "table.field.delete_confirmation_required": "Please confirm column deletion.",
+  "tables.field.delete_col_aria": "Delete column: {name}",
+  "tables.field.set_primary_action": "Set as Primary",
+  "tables.field.primary_cannot_delete_hint": "Primary column cannot be deleted (set another column as primary first)",
+  "tables.grid.selected_cols_count": "{count} column(s) selected",
+  "tables.grid.delete_col_btn": "Delete Column",
+  "tables.grid.rename_col_btn": "Rename Column",
+  "tables.grid.hide_col_btn": "Hide Column",
+  "tables.grid.delete_single_row_aria": "Delete row {row}",
+  "tables.grid.quick_add_clear": "Clear quick-add draft",
+  "tables.grid.ctx_menu_col_label": "Column actions",
+  "tables.grid.ctx_menu_row_label": "Row actions",
+  "tables.detail.delete_btn": "Delete Record",
+  "tables.detail.delete_confirm_btn": "Confirm Delete",
+  "tables.detail.delete_cancel_btn": "Cancel"
 }

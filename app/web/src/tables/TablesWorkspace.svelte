@@ -1097,6 +1097,41 @@
     }
   }
 
+  function handleDetailRecordDeleted(recordUid: string): void {
+    if (editingRecordUid === recordUid) {
+      leaseCtrl.clearEditingRecordState();
+      editingRedactedFields = {};
+    }
+    const targetTableUid = detailTableUid ?? activeTable?.table_uid ?? null;
+    const existed = records.some((r) => r.record_uid === recordUid);
+    records = records.filter((r) => r.record_uid !== recordUid);
+    selectedGridRecordUids = selectedGridRecordUids.filter((uid) => uid !== recordUid);
+    if (activeTable && (!targetTableUid || activeTable.table_uid === targetTableUid)) {
+      const nextCount = Math.max(0, activeTable.record_count - 1);
+      activeTable = { ...activeTable, record_count: nextCount };
+      tables = tables.map((tItem) =>
+        tItem.table_uid === activeTable!.table_uid
+          ? { ...tItem, record_count: nextCount }
+          : tItem,
+      );
+      if (hasActiveQuery() || !existed) {
+        const limit = Math.min(200, Math.max(50, records.length));
+        void loadActiveRecords(activeTable.table_uid, null, false, limit);
+      }
+      void refreshCurrencyAggregates(activeTable);
+      void refreshLeases(activeTable.table_uid);
+      kanbanRefreshSeq += 1;
+      calendarRefreshSeq += 1;
+      galleryRefreshSeq += 1;
+    } else if (targetTableUid) {
+      tables = tables.map((tItem) =>
+        tItem.table_uid === targetTableUid
+          ? { ...tItem, record_count: Math.max(0, tItem.record_count - 1) }
+          : tItem,
+      );
+    }
+  }
+
   function handleDetailRelationsUpdated(): void {
     if (!activeTable) return;
     const limit = Math.min(200, Math.max(50, records.length));
@@ -1236,8 +1271,11 @@
   let convertTargetType = $state("text");
   let convertPreview = $state<TypeConversionPreview | null>(null);
   let convertPreviewFieldUid = $state<string | null>(null);
+  let pendingDeleteFieldUid = $state<string | null>(null);
   let pendingDeleteField = $state<FieldDeletePreview | null>(null);
+  let deleteFieldPresentation = $state<"drawer" | "modal">("drawer");
   let deleteReplacementFieldUid = $state("");
+  let deletePreviewSeq = 0;
 
   // Create / edit record state & modular lease controller (heartbeat + waiting poll)
   const leaseCtrl = new TableLeaseController({
@@ -1864,11 +1902,14 @@
       if (
         switchedTable ||
         (settingsFieldUid &&
-          !detailRes.table.fields.some((f) => f.field_uid === settingsFieldUid))
+          !detailRes.table.fields.some((f) => f.field_uid === settingsFieldUid)) ||
+        (pendingDeleteFieldUid &&
+          !detailRes.table.fields.some((f) => f.field_uid === pendingDeleteFieldUid))
       ) {
         settingsFieldUid = null;
         convertPreview = null;
         convertPreviewFieldUid = null;
+        pendingDeleteFieldUid = null;
         pendingDeleteField = null;
         deleteReplacementFieldUid = "";
       }
@@ -2251,9 +2292,14 @@
     if (!activeTable || !canWrite) return;
     const field = activeTable.fields.find((f) => f.field_uid === fieldUid);
     if (!field || field.is_primary) return;
-    settingsFieldUid = field.field_uid;
-    syncSettingsDraftFromField(field);
-    await handleStartDeleteField(field);
+    if (fieldsDrawerOpen) {
+      settingsFieldUid = field.field_uid;
+      syncSettingsDraftFromField(field);
+      await handleStartDeleteField(field, "drawer");
+    } else {
+      settingsFieldUid = null;
+      await handleStartDeleteField(field, "modal");
+    }
   }
 
   async function handleGridReorderRecords(recordUids: string[]): Promise<void> {
@@ -2838,6 +2884,7 @@
       settingsFieldUid = null;
       convertPreview = null;
       convertPreviewFieldUid = null;
+      pendingDeleteFieldUid = null;
       pendingDeleteField = null;
       deleteReplacementFieldUid = "";
       return;
@@ -2846,6 +2893,7 @@
     syncSettingsDraftFromField(field);
     convertPreview = null;
     convertPreviewFieldUid = null;
+    pendingDeleteFieldUid = null;
     pendingDeleteField = null;
     deleteReplacementFieldUid = "";
   }
@@ -3288,12 +3336,24 @@
   }
 
   function cancelDeleteField(): void {
+    pendingDeleteFieldUid = null;
     pendingDeleteField = null;
     deleteReplacementFieldUid = "";
+    if (!fieldsDrawerOpen) {
+      settingsFieldUid = null;
+    }
   }
 
-  async function handleStartDeleteField(field: FieldDef): Promise<void> {
+  async function handleStartDeleteField(
+    field: FieldDef,
+    presentation: "drawer" | "modal" = fieldsDrawerOpen ? "drawer" : "modal",
+  ): Promise<void> {
     if (!activeTable || !canWrite) return;
+    const seq = ++deletePreviewSeq;
+    deleteFieldPresentation = presentation;
+    pendingDeleteFieldUid = field.field_uid;
+    pendingDeleteField = null;
+    deleteReplacementFieldUid = "";
     busy = true;
     errorMsg = null;
     infoMsg = null;
@@ -3301,12 +3361,18 @@
       const res = await apiRequest<{ preview: FieldDeletePreview }>(
         `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/fields/${encodeURIComponent(field.field_uid)}/delete-preview`,
       );
+      if (seq !== deletePreviewSeq || pendingDeleteFieldUid !== field.field_uid) return;
       pendingDeleteField = res.preview;
       deleteReplacementFieldUid = "";
     } catch (e) {
+      if (seq !== deletePreviewSeq) return;
+      pendingDeleteFieldUid = null;
+      pendingDeleteField = null;
       errorMsg = formatErr(e);
     } finally {
-      busy = false;
+      if (seq === deletePreviewSeq) {
+        busy = false;
+      }
     }
   }
 
@@ -3331,6 +3397,7 @@
           },
         },
       );
+      pendingDeleteFieldUid = null;
       pendingDeleteField = null;
       deleteReplacementFieldUid = "";
       settingsFieldUid = null;
@@ -3722,8 +3789,13 @@
       );
       if (editingRecordUid === recordUid) {
         leaseCtrl.clearEditingRecordState();
+        editingRedactedFields = {};
+      }
+      if (detailRecordUid === recordUid) {
+        closeRecordDetail();
       }
       records = records.filter((r) => r.record_uid !== recordUid);
+      selectedGridRecordUids = selectedGridRecordUids.filter((uid) => uid !== recordUid);
       const nextCount = Math.max(0, activeTable.record_count - 1);
       activeTable = { ...activeTable, record_count: nextCount };
       tables = tables.map((tItem) =>
@@ -3759,6 +3831,30 @@
     if (fieldsDrawerOpen && activeTable) {
       syncTableMetaDraft(activeTable);
     }
+  });
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    if (
+      !activeTable ||
+      !canWrite ||
+      deleteFieldPresentation !== "modal" ||
+      !pendingDeleteFieldUid ||
+      fieldsDrawerOpen
+    ) {
+      return;
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !busy) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cancelDeleteField();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
   });
   let filterBarRef = $state<FilterSortGroupBar | null>(null);
   let gridRef = $state<VirtualTableGrid | null>(null);
@@ -5083,6 +5179,7 @@
           onAddField={handleGridAddField}
           onRenameField={handleGridRenameField}
           onDeleteField={handleGridDeleteField}
+          onSetPrimaryField={handleSetPrimaryField}
           onReorderFields={handleGridReorderFields}
           onReorderRecords={handleGridReorderRecords}
           onOpenRecordDetail={openRecordDetail}
@@ -5146,6 +5243,22 @@
                           >
                             <Icon name="edit" size={12} />
                           </button>
+                          {#if !field.is_primary}
+                            <button
+                              type="button"
+                              class="nk-tbl-classic-col-delete-btn"
+                              disabled={busy}
+                              aria-label={ft("tables.field.delete_col_aria", { name: field.name })}
+                              title={ft("tables.field.delete_col_aria", { name: field.name })}
+                              data-testid={`classic-col-delete-btn-${field.field_uid}`}
+                              onclick={(ev) => {
+                                ev.stopPropagation();
+                                void handleGridDeleteField(field.field_uid);
+                              }}
+                            >
+                              <Icon name="trash" size={12} />
+                            </button>
+                          {/if}
                         {/if}
                       </span>
                     {/if}
@@ -5825,6 +5938,23 @@
                     >
                       {field.is_indexed ? ft("tables.field_indexed_on") : ft("tables.field_indexed_off")}
                     </button>
+                    {#if !field.is_primary}
+                      <button
+                        type="button"
+                        class="nk-btn-ghost nk-tbl-sm-btn nk-tbl-danger-text"
+                        disabled={busy}
+                        data-testid={`field-quick-delete-btn-${field.field_uid}`}
+                        onclick={() => {
+                          settingsFieldUid = field.field_uid;
+                          syncSettingsDraftFromField(field);
+                          convertPreview = null;
+                          convertPreviewFieldUid = null;
+                          void handleStartDeleteField(field);
+                        }}
+                      >
+                        {ft("tables.field.delete_btn")}
+                      </button>
+                    {/if}
                   </div>
                 {/if}
               </div>
@@ -5965,50 +6095,66 @@
                         {ft("tables.field.delete_btn")}
                       </button>
 
-                      {#if pendingDeleteField && pendingDeleteField.field_uid === field.field_uid}
-                        {@const replaceCandidates = getDeleteReplacementCandidates(pendingDeleteField, activeTable.fields)}
-                        {@const requiresReplacement = pendingDeleteField.dependencies.length > 0 || pendingDeleteField.can_delete_directly === false}
+                      {#if deleteFieldPresentation === "drawer" && pendingDeleteFieldUid === field.field_uid}
+                        {@const preview =
+                          pendingDeleteField && pendingDeleteField.field_uid === field.field_uid
+                            ? pendingDeleteField
+                            : null}
                         <div class="nk-tbl-subbox" role="region" aria-label={ft("tables.field.delete_preview_title")} data-testid="field-delete-preview-panel">
                           <div style="font-weight: 600;">{ft("tables.field.delete_preview_title")}</div>
-                          <div data-testid="field-delete-impact-records">
-                            {ft("tables.field.delete_impact_records", { count: pendingDeleteField.non_empty_record_count })}
-                          </div>
-                          <div data-testid="field-delete-impact-deps">
-                            {ft("tables.field.delete_impact_deps", { count: pendingDeleteField.dependencies.length })}
-                          </div>
-                          {#if pendingDeleteField.dependencies.length > 0}
-                            <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.25rem;" data-testid="field-delete-deps-list">
-                              {#each pendingDeleteField.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
-                                <li data-dep-kind={dep.consumer_kind} data-dep-uid={dep.consumer_uid} data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}>
-                                  <span class="nk-tbl-dep-chip">{formatDepConsumerKind(dep.consumer_kind)}</span>
-                                  <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
-                                  {#if dep.detail}<span class="nk-muted"> ({dep.detail})</span>{/if}
-                                </li>
-                              {/each}
-                            </ul>
-                          {/if}
-                          {#if requiresReplacement && !deleteReplacementFieldUid}
-                            <div class="nk-tbl-warn-hint" data-testid="field-delete-replace-hint">
-                              {ft("tables.field.delete_replace_required_hint")}
+                          {#if !preview}
+                            <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
+                            <div class="nk-row" style="gap: 0.4rem;">
+                              <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled data-testid="field-delete-confirm-btn">
+                                {ft("tables.field.delete_confirm_btn")}
+                              </button>
+                              <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid="field-delete-cancel-btn" onclick={cancelDeleteField}>
+                                {ft("tables.field_cancel_btn")}
+                              </button>
+                            </div>
+                          {:else}
+                            {@const replaceCandidates = getDeleteReplacementCandidates(preview, activeTable.fields)}
+                            {@const requiresReplacement = preview.dependencies.length > 0 || preview.can_delete_directly === false}
+                            <div data-testid="field-delete-impact-records">
+                              {ft("tables.field.delete_impact_records", { count: preview.non_empty_record_count })}
+                            </div>
+                            <div data-testid="field-delete-impact-deps">
+                              {ft("tables.field.delete_impact_deps", { count: preview.dependencies.length })}
+                            </div>
+                            {#if preview.dependencies.length > 0}
+                              <ul style="margin: 0; padding-left: 1.1rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.25rem;" data-testid="field-delete-deps-list">
+                                {#each preview.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
+                                  <li data-dep-kind={dep.consumer_kind} data-dep-uid={dep.consumer_uid} data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}>
+                                    <span class="nk-tbl-dep-chip">{formatDepConsumerKind(dep.consumer_kind)}</span>
+                                    <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
+                                    {#if dep.detail}<span class="nk-muted"> ({dep.detail})</span>{/if}
+                                  </li>
+                                {/each}
+                              </ul>
+                            {/if}
+                            {#if requiresReplacement && !deleteReplacementFieldUid}
+                              <div class="nk-tbl-warn-hint" data-testid="field-delete-replace-hint">
+                                {ft("tables.field.delete_replace_required_hint")}
+                              </div>
+                            {/if}
+                            <label class="nk-tbl-field">
+                              <span>{ft("tables.field.delete_replace_label")}</span>
+                              <select class="nk-input" data-testid="field-delete-replacement-select" bind:value={deleteReplacementFieldUid}>
+                                <option value="">{ft("tables.field.delete_replace_none")}</option>
+                                {#each replaceCandidates as cand (cand.field_uid)}
+                                  <option value={cand.field_uid}>{cand.name}</option>
+                                {/each}
+                              </select>
+                            </label>
+                            <div class="nk-row" style="gap: 0.4rem;">
+                              <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled={busy || (requiresReplacement && !deleteReplacementFieldUid)} data-testid="field-delete-confirm-btn" onclick={() => void handleConfirmDeleteField()}>
+                                {requiresReplacement ? ft("tables.field.delete_replace_confirm_btn") : ft("tables.field.delete_confirm_btn")}
+                              </button>
+                              <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid="field-delete-cancel-btn" onclick={cancelDeleteField}>
+                                {ft("tables.field_cancel_btn")}
+                              </button>
                             </div>
                           {/if}
-                          <label class="nk-tbl-field">
-                            <span>{ft("tables.field.delete_replace_label")}</span>
-                            <select class="nk-input" data-testid="field-delete-replacement-select" bind:value={deleteReplacementFieldUid}>
-                              <option value="">{ft("tables.field.delete_replace_none")}</option>
-                              {#each replaceCandidates as cand (cand.field_uid)}
-                                <option value={cand.field_uid}>{cand.name}</option>
-                              {/each}
-                            </select>
-                          </label>
-                          <div class="nk-row" style="gap: 0.4rem;">
-                            <button type="button" class="nk-button nk-button-danger nk-tbl-sm-btn" disabled={busy || (requiresReplacement && !deleteReplacementFieldUid)} data-testid="field-delete-confirm-btn" onclick={() => void handleConfirmDeleteField()}>
-                              {requiresReplacement ? ft("tables.field.delete_replace_confirm_btn") : ft("tables.field.delete_confirm_btn")}
-                            </button>
-                            <button type="button" class="nk-btn-ghost nk-tbl-sm-btn" disabled={busy} data-testid="field-delete-cancel-btn" onclick={cancelDeleteField}>
-                              {ft("tables.field_cancel_btn")}
-                            </button>
-                          </div>
                         </div>
                       {/if}
                     </div>
@@ -6215,6 +6361,19 @@
         {/each}
 
         <div class="nk-tbl-drawer-foot">
+          {#if editingRecordUid && canWrite}
+            <button
+              type="button"
+              class="nk-button nk-button-danger nk-tbl-drawer-foot-danger"
+              disabled={busy}
+              data-testid="record-editor-delete-btn"
+              onclick={() => {
+                if (editingRecordUid) void handleDeleteRecord(editingRecordUid);
+              }}
+            >
+              {ft("tables.detail.delete_btn")}
+            </button>
+          {/if}
           <button type="button" class="nk-btn-ghost" data-testid="cancel-record-btn" onclick={cancelRecordEditor}>
             {ft("tables.field_cancel_btn")}
           </button>
@@ -6297,6 +6456,124 @@
     />
   {/if}
 
+  {#if activeTable && canWrite && deleteFieldPresentation === "modal" && pendingDeleteFieldUid && !fieldsDrawerOpen}
+    {@const targetUid = pendingDeleteFieldUid}
+    {@const preview =
+      pendingDeleteField && pendingDeleteField.field_uid === targetUid ? pendingDeleteField : null}
+    {@const deleteTargetField = activeTable.fields.find((f) => f.field_uid === targetUid) ?? null}
+    {@const deleteTargetName = deleteTargetField?.name || preview?.field_name || targetUid}
+    {@const replaceCandidates = preview
+      ? getDeleteReplacementCandidates(preview, activeTable.fields)
+      : []}
+    {@const requiresReplacement = preview
+      ? preview.dependencies.length > 0 || preview.can_delete_directly === false
+      : false}
+    <div
+      class="nk-tbl-modal-backdrop liquid-glass-scrim"
+      role="presentation"
+      onclick={(ev) => {
+        if (ev.target === ev.currentTarget && !busy) cancelDeleteField();
+      }}
+    >
+      <div
+        class="nk-tbl-modal liquid-glass liquid-glass--modal"
+        use:liquidGlass
+        role="dialog"
+        aria-modal="true"
+        aria-label={ft("tables.field.delete_preview_title")}
+        data-testid="field-delete-preview-panel"
+      >
+        <header class="nk-tbl-modal-head">
+          <div class="nk-tbl-modal-titles">
+            <h2 class="nk-tbl-modal-title">{ft("tables.field.delete_preview_title")}</h2>
+            {#if deleteTargetName}
+              <p class="nk-tbl-modal-subtitle" data-testid="field-delete-target-name">{deleteTargetName}</p>
+            {/if}
+          </div>
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            disabled={busy}
+            aria-label={ft("tables.close_btn")}
+            title={ft("tables.close_btn")}
+            onclick={cancelDeleteField}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+
+        <div class="nk-tbl-modal-body">
+          {#if !preview}
+            <p class="nk-muted" style="margin: 0;">{t("system.status.loading")}</p>
+          {:else}
+            <div data-testid="field-delete-impact-records">
+              {ft("tables.field.delete_impact_records", { count: preview.non_empty_record_count })}
+            </div>
+            <div data-testid="field-delete-impact-deps">
+              {ft("tables.field.delete_impact_deps", { count: preview.dependencies.length })}
+            </div>
+            {#if preview.dependencies.length > 0}
+              <ul class="nk-tbl-modal-deps" data-testid="field-delete-deps-list">
+                {#each preview.dependencies as dep, depIdx (`${dep.dep_uid ?? depIdx}:${dep.consumer_kind}:${dep.consumer_uid}`)}
+                  <li
+                    data-dep-kind={dep.consumer_kind}
+                    data-dep-uid={dep.consumer_uid}
+                    data-testid={`field-delete-dep-${dep.consumer_kind}-${dep.consumer_uid}`}
+                  >
+                    <span class="nk-tbl-dep-chip">{formatDepConsumerKind(dep.consumer_kind)}</span>
+                    <strong>{dep.consumer_name || dep.consumer_label || dep.consumer_uid}</strong>
+                    {#if dep.detail}<span class="nk-muted"> ({dep.detail})</span>{/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if requiresReplacement && !deleteReplacementFieldUid}
+              <div class="nk-tbl-warn-hint" data-testid="field-delete-replace-hint">
+                {ft("tables.field.delete_replace_required_hint")}
+              </div>
+            {/if}
+            <label class="nk-tbl-field">
+              <span>{ft("tables.field.delete_replace_label")}</span>
+              <select
+                class="nk-input"
+                data-testid="field-delete-replacement-select"
+                bind:value={deleteReplacementFieldUid}
+              >
+                <option value="">{ft("tables.field.delete_replace_none")}</option>
+                {#each replaceCandidates as cand (cand.field_uid)}
+                  <option value={cand.field_uid}>{cand.name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+
+        <footer class="nk-tbl-modal-foot">
+          <button
+            type="button"
+            class="nk-btn-ghost nk-tbl-sm-btn"
+            disabled={busy}
+            data-testid="field-delete-cancel-btn"
+            onclick={cancelDeleteField}
+          >
+            {ft("tables.field_cancel_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-danger nk-tbl-sm-btn"
+            disabled={busy || !preview || (requiresReplacement && !deleteReplacementFieldUid)}
+            data-testid="field-delete-confirm-btn"
+            onclick={() => void handleConfirmDeleteField()}
+          >
+            {requiresReplacement
+              ? ft("tables.field.delete_replace_confirm_btn")
+              : ft("tables.field.delete_confirm_btn")}
+          </button>
+        </footer>
+      </div>
+    </div>
+  {/if}
+
   {#if detailRecordUid && RecordDetailDrawerComp}
     <RecordDetailDrawerComp
       {ft}
@@ -6315,6 +6592,7 @@
       onReturn={returnPath ? onReturnToOrigin ?? null : null}
       onClose={closeRecordDetail}
       onRecordUpdated={handleDetailRecordUpdated}
+      onRecordDeleted={handleDetailRecordDeleted}
       onRelationsUpdated={handleDetailRelationsUpdated}
       onOpenTask={handleDrawerOpenTask}
     />
@@ -6904,10 +7182,92 @@
   .nk-tbl-drawer-foot {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
     gap: 0.45rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--nk-hairline, var(--nk-border));
     margin-top: 0.25rem;
+  }
+
+  .nk-tbl-drawer-foot-danger {
+    margin-right: auto;
+  }
+
+  .nk-tbl-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    z-index: 135;
+    padding: var(--nk-space-md, 1rem);
+  }
+
+  .nk-tbl-modal {
+    width: min(30rem, 100%);
+    max-height: 85vh;
+    overflow-y: auto;
+    color: var(--nk-text);
+    border-radius: var(--nk-radius-xl, 22px);
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .nk-tbl-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--nk-hairline, var(--nk-border));
+  }
+
+  .nk-tbl-modal-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .nk-tbl-modal-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--nk-text);
+  }
+
+  .nk-tbl-modal-subtitle {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--nk-text-muted);
+    word-break: break-word;
+  }
+
+  .nk-tbl-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    font-size: 0.88rem;
+  }
+
+  .nk-tbl-modal-deps {
+    margin: 0;
+    padding-left: 1.1rem;
+    font-size: 0.82rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .nk-tbl-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.45rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--nk-hairline, var(--nk-border));
   }
 
   .nk-tbl-sm-btn {
@@ -6995,7 +7355,8 @@
     gap: 0.25rem;
   }
 
-  .nk-tbl-classic-col-rename-btn {
+  .nk-tbl-classic-col-rename-btn,
+  .nk-tbl-classic-col-delete-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -7012,13 +7373,20 @@
   }
 
   th:hover .nk-tbl-classic-col-rename-btn,
-  .nk-tbl-classic-col-rename-btn:focus-visible {
+  th:hover .nk-tbl-classic-col-delete-btn,
+  .nk-tbl-classic-col-rename-btn:focus-visible,
+  .nk-tbl-classic-col-delete-btn:focus-visible {
     opacity: 1;
   }
 
   .nk-tbl-classic-col-rename-btn:hover {
     background: var(--nk-accent-soft);
     color: var(--nk-accent);
+  }
+
+  .nk-tbl-classic-col-delete-btn:hover {
+    background: var(--nk-danger-bg);
+    color: var(--nk-danger);
   }
 
   .nk-tbl-classic-col-rename-input {

@@ -164,7 +164,7 @@
     label: string;
   }
 
-  const ROW_HEADER_WIDTH = 72;
+  const ROW_HEADER_WIDTH = 84;
   const ADD_COL_WIDTH = 44;
   const DEFAULT_COL_WIDTH = 168;
   const MIN_COL_WIDTH = 80;
@@ -198,6 +198,7 @@
     onAddField,
     onRenameField,
     onDeleteField,
+    onSetPrimaryField,
     onReorderFields,
     onReorderRecords,
     onLoadMore,
@@ -227,6 +228,7 @@
     onAddField?: (name: string, fieldType: string, config?: Record<string, unknown>) => Promise<void>;
     onRenameField?: (fieldUid: string, nextName: string) => Promise<void>;
     onDeleteField?: (fieldUid: string) => Promise<void>;
+    onSetPrimaryField?: (fieldUid: string) => Promise<void> | void;
     onReorderFields?: (fieldUids: string[]) => Promise<void>;
     onReorderRecords?: (recordUids: string[]) => Promise<void>;
     onLoadMore?: () => Promise<void>;
@@ -277,6 +279,7 @@
       renamingHeaderFieldUid = null;
       renamingHeaderDraft = "";
       renamingHeaderComposing = false;
+      contextMenu = null;
       pasteModalOpen = false;
       findPanelOpen = false;
       quickAddDraft = {};
@@ -695,6 +698,226 @@
   let resizeStartWidth = DEFAULT_COL_WIDTH;
   let draggingFieldUid = $state<string | null>(null);
   let draggingRecordUid = $state<string | null>(null);
+
+  // Right-Click Context Menu State (Columns & Rows)
+  type GridContextMenuState =
+    | { kind: "col"; fieldUid: string; x: number; y: number; clientX: number; clientY: number }
+    | { kind: "row"; recordUid: string; x: number; y: number; clientX: number; clientY: number };
+
+  let contextMenu = $state<GridContextMenuState | null>(null);
+  let contextMenuEl = $state<HTMLDivElement | null>(null);
+
+  const ctxColField = $derived(
+    contextMenu?.kind === "col" ? (fieldByUid.get(contextMenu.fieldUid) ?? null) : null,
+  );
+  const ctxRowRecord = $derived(
+    contextMenu?.kind === "row" ? (recordByUid.get(contextMenu.recordUid) ?? null) : null,
+  );
+  const selectedColField = $derived.by(() => {
+    if (sel.selectedFieldUids.size !== 1) return null;
+    const [onlyUid] = [...sel.selectedFieldUids];
+    return onlyUid ? (fieldByUid.get(onlyUid) ?? null) : null;
+  });
+
+  function clampContextMenuPos(
+    clientX: number,
+    clientY: number,
+    width = 220,
+    height = 220,
+  ): { x: number; y: number } {
+    if (typeof window === "undefined") return { x: clientX, y: clientY };
+    const pad = 8;
+    const maxX = Math.max(pad, window.innerWidth - width - pad);
+    const maxY = Math.max(pad, window.innerHeight - height - pad);
+    return {
+      x: Math.max(pad, Math.min(clientX, maxX)),
+      y: Math.max(pad, Math.min(clientY, maxY)),
+    };
+  }
+
+  async function refineContextMenuPosition(): Promise<void> {
+    await tick();
+    if (!contextMenu || !contextMenuEl || typeof window === "undefined") return;
+    const cur = contextMenu;
+    const rect = contextMenuEl.getBoundingClientRect();
+    const cbLeft = rect.left - cur.x;
+    const cbTop = rect.top - cur.y;
+    const pad = 8;
+    const clampedViewportX = Math.max(
+      pad,
+      Math.min(cur.clientX, Math.max(pad, window.innerWidth - rect.width - pad)),
+    );
+    const clampedViewportY = Math.max(
+      pad,
+      Math.min(cur.clientY, Math.max(pad, window.innerHeight - rect.height - pad)),
+    );
+    const nextX = Math.round(clampedViewportX - cbLeft);
+    const nextY = Math.round(clampedViewportY - cbTop);
+    if (nextX !== cur.x || nextY !== cur.y) {
+      contextMenu = { ...cur, x: nextX, y: nextY };
+    }
+  }
+
+  function closeContextMenu(restoreFocus = false): void {
+    if (!contextMenu) return;
+    contextMenu = null;
+    if (restoreFocus) {
+      restoreGridFocus();
+    }
+  }
+
+  function handleColHeaderContextMenu(ev: MouseEvent, fieldUid: string): void {
+    if ((ev.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (editingCell) void commitActiveEdit();
+    if (!sel.selectedFieldUids.has(fieldUid)) {
+      const firstRec = visibleRecords[0];
+      if (firstRec) {
+        sel.focusCell = { recordUid: firstRec.record_uid, fieldUid };
+        sel.anchorCell = { recordUid: firstRec.record_uid, fieldUid };
+      }
+      sel.selectedFieldUids = new Set([fieldUid]);
+      sel.selectedRowUids = new Set();
+      sel.selectionRanges = [];
+    }
+    const pos = clampContextMenuPos(ev.clientX, ev.clientY, 224, 210);
+    contextMenu = {
+      kind: "col",
+      fieldUid,
+      x: pos.x,
+      y: pos.y,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+    };
+    void refineContextMenuPosition();
+  }
+
+  function handleRowContextMenu(ev: MouseEvent, recordUid: string): void {
+    if ((ev.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (editingCell) void commitActiveEdit();
+    if (!sel.selectedRowUids.has(recordUid)) {
+      sel.selectedRowUids = new Set([recordUid]);
+      sel.selectedFieldUids = new Set();
+      sel.selectionRanges = [];
+      if (visibleFields[0]) {
+        sel.focusCell = { recordUid, fieldUid: visibleFields[0].field_uid };
+        sel.anchorCell = { recordUid, fieldUid: visibleFields[0].field_uid };
+      }
+    }
+    const pos = clampContextMenuPos(ev.clientX, ev.clientY, 210, 210);
+    contextMenu = {
+      kind: "row",
+      recordUid,
+      x: pos.x,
+      y: pos.y,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+    };
+    void refineContextMenuPosition();
+  }
+
+  function onContextMenuWindowPointerDown(ev: PointerEvent): void {
+    if (!contextMenu) return;
+    const target = ev.target as Node | null;
+    if (contextMenuEl && target && contextMenuEl.contains(target)) return;
+    closeContextMenu(false);
+  }
+
+  function onContextMenuWindowClick(ev: MouseEvent): void {
+    if (!contextMenu) return;
+    const target = ev.target as Node | null;
+    if (contextMenuEl && target && contextMenuEl.contains(target)) return;
+    closeContextMenu(false);
+  }
+
+  function onContextMenuWindowKeyDown(ev: KeyboardEvent): void {
+    if (!contextMenu) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeContextMenu(true);
+      return;
+    }
+    if (ev.key === "Tab") {
+      closeContextMenu(false);
+      return;
+    }
+    if (
+      ev.key === "ArrowDown" ||
+      ev.key === "ArrowUp" ||
+      ev.key === "Home" ||
+      ev.key === "End"
+    ) {
+      if (!contextMenuEl) return;
+      const items = Array.from(
+        contextMenuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+      );
+      if (items.length === 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      let nextIdx = 0;
+      if (ev.key === "Home") nextIdx = 0;
+      else if (ev.key === "End") nextIdx = items.length - 1;
+      else if (ev.key === "ArrowDown") nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+      else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+      items[nextIdx]?.focus();
+    }
+  }
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    if (contextMenu) {
+      window.addEventListener("pointerdown", onContextMenuWindowPointerDown, true);
+      window.addEventListener("click", onContextMenuWindowClick, true);
+      window.addEventListener("keydown", onContextMenuWindowKeyDown, true);
+    }
+    return () => {
+      window.removeEventListener("pointerdown", onContextMenuWindowPointerDown, true);
+      window.removeEventListener("click", onContextMenuWindowClick, true);
+      window.removeEventListener("keydown", onContextMenuWindowKeyDown, true);
+    };
+  });
+
+  // Prune stale column/row selection & context menu when columns or records are deleted/hidden
+  $effect(() => {
+    if (sel.selectedFieldUids.size > 0) {
+      let changed = false;
+      const next = new Set<string>();
+      for (const uid of sel.selectedFieldUids) {
+        if (visibleFieldIndexByUid.has(uid)) next.add(uid);
+        else changed = true;
+      }
+      if (changed) {
+        sel.selectedFieldUids = next;
+      }
+    }
+  });
+
+  $effect(() => {
+    if (sel.selectedRowUids.size > 0) {
+      let changed = false;
+      const next = new Set<string>();
+      for (const uid of sel.selectedRowUids) {
+        if (recordByUid.has(uid)) next.add(uid);
+        else changed = true;
+      }
+      if (changed) {
+        sel.selectedRowUids = next;
+      }
+    }
+  });
+
+  $effect(() => {
+    if (contextMenu?.kind === "col" && !fieldByUid.has(contextMenu.fieldUid)) {
+      contextMenu = null;
+    } else if (contextMenu?.kind === "row" && !recordByUid.has(contextMenu.recordUid)) {
+      contextMenu = null;
+    }
+  });
 
   // ---- Readonly & Formatting Helpers ----
   function isRedactedValue(val: unknown): boolean {
@@ -1773,6 +1996,28 @@
       case "Delete":
       case "Backspace":
         ev.preventDefault();
+        if (canWrite && sel.selectedRowUids.size > 0 && sel.selectionRanges.length === 0) {
+          void handleDeleteSelectedRows();
+          return;
+        }
+        if (
+          canWrite &&
+          ev.key === "Delete" &&
+          sel.selectedFieldUids.size === 1 &&
+          sel.selectionRanges.length === 0 &&
+          sel.selectedRowUids.size === 0 &&
+          onDeleteField
+        ) {
+          const col = selectedColField;
+          if (col) {
+            if (!col.is_primary) {
+              void handleDeleteColumn(col);
+            } else {
+              noticeMsg = ft("tables.field.primary_cannot_delete_hint");
+            }
+            return;
+          }
+        }
         void handleBatchClear();
         return;
       case "PageDown":
@@ -2452,19 +2697,68 @@
   }
 
   async function handleDeleteSelectedRows(): Promise<void> {
-    if (!canWrite || selectedDistinctRowUids.length === 0) return;
+    if (!canWrite || busy || localBusy || selectedDistinctRowUids.length === 0) return;
+    const targetUids = new Set(selectedDistinctRowUids);
     const ops: GridBatchOp[] = [];
-    for (const rUid of selectedDistinctRowUids) {
+    for (const rUid of targetUids) {
       const rec = recordByUid.get(rUid);
       if (!rec) continue;
       ops.push({ op: "delete", record_uid: rUid, expected_version: rec.version });
     }
-    if (ops.length > 0) {
+    if (ops.length === 0) return;
+    if (editingCell && targetUids.has(editingCell.recordUid)) {
+      editingCell = null;
+      editDraft = "";
+      isComposing = false;
+    }
+    localBusy = true;
+    try {
       const ok = await onBatchRecords(ops);
       if (ok) {
         sel.selectedRowUids = new Set();
         sel.selectionRanges = [];
+        if (sel.focusCell && targetUids.has(sel.focusCell.recordUid)) {
+          sel.focusCell = null;
+        }
+        if (sel.anchorCell && targetUids.has(sel.anchorCell.recordUid)) {
+          sel.anchorCell = null;
+        }
       }
+    } finally {
+      localBusy = false;
+    }
+  }
+
+  async function handleDeleteSingleRow(rec: GridRecordItem): Promise<void> {
+    if (!canWrite || busy || localBusy) return;
+    if (editingCell?.recordUid === rec.record_uid) {
+      editingCell = null;
+      editDraft = "";
+      isComposing = false;
+    }
+    localBusy = true;
+    try {
+      const ok = await onBatchRecords([
+        { op: "delete", record_uid: rec.record_uid, expected_version: rec.version },
+      ]);
+      if (ok) {
+        if (sel.selectedRowUids.has(rec.record_uid)) {
+          const next = new Set(sel.selectedRowUids);
+          next.delete(rec.record_uid);
+          sel.selectedRowUids = next;
+        }
+        sel.selectionRanges = sel.selectionRanges.filter(
+          (rng) => rng.startRecordUid !== rec.record_uid && rng.endRecordUid !== rec.record_uid,
+        );
+        if (sel.focusCell?.recordUid === rec.record_uid) {
+          sel.focusCell = null;
+        }
+        if (sel.anchorCell?.recordUid === rec.record_uid) {
+          sel.anchorCell = null;
+        }
+      }
+    } finally {
+      localBusy = false;
     }
   }
 
@@ -2516,7 +2810,11 @@
   }
 
   async function handleDeleteColumn(field: GridFieldDef): Promise<void> {
-    if (!onDeleteField) return;
+    if (!canWrite || !onDeleteField) return;
+    if (field.is_primary) {
+      noticeMsg = ft("tables.field.primary_cannot_delete_hint");
+      return;
+    }
     if (fullscreen) {
       toggleFullscreen();
     }
@@ -2857,6 +3155,7 @@
   // ---- Scroll & Resize Lifecycle ----
   function handleViewportScroll(): void {
     if (!viewportEl) return;
+    if (contextMenu) contextMenu = null;
     scrollTop = viewportEl.scrollTop;
     scrollLeft = viewportEl.scrollLeft;
 
@@ -3269,6 +3568,12 @@
     }
   }
 
+  function handleClearQuickAddDraft(): void {
+    quickAddDraft = {};
+    quickAddBoolDraft = {};
+    noticeMsg = null;
+  }
+
   function handleQuickAddKeyDown(ev: KeyboardEvent, fieldUid: string): void {
     if (ev.isComposing || quickAddComposing || ev.key === "Process" || ev.keyCode === 229) return;
     if (ev.key === "Enter" && !ev.shiftKey) {
@@ -3439,6 +3744,9 @@
     window.removeEventListener("pointermove", onGlobalPointerMove);
     window.removeEventListener("pointerup", onGlobalPointerUp);
     window.removeEventListener("pointercancel", onGlobalPointerUp);
+    window.removeEventListener("pointerdown", onContextMenuWindowPointerDown, true);
+    window.removeEventListener("click", onContextMenuWindowClick, true);
+    window.removeEventListener("keydown", onContextMenuWindowKeyDown, true);
   });
 </script>
 
@@ -3473,22 +3781,45 @@
     {#if isCellReadonly("", field) && canWrite}
       <span class="nk-grid-ro-tag">{ft("tables.grid.readonly_badge")}</span>
     {/if}
-    {#if canWrite && onRenameField}
-      <button
-        type="button"
-        class="nk-grid-col-rename-btn"
-        draggable={false}
-        aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
-        title={ft("tables.field.rename_col_aria", { name: field.name })}
-        data-testid={`grid-col-header-rename-btn-${field.field_uid}`}
-        onpointerdown={(ev) => ev.stopPropagation()}
-        onclick={(ev) => {
-          ev.stopPropagation();
-          void startHeaderRename(field);
-        }}
-      >
-        <Icon name="edit" size={12} />
-      </button>
+    {#if (canWrite && onRenameField) || (canWrite && onDeleteField && !field.is_primary)}
+      <span class="nk-grid-col-header-actions">
+        {#if canWrite && onRenameField}
+          <button
+            type="button"
+            class="nk-grid-col-rename-btn"
+            draggable={false}
+            aria-label={ft("tables.field.rename_col_aria", { name: field.name })}
+            title={ft("tables.field.rename_col_aria", { name: field.name })}
+            data-testid={`grid-col-header-rename-btn-${field.field_uid}`}
+            ondragstart={preventResizerDrag}
+            onpointerdown={(ev) => ev.stopPropagation()}
+            onclick={(ev) => {
+              ev.stopPropagation();
+              void startHeaderRename(field);
+            }}
+          >
+            <Icon name="edit" size={12} />
+          </button>
+        {/if}
+        {#if canWrite && onDeleteField && !field.is_primary}
+          <button
+            type="button"
+            class="nk-grid-col-delete-btn"
+            draggable={false}
+            aria-label={ft("tables.field.delete_col_aria", { name: field.name })}
+            title={ft("tables.field.delete_col_aria", { name: field.name })}
+            data-testid={`grid-col-header-delete-btn-${field.field_uid}`}
+            ondragstart={preventResizerDrag}
+            onpointerdown={(ev) => ev.stopPropagation()}
+            onclick={(ev) => {
+              ev.stopPropagation();
+              void handleDeleteColumn(field);
+            }}
+          >
+            <Icon name="trash" size={12} />
+          </button>
+        {/if}
+      </span>
     {/if}
   {/if}
 {/snippet}
@@ -4668,8 +4999,15 @@
                   draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== field.field_uid && renamingHeaderFieldUid !== field.field_uid}
                   data-testid={`grid-col-header-${field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, field.field_uid)}
+                  oncontextmenu={(ev) => handleColHeaderContextMenu(ev, field.field_uid)}
                   ondblclick={(ev) => {
-                    if (canWrite && onRenameField && !(ev.target as HTMLElement | null)?.closest(".nk-grid-col-resizer")) {
+                    if (
+                      canWrite &&
+                      onRenameField &&
+                      !(ev.target as HTMLElement | null)?.closest(
+                        ".nk-grid-col-resizer, .nk-grid-col-rename-btn, .nk-grid-col-delete-btn",
+                      )
+                    ) {
                       ev.stopPropagation();
                       void startHeaderRename(field);
                     }
@@ -4713,8 +5051,15 @@
                   draggable={canWrite && Boolean(onReorderFields) && !resizingFieldUid && hoveringResizerFieldUid !== col.field.field_uid && renamingHeaderFieldUid !== col.field.field_uid}
                   data-testid={`grid-col-header-${col.field.field_uid}`}
                   onclick={(ev) => handleColHeaderClick(ev, col.field.field_uid)}
+                  oncontextmenu={(ev) => handleColHeaderContextMenu(ev, col.field.field_uid)}
                   ondblclick={(ev) => {
-                    if (canWrite && onRenameField && !(ev.target as HTMLElement | null)?.closest(".nk-grid-col-resizer")) {
+                    if (
+                      canWrite &&
+                      onRenameField &&
+                      !(ev.target as HTMLElement | null)?.closest(
+                        ".nk-grid-col-resizer, .nk-grid-col-rename-btn, .nk-grid-col-delete-btn",
+                      )
+                    ) {
                       ev.stopPropagation();
                       void startHeaderRename(col.field);
                     }
@@ -4867,9 +5212,16 @@
                     draggable={canWrite && Boolean(onReorderRecords)}
                     data-testid={`grid-row-header-${rec.record_uid}`}
                     onclick={(ev) => handleRowHeaderClick(ev, rec.record_uid)}
+                    oncontextmenu={(ev) => handleRowContextMenu(ev, rec.record_uid)}
                     ondblclick={(ev) => {
                       if (!canWrite || !firstEditableFieldUid) return;
-                      if ((ev.target as HTMLElement | null)?.closest(".nk-grid-row-detail-btn")) return;
+                      if (
+                        (ev.target as HTMLElement | null)?.closest(
+                          ".nk-grid-row-detail-btn, .nk-grid-row-delete-btn",
+                        )
+                      ) {
+                        return;
+                      }
                       ev.stopPropagation();
                       selectSingleCell(rec.record_uid, firstEditableFieldUid);
                       void startEditing(rec.record_uid, firstEditableFieldUid);
@@ -4881,18 +5233,41 @@
                     ondrop={(ev) => void handleRowDrop(ev, rec.record_uid)}
                   >
                     <span class="nk-grid-row-num">{rIdx + 1}</span>
-                    {#if onOpenRecordDetail}
-                      <button
-                        type="button"
-                        class="nk-grid-row-detail-btn"
-                        draggable={false}
-                        aria-label={ft("tables.detail.open_row_label", { row: rIdx + 1 })}
-                        data-testid={`grid-row-detail-${rec.record_uid}`}
-                        ondragstart={preventRowDetailDrag}
-                        onclick={(ev) => handleOpenRowDetail(ev, rec.record_uid)}
-                      >
-                        ↗
-                      </button>
+                    {#if onOpenRecordDetail || canWrite}
+                      <span class="nk-grid-row-actions">
+                        {#if onOpenRecordDetail}
+                          <button
+                            type="button"
+                            class="nk-grid-row-detail-btn"
+                            draggable={false}
+                            aria-label={ft("tables.detail.open_row_label", { row: rIdx + 1 })}
+                            data-testid={`grid-row-detail-${rec.record_uid}`}
+                            ondragstart={preventRowDetailDrag}
+                            onclick={(ev) => handleOpenRowDetail(ev, rec.record_uid)}
+                          >
+                            ↗
+                          </button>
+                        {/if}
+                        {#if canWrite}
+                          <button
+                            type="button"
+                            class="nk-grid-row-delete-btn"
+                            draggable={false}
+                            disabled={busy || localBusy}
+                            aria-label={ft("tables.grid.delete_single_row_aria", { row: rIdx + 1 })}
+                            title={ft("tables.grid.delete_single_row_aria", { row: rIdx + 1 })}
+                            data-testid={`grid-row-delete-${rec.record_uid}`}
+                            ondragstart={preventRowDetailDrag}
+                            onpointerdown={(ev) => ev.stopPropagation()}
+                            onclick={(ev) => {
+                              ev.stopPropagation();
+                              void handleDeleteSingleRow(rec);
+                            }}
+                          >
+                            <Icon name="trash" size={12} />
+                          </button>
+                        {/if}
+                      </span>
                     {/if}
                   </div>
 
@@ -4925,6 +5300,7 @@
                       data-computed-status={computedStatus ?? undefined}
                       onpointerdown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
                       onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      oncontextmenu={(ev) => handleRowContextMenu(ev, rec.record_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
                       {@render renderCellBody(rec, field, isEditing, isReadonly)}
@@ -4976,6 +5352,7 @@
                       data-computed-status={computedStatus ?? undefined}
                       onpointerdown={(ev) => handleCellPointerDown(ev, rec.record_uid, field.field_uid)}
                       onpointerenter={() => handleCellPointerEnter(rec.record_uid, field.field_uid)}
+                      oncontextmenu={(ev) => handleRowContextMenu(ev, rec.record_uid)}
                       ondblclick={() => void startEditing(rec.record_uid, field.field_uid)}
                     >
                       {@render renderCellBody(rec, field, isEditing, isReadonly)}
@@ -5137,6 +5514,19 @@
                     <Icon name="plus" size={14} />
                     <span class="nk-sr-only">{ft("tables.grid.add_row_inline")}</span>
                   </button>
+                  {#if hasQuickAddDraftInput()}
+                    <button
+                      type="button"
+                      class="nk-grid-qa-clear-btn"
+                      disabled={busy || localBusy || quickAddBusy || pendingNewRowBusy}
+                      aria-label={ft("tables.grid.quick_add_clear")}
+                      title={ft("tables.grid.quick_add_clear")}
+                      data-testid="grid-quick-add-clear-btn"
+                      onclick={handleClearQuickAddDraft}
+                    >
+                      ✕
+                    </button>
+                  {/if}
                 </div>
                 {#each frozenCols as field, fIdx (field.field_uid)}
                   {@const colW = getColWidth(field.field_uid)}
@@ -5287,7 +5677,7 @@
     </div>
   {/if}
 
-  {#if hideToolbar && (selectedCellCount > 0 || selectedDistinctRowUids.length > 0 || hiddenRowUids.length > 0 || fullscreen)}
+  {#if hideToolbar && (selectedCellCount > 0 || selectedDistinctRowUids.length > 0 || sel.selectedFieldUids.size > 0 || hiddenRowUids.length > 0 || fullscreen)}
     <!-- Slim Contextual Selection Bar below grid viewport (zero layout shift on double-click!) -->
     <div
       class="nk-grid-context-bar"
@@ -5300,6 +5690,53 @@
           <span class="nk-badge nk-badge--accent">
             {ft("tables.grid.selected_rows_count", { count: selectedDistinctRowUids.length })}
           </span>
+        {:else if sel.selectedFieldUids.size > 0}
+          <span class="nk-badge nk-badge--accent">
+            {ft("tables.grid.selected_cols_count", { count: sel.selectedFieldUids.size })}
+          </span>
+          {#if selectedColField}
+            {#if canWrite && onRenameField}
+              <button
+                type="button"
+                class="nk-btn-ghost nk-grid-ctx-btn"
+                disabled={busy || localBusy}
+                data-testid="grid-rename-selected-col-btn"
+                onclick={() => void startHeaderRename(selectedColField)}
+              >
+                <Icon name="edit" size={14} />
+                <span>{ft("tables.grid.rename_col_btn")}</span>
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="nk-btn-ghost nk-grid-ctx-btn"
+              data-testid="grid-hide-selected-col-btn"
+              onclick={() => {
+                toggleFieldVisibility(selectedColField.field_uid);
+                sel.selectedFieldUids = new Set();
+              }}
+            >
+              <Icon name="eye-off" size={14} />
+              <span>{ft("tables.grid.hide_col_btn")}</span>
+            </button>
+            {#if canWrite && onDeleteField && !selectedColField.is_primary}
+              <button
+                type="button"
+                class="nk-btn-ghost nk-grid-ctx-btn nk-grid-ctx-danger"
+                disabled={busy || localBusy}
+                data-testid="grid-delete-selected-col-btn"
+                onclick={() => void handleDeleteColumn(selectedColField)}
+              >
+                <Icon name="trash" size={14} />
+                <span>{ft("tables.grid.delete_col_btn")}</span>
+              </button>
+            {/if}
+            {#if canWrite && selectedColField.is_primary}
+              <span class="nk-muted nk-grid-ctx-hint" data-testid="grid-primary-col-delete-hint">
+                {ft("tables.field.primary_cannot_delete_hint")}
+              </span>
+            {/if}
+          {/if}
         {:else if selectedCellCount > 0}
           <span class="nk-badge nk-badge--accent">
             {ft("tables.grid.selection_summary", { cells: selectedCellCount })}
@@ -5459,6 +5896,202 @@
       </div>
     </div>
   {/if}
+
+  <!-- Right-Click Context Menu for Columns & Rows -->
+  {#if contextMenu?.kind === "col" && ctxColField}
+    <div
+      bind:this={contextMenuEl}
+      class="nk-grid-ctx-menu liquid-glass-menu nk-popover-card nk-materialize"
+      style={`left: ${contextMenu.x}px; top: ${contextMenu.y}px;`}
+      role="menu"
+      tabindex={-1}
+      aria-label={ft("tables.grid.ctx_menu_col_label")}
+      data-testid="grid-col-context-menu"
+      oncontextmenu={(ev) => ev.preventDefault()}
+    >
+      {#if canWrite && onRenameField}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          disabled={busy || localBusy}
+          data-testid="grid-col-ctx-rename"
+          onclick={() => {
+            const target = ctxColField;
+            closeContextMenu(false);
+            void startHeaderRename(target);
+          }}
+        >
+          <Icon name="edit" size={14} />
+          <span>{ft("tables.grid.rename_col_btn")}</span>
+        </button>
+      {/if}
+      {#if canWrite && onAddField}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          disabled={busy || localBusy}
+          data-testid="grid-col-ctx-duplicate"
+          onclick={() => {
+            const target = ctxColField;
+            closeContextMenu(false);
+            void handleDuplicateColumn(target);
+          }}
+        >
+          <Icon name="copy" size={14} />
+          <span>{ft("tables.grid.col_duplicate")}</span>
+        </button>
+      {/if}
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-grid-ctx-item"
+        data-testid="grid-col-ctx-hide"
+        onclick={() => {
+          const uid = ctxColField.field_uid;
+          closeContextMenu(false);
+          toggleFieldVisibility(uid);
+          sel.selectedFieldUids = new Set();
+        }}
+      >
+        <Icon name="eye-off" size={14} />
+        <span>{ft("tables.grid.hide_col_btn")}</span>
+      </button>
+      {#if canWrite && onSetPrimaryField && !ctxColField.is_primary && !READONLY_FIELD_TYPES.has(ctxColField.field_type)}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          disabled={busy || localBusy}
+          data-testid="grid-col-ctx-set-primary"
+          onclick={() => {
+            const uid = ctxColField.field_uid;
+            closeContextMenu(false);
+            void onSetPrimaryField(uid);
+          }}
+        >
+          <Icon name="star" size={14} />
+          <span>{ft("tables.field.set_primary_action")}</span>
+        </button>
+      {/if}
+      {#if canWrite && onDeleteField}
+        <div class="nk-grid-ctx-divider" role="separator"></div>
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item is-danger"
+          disabled={ctxColField.is_primary || busy || localBusy}
+          title={ctxColField.is_primary ? ft("tables.field.primary_cannot_delete_hint") : undefined}
+          data-testid="grid-col-ctx-delete"
+          onclick={() => {
+            if (ctxColField.is_primary) return;
+            const target = ctxColField;
+            closeContextMenu(false);
+            void handleDeleteColumn(target);
+          }}
+        >
+          <Icon name="trash" size={14} />
+          <span>{ft("tables.grid.delete_col_btn")}</span>
+        </button>
+      {/if}
+    </div>
+  {:else if contextMenu?.kind === "row" && ctxRowRecord}
+    <div
+      bind:this={contextMenuEl}
+      class="nk-grid-ctx-menu liquid-glass-menu nk-popover-card nk-materialize"
+      style={`left: ${contextMenu.x}px; top: ${contextMenu.y}px;`}
+      role="menu"
+      tabindex={-1}
+      aria-label={ft("tables.grid.ctx_menu_row_label")}
+      data-testid="grid-row-context-menu"
+      oncontextmenu={(ev) => ev.preventDefault()}
+    >
+      {#if canWrite && firstEditableFieldUid}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          disabled={busy || localBusy}
+          data-testid="grid-row-ctx-edit"
+          onclick={() => {
+            const rUid = ctxRowRecord.record_uid;
+            const fUid = firstEditableFieldUid;
+            closeContextMenu(false);
+            if (fUid) {
+              selectSingleCell(rUid, fUid);
+              void startEditing(rUid, fUid);
+            }
+          }}
+        >
+          <Icon name="edit" size={14} />
+          <span>{ft("tables.grid.edit_row_btn")}</span>
+        </button>
+      {/if}
+      {#if onOpenRecordDetail}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          data-testid="grid-row-ctx-detail"
+          onclick={() => {
+            const rUid = ctxRowRecord.record_uid;
+            closeContextMenu(false);
+            onOpenRecordDetail(rUid);
+          }}
+        >
+          <Icon name="panel-right" size={14} />
+          <span>{ft("tables.detail.open_btn")}</span>
+        </button>
+      {/if}
+      {#if canWrite}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item"
+          disabled={busy || localBusy}
+          data-testid="grid-row-ctx-duplicate"
+          onclick={() => {
+            closeContextMenu(false);
+            void handleDuplicateSelectedRows();
+          }}
+        >
+          <Icon name="copy" size={14} />
+          <span>{ft("tables.grid.duplicate_rows")}</span>
+        </button>
+      {/if}
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-grid-ctx-item"
+        data-testid="grid-row-ctx-hide"
+        onclick={() => {
+          closeContextMenu(false);
+          handleHideSelectedRows();
+        }}
+      >
+        <Icon name="eye-off" size={14} />
+        <span>{ft("tables.grid.hide_rows")}</span>
+      </button>
+      {#if canWrite}
+        <div class="nk-grid-ctx-divider" role="separator"></div>
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-grid-ctx-item is-danger"
+          disabled={busy || localBusy}
+          data-testid="grid-row-ctx-delete"
+          onclick={() => {
+            closeContextMenu(false);
+            void handleDeleteSelectedRows();
+          }}
+        >
+          <Icon name="trash" size={14} />
+          <span>{ft("tables.grid.delete_rows")}</span>
+        </button>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -5525,6 +6158,11 @@
 
   .nk-grid-ctx-danger {
     color: var(--nk-danger);
+  }
+
+  .nk-grid-ctx-hint {
+    font-size: 0.78rem;
+    margin-left: 0.2rem;
   }
 
   .nk-grid-btn {
@@ -5714,19 +6352,32 @@
 
   .nk-grid-body-row .nk-grid-row-header {
     background: transparent;
+    justify-content: flex-start;
+    padding-left: 10px;
+    padding-right: 40px;
   }
 
   .nk-grid-row-num {
-    padding-right: 18px;
+    padding-right: 4px;
     font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .nk-grid-row-detail-btn {
+  .nk-grid-row-actions {
     position: absolute;
-    right: 4px;
+    right: 2px;
     top: 50%;
     transform: translateY(-50%);
-    width: 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .nk-grid-row-detail-btn,
+  .nk-grid-row-delete-btn {
+    width: 18px;
     height: 20px;
     padding: 0;
     display: inline-flex;
@@ -5740,11 +6391,15 @@
     line-height: 1;
     cursor: pointer;
     opacity: 0.55;
-    transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+    transition: opacity 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
   .nk-grid-body-row:hover .nk-grid-row-detail-btn,
-  .nk-grid-row-detail-btn:focus-visible {
+  .nk-grid-body-row:hover .nk-grid-row-delete-btn,
+  .nk-grid-row-header.is-selected .nk-grid-row-detail-btn,
+  .nk-grid-row-header.is-selected .nk-grid-row-delete-btn,
+  .nk-grid-row-detail-btn:focus-visible,
+  .nk-grid-row-delete-btn:focus-visible {
     opacity: 1;
     border-color: var(--nk-hairline, var(--nk-border));
     background: var(--nk-surface-subtle);
@@ -5753,6 +6408,18 @@
   .nk-grid-row-detail-btn:hover {
     border-color: var(--nk-accent);
     color: var(--nk-accent);
+  }
+
+  .nk-grid-row-delete-btn:hover,
+  .nk-grid-row-delete-btn:focus-visible {
+    border-color: var(--nk-danger-border, var(--nk-danger));
+    background: var(--nk-danger-bg, rgba(239, 68, 68, 0.14));
+    color: var(--nk-danger, #dc2626);
+  }
+
+  .nk-grid-row-delete-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
   }
 
   .nk-grid-row-header.is-selected {
@@ -5835,6 +6502,8 @@
   }
 
   .nk-grid-col-title {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -6070,7 +6739,37 @@
 
   .nk-grid-qa-header {
     justify-content: center;
+    gap: 0.18rem;
+    padding: 0 0.2rem;
+  }
+
+  .nk-grid-qa-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
     padding: 0;
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    border-radius: 5px;
+    background: var(--nk-surface-subtle);
+    color: var(--nk-text-muted);
+    font-size: 0.72rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  .nk-grid-qa-clear-btn:hover:not(:disabled),
+  .nk-grid-qa-clear-btn:focus-visible:not(:disabled) {
+    border-color: var(--nk-danger-border, var(--nk-danger));
+    background: var(--nk-danger-bg, rgba(239, 68, 68, 0.14));
+    color: var(--nk-danger, #dc2626);
+  }
+
+  .nk-grid-qa-clear-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .nk-grid-qa-plus-btn {
@@ -6269,8 +6968,17 @@
     font-weight: 700;
   }
 
-  .nk-grid-col-rename-btn {
+  .nk-grid-col-header-actions {
     margin-left: auto;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding-right: 2px;
+  }
+
+  .nk-grid-col-rename-btn,
+  .nk-grid-col-delete-btn {
     flex-shrink: 0;
     width: 22px;
     height: 22px;
@@ -6288,14 +6996,80 @@
   }
 
   .nk-grid-col-header:hover .nk-grid-col-rename-btn,
+  .nk-grid-col-header:hover .nk-grid-col-delete-btn,
   .nk-grid-col-header:focus-within .nk-grid-col-rename-btn,
-  .nk-grid-col-rename-btn:focus-visible {
+  .nk-grid-col-header:focus-within .nk-grid-col-delete-btn,
+  .nk-grid-col-header.is-selected .nk-grid-col-rename-btn,
+  .nk-grid-col-header.is-selected .nk-grid-col-delete-btn,
+  .nk-grid-col-rename-btn:focus-visible,
+  .nk-grid-col-delete-btn:focus-visible {
     opacity: 1;
   }
 
   .nk-grid-col-rename-btn:hover {
     background: var(--nk-accent-soft);
     color: var(--nk-accent);
+  }
+
+  .nk-grid-col-delete-btn:hover,
+  .nk-grid-col-delete-btn:focus-visible {
+    background: var(--nk-danger-bg, rgba(239, 68, 68, 0.14));
+    color: var(--nk-danger, #dc2626);
+  }
+
+  .nk-grid-ctx-menu {
+    position: fixed;
+    z-index: 140;
+    min-width: 11.5rem;
+    max-width: 17.5rem;
+    padding: 0.32rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+  }
+
+  .nk-grid-ctx-divider {
+    height: 1px;
+    background: var(--nk-hairline, var(--nk-divider));
+    margin: 0.25rem 0.2rem;
+  }
+
+  .nk-grid-ctx-item {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.44rem 0.6rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 0.85rem;
+    font-weight: 450;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-grid-ctx-item:hover:not(:disabled),
+  .nk-grid-ctx-item:focus-visible:not(:disabled) {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-grid-ctx-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .nk-grid-ctx-item.is-danger {
+    color: var(--nk-danger);
+  }
+
+  .nk-grid-ctx-item.is-danger:hover:not(:disabled),
+  .nk-grid-ctx-item.is-danger:focus-visible:not(:disabled) {
+    background: var(--nk-danger-bg);
   }
 
   .nk-grid-col-rename-inline {
