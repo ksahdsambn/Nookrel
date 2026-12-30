@@ -789,5 +789,17 @@
   "tables.grid.ctx_menu_row_label": "行操作菜单",
   "tables.detail.delete_btn": "删除记录",
   "tables.detail.delete_confirm_btn": "确认删除",
-  "tables.detail.delete_cancel_btn": "取消"
+  "tables.detail.delete_cancel_btn": "取消",
+  "tables.delete_table_btn": "删除数据表",
+  "tables.delete_table_title": "确认删除数据表",
+  "tables.delete_table_desc": "确定要删除数据表「{name}」（含 {records} 条记录、{fields} 个字段）吗？",
+  "tables.delete_recycle_hint": "删除后将移入回收站保留 30 天，项目管理员可在「设置 → 迁移与回收站」中恢复。",
+  "tables.delete_confirm_btn": "移入回收站",
+  "tables.deleted_recycle_notice": "数据表「{name}」已移入回收站（30 天内可恢复）。",
+  "tables.workbook.delete_btn": "删除工作簿",
+  "tables.workbook.delete_title": "确认删除工作簿",
+  "tables.workbook.delete_desc": "确定要删除工作簿「{name}」（含 {sheets} 个工作表、{cells} 个非空单元格）吗？",
+  "tables.workbook.deleted_recycle_notice": "工作簿「{name}」已移入回收站（30 天内可恢复）。",
+  "tables.tab_ctx_menu_label": "标签操作菜单",
+  "tables.tab_hint_manage": "{name}（双击重命名，右键更多操作）"
 }

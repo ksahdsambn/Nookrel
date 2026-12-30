@@ -157,4 +157,168 @@ test.describe("T082 Lazy-loaded Online Workbook, Rust/WASM Calc Core, Chunks, Le
 
     await ctx.close();
   });
+
+  test("soft-deletes workbooks inside WorkbookEditor & via tab context menu with filter-reset guard, worker cleanup, Recycle Bin restore & 0 axe violations", async ({
+    browser,
+  }) => {
+    const origin = new URL(BASE).origin;
+    const suf = Date.now().toString(36).slice(-5);
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = await ctx.newPage();
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      const setupRes = await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T082 Delete Team",
+          admin_username: "admin82",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+      expect(setupRes.status()).toBe(201);
+    }
+
+    const loginRes = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin82", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(loginRes.status()).toBe(200);
+    const csrf = (await loginRes.json()).csrf_token as string;
+
+    await page.request.post(`${BASE}/api/v1/auth/locale`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { locale: "zh-CN" },
+    });
+
+    const projRes = await page.request.post(`${BASE}/api/v1/projects`, {
+      data: { name: `WB Delete Proj ${suf}` },
+      headers: { origin, "x-csrf-token": csrf },
+    });
+    expect(projRes.status()).toBe(201);
+    const puid = (await projRes.json()).project.project_uid as string;
+
+    // Setup 1 structured table + 2 workbooks
+    const tblRes = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { origin, "x-csrf-token": csrf },
+      data: {
+        name: "保留数据表",
+        fields: [{ name: "名称", field_type: "text", is_primary: true }],
+      },
+    });
+    expect(tblRes.status()).toBe(201);
+    const tblUid = (await tblRes.json()).table.table_uid as string;
+
+    const wb1Res = await page.request.post(`${BASE}/api/v1/projects/${puid}/workbooks`, {
+      headers: { origin, "x-csrf-token": csrf },
+      data: { name: "WB Alpha" },
+    });
+    expect(wb1Res.status()).toBe(201);
+    const wb1 = (await wb1Res.json()).workbook.workbook_uid as string;
+
+    const wb2Res = await page.request.post(`${BASE}/api/v1/projects/${puid}/workbooks`, {
+      headers: { origin, "x-csrf-token": csrf },
+      data: { name: "WB Beta" },
+    });
+    expect(wb2Res.status()).toBe(201);
+    const wb2 = (await wb2Res.json()).workbook.workbook_uid as string;
+
+    await page.goto(`${BASE}/projects/${puid}/tables`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId(`table-tab-${tblUid}`)).toBeVisible();
+    await expect(page.getByTestId(`workbook-tab-${wb1}`)).toBeVisible();
+    await expect(page.getByTestId(`workbook-tab-${wb2}`)).toBeVisible();
+
+    // Open WB Alpha and populate A1=42 (wait for persistence & busy=false)
+    await page.getByTestId(`workbook-tab-${wb1}`).click();
+    await expect(page.getByTestId("workbook-editor")).toBeVisible();
+    await expect(page.getByTestId("wb-wasm-status")).toContainText("v1", { timeout: 15_000 });
+    await expect(page.getByTestId("wb-lease-status")).toContainText(/编辑权|Lease Held/);
+
+    await page.getByTestId("wb-cell-A1").click();
+    await page.getByTestId("wb-formula-input").fill("42");
+    await page.getByTestId("wb-apply-cell-btn").click();
+    await expect(page.getByTestId("wb-cell-A1")).toHaveText("42");
+    await expect(page.getByTestId("wb-info")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("wb-apply-cell-btn")).toBeEnabled();
+
+    // 1. Inside WorkbookEditor: open delete modal -> axe check -> Cancel
+    await page.getByTestId("wb-more-menu-btn").click();
+    await page.getByTestId("wb-delete-workbook-btn").click();
+    await expect(page.getByTestId("wb-delete-confirm-modal")).toBeVisible();
+    await runAxe(page);
+    await page.getByTestId("wb-delete-cancel-btn").click();
+    await expect(page.locator('[data-testid="wb-delete-confirm-modal"]')).toHaveCount(0);
+
+    // 2. Confirm delete WB Alpha inside WorkbookEditor -> returns to workspace, toast visible, tab gone, 0 workers
+    await page.getByTestId("wb-more-menu-btn").click();
+    await page.getByTestId("wb-delete-workbook-btn").click();
+    await expect(page.getByTestId("wb-delete-confirm-modal")).toBeVisible();
+    await page.getByTestId("wb-delete-confirm-btn").click();
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId("tables-info")).toBeVisible();
+    await expect(page.getByTestId("tables-info")).toContainText("WB Alpha");
+    await expect(page.locator(`[data-testid="workbook-tab-${wb1}"]`)).toHaveCount(0);
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __nkWorkbookWorkersActive?: number })
+              .__nkWorkbookWorkersActive ?? 0,
+        ),
+      )
+      .toBe(0);
+
+    // 3. Filter to Workbooks only, delete WB Beta via tab right-click -> verifies resourceTypeFilter auto-reset guard!
+    await page.getByTestId("filter-type-workbooks").click();
+    await expect(page.locator(`[data-testid="table-tab-${tblUid}"]`)).toHaveCount(0);
+    await expect(page.getByTestId(`workbook-tab-${wb2}`)).toBeVisible();
+
+    await page.getByTestId(`workbook-tab-${wb2}`).click({ button: "right" });
+    await expect(page.getByTestId("resource-tab-context-menu")).toBeVisible();
+    await expect(page.locator('[data-testid="tab-ctx-duplicate-btn"]')).toHaveCount(0);
+    await page.getByTestId("tab-ctx-delete-btn").click();
+    await expect(page.getByTestId("resource-delete-confirm-modal")).toBeVisible();
+    await expect(page.getByTestId("resource-delete-target-name")).toContainText("WB Beta");
+    await expect(page.getByTestId("resource-delete-recycle-hint")).toBeVisible();
+    await runAxe(page);
+    await page.getByTestId("resource-delete-confirm-btn").click();
+
+    await expect(page.locator('[data-testid="resource-delete-confirm-modal"]')).toHaveCount(0);
+    await expect(page.getByTestId("tables-info")).toBeVisible();
+    await expect(page.getByTestId("tables-info")).toContainText("WB Beta");
+    await expect(page.locator(`[data-testid="workbook-tab-${wb2}"]`)).toHaveCount(0);
+    await expect(page.locator('[data-testid="tables-type-filter"]')).toHaveCount(0);
+    await expect(page.getByTestId(`table-tab-${tblUid}`)).toBeVisible();
+
+    // 4. Verify Recycle Bin API & restore WB Alpha -> A1 still has 42
+    const rbRes = await page.request.get(`${BASE}/api/v1/recycle-bin?resource_type=workbook`);
+    expect(rbRes.status()).toBe(200);
+    const rbJson = (await rbRes.json()) as {
+      items: Array<{ resource_type: string; resource_uid: string }>;
+    };
+    expect(
+      rbJson.items.some((item) => item.resource_type === "workbook" && item.resource_uid === wb1),
+    ).toBe(true);
+
+    const restoreRes = await page.request.post(
+      `${BASE}/api/v1/recycle-bin/workbook/${wb1}/restore`,
+      {
+        headers: { origin, "x-csrf-token": csrf },
+        data: {},
+      },
+    );
+    expect(restoreRes.status()).toBe(200);
+
+    await page.goto(`${BASE}/projects/${puid}/tables`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId(`workbook-tab-${wb1}`)).toBeVisible();
+    await page.getByTestId(`workbook-tab-${wb1}`).click();
+    await expect(page.getByTestId("workbook-editor")).toBeVisible();
+    await expect(page.getByTestId("wb-cell-A1")).toHaveText("42", { timeout: 15_000 });
+
+    await ctx.close();
+  });
 });

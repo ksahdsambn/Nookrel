@@ -702,4 +702,204 @@ test.describe("T059 Structured data tables core & basic record list", () => {
     await runAxe(page);
     await ctx.close();
   });
+
+  test("soft-deletes data tables via tab context menu & more menu, blocks viewers, auto-switches/empties cleanly, restores from Recycle Bin & passes axe-core", async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    const origin = new URL(BASE).origin;
+
+    const st0 = await (await page.request.get(`${BASE}/api/v1/auth/status`)).json();
+    if (!st0.initialized) {
+      await page.request.post(`${BASE}/api/v1/auth/setup`, {
+        data: {
+          init_token: INIT_TOKEN,
+          team_name: "Nookrel T059 SoftDelete Team",
+          admin_username: "admin59",
+          admin_password: "AdminPassword123!",
+        },
+        headers: { origin },
+      });
+    }
+
+    const lr = await page.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: "admin59", password: "AdminPassword123!" },
+      headers: { origin },
+    });
+    expect(lr.status()).toBe(200);
+    const csrf = (await lr.json()).csrf_token as string;
+
+    await page.request.post(`${BASE}/api/v1/auth/locale`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { locale: "zh-CN" },
+    });
+
+    const suf = Date.now().toString(36);
+    const projResp = await page.request.post(`${BASE}/api/v1/projects`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { name: `数据表删除回收站-${suf}`, description: "Table Soft Delete E2E" },
+    });
+    expect(projResp.status()).toBe(201);
+    const puid = (await projResp.json()).project.project_uid as string;
+
+    // Seed 2 tables with 1 record each
+    const t1Resp = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        name: "表 Alpha",
+        fields: [{ name: "名称", field_type: "text", is_primary: true }],
+      },
+    });
+    expect(t1Resp.status()).toBe(201);
+    const t1Json = await t1Resp.json();
+    const t1 = t1Json.table.table_uid as string;
+    const f1 = t1Json.table.fields[0].field_uid as string;
+
+    const r1Resp = await page.request.post(
+      `${BASE}/api/v1/projects/${puid}/tables/${t1}/records`,
+      {
+        headers: { "x-csrf-token": csrf, origin },
+        data: { values: { [f1]: "Alpha 记录 1" } },
+      },
+    );
+    expect(r1Resp.status()).toBe(201);
+
+    const t2Resp = await page.request.post(`${BASE}/api/v1/projects/${puid}/tables`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        name: "表 Beta",
+        fields: [{ name: "名称", field_type: "text", is_primary: true }],
+      },
+    });
+    expect(t2Resp.status()).toBe(201);
+    const t2Json = await t2Resp.json();
+    const t2 = t2Json.table.table_uid as string;
+    const f2 = t2Json.table.fields[0].field_uid as string;
+
+    const r2Resp = await page.request.post(
+      `${BASE}/api/v1/projects/${puid}/tables/${t2}/records`,
+      {
+        headers: { "x-csrf-token": csrf, origin },
+        data: { values: { [f2]: "Beta 记录 1" } },
+      },
+    );
+    expect(r2Resp.status()).toBe(201);
+
+    // Seed viewer member
+    const viewerUsername = `viewer59del_${suf}`;
+    const uResp = await page.request.post(`${BASE}/api/v1/auth/admin/users`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: {
+        username: viewerUsername,
+        password: "ViewerPassword123!",
+        display_name: "Viewer 59 Delete",
+      },
+    });
+    expect(uResp.status()).toBe(201);
+    const viewerUid = (await uResp.json()).user_uid as string;
+    const memResp = await page.request.post(`${BASE}/api/v1/projects/${puid}/members`, {
+      headers: { "x-csrf-token": csrf, origin },
+      data: { subject_uid: viewerUid, role: "viewer" },
+    });
+    expect(memResp.status()).toBe(200);
+
+    // Open tables workspace and ensure 表 Alpha is active
+    await page.goto(`${BASE}/projects/${puid}/tables`);
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId(`table-tab-${t1}`)).toBeVisible();
+    await expect(page.getByTestId(`table-tab-${t2}`)).toBeVisible();
+    await page.getByTestId(`table-tab-${t1}`).click();
+    await expect(page.getByTestId("active-table-name")).toHaveText("表 Alpha");
+
+    // 1. Right-click table-tab-${t1} -> context menu -> delete modal -> axe check -> Cancel
+    await page.getByTestId(`table-tab-${t1}`).click({ button: "right" });
+    await expect(page.getByTestId("resource-tab-context-menu")).toBeVisible();
+    await page.getByTestId("tab-ctx-delete-btn").click();
+    await expect(page.getByTestId("resource-delete-confirm-modal")).toBeVisible();
+    await expect(page.getByTestId("resource-delete-target-name")).toContainText("表 Alpha");
+    await expect(page.getByTestId("resource-delete-recycle-hint")).toBeVisible();
+    await runAxe(page);
+    await page.getByTestId("resource-delete-cancel-btn").click();
+    await expect(page.locator('[data-testid="resource-delete-confirm-modal"]')).toHaveCount(0);
+    await expect(page.getByTestId(`table-tab-${t1}`)).toBeVisible();
+
+    // 2. Delete 表 Alpha via more-delete-table-btn -> toast + tab removed + auto-switched to 表 Beta
+    await page.getByTestId("tables-more-menu-btn").click();
+    await page.getByTestId("more-delete-table-btn").click();
+    await expect(page.getByTestId("resource-delete-confirm-modal")).toBeVisible();
+    await expect(page.getByTestId("resource-delete-target-name")).toContainText("表 Alpha");
+    await page.getByTestId("resource-delete-confirm-btn").click();
+    await expect(page.locator('[data-testid="resource-delete-confirm-modal"]')).toHaveCount(0);
+    await expect(page.getByTestId("tables-info")).toBeVisible();
+    await expect(page.getByTestId("tables-info")).toContainText("表 Alpha");
+    await expect(page.locator(`[data-testid="table-tab-${t1}"]`)).toHaveCount(0);
+    await expect(page.getByTestId("active-table-name")).toHaveText("表 Beta");
+    await expect(page.getByTestId("virtual-table-grid")).toContainText("Beta 记录 1");
+
+    // 3. Viewer protection in a second browser context
+    const viewerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const viewerPage = await viewerCtx.newPage();
+    const vlr = await viewerPage.request.post(`${BASE}/api/v1/auth/login`, {
+      data: { identifier: viewerUsername, password: "ViewerPassword123!" },
+      headers: { origin },
+    });
+    expect(vlr.status()).toBe(200);
+
+    await viewerPage.goto(`${BASE}/projects/${puid}/tables`);
+    await expect(viewerPage.getByTestId("tables-workspace")).toBeVisible();
+    await expect(viewerPage.getByTestId(`table-tab-${t2}`)).toBeVisible();
+    await viewerPage.getByTestId(`table-tab-${t2}`).click({ button: "right" });
+    await expect(
+      viewerPage.locator('[data-testid="resource-tab-context-menu"]'),
+    ).toHaveCount(0);
+    await viewerPage.getByTestId("tables-more-menu-btn").click();
+    await expect(viewerPage.locator('[data-testid="table-export-toolbar"]')).toBeVisible();
+    await expect(viewerPage.locator('[data-testid="more-delete-table-btn"]')).toHaveCount(0);
+    await viewerCtx.close();
+
+    // 4. Back as admin: delete 表 Beta via right-click context menu -> clean empty state
+    await page.getByTestId(`table-tab-${t2}`).click({ button: "right" });
+    await expect(page.getByTestId("resource-tab-context-menu")).toBeVisible();
+    await page.getByTestId("tab-ctx-delete-btn").click();
+    await expect(page.getByTestId("resource-delete-confirm-modal")).toBeVisible();
+    await expect(page.getByTestId("resource-delete-target-name")).toContainText("表 Beta");
+    await page.getByTestId("resource-delete-confirm-btn").click();
+    await expect(page.locator('[data-testid="resource-delete-confirm-modal"]')).toHaveCount(0);
+    await expect(page.locator(`[data-testid="table-tab-${t2}"]`)).toHaveCount(0);
+    await expect(page.getByTestId("tables-info")).toBeVisible();
+    await expect(page.getByTestId("tables-info")).toContainText("表 Beta");
+    const emptyState = page.getByTestId("table-records-panel").locator(".nk-empty-state");
+    await expect(emptyState).toBeVisible();
+    await expect(emptyState).toContainText(/当前项目暂无数据表|No data tables in this project yet/);
+    await expect(emptyState.getByRole("button", { name: /新建数据表|Create Table/ })).toBeVisible();
+
+    // 5. Verify Recycle Bin API & restore 表 Alpha -> table tab and record reappear intact
+    const rbResp = await page.request.get(`${BASE}/api/v1/recycle-bin?resource_type=table`);
+    expect(rbResp.status()).toBe(200);
+    const rbJson = (await rbResp.json()) as {
+      items: Array<{ resource_type: string; resource_uid: string }>;
+    };
+    expect(rbJson.items.some((item) => item.resource_type === "table" && item.resource_uid === t1)).toBe(
+      true,
+    );
+
+    const restoreResp = await page.request.post(
+      `${BASE}/api/v1/recycle-bin/table/${t1}/restore`,
+      {
+        headers: { "x-csrf-token": csrf, origin },
+        data: {},
+      },
+    );
+    expect(restoreResp.status()).toBe(200);
+
+    await page.goto(`${BASE}/projects/${puid}/tables`);
+    await expect(page.getByTestId("tables-workspace")).toBeVisible();
+    await expect(page.getByTestId(`table-tab-${t1}`)).toBeVisible();
+    await expect(page.getByTestId("active-table-name")).toHaveText("表 Alpha");
+    await expect(page.getByTestId("virtual-table-grid")).toContainText("Alpha 记录 1");
+
+    await runAxe(page);
+    await ctx.close();
+  });
 });

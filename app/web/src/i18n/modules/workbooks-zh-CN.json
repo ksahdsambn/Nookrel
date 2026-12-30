@@ -178,5 +178,10 @@
   "workbooks.grid.add_rows_btn": "+ 增加 10 行",
   "workbooks.grid.add_cols_btn": "+ 增加 4 列",
   "workbooks.ctx.row_menu": "行操作",
-  "workbooks.ctx.col_menu": "列操作"
+  "workbooks.ctx.col_menu": "列操作",
+  "workbooks.delete_btn": "删除工作簿",
+  "workbooks.delete_modal_title": "确认删除工作簿",
+  "workbooks.delete_modal_desc": "确定要删除工作簿「{name}」（含 {sheets} 个工作表、{cells} 个非空单元格）吗？",
+  "workbooks.delete_recycle_hint": "删除后将移入回收站保留 30 天，项目管理员可在「设置 → 迁移与回收站」中恢复。",
+  "workbooks.delete_confirm_btn": "移入回收站"
 }

@@ -343,3 +343,396 @@ async fn t082_workbook_chunks_lease_calc_and_restore() {
     .await;
     assert_eq!(st, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn t082_delete_workbook_enforces_rbac_leases_and_recycle_bin_restore() {
+    let (app, svc, _tmp) = make_app().await;
+
+    // 1. Setup & login admin
+    let (st, _, val) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/setup",
+        None,
+        None,
+        Some(json!({
+            "init_token": "init-tok-t082",
+            "team_name": "Nookrel WB Delete",
+            "admin_username": "wbadmin_del",
+            "admin_password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "setup: {val}");
+
+    let (st, cookies, val) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({
+            "identifier": "wbadmin_del",
+            "password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "login: {val}");
+    let admin_cookie = cookie_header(&cookies);
+    let admin_csrf = val["csrf_token"].as_str().unwrap().to_owned();
+
+    // 2. Create project, editor, and viewer
+    let (st, _, pval) = req_json(
+        &app,
+        "POST",
+        "/api/v1/projects",
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({ "name": "WB Delete Project" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "create project: {pval}");
+    let project_uid = pval["project"]["project_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, ed_u) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({
+            "username": "wb_editor_del",
+            "display_name": "WB Editor Del",
+            "password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "create editor: {ed_u}");
+    let editor_uid = ed_u["user_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, vw_u) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({
+            "username": "wb_viewer_del",
+            "display_name": "WB Viewer Del",
+            "password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "create viewer: {vw_u}");
+    let viewer_uid = vw_u["user_uid"].as_str().unwrap().to_owned();
+
+    for (uid, role) in [(&editor_uid, "editor"), (&viewer_uid, "viewer")] {
+        let (st, _, mval) = req_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{project_uid}/members"),
+            Some(&admin_cookie),
+            Some(&admin_csrf),
+            Some(json!({ "subject_uid": uid, "role": role })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "add member {role}: {mval}");
+    }
+
+    let (st, ed_cookies, ed_val) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({
+            "identifier": "wb_editor_del",
+            "password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let editor_cookie = cookie_header(&ed_cookies);
+    let editor_csrf = ed_val["csrf_token"].as_str().unwrap().to_owned();
+
+    let (st, vw_cookies, vw_val) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({
+            "identifier": "wb_viewer_del",
+            "password": "StrongPassword!1234"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let viewer_cookie = cookie_header(&vw_cookies);
+    let viewer_csrf = vw_val["csrf_token"].as_str().unwrap().to_owned();
+
+    // 3. Create workbook and seed one cell to verify data survives soft-delete + restore
+    let (st, _, wb_res) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_uid}/workbooks"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({ "name": "Q4 Plan", "date_system": "1900" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "create workbook: {wb_res}");
+    let wb_uid = wb_res["workbook"]["workbook_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sheet_uid = wb_res["workbook"]["sheets"][0]["sheet_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, own_lease) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/lease"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let own_tok = own_lease["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/cells"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({
+            "expected_version": 1,
+            "lease_token": own_tok,
+            "patches": [{ "sheet_uid": sheet_uid, "row": 0, "col": 0, "input": "42" }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/lease"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({ "lease_token": own_tok })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 4. Viewer cannot delete workbook -> 403 FORBIDDEN
+    let (st, _, _) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&viewer_cookie),
+        Some(&viewer_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // 5. Editor holding workbook lease blocks owner delete -> 423 LOCKED
+    let (st, _, ed_lease) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/lease"),
+        Some(&editor_cookie),
+        Some(&editor_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let ed_tok = ed_lease["lease"]["lease_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, locked_res) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::LOCKED);
+    assert_eq!(locked_res["code"], "ALREADY_LOCKED");
+
+    let (st, _, _) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/lease"),
+        Some(&editor_cookie),
+        Some(&editor_csrf),
+        Some(json!({ "lease_token": ed_tok })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 6. Owner holding own workbook lease can soft-delete -> 200 OK
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/lease"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, del_res) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "delete workbook: {del_res}");
+    assert_eq!(del_res["ok"], json!(true));
+    assert_eq!(del_res["deleted"], json!(true));
+
+    // Subsequent GET returns 404, GET list excludes it, repeat DELETE returns 404
+    let (st, _, _) = req_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let (st, _, list_after_del) = req_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_uid}/workbooks"),
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !list_after_del["workbooks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["workbook_uid"] == wb_uid)
+    );
+
+    let (st, _, _) = req_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Verify edit_leases cleaned up and audit_logs recorded workbook.soft_deleted
+    let (audit_cnt, lease_cnt): (i64, i64) = svc
+        .pool
+        .read({
+            let detail_pat = format!("%workbook={wb_uid}%");
+            let res_key = format!("workbook:{wb_uid}");
+            move |conn| {
+                let a: i64 = conn.query_row(
+                    "SELECT COUNT(1) FROM audit_logs
+                     WHERE action = 'workbook.soft_deleted'
+                       AND outcome = 'allowed'
+                       AND detail LIKE ?1",
+                    [detail_pat],
+                    |r| r.get(0),
+                )?;
+                let l: i64 = conn.query_row(
+                    "SELECT COUNT(1) FROM edit_leases WHERE resource_key = ?1",
+                    [res_key],
+                    |r| r.get(0),
+                )?;
+                Ok((a, l))
+            }
+        })
+        .await
+        .unwrap();
+    assert!(audit_cnt >= 1);
+    assert_eq!(lease_cnt, 0);
+
+    // 7. Recycle bin lists soft-deleted workbook, and restore recovers workbook + cell data
+    let (st, _, bin_res) = req_json(
+        &app,
+        "GET",
+        "/api/v1/recycle-bin?resource_type=workbook",
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        bin_res["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["resource_type"] == "workbook" && item["resource_uid"] == wb_uid)
+    );
+
+    let (st, _, restore_res) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/recycle-bin/workbook/{wb_uid}/restore"),
+        Some(&admin_cookie),
+        Some(&admin_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "restore workbook: {restore_res}");
+    assert_eq!(restore_res["restored"], json!(true));
+
+    let (st, _, restored_wb) = req_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}"),
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(restored_wb["workbook"]["workbook_uid"], wb_uid);
+    assert_eq!(restored_wb["workbook"]["non_empty_cells"], 1);
+
+    let (st, _, restored_chunks) = req_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{project_uid}/workbooks/{wb_uid}/chunks?sheet_uid={sheet_uid}"),
+        Some(&admin_cookie),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        restored_chunks["chunks"][0]["cells"]["0,0"]["value"]["value"],
+        42.0
+    );
+}

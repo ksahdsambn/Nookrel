@@ -1383,7 +1383,13 @@ fn set_record_links_tx_scoped(
     // Resolve source record and enforce it belongs to def.source_table_id (and active).
     let source_record_id: i64 = tx
         .query_row(
-            "SELECT id FROM tbl_records WHERE table_id = ?1 AND record_uid = ?2 AND deleted_at_ms IS NULL",
+            "SELECT r.id
+             FROM tbl_records r
+             JOIN tbl_tables st ON st.id = r.table_id
+             WHERE r.table_id = ?1
+               AND r.record_uid = ?2
+               AND r.deleted_at_ms IS NULL
+               AND st.deleted_at_ms IS NULL",
             params![def.source_table_id, source_record_uid],
             |r| r.get(0),
         )
@@ -1404,7 +1410,7 @@ fn set_record_links_tx_scoped(
     for tgt_uid in &unique_targets {
         let row: Option<(i64, i64, i64, Option<i64>)> = tx
             .query_row(
-                "SELECT r.id, r.table_id, t.project_id, r.deleted_at_ms
+                "SELECT r.id, r.table_id, t.project_id, COALESCE(r.deleted_at_ms, t.deleted_at_ms)
                  FROM tbl_records r
                  JOIN tbl_tables t ON t.id = r.table_id
                  WHERE r.record_uid = ?1",
@@ -2293,10 +2299,10 @@ fn list_record_links_tx_scoped(
         return Ok(Vec::new());
     }
 
-    let primary_field_uid: String = conn.query_row(
-        "SELECT primary_field_uid FROM tbl_tables WHERE id = ?1",
+    let (primary_field_uid, target_table_deleted_at_ms): (String, Option<i64>) = conn.query_row(
+        "SELECT primary_field_uid, deleted_at_ms FROM tbl_tables WHERE id = ?1",
         [def.target_table_id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let primary_permitted = if primary_field_uid.is_empty() {
         false
@@ -2329,7 +2335,8 @@ fn list_record_links_tx_scoped(
 
     let mut out = Vec::with_capacity(rows.len());
     for (tgt_uid, stale_flag, stale_reason, position, values_json, deleted_at_ms) in rows {
-        let is_stale = stale_flag || deleted_at_ms.is_some();
+        let is_stale =
+            stale_flag || deleted_at_ms.is_some() || target_table_deleted_at_ms.is_some();
         // NEVER leak display_label when stale/deleted or primary field is restricted!
         let display_label = if is_stale || !primary_permitted {
             None
@@ -2423,9 +2430,10 @@ fn load_active_linked_target_values(
     target_meta: Option<&TargetFieldMeta>,
 ) -> Result<(Vec<Value>, usize), RelationError> {
     let mut stmt = conn.prepare(
-        "SELECT l.stale_flag, r.deleted_at_ms, r.values_json, l.target_record_id
+        "SELECT l.stale_flag, COALESCE(r.deleted_at_ms, t.deleted_at_ms), r.values_json, l.target_record_id
          FROM tbl_relation_links l
          LEFT JOIN tbl_records r ON r.id = l.target_record_id
+         LEFT JOIN tbl_tables t ON t.id = r.table_id
          WHERE l.relation_field_id = ?1 AND l.source_record_uid = ?2
          ORDER BY l.position ASC, l.id ASC",
     )?;
@@ -3639,5 +3647,197 @@ mod tests {
                 assert!(matches!(r, DerivedFieldResult::Redacted { .. }));
             }
         }
+    }
+
+    #[test]
+    fn t075_soft_deleted_target_table_marks_links_and_derived_stale_and_recovers_on_restore() {
+        let mut conn = setup_test_db();
+        let sup_tid =
+            seed_project_and_table(&conn, "prj_1", "tbl_sup", "Suppliers", "fld_sup_name");
+        let ast_tid = seed_project_and_table(&conn, "prj_1", "tbl_ast", "Assets", "fld_ast_name");
+
+        conn.execute(
+            "INSERT INTO tbl_fields(field_uid, table_id, name, field_type, config_json, created_at_ms, updated_at_ms)
+             VALUES ('fld_ast_cost', ?1, 'Monthly Cost', 'currency', '{\"currency\":\"USD\"}', 1000, 1000)",
+            [ast_tid],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO tbl_records(record_uid, table_id, values_json, created_by_uid, updated_by_uid, created_at_ms, updated_at_ms)
+             VALUES ('rec_s1', ?1, '{\"fld_sup_name\":\"Alpha Cloud\"}', 'u_admin', 'u_admin', 1000, 1000)",
+            [sup_tid],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO tbl_records(record_uid, table_id, values_json, created_by_uid, updated_by_uid, created_at_ms, updated_at_ms)
+             VALUES ('rec_a1', ?1, '{\"fld_ast_name\":\"Server-01\",\"fld_ast_cost\":{\"amount\":\"30.00\",\"currency\":\"USD\"}}', 'u_admin', 'u_admin', 1000, 1000),
+                    ('rec_a2', ?1, '{\"fld_ast_name\":\"Server-02\",\"fld_ast_cost\":{\"amount\":\"20.00\",\"currency\":\"USD\"}}', 'u_admin', 'u_admin', 1000, 1000)",
+            [ast_tid],
+        )
+        .unwrap();
+
+        create_relation_field_tx(
+            &mut conn,
+            "prj_1",
+            "tbl_sup",
+            &CreateRelationFieldInput {
+                name: "Assets".to_owned(),
+                target_table_uid: "tbl_ast".to_owned(),
+                cardinality: Cardinality::OneToMany,
+                is_bidirectional: true,
+                inverse_field_name: Some("Supplier".to_owned()),
+                description: String::new(),
+            },
+            "fld_sup_assets",
+            Some("fld_ast_supplier"),
+            "u_admin",
+            1000,
+        )
+        .unwrap();
+
+        set_record_links_tx(
+            &mut conn,
+            "prj_1",
+            "fld_sup_assets",
+            "rec_s1",
+            &["rec_a1".to_owned()],
+            false,
+            false,
+            "u_admin",
+            1100,
+        )
+        .unwrap();
+
+        // Soft-delete the entire target table `tbl_ast`.
+        conn.execute(
+            "UPDATE tbl_tables SET deleted_at_ms = 2000 WHERE id = ?1",
+            [ast_tid],
+        )
+        .unwrap();
+
+        // Linking a new record from the soft-deleted target table must fail with target_deleted.
+        let err = set_record_links_tx(
+            &mut conn,
+            "prj_1",
+            "fld_sup_assets",
+            "rec_s1",
+            &["rec_a2".to_owned()],
+            false,
+            false,
+            "u_admin",
+            2100,
+        )
+        .unwrap_err();
+        match err {
+            RelationError::Validation(code) => assert_eq!(code, "table.relation.target_deleted"),
+            other => panic!("expected target_deleted validation error, got {other:?}"),
+        }
+
+        let admin = ViewerFieldContext::admin_web_read();
+
+        // Listing links marks existing link stale and redacts display_label.
+        let links_deleted =
+            list_record_links_tx(&conn, "prj_1", "fld_sup_assets", "rec_s1", &admin).unwrap();
+        assert_eq!(links_deleted.len(), 1);
+        assert!(links_deleted[0].stale);
+        assert_eq!(links_deleted[0].stale_reason, "target_deleted");
+        assert_eq!(links_deleted[0].display_label, None);
+
+        // Lookup & Rollup treat soft-deleted target table links as stale without leaking values.
+        let lookup_deleted = evaluate_lookup_tx(
+            &conn,
+            "prj_1",
+            "rec_s1",
+            &LookupConfig {
+                relation_field_uid: "fld_sup_assets".to_owned(),
+                target_field_uid: "fld_ast_name".to_owned(),
+            },
+            &admin,
+        )
+        .unwrap();
+        assert_eq!(
+            lookup_deleted,
+            DerivedFieldResult::LookupValues {
+                values: vec![],
+                stale_link_count: 1,
+            }
+        );
+
+        let rollup_deleted = evaluate_rollup_tx(
+            &conn,
+            "prj_1",
+            "rec_s1",
+            &RollupConfig {
+                relation_field_uid: "fld_sup_assets".to_owned(),
+                target_field_uid: Some("fld_ast_cost".to_owned()),
+                op: RollupOp::Sum,
+                precision: Some(2),
+            },
+            &admin,
+        )
+        .unwrap();
+        assert_eq!(
+            rollup_deleted,
+            DerivedFieldResult::Currency {
+                amount: "0.00".to_owned(),
+                currency: "USD".to_owned(),
+            }
+        );
+
+        // Restoring the target table recovers links, lookup, and rollup automatically.
+        conn.execute(
+            "UPDATE tbl_tables SET deleted_at_ms = NULL WHERE id = ?1",
+            [ast_tid],
+        )
+        .unwrap();
+
+        let links_restored =
+            list_record_links_tx(&conn, "prj_1", "fld_sup_assets", "rec_s1", &admin).unwrap();
+        assert_eq!(links_restored.len(), 1);
+        assert!(!links_restored[0].stale);
+        assert_eq!(
+            links_restored[0].display_label.as_deref(),
+            Some("Server-01")
+        );
+
+        let lookup_restored = evaluate_lookup_tx(
+            &conn,
+            "prj_1",
+            "rec_s1",
+            &LookupConfig {
+                relation_field_uid: "fld_sup_assets".to_owned(),
+                target_field_uid: "fld_ast_name".to_owned(),
+            },
+            &admin,
+        )
+        .unwrap();
+        assert_eq!(
+            lookup_restored,
+            DerivedFieldResult::LookupValues {
+                values: vec![json!("Server-01")],
+                stale_link_count: 0,
+            }
+        );
+
+        let rollup_restored = evaluate_rollup_tx(
+            &conn,
+            "prj_1",
+            "rec_s1",
+            &RollupConfig {
+                relation_field_uid: "fld_sup_assets".to_owned(),
+                target_field_uid: Some("fld_ast_cost".to_owned()),
+                op: RollupOp::Sum,
+                precision: Some(2),
+            },
+            &admin,
+        )
+        .unwrap();
+        assert_eq!(
+            rollup_restored,
+            DerivedFieldResult::Currency {
+                amount: "30.00".to_owned(),
+                currency: "USD".to_owned(),
+            }
+        );
     }
 }

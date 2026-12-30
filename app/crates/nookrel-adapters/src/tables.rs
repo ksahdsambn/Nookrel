@@ -1093,19 +1093,54 @@ impl TableService {
         let actor = actor_uid.to_owned();
         self.pool
             .write(move |conn| {
-                let project_id = match resolve_project_id(conn, &puid) {
+                let now = now_ms();
+                let skey = table_schema_resource_key(&tuid);
+                let rprefix = format!("table_record:{tuid}:%");
+                let tx = conn.transaction()?;
+                let project_id = match resolve_project_id(&tx, &puid) {
                     Ok(id) => id,
                     Err(e) => return Ok(Err(e)),
                 };
-                let (table_id, _) = match resolve_table_row(conn, project_id, &tuid) {
+                let (table_id, _) = match resolve_table_row(&tx, project_id, &tuid) {
                     Ok(r) => r,
                     Err(e) => return Ok(Err(e)),
                 };
-                let now = now_ms();
-                conn.execute(
-                    "UPDATE tbl_tables SET deleted_at_ms = ?1, updated_by_uid = ?2, updated_at_ms = ?1 WHERE id = ?3",
+                let active_other_lease: Option<(String, i64)> = tx
+                    .query_row(
+                        "SELECT holder_uid, expires_at_ms
+                         FROM edit_leases
+                         WHERE (resource_key = ?1 OR resource_key LIKE ?2)
+                           AND expires_at_ms > ?3
+                           AND holder_uid != ?4
+                         LIMIT 1",
+                        params![skey, rprefix, now, actor],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                if let Some((holder_uid, expires_at_ms)) = active_other_lease {
+                    return Ok(Err(TableError::Locked {
+                        holder_uid,
+                        expires_at_ms,
+                    }));
+                }
+                tx.execute(
+                    "DELETE FROM edit_leases WHERE resource_key = ?1 OR resource_key LIKE ?2",
+                    params![skey, rprefix],
+                )?;
+                tx.execute(
+                    "UPDATE tbl_tables
+                     SET deleted_at_ms = ?1, updated_by_uid = ?2, updated_at_ms = ?1
+                     WHERE id = ?3 AND deleted_at_ms IS NULL",
                     params![now, actor, table_id],
                 )?;
+                let audit_detail = format!("project={puid},table={tuid}");
+                let created_at = now.to_string();
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES ('table-soft-del', ?1, 'table.soft_deleted', 'allowed', ?2, ?3)",
+                    params![actor, audit_detail, created_at],
+                )?;
+                tx.commit()?;
                 Ok(Ok(()))
             })
             .await?

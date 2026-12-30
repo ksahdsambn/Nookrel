@@ -1088,3 +1088,387 @@ async fn t059_required_field_error_mapping_column_rename_and_workbook_rename() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(tbl_after_del_rec["table"]["record_count"], 0);
 }
+
+#[tokio::test]
+async fn t059_delete_table_enforces_rbac_leases_and_recycle_bin_restore() {
+    let (app, services, _tmp) = make_app().await;
+
+    // 1. Setup root_admin & login
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/setup",
+        None,
+        None,
+        Some(json!({
+            "init_token": "init-tok-t059",
+            "team_name": "Nookrel Table Delete Team",
+            "admin_username": "owner_del",
+            "admin_password": "Password123!@#"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, own_c_opt, own_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "owner_del", "password": "Password123!@#" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let own_c = own_c_opt.unwrap();
+    let own_csrf = own_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // 2. Create project, editor, and viewer
+    let (st, _, proj) = send_json(
+        &app,
+        "POST",
+        "/api/v1/projects",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "name": "数据表删除测试项目" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let puid = proj["project"]["project_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, ed_u) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "username": "editor_del",
+            "password": "Password123!@#",
+            "display_name": "Editor Del"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let editor_uid = ed_u["user_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, vw_u) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "username": "viewer_del",
+            "password": "Password123!@#",
+            "display_name": "Viewer Del"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let viewer_uid = vw_u["user_uid"].as_str().unwrap().to_owned();
+
+    for (uid, role) in [(&editor_uid, "editor"), (&viewer_uid, "viewer")] {
+        let (st, _, _) = send_json(
+            &app,
+            "POST",
+            &format!("/api/v1/projects/{puid}/members"),
+            Some(&own_c),
+            Some(&own_csrf),
+            Some(json!({ "subject_uid": uid, "role": role })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+
+    let (st, ed_c_opt, ed_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "editor_del", "password": "Password123!@#" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let ed_c = ed_c_opt.unwrap();
+    let ed_csrf = ed_l["csrf_token"].as_str().unwrap().to_owned();
+
+    let (st, vw_c_opt, vw_l) = send_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        Some(json!({ "identifier": "viewer_del", "password": "Password123!@#" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let vw_c = vw_c_opt.unwrap();
+    let vw_csrf = vw_l["csrf_token"].as_str().unwrap().to_owned();
+
+    // 3. Create table and 1 record
+    let (st, _, tbl) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({
+            "name": "待删业务表",
+            "description": "验证软删与回收站恢复",
+            "fields": [{ "name": "名称", "field_type": "text", "is_primary": true }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let tuid = tbl["table"]["table_uid"].as_str().unwrap().to_owned();
+    let f_name = tbl["table"]["fields"][0]["field_uid"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (st, _, rec) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({ "values": { f_name.clone(): "核心资产-01" } })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ruid = rec["record"]["record_uid"].as_str().unwrap().to_owned();
+
+    // 4. Viewer cannot delete table -> 403 FORBIDDEN
+    let (st, _, _) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&vw_c),
+        Some(&vw_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // 5. Editor holding schema lease blocks owner delete -> 423 LOCKED
+    let (st, _, s_lease) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/schema-lease"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let s_tok = s_lease["lease"]["lease_token"].as_str().unwrap().to_owned();
+
+    let (st, _, locked_schema) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::LOCKED);
+    assert_eq!(locked_schema["code"], "ALREADY_LOCKED");
+
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/schema-lease/release"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({ "lease_token": s_tok })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 6. Editor holding record lease also blocks owner delete -> 423 LOCKED
+    let (st, _, r_lease) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{ruid}/lease"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let r_tok = r_lease["lease"]["lease_token"].as_str().unwrap().to_owned();
+
+    let (st, _, locked_rec) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::LOCKED);
+    assert_eq!(locked_rec["code"], "ALREADY_LOCKED");
+
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{ruid}/lease/release"),
+        Some(&ed_c),
+        Some(&ed_csrf),
+        Some(json!({ "lease_token": r_tok })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 7. Owner holding own schema & record leases can soft-delete -> 200 OK
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/schema-lease"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, _) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records/{ruid}/lease"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, _, del_ok) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_ok["ok"], json!(true));
+
+    // Subsequent GET and repeat DELETE return 404, list excludes table
+    let (st, _, _) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let (st, _, _) = send_json(
+        &app,
+        "DELETE",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        Some(&own_csrf),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Verify edit_leases cleaned up and audit_logs recorded table.soft_deleted
+    let (audit_cnt, lease_cnt): (i64, i64) = services
+        .pool
+        .read({
+            let detail_pat = format!("%table={tuid}%");
+            let skey = format!("table_schema:{tuid}");
+            let rprefix = format!("table_record:{tuid}:%");
+            move |conn| {
+                let a: i64 = conn.query_row(
+                    "SELECT COUNT(1) FROM audit_logs
+                     WHERE action = 'table.soft_deleted'
+                       AND outcome = 'allowed'
+                       AND detail LIKE ?1",
+                    [detail_pat],
+                    |r| r.get(0),
+                )?;
+                let l: i64 = conn.query_row(
+                    "SELECT COUNT(1) FROM edit_leases
+                     WHERE resource_key = ?1 OR resource_key LIKE ?2",
+                    [skey, rprefix],
+                    |r| r.get(0),
+                )?;
+                Ok((a, l))
+            }
+        })
+        .await
+        .unwrap();
+    assert!(audit_cnt >= 1);
+    assert_eq!(lease_cnt, 0);
+
+    // 8. Recycle bin lists soft-deleted table, and restore brings it + records back intact
+    let (st, _, bin_body) = send_json(
+        &app,
+        "GET",
+        "/api/v1/recycle-bin?resource_type=table",
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        bin_body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["resource_type"] == "table" && item["resource_uid"] == tuid)
+    );
+
+    let (st, _, restore_body) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/recycle-bin/table/{tuid}/restore"),
+        Some(&own_c),
+        Some(&own_csrf),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(restore_body["restored"], json!(true));
+
+    let (st, _, restored_tbl) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(restored_tbl["table"]["table_uid"], tuid);
+    assert_eq!(restored_tbl["table"]["record_count"], 1);
+
+    let (st, _, restored_recs) = send_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tables/{tuid}/records"),
+        Some(&own_c),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(restored_recs["records"][0]["record_uid"], ruid);
+    assert_eq!(
+        restored_recs["records"][0]["values"][&f_name],
+        "核心资产-01"
+    );
+}

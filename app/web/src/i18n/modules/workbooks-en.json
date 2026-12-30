@@ -178,5 +178,10 @@
   "workbooks.grid.add_rows_btn": "+ Add 10 Rows",
   "workbooks.grid.add_cols_btn": "+ Add 4 Cols",
   "workbooks.ctx.row_menu": "Row Actions",
-  "workbooks.ctx.col_menu": "Column Actions"
+  "workbooks.ctx.col_menu": "Column Actions",
+  "workbooks.delete_btn": "Delete Workbook",
+  "workbooks.delete_modal_title": "Delete Workbook",
+  "workbooks.delete_modal_desc": "Delete workbook \"{name}\" ({sheets} sheet(s), {cells} non-empty cell(s))?",
+  "workbooks.delete_recycle_hint": "This workbook will move to the Recycle Bin for 30 days and can be restored by a project admin.",
+  "workbooks.delete_confirm_btn": "Move to Recycle Bin"
 }

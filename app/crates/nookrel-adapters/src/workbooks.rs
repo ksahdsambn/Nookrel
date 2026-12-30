@@ -480,6 +480,80 @@ impl WorkbookService {
         self.get_workbook(proj_uid_ret, wb_uid_ret).await
     }
 
+    pub async fn delete_workbook(
+        &self,
+        project_uid: String,
+        workbook_uid: String,
+        actor_uid: String,
+        now_ms: i64,
+    ) -> Result<(), WorkbookError> {
+        self.pool
+            .write(move |conn| {
+                let tx = conn.transaction()?;
+                let wb_id: Option<i64> = tx
+                    .query_row(
+                        "SELECT w.id
+                         FROM wb_workbooks w
+                         JOIN projects p ON p.id = w.project_id
+                         WHERE p.project_uid = ?1
+                           AND w.workbook_uid = ?2
+                           AND w.deleted_at_ms IS NULL
+                           AND p.deleted_at_ms IS NULL",
+                        params![project_uid, workbook_uid],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(wb_id) = wb_id else {
+                    return Err(DbError::InvalidConfig("workbook_not_found".to_owned()));
+                };
+
+                let res_key = workbook_resource_key(&workbook_uid);
+                let active_other_lease: Option<String> = tx
+                    .query_row(
+                        "SELECT holder_uid
+                         FROM edit_leases
+                         WHERE resource_key = ?1
+                           AND expires_at_ms > ?2
+                           AND holder_uid != ?3
+                         LIMIT 1",
+                        params![res_key, now_ms, actor_uid],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if active_other_lease.is_some() {
+                    return Err(DbError::InvalidConfig("lease_required".to_owned()));
+                }
+
+                tx.execute(
+                    "DELETE FROM edit_leases WHERE resource_key = ?1",
+                    params![res_key],
+                )?;
+                tx.execute(
+                    "UPDATE wb_workbooks
+                     SET deleted_at_ms = ?1, updated_by_uid = ?2, updated_at_ms = ?1
+                     WHERE id = ?3 AND deleted_at_ms IS NULL",
+                    params![now_ms, actor_uid, wb_id],
+                )?;
+                let audit_detail = format!("project={project_uid},workbook={workbook_uid}");
+                let created_at = now_ms.to_string();
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES ('workbook-soft-del', ?1, 'workbook.soft_deleted', 'allowed', ?2, ?3)",
+                    params![actor_uid, audit_detail, created_at],
+                )?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await
+            .map_err(|e| match e {
+                DbError::InvalidConfig(m) if m == "workbook_not_found" => {
+                    WorkbookError::NotFound("workbook".to_owned())
+                }
+                DbError::InvalidConfig(m) if m == "lease_required" => WorkbookError::LeaseRequired,
+                other => WorkbookError::Db(other),
+            })
+    }
+
     pub async fn get_workbook(
         &self,
         project_uid: String,

@@ -789,5 +789,17 @@
   "tables.grid.ctx_menu_row_label": "Row actions",
   "tables.detail.delete_btn": "Delete Record",
   "tables.detail.delete_confirm_btn": "Confirm Delete",
-  "tables.detail.delete_cancel_btn": "Cancel"
+  "tables.detail.delete_cancel_btn": "Cancel",
+  "tables.delete_table_btn": "Delete Table",
+  "tables.delete_table_title": "Delete Data Table",
+  "tables.delete_table_desc": "Delete data table \"{name}\" ({records} record(s), {fields} field(s))?",
+  "tables.delete_recycle_hint": "Deleted items move to the Recycle Bin for 30 days and can be restored by a project admin.",
+  "tables.delete_confirm_btn": "Move to Recycle Bin",
+  "tables.deleted_recycle_notice": "Table \"{name}\" moved to Recycle Bin (restorable within 30 days).",
+  "tables.workbook.delete_btn": "Delete Workbook",
+  "tables.workbook.delete_title": "Delete Workbook",
+  "tables.workbook.delete_desc": "Delete workbook \"{name}\" ({sheets} sheet(s), {cells} non-empty cell(s))?",
+  "tables.workbook.deleted_recycle_notice": "Workbook \"{name}\" moved to Recycle Bin (restorable within 30 days).",
+  "tables.tab_ctx_menu_label": "Tab actions",
+  "tables.tab_hint_manage": "{name} (double-click to rename, right-click for more)"
 }

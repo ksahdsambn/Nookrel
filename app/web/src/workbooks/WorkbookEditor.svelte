@@ -113,6 +113,7 @@
     onBack: () => void;
     onSwitchWorkbook?: (workbookUid: string) => void;
     onRenamed?: (workbookUid: string, nextName: string) => void;
+    onDeleted?: (workbookUid: string, name: string) => void;
   }
 
   let {
@@ -125,6 +126,7 @@
     onBack,
     onSwitchWorkbook,
     onRenamed,
+    onDeleted,
   }: Props = $props();
 
   let switchedWorkbookUid = $state<string | null>(null);
@@ -164,6 +166,35 @@
   let wbRenameOpen = $state(false);
   let wbRenameDraft = $state("");
   let wbRenameInputEl = $state<HTMLInputElement | null>(null);
+  let wbDeleteConfirmOpen = $state(false);
+
+  function openWbDeleteConfirm(): void {
+    errorMsg = "";
+    wbDeleteConfirmOpen = true;
+  }
+
+  function closeWbDeleteConfirm(): void {
+    if (busy) return;
+    wbDeleteConfirmOpen = false;
+    errorMsg = "";
+  }
+
+  $effect(() => {
+    if (!wbDeleteConfirmOpen || !canWrite || typeof window === "undefined") {
+      return;
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !busy) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeWbDeleteConfirm();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
 
   const visibleRowCount = $derived.by(() => {
     let maxR = BASE_VISIBLE_ROWS - 1;
@@ -1195,6 +1226,61 @@
     }
   }
 
+  function stopLeaseHeartbeat(): void {
+    if (leaseHeartbeatTimer) {
+      clearInterval(leaseHeartbeatTimer);
+      leaseHeartbeatTimer = null;
+    }
+  }
+
+  function startLeaseHeartbeat(): void {
+    stopLeaseHeartbeat();
+    leaseHeartbeatTimer = setInterval(() => {
+      if (leaseToken && canWrite && !unmounted) {
+        void apiRequest(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/lease/renew`, {
+          method: "POST",
+          csrf: true,
+          body: { lease_token: leaseToken },
+        }).catch(() => {
+          leaseToken = null;
+        });
+      }
+    }, 60_000);
+  }
+
+  async function handleConfirmDeleteWorkbook(): Promise<void> {
+    if (!canWrite || busy) return;
+    busy = true;
+    errorMsg = "";
+    const deletedUid = currentWorkbookUid;
+    const deletedName = detail?.name ?? currentWorkbookUid;
+    stopLeaseHeartbeat();
+    try {
+      await apiRequest(
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(deletedUid)}`,
+        { method: "DELETE", csrf: true },
+      );
+      leaseToken = null;
+      wbDeleteConfirmOpen = false;
+      if (onDeleted) {
+        onDeleted(deletedUid, deletedName);
+      } else {
+        onBack();
+      }
+    } catch (err) {
+      const ae = err as ApiError;
+      if (ae?.status === 423) {
+        lockedByOther = true;
+      }
+      errorMsg = ae?.message_id ? ft(ae.message_id) : (ae?.message ?? String(err));
+      if (leaseToken && !unmounted) {
+        startLeaseHeartbeat();
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
   async function applyCellEdit(e: Event): Promise<void> {
     e.preventDefault();
     if (!detail || !activeSheetUid || !canWrite) return;
@@ -1955,6 +2041,7 @@
     switchedWorkbookUid = null;
     if (detail?.workbook_uid === incomingUid) return;
     bgJobPollSeq++;
+    wbDeleteConfirmOpen = false;
     activeSheetUid = "";
     void (async () => {
       if (prevEffective && prevEffective !== incomingUid) {
@@ -1988,17 +2075,7 @@
         void acquireLease();
       }
     });
-    leaseHeartbeatTimer = setInterval(() => {
-      if (leaseToken && canWrite && !unmounted) {
-        void apiRequest(`/api/v1/projects/${projectUid}/workbooks/${currentWorkbookUid}/lease/renew`, {
-          method: "POST",
-          csrf: true,
-          body: { lease_token: leaseToken },
-        }).catch(() => {
-          leaseToken = null;
-        });
-      }
-    }, 60_000);
+    startLeaseHeartbeat();
   });
 
   // Tower-style progressive disclosure drawers & popovers
@@ -2281,56 +2358,73 @@
     },
   ]);
 
-  const moreMenuItems = $derived.by((): ActionMenuItem[] => [
-    {
-      id: "versions",
-      label: ft("workbooks.info_drawer_title"),
-      icon: "history",
-      testid: "wb-versions-btn",
-      onSelect: () => void openVersions(),
-    },
-    {
-      id: "io",
-      label: ft("workbooks.io_drawer_title"),
-      icon: "download",
-      testid: "wb-open-io-btn",
-      onSelect: () => (ioDrawerOpen = true),
-    },
-    {
-      id: "recalc",
-      label: ft("workbooks.recalc"),
-      icon: "refresh",
-      dividerBefore: true,
-      testid: "wb-recalc-btn",
-      onSelect: () => void runWasmRecalc(),
-    },
-    {
-      id: "fullscreen",
-      label: fullscreen ? ft("workbooks.exit_fullscreen") : ft("workbooks.fullscreen"),
-      icon: fullscreen ? "minimize" : "maximize",
-      testid: "wb-fullscreen-btn",
-      onSelect: () => (fullscreen = !fullscreen),
-    },
-    {
-      id: "zoom-75",
-      label: `${ft("workbooks.zoom")} 75%`,
-      active: zoomPct === 75,
-      dividerBefore: true,
-      onSelect: () => (zoomPct = 75),
-    },
-    {
-      id: "zoom-100",
-      label: `${ft("workbooks.zoom")} 100%`,
-      active: zoomPct === 100,
-      onSelect: () => (zoomPct = 100),
-    },
-    {
-      id: "zoom-125",
-      label: `${ft("workbooks.zoom")} 125%`,
-      active: zoomPct === 125,
-      onSelect: () => (zoomPct = 125),
-    },
-  ]);
+  const moreMenuItems = $derived.by((): ActionMenuItem[] => {
+    const items: ActionMenuItem[] = [
+      {
+        id: "versions",
+        label: ft("workbooks.info_drawer_title"),
+        icon: "history",
+        testid: "wb-versions-btn",
+        onSelect: () => void openVersions(),
+      },
+      {
+        id: "io",
+        label: ft("workbooks.io_drawer_title"),
+        icon: "download",
+        testid: "wb-open-io-btn",
+        onSelect: () => (ioDrawerOpen = true),
+      },
+      {
+        id: "recalc",
+        label: ft("workbooks.recalc"),
+        icon: "refresh",
+        dividerBefore: true,
+        testid: "wb-recalc-btn",
+        onSelect: () => void runWasmRecalc(),
+      },
+      {
+        id: "fullscreen",
+        label: fullscreen ? ft("workbooks.exit_fullscreen") : ft("workbooks.fullscreen"),
+        icon: fullscreen ? "minimize" : "maximize",
+        testid: "wb-fullscreen-btn",
+        onSelect: () => (fullscreen = !fullscreen),
+      },
+      {
+        id: "zoom-75",
+        label: `${ft("workbooks.zoom")} 75%`,
+        active: zoomPct === 75,
+        dividerBefore: true,
+        onSelect: () => (zoomPct = 75),
+      },
+      {
+        id: "zoom-100",
+        label: `${ft("workbooks.zoom")} 100%`,
+        active: zoomPct === 100,
+        onSelect: () => (zoomPct = 100),
+      },
+      {
+        id: "zoom-125",
+        label: `${ft("workbooks.zoom")} 125%`,
+        active: zoomPct === 125,
+        onSelect: () => (zoomPct = 125),
+      },
+    ];
+    if (canWrite) {
+      items.push({
+        id: "delete-workbook",
+        label: ft("workbooks.delete_btn"),
+        icon: "trash",
+        danger: true,
+        dividerBefore: true,
+        disabled: busy || lockedByOther,
+        testid: "wb-delete-workbook-btn",
+        onSelect: () => {
+          openWbDeleteConfirm();
+        },
+      });
+    }
+    return items;
+  });
 
   const activeSheetMenuItems = $derived.by((): ActionMenuItem[] => {
     const activeSheetObj = detail?.sheets.find((x) => x.sheet_uid === activeSheetUid);
@@ -2421,10 +2515,7 @@
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", handlePageHide);
     }
-    if (leaseHeartbeatTimer) {
-      clearInterval(leaseHeartbeatTimer);
-      leaseHeartbeatTimer = null;
-    }
+    stopLeaseHeartbeat();
     sheetCellsCache.clear();
     void releaseLease();
     stopWorker();
@@ -3307,6 +3398,65 @@
               {ft("workbooks.sheets.delete_confirm")}
             </button>
           {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Delete Workbook Confirmation Modal -->
+  {#if wbDeleteConfirmOpen && canWrite}
+    <div
+      class="nk-wb-modal-scrim liquid-glass-scrim"
+      role="presentation"
+      onclick={(ev) => {
+        if (ev.target === ev.currentTarget && !busy) {
+          closeWbDeleteConfirm();
+        }
+      }}
+    >
+      <div
+        class="nk-wb-modal liquid-glass liquid-glass--modal"
+        use:liquidGlass
+        role="dialog"
+        aria-modal="true"
+        aria-label={ft("workbooks.delete_modal_title")}
+        data-testid="wb-delete-confirm-modal"
+      >
+        <h3 style="margin: 0 0 0.5rem 0;">{ft("workbooks.delete_modal_title")}</h3>
+        <p style="margin: 0 0 0.5rem 0;">
+          {ft("workbooks.delete_modal_desc", {
+            name: detail?.name ?? "",
+            sheets: String(detail?.sheets.length ?? 1),
+            cells: String(detail?.non_empty_cells ?? Object.keys(cellsMap).length),
+          })}
+        </p>
+        <p class="nk-muted" style="margin: 0 0 0.75rem 0;">
+          {ft("workbooks.delete_recycle_hint")}
+        </p>
+        {#if errorMsg}
+          <p class="nk-alert-error" style="margin: 0 0 0.75rem 0;" data-testid="wb-delete-error">
+            {errorMsg}
+          </p>
+        {/if}
+        <div class="nk-row" style="justify-content: flex-end; gap: 0.45rem; margin-top: 0.75rem;">
+          <button
+            type="button"
+            class="nk-btn-ghost"
+            disabled={busy}
+            data-testid="wb-delete-cancel-btn"
+            onclick={closeWbDeleteConfirm}
+          >
+            {ft("workbooks.sheets.cancel")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-danger"
+            disabled={busy}
+            data-testid="wb-delete-confirm-btn"
+            onclick={() => void handleConfirmDeleteWorkbook()}
+          >
+            {ft("workbooks.delete_confirm_btn")}
+          </button>
         </div>
       </div>
     </div>

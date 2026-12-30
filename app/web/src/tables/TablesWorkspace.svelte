@@ -1148,13 +1148,26 @@
     onOpenTask?.(taskUid);
   }
 
-  // Create / rename table state
+  // Create / rename / delete table & workbook state
   let newTableName = $state("");
   let renamingTableUid = $state<string | null>(null);
   let renameTableDraft = $state("");
   let renameTableInputEl = $state<HTMLInputElement | null>(null);
   let tableMetaNameDraft = $state("");
   let tableMetaDescDraft = $state("");
+
+  type PendingDeleteResource =
+    | { kind: "table"; uid: string; name: string; recordCount: number; fieldCount: number }
+    | { kind: "workbook"; uid: string; name: string; sheetCount: number; cellCount: number };
+  let pendingDeleteResource = $state<PendingDeleteResource | null>(null);
+
+  type TabCtxMenuState = (
+    | { kind: "table"; item: TableSummary }
+    | { kind: "workbook"; item: WorkbookListItem }
+  ) & { x: number; y: number; left: number; top: number };
+  let tabCtxMenu = $state<TabCtxMenuState | null>(null);
+  let tabCtxMenuEl = $state<HTMLDivElement | null>(null);
+  let tabCtxSeq = 0;
 
   const CURRENCY_CODES = ["CNY", "USD", "EUR", "JPY"] as const;
   const ROUNDING_MODES = ["half_up", "half_even", "floor", "ceil"] as const;
@@ -2486,15 +2499,18 @@
     }
   }
 
-  async function handleDuplicateStructure(): Promise<void> {
-    if (!activeTable || !canWrite) return;
+  async function handleDuplicateStructure(
+    target?: { table_uid: string; name: string },
+  ): Promise<void> {
+    const src = target ?? activeTable;
+    if (!src || !canWrite || busy) return;
     busy = true;
     errorMsg = null;
     infoMsg = null;
     try {
-      const copyName = `${activeTable.name}${ft("tables.duplicate_suffix")}`;
+      const copyName = `${src.name}${ft("tables.duplicate_suffix")}`;
       const res = await apiRequest<{ table: TableDetail }>(
-        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}/duplicate-structure`,
+        `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(src.table_uid)}/duplicate-structure`,
         {
           method: "POST",
           csrf: true,
@@ -2503,6 +2519,165 @@
       );
       infoMsg = ft("tables.duplicated_notice");
       await loadTables(res.table.table_uid, true);
+    } catch (e) {
+      errorMsg = formatErr(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function closeTabCtxMenu(): void {
+    if (!tabCtxMenu) return;
+    tabCtxSeq += 1;
+    tabCtxMenu = null;
+  }
+
+  async function refineTabCtxMenuPosition(seq: number): Promise<void> {
+    await tick();
+    if (seq !== tabCtxSeq || !tabCtxMenu || !tabCtxMenuEl || typeof window === "undefined") return;
+    const cur = tabCtxMenu;
+    const rect = tabCtxMenuEl.getBoundingClientRect();
+    const cbLeft = rect.left - cur.left;
+    const cbTop = rect.top - cur.top;
+    const pad = 8;
+    const clampedX = Math.max(
+      pad,
+      Math.min(cur.x, Math.max(pad, window.innerWidth - rect.width - pad)),
+    );
+    const clampedY = Math.max(
+      pad,
+      Math.min(cur.y, Math.max(pad, window.innerHeight - rect.height - pad)),
+    );
+    const nextLeft = Math.round(clampedX - cbLeft);
+    const nextTop = Math.round(clampedY - cbTop);
+    if (nextLeft !== cur.left || nextTop !== cur.top) {
+      tabCtxMenu = { ...cur, left: nextLeft, top: nextTop };
+    }
+  }
+
+  function openTabCtxMenu(
+    ev: MouseEvent,
+    target: { kind: "table"; item: TableSummary } | { kind: "workbook"; item: WorkbookListItem },
+  ): void {
+    if (!canWrite || busy) return;
+    if (
+      (target.kind === "table" && renamingTableUid === target.item.table_uid) ||
+      (target.kind === "workbook" && renamingWorkbookUid === target.item.workbook_uid)
+    ) {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    const seq = ++tabCtxSeq;
+    tabCtxMenu = {
+      ...target,
+      x: ev.clientX,
+      y: ev.clientY,
+      left: ev.clientX,
+      top: ev.clientY,
+    };
+    void refineTabCtxMenuPosition(seq);
+  }
+
+  function openDeleteResourceModal(target: PendingDeleteResource): void {
+    if (!canWrite || busy) return;
+    closeTabCtxMenu();
+    errorMsg = null;
+    infoMsg = null;
+    pendingDeleteResource = target;
+  }
+
+  function closeDeleteResourceModal(): void {
+    if (busy) return;
+    pendingDeleteResource = null;
+  }
+
+  async function handleConfirmDeleteResource(): Promise<void> {
+    if (!canWrite || busy || !pendingDeleteResource) return;
+    const target = pendingDeleteResource;
+    busy = true;
+    errorMsg = null;
+    infoMsg = null;
+    try {
+      if (target.kind === "table") {
+        if (pendingLayoutSave?.tableUid === target.uid) {
+          if (layoutSaveTimer !== null) {
+            clearTimeout(layoutSaveTimer);
+            layoutSaveTimer = null;
+          }
+          pendingLayoutSave = null;
+        }
+        await apiRequest<{ ok: boolean }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(target.uid)}`,
+          {
+            method: "DELETE",
+            csrf: true,
+          },
+        );
+        pendingDeleteResource = null;
+        if (renamingTableUid === target.uid) {
+          cancelRenameTable();
+        }
+        if (relationTargetTableUid === target.uid) {
+          relationTargetTableUid = "";
+        }
+        if (detailTableUid === target.uid || (activeTable?.table_uid === target.uid && detailRecordUid)) {
+          detailRecordUid = null;
+          detailTableUid = null;
+          lastSyncedDeepLinkKey = "";
+        }
+        if (leaseCtrl.schemaLeaseTableUid === target.uid) {
+          leaseCtrl.schemaLeaseToken = null;
+          leaseCtrl.schemaLeaseTableUid = null;
+        }
+        if (activeTable?.table_uid === target.uid) {
+          fieldsDrawerOpen = false;
+          lockDrawerOpen = false;
+          batchModalOpen = false;
+          creatingRecord = false;
+          aiTableOpsOpen = false;
+          aiAutofillOpen = false;
+          sampleDrawerOpen = false;
+          pendingDeleteFieldUid = null;
+          pendingDeleteField = null;
+          formulaEditorFieldUid = null;
+          editingRedactedFields = {};
+          leaseCtrl.clearEditingRecordState();
+          leaseCtrl.setActiveTable(null);
+          const remaining = tables.filter((x) => x.table_uid !== target.uid);
+          const nextUid = remaining[0]?.table_uid;
+          activeTable = null;
+          await loadTables(nextUid, true);
+          if (!nextUid && !activeTable) {
+            lastSyncedInitialTableUid = null;
+            onNavigate?.(`/projects/${encodeURIComponent(projectUid)}/tables`);
+          }
+        } else {
+          tables = tables.filter((x) => x.table_uid !== target.uid);
+        }
+        infoMsg = ft("tables.deleted_recycle_notice", { name: target.name });
+      } else {
+        await apiRequest<{ ok: boolean; deleted?: boolean }>(
+          `/api/v1/projects/${encodeURIComponent(projectUid)}/workbooks/${encodeURIComponent(target.uid)}`,
+          {
+            method: "DELETE",
+            csrf: true,
+          },
+        );
+        pendingDeleteResource = null;
+        if (renamingWorkbookUid === target.uid) {
+          cancelRenameWorkbook();
+        }
+        workbooksList = workbooksList.filter((w) => w.workbook_uid !== target.uid);
+        if (workbooksList.length === 0 && resourceTypeFilter === "workbooks") {
+          resourceTypeFilter = "all";
+        }
+        await loadWorkbooks();
+        if (workbooksList.length === 0 && resourceTypeFilter === "workbooks") {
+          resourceTypeFilter = "all";
+        }
+        infoMsg = ft("tables.workbook.deleted_recycle_notice", { name: target.name });
+      }
     } catch (e) {
       errorMsg = formatErr(e);
     } finally {
@@ -3856,6 +4031,81 @@
       window.removeEventListener("keydown", onKeyDown, true);
     };
   });
+
+  $effect(() => {
+    if (typeof window === "undefined" || !tabCtxMenu) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (tabCtxMenuEl && target && tabCtxMenuEl.contains(target)) return;
+      closeTabCtxMenu();
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (!tabCtxMenu) return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeTabCtxMenu();
+        return;
+      }
+      if (ev.key === "Tab") {
+        closeTabCtxMenu();
+        return;
+      }
+      if (
+        ev.key === "ArrowDown" ||
+        ev.key === "ArrowUp" ||
+        ev.key === "Home" ||
+        ev.key === "End"
+      ) {
+        if (!tabCtxMenuEl) return;
+        const items = Array.from(
+          tabCtxMenuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+        );
+        if (items.length === 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = items.length - 1;
+        else if (ev.key === "ArrowDown") nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+        else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+        items[nextIdx]?.focus();
+      }
+    };
+    const onScroll = () => {
+      closeTabCtxMenu();
+    };
+    const onBlur = () => {
+      closeTabCtxMenu();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  });
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    if (!canWrite || !pendingDeleteResource) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !busy) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeDeleteResourceModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  });
   let filterBarRef = $state<FilterSortGroupBar | null>(null);
   let gridRef = $state<VirtualTableGrid | null>(null);
   let gridControls = $state<GridControlsState>({
@@ -4037,6 +4287,23 @@
           lockDrawerOpen = true;
         },
       });
+      items.push({
+        id: "delete-table",
+        label: ft("tables.delete_table_btn"),
+        icon: "trash",
+        danger: true,
+        disabled: busy,
+        dividerBefore: true,
+        testid: "more-delete-table-btn",
+        onSelect: () =>
+          openDeleteResourceModal({
+            kind: "table",
+            uid: tbl.table_uid,
+            name: tbl.name,
+            recordCount: tbl.record_count,
+            fieldCount: tbl.fields.length,
+          }),
+      });
     }
     return items;
   });
@@ -4126,6 +4393,28 @@
       onRenamed={(wbUid: string, nextName: string) => {
         workbooksList = workbooksList.map((w) =>
           w.workbook_uid === wbUid ? { ...w, name: nextName } : w,
+        );
+      }}
+      onDeleted={(wbUid: string, wbName: string) => {
+        activeWorkbookUid = null;
+        lastSyncedInitialWorkbookUid = null;
+        if (renamingWorkbookUid === wbUid) {
+          cancelRenameWorkbook();
+        }
+        workbooksList = workbooksList.filter((w) => w.workbook_uid !== wbUid);
+        if (workbooksList.length === 0 && resourceTypeFilter === "workbooks") {
+          resourceTypeFilter = "all";
+        }
+        void loadWorkbooks().then(() => {
+          if (workbooksList.length === 0 && resourceTypeFilter === "workbooks") {
+            resourceTypeFilter = "all";
+          }
+        });
+        infoMsg = ft("tables.workbook.deleted_recycle_notice", { name: wbName });
+        onNavigate?.(
+          activeTable
+            ? `/projects/${encodeURIComponent(projectUid)}/tables/${encodeURIComponent(activeTable.table_uid)}`
+            : `/projects/${encodeURIComponent(projectUid)}/tables`,
         );
       }}
     />
@@ -4221,6 +4510,8 @@
                 class:liquid-glass-chip={canWrite && isActiveTab}
                 class:is-active={isActiveTab}
                 class:has-edit={canWrite && isActiveTab}
+                role="presentation"
+                oncontextmenu={(ev) => openTabCtxMenu(ev, { kind: "table", item })}
               >
                 <button
                   type="button"
@@ -4228,7 +4519,7 @@
                   class:liquid-glass-chip={!(canWrite && isActiveTab)}
                   class:is-active={isActiveTab}
                   data-testid={`table-tab-${item.table_uid}`}
-                  title={canWrite ? ft("tables.rename_tab_hint", { name: item.name }) : item.name}
+                  title={canWrite ? ft("tables.tab_hint_manage", { name: item.name }) : item.name}
                   onclick={() => {
                     if (renamingTableUid !== item.table_uid) {
                       void openTable(item.table_uid, true);
@@ -4239,6 +4530,7 @@
                       startRenameTable(item);
                     }
                   }}
+                  oncontextmenu={(ev) => openTabCtxMenu(ev, { kind: "table", item })}
                 >
                   <Icon name="table" size={14} />
                   <span class="nk-tbl-sheet-tab-name">{item.name}</span>
@@ -4309,7 +4601,7 @@
                   type="button"
                   class="nk-tbl-sheet-tab nk-tbl-sheet-tab--wb liquid-glass-chip"
                   data-testid={`workbook-tab-${wb.workbook_uid}`}
-                  title={canWrite ? ft("tables.rename_tab_hint", { name: wb.name }) : wb.name}
+                  title={canWrite ? ft("tables.tab_hint_manage", { name: wb.name }) : wb.name}
                   onclick={() => void openWorkbook(wb.workbook_uid, true)}
                   ondblclick={(ev) => {
                     if (canWrite && !busy) {
@@ -4317,6 +4609,7 @@
                       startRenameWorkbook(wb);
                     }
                   }}
+                  oncontextmenu={(ev) => openTabCtxMenu(ev, { kind: "workbook", item: wb })}
                 >
                   <Icon name="grid" size={14} />
                   <span class="nk-tbl-sheet-tab-name">{wb.name}</span>
@@ -6574,6 +6867,187 @@
     </div>
   {/if}
 
+  {#if canWrite && tabCtxMenu}
+    <div
+      bind:this={tabCtxMenuEl}
+      class="nk-tbl-tab-ctx-menu liquid-glass-menu nk-popover-card"
+      style={`left: ${tabCtxMenu.left}px; top: ${tabCtxMenu.top}px;`}
+      role="menu"
+      tabindex={-1}
+      aria-label={ft("tables.tab_ctx_menu_label")}
+      data-testid="resource-tab-context-menu"
+      oncontextmenu={(ev) => ev.preventDefault()}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-tbl-tab-ctx-item"
+        disabled={busy}
+        data-testid="tab-ctx-rename-btn"
+        onclick={() => {
+          const ctx = tabCtxMenu;
+          closeTabCtxMenu();
+          if (!ctx) return;
+          if (ctx.kind === "table") {
+            startRenameTable(ctx.item);
+          } else {
+            startRenameWorkbook(ctx.item);
+          }
+        }}
+      >
+        <Icon name="edit" size={14} />
+        <span>{tabCtxMenu.kind === "table" ? ft("tables.rename_btn") : t("workbooks.rename_btn")}</span>
+      </button>
+
+      {#if tabCtxMenu.kind === "table"}
+        <button
+          type="button"
+          role="menuitem"
+          class="nk-tbl-tab-ctx-item"
+          disabled={busy}
+          data-testid="tab-ctx-duplicate-btn"
+          onclick={() => {
+            const ctx = tabCtxMenu;
+            closeTabCtxMenu();
+            if (ctx?.kind === "table") {
+              void handleDuplicateStructure(ctx.item);
+            }
+          }}
+        >
+          <Icon name="copy" size={14} />
+          <span>{ft("tables.duplicate_btn")}</span>
+        </button>
+      {/if}
+
+      <div class="nk-tbl-tab-ctx-sep" role="separator"></div>
+
+      <button
+        type="button"
+        role="menuitem"
+        class="nk-tbl-tab-ctx-item is-danger"
+        disabled={busy}
+        data-testid="tab-ctx-delete-btn"
+        onclick={() => {
+          const ctx = tabCtxMenu;
+          closeTabCtxMenu();
+          if (!ctx) return;
+          if (ctx.kind === "table") {
+            const isActive = activeTable?.table_uid === ctx.item.table_uid;
+            openDeleteResourceModal({
+              kind: "table",
+              uid: ctx.item.table_uid,
+              name: isActive && activeTable ? activeTable.name : ctx.item.name,
+              recordCount: isActive && activeTable ? activeTable.record_count : ctx.item.record_count,
+              fieldCount: isActive && activeTable ? activeTable.fields.length : ctx.item.field_count,
+            });
+          } else {
+            openDeleteResourceModal({
+              kind: "workbook",
+              uid: ctx.item.workbook_uid,
+              name: ctx.item.name,
+              sheetCount: ctx.item.sheet_count,
+              cellCount: ctx.item.non_empty_cells,
+            });
+          }
+        }}
+      >
+        <Icon name="trash" size={14} />
+        <span>
+          {tabCtxMenu.kind === "table"
+            ? ft("tables.delete_table_btn")
+            : ft("tables.workbook.delete_btn")}
+        </span>
+      </button>
+    </div>
+  {/if}
+
+  {#if canWrite && pendingDeleteResource}
+    {@const target = pendingDeleteResource}
+    {@const modalTitle =
+      target.kind === "table"
+        ? ft("tables.delete_table_title")
+        : ft("tables.workbook.delete_title")}
+    {@const modalDesc =
+      target.kind === "table"
+        ? ft("tables.delete_table_desc", {
+            name: target.name,
+            records: target.recordCount,
+            fields: target.fieldCount,
+          })
+        : ft("tables.workbook.delete_desc", {
+            name: target.name,
+            sheets: target.sheetCount,
+            cells: target.cellCount,
+          })}
+    <div
+      class="nk-tbl-modal-backdrop liquid-glass-scrim"
+      role="presentation"
+      onclick={(ev) => {
+        if (ev.target === ev.currentTarget && !busy) closeDeleteResourceModal();
+      }}
+    >
+      <div
+        class="nk-tbl-modal liquid-glass liquid-glass--modal"
+        use:liquidGlass
+        role="dialog"
+        aria-modal="true"
+        aria-label={modalTitle}
+        data-testid="resource-delete-confirm-modal"
+      >
+        <header class="nk-tbl-modal-head">
+          <div class="nk-tbl-modal-titles">
+            <h2 class="nk-tbl-modal-title">{modalTitle}</h2>
+            <p class="nk-tbl-modal-subtitle" data-testid="resource-delete-target-name">
+              {target.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="nk-icon-btn nk-icon-btn--sm"
+            disabled={busy}
+            aria-label={ft("tables.close_btn")}
+            title={ft("tables.close_btn")}
+            onclick={closeDeleteResourceModal}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+
+        <div class="nk-tbl-modal-body">
+          <p class="nk-tbl-delete-desc">{modalDesc}</p>
+          <div class="nk-tbl-recycle-hint" data-testid="resource-delete-recycle-hint">
+            <Icon name="info" size={15} />
+            <span>{ft("tables.delete_recycle_hint")}</span>
+          </div>
+          {#if errorMsg}
+            <p class="nk-tbl-danger-text" style="margin: 0;">{errorMsg}</p>
+          {/if}
+        </div>
+
+        <footer class="nk-tbl-modal-foot">
+          <button
+            type="button"
+            class="nk-btn-ghost nk-tbl-sm-btn"
+            disabled={busy}
+            data-testid="resource-delete-cancel-btn"
+            onclick={closeDeleteResourceModal}
+          >
+            {ft("tables.field_cancel_btn")}
+          </button>
+          <button
+            type="button"
+            class="nk-button nk-button-danger nk-tbl-sm-btn"
+            disabled={busy}
+            data-testid="resource-delete-confirm-btn"
+            onclick={() => void handleConfirmDeleteResource()}
+          >
+            {ft("tables.delete_confirm_btn")}
+          </button>
+        </footer>
+      </div>
+    </div>
+  {/if}
+
   {#if detailRecordUid && RecordDetailDrawerComp}
     <RecordDetailDrawerComp
       {ft}
@@ -7395,5 +7869,85 @@
     height: 28px;
     padding: 0.15rem 0.4rem;
     font-size: 0.84rem;
+  }
+
+  .nk-tbl-tab-ctx-menu {
+    position: fixed;
+    z-index: 140;
+    min-width: 11.5rem;
+    max-width: 17.5rem;
+    padding: 0.32rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+  }
+
+  .nk-tbl-tab-ctx-sep {
+    height: 1px;
+    background: var(--nk-hairline, var(--nk-divider));
+    margin: 0.25rem 0.2rem;
+  }
+
+  .nk-tbl-tab-ctx-item {
+    font: inherit;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.44rem 0.6rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--nk-text);
+    font-size: 0.85rem;
+    font-weight: 450;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .nk-tbl-tab-ctx-item:hover:not(:disabled),
+  .nk-tbl-tab-ctx-item:focus-visible:not(:disabled) {
+    background: var(--nk-surface-hover);
+  }
+
+  .nk-tbl-tab-ctx-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .nk-tbl-tab-ctx-item.is-danger {
+    color: var(--nk-danger);
+  }
+
+  .nk-tbl-tab-ctx-item.is-danger:hover:not(:disabled),
+  .nk-tbl-tab-ctx-item.is-danger:focus-visible:not(:disabled) {
+    background: var(--nk-danger-bg);
+  }
+
+  .nk-tbl-delete-desc {
+    margin: 0;
+    color: var(--nk-text);
+    line-height: 1.5;
+  }
+
+  .nk-tbl-recycle-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 8px;
+    background: var(--nk-surface-subtle);
+    border: 1px solid var(--nk-hairline, var(--nk-border));
+    color: var(--nk-text-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .nk-tbl-recycle-hint :global(.nk-icon) {
+    margin-top: 0.1rem;
+    color: var(--nk-accent);
+    flex-shrink: 0;
   }
 </style>
