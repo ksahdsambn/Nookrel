@@ -700,3 +700,313 @@ async fn t033_root_admin_can_create_admins_members_invites_and_reenable_accounts
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn t033_root_admin_permanently_deletes_member_with_atomic_handover() {
+    let nanos = time::OffsetDateTime::now_utc().unix_timestamp_nanos();
+    let dir = std::env::temp_dir().join(format!("nookrel-t033-del-{nanos}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = DbPool::open(&dir.join("nookrel.db"), 1, 64).unwrap();
+    let svc = Arc::new(
+        AppServices::new(
+            db,
+            dir.join("state"),
+            Some("init-t033-del"),
+            false,
+            Some("http://127.0.0.1:8080".to_owned()),
+            None,
+        )
+        .await
+        .unwrap(),
+    );
+    let app = build_router_with_state(WebState {
+        services: Some(svc),
+        ..WebState::default()
+    });
+    let origin = Some("http://127.0.0.1:8080");
+
+    let (st, _, setup) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/setup",
+        None,
+        None,
+        None,
+        Some(json!({
+            "init_token": "init-t033-del",
+            "team_name": "Delete Team",
+            "admin_username": "del_root",
+            "admin_password": "DelRootPassword!2026"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let admin_uid = setup["admin_user_uid"].as_str().unwrap().to_owned();
+
+    let (st, ahdrs, alogin) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        None,
+        Some(json!({ "identifier": "del_root", "password": "DelRootPassword!2026" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let admin_cookie = cookie_of(&ahdrs);
+    let admin_csrf = alogin["csrf_token"].as_str().unwrap().to_owned();
+
+    // Member with project-creation right
+    let (st, _, created) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({
+            "username": "doomed_dev",
+            "email": "doomed@example.com",
+            "password": "DoomedDevPassword!2026",
+            "can_create_project": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let member_uid = created["user_uid"].as_str().unwrap().to_owned();
+
+    let (st, mhdrs, mlogin) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        None,
+        Some(json!({ "identifier": "doomed_dev", "password": "DoomedDevPassword!2026" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let member_cookie = cookie_of(&mhdrs);
+    let member_csrf = mlogin["csrf_token"].as_str().unwrap().to_owned();
+
+    // Member owns a project, an open task and an Agent
+    let (st, _, proj) = req_json(
+        &app,
+        "POST",
+        "/api/v1/projects",
+        Some(&member_cookie),
+        origin,
+        Some(&member_csrf),
+        Some(json!({ "name": "Doomed Proj" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let puid = proj["project"]["project_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, task) = req_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{puid}/tasks"),
+        Some(&member_cookie),
+        origin,
+        Some(&member_csrf),
+        Some(json!({ "title": "Doomed Open Task", "assignee_uid": member_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let task_uid = task["task_uid"].as_str().unwrap().to_owned();
+
+    let (st, _, agent) = req_json(
+        &app,
+        "POST",
+        "/api/v1/agents",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({
+            "display_name": "DoomedBot",
+            "responsibility": "Ownership transfer check",
+            "owner_user_uid": member_uid,
+            "rest_enabled": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let agent_uid = agent["agent_uid"].as_str().unwrap().to_owned();
+
+    // Non-admin cannot delete anyone
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&member_cookie),
+        origin,
+        Some(&member_csrf),
+        Some(json!({ "target_user_uid": admin_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Missing CSRF is rejected
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&admin_cookie),
+        origin,
+        None,
+        Some(json!({ "target_user_uid": member_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Admin cannot delete self
+    let (st, _, self_err) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({ "target_user_uid": admin_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(self_err["code"], "CANNOT_DELETE_SELF");
+
+    // Unknown user -> 404
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({ "target_user_uid": "usr_does_not_exist" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Delete the member
+    let (st, _, del) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({ "target_user_uid": member_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "delete failed: {del}");
+    assert_eq!(del["deleted_user_uid"], member_uid);
+
+    // Old session is dead, login no longer possible
+    let (st, _, _) = req_json(
+        &app,
+        "GET",
+        "/api/v1/projects",
+        Some(&member_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        None,
+        None,
+        Some(json!({ "identifier": "doomed_dev", "password": "DoomedDevPassword!2026" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Gone from the member list
+    let (st, _, list) = req_json(
+        &app,
+        "GET",
+        "/api/v1/auth/admin/users",
+        Some(&admin_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        list["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|u| u["user_uid"] != member_uid.as_str())
+    );
+
+    // Work handed over to the acting admin; authorship preserved; project still manageable
+    let (st, _, task_after) = req_json(
+        &app,
+        "GET",
+        &format!("/api/v1/projects/{puid}/tasks/{task_uid}"),
+        Some(&admin_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(task_after["assignee_uid"], admin_uid);
+    assert_eq!(task_after["created_by_uid"], member_uid);
+
+    let (st, _, agents) = req_json(
+        &app,
+        "GET",
+        "/api/v1/agents",
+        Some(&admin_cookie),
+        None,
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let moved = agents["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["agent_uid"] == agent_uid.as_str())
+        .expect("agent must survive member deletion");
+    assert_eq!(moved["owner_user_uid"], admin_uid);
+
+    // Username and email are free again; the old uid stays deleted
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/auth/admin/users",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({
+            "username": "doomed_dev",
+            "email": "doomed@example.com",
+            "password": "DoomedDevPassword!2026"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, _, _) = req_json(
+        &app,
+        "POST",
+        "/api/v1/admin/members/delete",
+        Some(&admin_cookie),
+        origin,
+        Some(&admin_csrf),
+        Some(json!({ "target_user_uid": member_uid })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -93,7 +93,7 @@ test.describe("T033 avatar, personal preferences, team roles, create-project per
     await ctxAdmin.close();
   });
 
-  test("root_admin can create admins and members, disable/re-enable accounts, and issue role invites in /settings/members", async ({
+  test("root_admin can create admins and members, delete member accounts, and issue role invites in /settings/members", async ({
     browser,
   }) => {
     const ctxOwner = await browser.newContext();
@@ -143,12 +143,17 @@ test.describe("T033 avatar, personal preferences, team roles, create-project per
     await expect(newMemberRow).toContainText("普通成员");
     await expect(newMemberRow).toContainText("允许新建项目");
 
-    // 3. Disable and re-enable member account
-    await pageSubAdmin.getByTestId("disable-new_member").click();
-    await expect(newMemberRow).toContainText("已禁用");
-    await expect(pageSubAdmin.getByTestId("enable-new_member")).toBeVisible();
-    await pageSubAdmin.getByTestId("enable-new_member").click();
-    await expect(pageSubAdmin.getByTestId("disable-new_member")).toBeVisible();
+    // 3. Delete member account permanently (cancel first, then confirm)
+    await pageSubAdmin.getByTestId("delete-new_member").click();
+    await expect(pageSubAdmin.getByTestId("delete-member-panel")).toBeVisible();
+    await pageSubAdmin.getByTestId("cancel-delete-member-btn").click();
+    await expect(pageSubAdmin.getByTestId("delete-member-panel")).toHaveCount(0);
+    await expect(newMemberRow).toBeVisible();
+    await pageSubAdmin.getByTestId("delete-new_member").click();
+    await pageSubAdmin.getByTestId("confirm-delete-member-btn").click();
+    await expect(pageSubAdmin.getByTestId("settings-info")).toContainText("new_member");
+    await expect(newMemberRow).toHaveCount(0);
+    await expect(pageSubAdmin.getByTestId("delete-member-panel")).toHaveCount(0);
 
     // 4. Toggle invitation tool and issue a root_admin invite link
     await pageSubAdmin.getByTestId("members-invite-toggle").click();

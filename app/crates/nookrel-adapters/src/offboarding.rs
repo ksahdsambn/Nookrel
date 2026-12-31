@@ -394,101 +394,135 @@ impl OffboardingService {
             .write(move |conn| {
                 Ok((|| -> Result<HandoverResult, OffboardingError> {
                     let tx = conn.transaction()?;
-                    let target_id: i64 = tx
-                        .query_row(
-                            "SELECT id FROM users WHERE user_uid = ?1",
-                            params![target_uid],
-                            |r| r.get(0),
-                        )
-                        .optional()?
-                        .ok_or(OffboardingError::NotFound)?;
+                    let res = Self::handover_in_tx(
+                        &tx,
+                        &actor_uid,
+                        &target_uid,
+                        &to_uid,
+                        disable_member,
+                        &rid,
+                        now_ms,
+                    )?;
+                    tx.commit()?;
+                    Ok(res)
+                })())
+            })
+            .await
+            .map_err(OffboardingError::from)?
+    }
 
-                    let (to_id, to_status, to_kind): (i64, String, String) = tx
-                        .query_row(
-                            "SELECT id, status, account_kind FROM users WHERE user_uid = ?1",
-                            params![to_uid],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                        )
-                        .optional()?
-                        .ok_or(OffboardingError::NotFound)?;
-                    if to_status != "active" || to_kind != "human" {
-                        return Err(OffboardingError::InvalidInput(
-                            "handover recipient must be an active human member".to_owned(),
-                        ));
-                    }
+    /// Executes the full handover (open tasks, automations, pending deliveries and owned
+    /// Agents -> recipient) inside a caller-owned transaction. The caller must commit.
+    /// Reused by account deletion so handover + delete are applied atomically.
+    pub(crate) fn handover_in_tx(
+        tx: &rusqlite::Connection,
+        actor_uid: &str,
+        target_uid: &str,
+        to_uid: &str,
+        disable_member: bool,
+        rid: &str,
+        now_ms: i64,
+    ) -> Result<HandoverResult, OffboardingError> {
+        if target_uid.is_empty() || to_uid.is_empty() || target_uid == to_uid {
+            return Err(OffboardingError::InvalidInput(
+                "distinct target and handover users required".to_owned(),
+            ));
+        }
+        let target_id: i64 = tx
+            .query_row(
+                "SELECT id FROM users WHERE user_uid = ?1",
+                params![target_uid],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or(OffboardingError::NotFound)?;
 
-                    if disable_member {
-                        let is_root_admin: i64 = tx.query_row(
-                            "SELECT COUNT(*) FROM team_memberships WHERE user_id = ?1 AND role = 'root_admin'",
-                            params![target_id],
-                            |r| r.get(0),
-                        )?;
-                        if is_root_admin > 0 {
-                            let active_admins: i64 = tx.query_row(
-                                "SELECT COUNT(*) FROM team_memberships tm
+        let (to_id, to_status, to_kind): (i64, String, String) = tx
+            .query_row(
+                "SELECT id, status, account_kind FROM users WHERE user_uid = ?1",
+                params![to_uid],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .ok_or(OffboardingError::NotFound)?;
+        if to_status != "active" || to_kind != "human" {
+            return Err(OffboardingError::InvalidInput(
+                "handover recipient must be an active human member".to_owned(),
+            ));
+        }
+
+        if disable_member {
+            let is_root_admin: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM team_memberships WHERE user_id = ?1 AND role = 'root_admin'",
+                params![target_id],
+                |r| r.get(0),
+            )?;
+            if is_root_admin > 0 {
+                let active_admins: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM team_memberships tm
                                  JOIN users u ON u.id = tm.user_id
                                  WHERE tm.role = 'root_admin' AND u.status = 'active'",
-                                [],
-                                |r| r.get(0),
-                            )?;
-                            if active_admins <= 1 {
-                                return Err(OffboardingError::LastAdminProtected);
-                            }
-                        }
-                    }
+                    [],
+                    |r| r.get(0),
+                )?;
+                if active_admins <= 1 {
+                    return Err(OffboardingError::LastAdminProtected);
+                }
+            }
+        }
 
-                    // Ensure recipient is a member of any project where open tasks, automations,
-                    // or pending deliveries are transferred.
-                    let mut proj_ids = HashSet::new();
-                    {
-                        let mut pstmt = tx.prepare(
-                            "SELECT DISTINCT project_id FROM tasks
+        // Ensure recipient is a member of any project where open tasks, automations,
+        // or pending deliveries are transferred.
+        let mut proj_ids = HashSet::new();
+        {
+            let mut pstmt = tx.prepare(
+                "SELECT DISTINCT project_id FROM tasks
                              WHERE assignee_uid = ?1 AND status != 'done' AND is_cancelled = 0",
-                        )?;
-                        for r in pstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
-                            proj_ids.insert(r?);
-                        }
-                    }
-                    {
-                        let mut astmt = tx.prepare(
-                            "SELECT DISTINCT project_id FROM automation_rules
+            )?;
+            for r in pstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
+                proj_ids.insert(r?);
+            }
+        }
+        {
+            let mut astmt = tx.prepare(
+                "SELECT DISTINCT project_id FROM automation_rules
                              WHERE executor_uid = ?1 OR created_by_uid = ?1",
-                        )?;
-                        for r in astmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
-                            proj_ids.insert(r?);
-                        }
-                    }
-                    {
-                        let mut dstmt = tx.prepare(
-                            "SELECT DISTINCT d.project_id
+            )?;
+            for r in astmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
+                proj_ids.insert(r?);
+            }
+        }
+        {
+            let mut dstmt = tx.prepare(
+                "SELECT DISTINCT d.project_id
                              FROM agent_task_deliveries d
                              JOIN agent_task_dispatches disp ON disp.dispatch_uid = d.dispatch_uid
                              WHERE d.status = 'pending_review'
                                AND (d.effective_reviewer_uid = ?1 OR disp.assigner_user_uid = ?1)",
-                        )?;
-                        for r in dstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
-                            proj_ids.insert(r?);
-                        }
-                    }
-                    for pid in proj_ids {
-                        tx.execute(
+            )?;
+            for r in dstmt.query_map(params![target_uid], |row| row.get::<_, i64>(0))? {
+                proj_ids.insert(r?);
+            }
+        }
+        for pid in proj_ids {
+            tx.execute(
                             "INSERT OR IGNORE INTO project_memberships (project_id, subject_uid, subject_kind, role)
                              VALUES (?1, ?2, 'human', 'editor')",
                             params![pid, to_uid],
                         )?;
-                    }
+        }
 
-                    // Transfer open tasks (NEVER modify created_by_uid, comments, or activity_entries!)
-                    let tasks_transferred = tx.execute(
-                        "UPDATE tasks
+        // Transfer open tasks (NEVER modify created_by_uid, comments, or activity_entries!)
+        let tasks_transferred = tx.execute(
+            "UPDATE tasks
                          SET assignee_uid = ?1, assignee_kind = 'human',
                              version = version + 1, updated_by_uid = ?2, updated_at_ms = ?3
                          WHERE assignee_uid = ?4 AND status != 'done' AND is_cancelled = 0",
-                        params![to_uid, actor_uid, now_ms, target_uid],
-                    )?;
+            params![to_uid, actor_uid, now_ms, target_uid],
+        )?;
 
-                    // Transfer owned automations and pause them so departed member's rules never auto-run!
-                    let automations_transferred = tx.execute(
+        // Transfer owned automations and pause them so departed member's rules never auto-run!
+        let automations_transferred = tx.execute(
                         "UPDATE automation_rules
                          SET executor_uid = CASE WHEN executor_uid = ?1 THEN ?2 ELSE executor_uid END,
                              notify_on_failure_uid = CASE WHEN notify_on_failure_uid = ?1 THEN ?2 ELSE notify_on_failure_uid END,
@@ -499,9 +533,9 @@ impl OffboardingService {
                         params![target_uid, to_uid, now_ms],
                     )?;
 
-                    // Reassign pending deliveries under departed reviewer/assigner to handover recipient.
-                    let pending_deliveries_reassigned = tx.execute(
-                        "UPDATE agent_task_deliveries
+        // Reassign pending deliveries under departed reviewer/assigner to handover recipient.
+        let pending_deliveries_reassigned = tx.execute(
+            "UPDATE agent_task_deliveries
                          SET effective_reviewer_uid = ?1,
                              reviewer_takeover = 1
                          WHERE status = 'pending_review'
@@ -512,42 +546,41 @@ impl OffboardingService {
                                    WHERE assigner_user_uid = ?2
                                )
                            )",
-                        params![to_uid, target_uid],
-                    )?;
+            params![to_uid, target_uid],
+        )?;
 
-                    // Transfer owned Agents AND pause them requiring explicit service-identity
-                    // reconfirmation (R11/11.2#3c), revoking agent web sessions & active dispatch leases.
-                    let mut transferred_agents: Vec<(String, Option<i64>)> = Vec::new();
-                    {
-                        let mut stmt = tx.prepare(
-                            "SELECT agent_uid, web_user_id FROM agents WHERE owner_user_id = ?1",
-                        )?;
-                        for r in stmt.query_map(params![target_id], |row| {
-                            Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
-                        })? {
-                            transferred_agents.push(r?);
-                        }
-                    }
-                    let agents_transferred = tx.execute(
-                        "UPDATE agents
+        // Transfer owned Agents AND pause them requiring explicit service-identity
+        // reconfirmation (R11/11.2#3c), revoking agent web sessions & active dispatch leases.
+        let mut transferred_agents: Vec<(String, Option<i64>)> = Vec::new();
+        {
+            let mut stmt =
+                tx.prepare("SELECT agent_uid, web_user_id FROM agents WHERE owner_user_id = ?1")?;
+            for r in stmt.query_map(params![target_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
+            })? {
+                transferred_agents.push(r?);
+            }
+        }
+        let agents_transferred = tx.execute(
+            "UPDATE agents
                          SET owner_user_id = ?1,
                              status = 'paused',
                              needs_owner_reconfirmation = 1,
                              updated_at_ms = ?2
                          WHERE owner_user_id = ?3",
-                        params![to_id, now_ms, target_id],
-                    )?;
-                    for (ag_uid, web_uid_opt) in &transferred_agents {
-                        if let Some(wuid) = web_uid_opt {
-                            tx.execute(
-                                "UPDATE sessions
+            params![to_id, now_ms, target_id],
+        )?;
+        for (ag_uid, web_uid_opt) in &transferred_agents {
+            if let Some(wuid) = web_uid_opt {
+                tx.execute(
+                    "UPDATE sessions
                                  SET revoked_at_ms = COALESCE(revoked_at_ms, ?1)
                                  WHERE user_id = ?2",
-                                params![now_ms, wuid],
-                            )?;
-                        }
-                        tx.execute(
-                            "UPDATE agent_task_dispatches
+                    params![now_ms, wuid],
+                )?;
+            }
+            tx.execute(
+                "UPDATE agent_task_dispatches
                              SET execution_state = 'waiting_pickup',
                                  lease_token_hash = NULL,
                                  lease_channel = NULL,
@@ -557,23 +590,23 @@ impl OffboardingService {
                                  updated_at_ms = ?1
                              WHERE agent_uid = ?2
                                AND execution_state IN ('claimed', 'running')",
-                            params![now_ms, ag_uid],
-                        )?;
-                    }
-                    let agents_paused_for_reconfirm = agents_transferred;
+                params![now_ms, ag_uid],
+            )?;
+        }
+        let agents_paused_for_reconfirm = agents_transferred;
 
-                    if disable_member {
-                        tx.execute(
-                            "UPDATE users SET status = 'disabled', updated_at = ?1 WHERE id = ?2",
-                            params![now_ms.to_string(), target_id],
-                        )?;
-                        tx.execute(
+        if disable_member {
+            tx.execute(
+                "UPDATE users SET status = 'disabled', updated_at = ?1 WHERE id = ?2",
+                params![now_ms.to_string(), target_id],
+            )?;
+            tx.execute(
                             "UPDATE sessions SET revoked_at_ms = ?1 WHERE user_id = ?2 AND revoked_at_ms IS NULL",
                             params![now_ms, target_id],
                         )?;
-                    }
+        }
 
-                    tx.execute(
+        tx.execute(
                         "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
                          VALUES (?1, ?2, 'member.offboard_handover', 'allowed', ?3, ?4)",
                         params![
@@ -586,21 +619,16 @@ impl OffboardingService {
                         ],
                     )?;
 
-                    tx.commit()?;
-                    Ok(HandoverResult {
-                        departed_user_uid: target_uid,
-                        handover_to_user_uid: to_uid,
-                        tasks_transferred,
-                        agents_transferred,
-                        agents_paused_for_reconfirm,
-                        automations_transferred,
-                        pending_deliveries_reassigned,
-                        member_disabled: disable_member,
-                    })
-                })())
-            })
-            .await
-            .map_err(OffboardingError::from)?
+        Ok(HandoverResult {
+            departed_user_uid: target_uid.to_owned(),
+            handover_to_user_uid: to_uid.to_owned(),
+            tasks_transferred,
+            agents_transferred,
+            agents_paused_for_reconfirm,
+            automations_transferred,
+            pending_deliveries_reassigned,
+            member_disabled: disable_member,
+        })
     }
 
     pub async fn list_agents(&self) -> Result<Vec<AgentSummary>, OffboardingError> {

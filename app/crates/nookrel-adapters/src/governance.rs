@@ -26,6 +26,12 @@ pub enum GovernanceError {
     RecoveryAlreadyUsed,
     #[error("user not found")]
     UserNotFound,
+    #[error("administrators cannot delete their own account")]
+    CannotDeleteSelf,
+    #[error("agent service accounts must be managed via agent lifecycle")]
+    AgentAccountNotDeletable,
+    #[error("handover failed: {0}")]
+    Handover(String),
     #[error("identity error: {0}")]
     Identity(#[from] IdentityError),
     #[error("session error: {0}")]
@@ -323,6 +329,237 @@ impl GovernanceService {
                 )?;
                 tx.commit()?;
                 Ok(Ok(()))
+            })
+            .await?;
+        res
+    }
+
+    /// Permanently delete a human account (root_admin only, never self, protects the last
+    /// active `root_admin`). In ONE transaction it:
+    /// 1. hands over open tasks, automations, pending deliveries and owned Agents to the actor
+    ///    (same semantics as offboarding handover; historical authorship is preserved);
+    /// 2. re-points remaining hard references (projects, invitations) to the actor and makes
+    ///    the actor `project_admin` wherever the deleted user was the owner/last admin;
+    /// 3. revokes sessions, cancels delegated jobs, removes project/team memberships;
+    /// 4. deletes the `users` row (per-user preferences cascade) so username/email are freed;
+    /// 5. appends to `revocation_log` and `audit_logs`.
+    pub async fn delete_user(
+        &self,
+        actor_uid: &str,
+        target_user_id: i64,
+        request_id: &str,
+        now_ms: i64,
+    ) -> Result<String, GovernanceError> {
+        let actor = actor_uid.to_owned();
+        let rid = request_id.to_owned();
+        let res: Result<String, GovernanceError> = self
+            .pool
+            .write(move |conn| {
+                let tx = conn.unchecked_transaction()?;
+                let actor_row: Option<i64> = tx
+                    .query_row(
+                        "SELECT u.id
+                         FROM users u
+                         JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.user_uid = ?1 AND u.status = 'active' AND u.account_kind = 'human' AND tm.team_id = 1 AND tm.role = 'root_admin'",
+                        [&actor],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(actor_id) = actor_row else {
+                    record_denied_audit(&tx, &rid, &actor, "admin.delete_user", "actor is not active root_admin")?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::Forbidden));
+                };
+                let target: Option<(String, String, String, Option<String>)> = tx
+                    .query_row(
+                        "SELECT u.user_uid, u.status, u.account_kind, tm.role
+                         FROM users u
+                         LEFT JOIN team_memberships tm ON tm.user_id = u.id
+                         WHERE u.id = ?1",
+                        [target_user_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()?;
+                let Some((target_uid, status, account_kind, role)) = target else {
+                    return Ok(Err(GovernanceError::UserNotFound));
+                };
+                if target_user_id == actor_id {
+                    record_denied_audit(&tx, &rid, &actor, "admin.delete_user", "cannot delete own account")?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::CannotDeleteSelf));
+                }
+                if account_kind != "human" {
+                    record_denied_audit(
+                        &tx,
+                        &rid,
+                        &actor,
+                        "admin.delete_user_agent_blocked",
+                        "agent accounts must be managed via agent lifecycle",
+                    )?;
+                    tx.commit()?;
+                    return Ok(Err(GovernanceError::AgentAccountNotDeletable));
+                }
+                if role.as_deref() == Some("root_admin") && status == "active" {
+                    let active_admins: i64 = tx.query_row(
+                        "SELECT COUNT(*)
+                         FROM team_memberships tm
+                         JOIN users u ON u.id = tm.user_id
+                         WHERE tm.role = 'root_admin' AND u.status = 'active'",
+                        [],
+                        |r| r.get(0),
+                    )?;
+                    if active_admins <= 1 {
+                        record_denied_audit(
+                            &tx,
+                            &rid,
+                            &actor,
+                            "admin.delete_user",
+                            "cannot delete last active root_admin",
+                        )?;
+                        tx.commit()?;
+                        return Ok(Err(GovernanceError::LastAdminProtected));
+                    }
+                }
+
+                // 1. Hand over all live work to the acting admin (same tx -> atomic).
+                let handover = match crate::offboarding::OffboardingService::handover_in_tx(
+                    &tx,
+                    &actor,
+                    &target_uid,
+                    &actor,
+                    false,
+                    &rid,
+                    now_ms,
+                ) {
+                    Ok(h) => h,
+                    Err(e) => return Ok(Err(GovernanceError::Handover(e.to_string()))),
+                };
+
+                // 2. Projects owned/created by, or only administered by, the deleted user stay
+                //    manageable: the actor becomes project_admin there.
+                let mut admin_projects: Vec<i64> = Vec::new();
+                {
+                    let mut stmt = tx.prepare(
+                        "SELECT id FROM projects WHERE created_by_user_id = ?1 OR owner_user_id = ?1
+                         UNION
+                         SELECT pm.project_id FROM project_memberships pm
+                         WHERE pm.subject_uid = ?2 AND pm.role = 'project_admin'
+                           AND NOT EXISTS (
+                               SELECT 1 FROM project_memberships o
+                               WHERE o.project_id = pm.project_id
+                                 AND o.subject_uid != ?2
+                                 AND o.role = 'project_admin'
+                           )",
+                    )?;
+                    for r in stmt.query_map(params![target_user_id, target_uid], |row| row.get::<_, i64>(0))? {
+                        admin_projects.push(r?);
+                    }
+                }
+                for pid in &admin_projects {
+                    tx.execute(
+                        "INSERT INTO project_memberships (
+                            project_id, subject_uid, subject_kind, role,
+                            allow_export, allow_delete_own, allow_shared_layout
+                         ) VALUES (?1, ?2, 'human', 'project_admin', 1, 1, 1)
+                         ON CONFLICT(project_id, subject_uid) DO UPDATE SET
+                            role = 'project_admin', explicit_deny_actions = '',
+                            allow_export = 1, allow_delete_own = 1, allow_shared_layout = 1",
+                        params![pid, actor],
+                    )?;
+                }
+                tx.execute(
+                    "UPDATE projects SET created_by_user_id = ?1 WHERE created_by_user_id = ?2",
+                    params![actor_id, target_user_id],
+                )?;
+                tx.execute(
+                    "UPDATE projects SET owner_user_id = ?1 WHERE owner_user_id = ?2",
+                    params![actor_id, target_user_id],
+                )?;
+                // Defensive: handover already moved owned Agents; never leave dangling refs.
+                tx.execute(
+                    "UPDATE agents SET owner_user_id = ?1 WHERE owner_user_id = ?2",
+                    params![actor_id, target_user_id],
+                )?;
+                tx.execute(
+                    "UPDATE agents SET web_user_id = NULL WHERE web_user_id = ?1",
+                    [target_user_id],
+                )?;
+                tx.execute(
+                    "UPDATE team_invitations SET created_by_user_id = ?1 WHERE created_by_user_id = ?2",
+                    params![actor_id, target_user_id],
+                )?;
+                tx.execute(
+                    "UPDATE team_invitations SET accepted_user_id = NULL WHERE accepted_user_id = ?1",
+                    [target_user_id],
+                )?;
+
+                // 3. Cancel pending/running/waiting jobs delegated by the deleted user.
+                let mut job_stmt = tx.prepare(
+                    "SELECT job_id, payload_json FROM job_queue WHERE status IN ('pending', 'running', 'waiting')",
+                )?;
+                let matching_jobs: Vec<String> = job_stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .filter_map(Result::ok)
+                    .filter(|(_, payload)| {
+                        serde_json::from_str::<serde_json::Value>(payload)
+                            .ok()
+                            .and_then(|v| v.get("subject_uid").and_then(|s| s.as_str()).map(|s| s == target_uid))
+                            .unwrap_or(false)
+                    })
+                    .map(|(jid, _)| jid)
+                    .collect();
+                drop(job_stmt);
+                for jid in matching_jobs {
+                    tx.execute(
+                        "UPDATE job_queue
+                         SET status = 'canceled', lease_owner = NULL, lease_token = NULL,
+                             lease_expires_at_ms = NULL, updated_at_ms = ?1
+                         WHERE job_id = ?2",
+                        params![now_ms, jid],
+                    )?;
+                }
+
+                // 4. Remove credentials, memberships and the account row itself.
+                tx.execute("DELETE FROM sessions WHERE user_id = ?1", [target_user_id])?;
+                tx.execute("DELETE FROM auth_action_tokens WHERE user_id = ?1", [target_user_id])?;
+                tx.execute(
+                    "DELETE FROM project_memberships WHERE subject_uid = ?1",
+                    [&target_uid],
+                )?;
+                tx.execute("DELETE FROM team_memberships WHERE user_id = ?1", [target_user_id])?;
+                tx.execute("DELETE FROM users WHERE id = ?1", [target_user_id])?;
+
+                // 5. Append-only revocation + audit trail (uid kept for historical attribution).
+                let gen_val: i64 = tx.query_row(
+                    "SELECT auth_generation FROM auth_state WHERE id = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                tx.execute(
+                    "INSERT INTO revocation_log (subject_type, subject_id, reason, auth_generation, actor_id, revoked_at_ms)
+                     VALUES ('user', ?1, 'admin_deleted', ?2, ?3, ?4)",
+                    params![target_uid, gen_val, actor, now_ms],
+                )?;
+                tx.execute(
+                    "INSERT INTO audit_logs (request_id, actor_id, action, outcome, detail, created_at)
+                     VALUES (?1, ?2, 'admin.delete_user', 'allowed', ?3, ?4)",
+                    params![
+                        rid,
+                        actor,
+                        format!(
+                            "deleted {target_uid}: tasks={},agents={},automations={},deliveries={},projects_adopted={}",
+                            handover.tasks_transferred,
+                            handover.agents_transferred,
+                            handover.automations_transferred,
+                            handover.pending_deliveries_reassigned,
+                            admin_projects.len()
+                        ),
+                        now_ms.to_string()
+                    ],
+                )?;
+                tx.commit()?;
+                Ok(Ok(target_uid))
             })
             .await?;
         res

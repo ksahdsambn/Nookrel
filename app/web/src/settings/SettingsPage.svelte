@@ -109,6 +109,7 @@
   let lastMemberInvitePath = $state<string | null>(null);
   let lastMemberTempPwd = $state<{ username: string; password: string } | null>(null);
   let offboardPreview = $state<OffboardingPreview | null>(null);
+  let pendingDeleteMember = $state<SessionUser | null>(null);
   let handoverToUid = $state("");
   let busy = $state(false);
   let errorMsg = $state<string | null>(null);
@@ -379,17 +380,28 @@
     }
   }
 
-  async function disableMember(targetUserUid: string): Promise<void> {
+  function requestDeleteMember(member: SessionUser): void {
+    errorMsg = null;
+    infoMsg = null;
+    offboardPreview = null;
+    pendingDeleteMember = member;
+  }
+
+  async function confirmDeleteMember(): Promise<void> {
+    const target = pendingDeleteMember;
+    if (!target || busy) return;
     busy = true;
     errorMsg = null;
     infoMsg = null;
     try {
-      await apiRequest("/api/v1/admin/members/disable", {
+      await apiRequest("/api/v1/admin/members/delete", {
         method: "POST",
         csrf: true,
-        body: { target_user_uid: targetUserUid },
+        body: { target_user_uid: target.user_uid },
       });
-      infoMsg = t("settings.members.updated");
+      pendingDeleteMember = null;
+      if (offboardPreview?.user_uid === target.user_uid) offboardPreview = null;
+      infoMsg = t("settings.members.deleted_ok", { username: target.username });
       await loadMembers();
     } catch (e) {
       errorMsg = formatErr(e);
@@ -509,6 +521,7 @@
   async function openOffboardPreview(targetUid: string): Promise<void> {
     busy = true;
     errorMsg = null;
+    pendingDeleteMember = null;
     try {
       offboardPreview = await apiRequest<OffboardingPreview>(
         `/api/v1/admin/members/${targetUid}/offboarding-preview`,
@@ -1495,15 +1508,17 @@
                         >
                           {t("settings.offboard.btn")}
                         </button>
-                        <button
-                          type="button"
-                          class="nk-button nk-button-danger nk-set-mini-btn"
-                          disabled={busy}
-                          data-testid={`disable-${m.username_norm}`}
-                          onclick={() => void disableMember(m.user_uid)}
-                        >
-                          {t("settings.members.disable")}
-                        </button>
+                        {#if m.account_kind === "human"}
+                          <button
+                            type="button"
+                            class="nk-button nk-button-danger nk-set-mini-btn"
+                            disabled={busy}
+                            data-testid={`delete-${m.username_norm}`}
+                            onclick={() => requestDeleteMember(m)}
+                          >
+                            {t("settings.members.delete")}
+                          </button>
+                        {/if}
                       {/if}
                     {:else}
                       <button
@@ -1515,11 +1530,60 @@
                       >
                         {t("settings.members.enable")}
                       </button>
+                      {#if m.user_uid !== user.user_uid && m.account_kind === "human"}
+                        <button
+                          type="button"
+                          class="nk-button nk-button-danger nk-set-mini-btn"
+                          disabled={busy}
+                          data-testid={`delete-${m.username_norm}`}
+                          onclick={() => requestDeleteMember(m)}
+                        >
+                          {t("settings.members.delete")}
+                        </button>
+                      {/if}
                     {/if}
                   </div>
                 </li>
               {/each}
             </ul>
+            {#if pendingDeleteMember}
+              <div
+                class="nk-settings-danger-zone"
+                role="alertdialog"
+                aria-labelledby="nk-delete-member-title"
+                aria-describedby="nk-delete-member-desc"
+                data-testid="delete-member-panel"
+              >
+                <h3 id="nk-delete-member-title">
+                  {t("settings.members.delete_confirm_title", { username: pendingDeleteMember.username })}
+                </h3>
+                <p id="nk-delete-member-desc" class="nk-muted" style="font-size: 0.88rem;">
+                  {t("settings.members.delete_confirm_desc")}
+                </p>
+                <div class="nk-row" style="gap: 0.5rem; flex-wrap: wrap;">
+                  <button
+                    type="button"
+                    class="nk-button nk-button-danger"
+                    disabled={busy}
+                    data-testid="confirm-delete-member-btn"
+                    onclick={() => void confirmDeleteMember()}
+                  >
+                    {t("settings.members.delete_confirm_btn")}
+                  </button>
+                  <button
+                    type="button"
+                    class="nk-button"
+                    disabled={busy}
+                    data-testid="cancel-delete-member-btn"
+                    onclick={() => {
+                      pendingDeleteMember = null;
+                    }}
+                  >
+                    {t("settings.members.delete_cancel")}
+                  </button>
+                </div>
+              </div>
+            {/if}
             {#if offboardPreview}
               <div class="nk-settings-danger-zone" data-testid="offboard-preview-panel">
                 <h3>{t("settings.offboard.btn")}: {offboardPreview.username}</h3>

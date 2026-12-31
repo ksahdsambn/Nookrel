@@ -2938,6 +2938,120 @@ async fn admin_disable_member(
 }
 
 #[derive(Debug, Deserialize)]
+struct AdminDeleteMemberBody {
+    target_user_uid: String,
+}
+
+/// Permanently delete a human member account. Open work is handed over to the acting
+/// admin atomically; the username/email become available again.
+async fn admin_delete_member(
+    State(state): State<WebState>,
+    jar: CookieJar,
+    extensions: Extensions,
+    headers: HeaderMap,
+    Json(body): Json<AdminDeleteMemberBody>,
+) -> Response {
+    let rid = request_id(&headers);
+    let svc = match require_services(&state, &rid) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let (sess, _, _) =
+        match require_active_session(&state, &svc, &jar, &headers, &extensions, true, false, &rid)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    let me = match svc.sessions.get_user_profile_summary(sess.user_id).await {
+        Ok(Some(p))
+            if p.team_role == "root_admin" && p.account_kind == "human" && p.status == "active" =>
+        {
+            p
+        }
+        _ => {
+            return api_err(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "auth.error.forbidden",
+                "administrator privilege required",
+                rid,
+            );
+        }
+    };
+    let Some(target_id) = svc
+        .sessions
+        .find_user_id_by_uid(body.target_user_uid.trim())
+        .await
+        .ok()
+        .flatten()
+    else {
+        return api_err(
+            StatusCode::NOT_FOUND,
+            "USER_NOT_FOUND",
+            "auth.error.user_not_found",
+            "user not found",
+            rid,
+        );
+    };
+    match svc
+        .governance
+        .delete_user(&me.user_uid, target_id, &rid, now_ms())
+        .await
+    {
+        Ok(deleted_uid) => with_private_headers(
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "deleted_user_uid": deleted_uid })),
+            )
+                .into_response(),
+        ),
+        Err(GovernanceError::UserNotFound) => api_err(
+            StatusCode::NOT_FOUND,
+            "USER_NOT_FOUND",
+            "auth.error.user_not_found",
+            "user not found",
+            rid,
+        ),
+        Err(GovernanceError::CannotDeleteSelf) => api_err(
+            StatusCode::CONFLICT,
+            "CANNOT_DELETE_SELF",
+            "settings.error.cannot_delete_self",
+            "administrators cannot delete their own account",
+            rid,
+        ),
+        Err(GovernanceError::LastAdminProtected) => api_err(
+            StatusCode::CONFLICT,
+            "LAST_ADMIN_PROTECTED",
+            "settings.error.last_admin_protected",
+            "cannot delete last active root_admin",
+            rid,
+        ),
+        Err(GovernanceError::AgentAccountNotDeletable) => api_err(
+            StatusCode::CONFLICT,
+            "AGENT_ACCOUNT_NOT_DELETABLE",
+            "settings.error.agent_account_not_deletable",
+            "agent accounts must be managed via agent lifecycle",
+            rid,
+        ),
+        Err(GovernanceError::Forbidden) => api_err(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "auth.error.forbidden",
+            "administrator privilege required",
+            rid,
+        ),
+        Err(e) => api_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "INTERNAL_ERROR",
+            "system.error.internal",
+            e.to_string(),
+            rid,
+        ),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct AdminEnableMemberBody {
     target_user_uid: String,
 }
@@ -3213,6 +3327,7 @@ pub fn auth_routes() -> Router<WebState> {
         .route("/api/v1/admin/smtp/test", post(admin_test_smtp))
         .route("/api/v1/admin/members/role", post(admin_update_member_role))
         .route("/api/v1/admin/members/disable", post(admin_disable_member))
+        .route("/api/v1/admin/members/delete", post(admin_delete_member))
         .route("/api/v1/admin/members/enable", post(admin_enable_member))
         .route("/api/v1/auth/status", get(auth_status))
         .route("/api/v1/auth/setup", post(auth_setup))

@@ -79,7 +79,7 @@
   - 安全审计日志（`GET /api/v1/admin/audit`）出现短时间高频 `auth.login` 失败记录或异常来源 IP。
 - **处置方式**：
   1. 根管理员通过 `GET /api/v1/admin/audit` 与 `GET /api/v1/admin/logs` 检索失败登录的 `request_id`、账户与来源，判断是否遭遇暴力破解或反向代理 IP 配置错误（核对 `NOOKREL_TRUSTED_PROXIES`）。
-  2. 若属普通成员遗忘密码或被锁定，使用根管理员免邮件重置流程：调用 `POST /api/v1/auth/admin/temp-password` 生成一次性临时密码并安全转交用户，或调用 `POST /api/v1/admin/members/disable` 解除误禁用状态；若确认账户遭撞库，调用 `POST /api/v1/auth/logout-all` 强制失效其全部旧会话。
+  2. 若属普通成员遗忘密码或被锁定，使用根管理员免邮件重置流程：调用 `POST /api/v1/auth/admin/temp-password` 生成一次性临时密码并安全转交用户，误禁用账号可调用 `POST /api/v1/admin/members/enable` 重新启用；需永久移除成员时调用 `POST /api/v1/admin/members/delete`（其未完成任务、Agent、自动化与待审交付会原子移交给执行删除的根管理员，用户名与邮箱随即释放）；若确认账户遭撞库，调用 `POST /api/v1/auth/logout-all` 强制失效其全部旧会话。
   3. 注意：系统内置最后一名有效根管理员保护，防止误将唯一管理员禁用导致团队锁死；若唯一根管理员本人失密，使用本机受控恢复入口 `POST /api/v1/local/owner-recover`（或由主机 root 执行本地恢复流程）重设密码。
 - **恢复验证**：
   - 使用新凭据调用 `POST /api/v1/auth/login` 返回 `200`；
