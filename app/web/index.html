@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Nookrel — 自托管项目协作工作区 | Self-Hosted Project Workspace</title>
+    <title>Nookrel — Self-Hosted Project Workspace | 自托管单进程项目协作工作区</title>
     <meta
       name="description"
-      content="Nookrel 是一个基于 Rust + Svelte 5 + SQLite WAL 的自托管单进程项目协作工作区，集项目、任务、块级文档、多维数据表、在线工作簿、文件中心、内置 AI 与 MCP Agent 于一体，数据完全自主可控。"
+      content="Nookrel is a self-hosted single-binary project collaboration workspace built with Rust, Svelte 5, and SQLite WAL — uniting tasks, block docs, structured tables, WASM workbooks, files, built-in AI, and 81 remote MCP tools. 基于 Rust + Svelte 5 + SQLite 单进程二进制的自托管项目协作工作区，集任务、块级文档、多维数据表、WASM 工作簿、文件中心、内置 AI 与 81 个远程 MCP 工具于一体。"
     />
     <meta
       name="keywords"
-      content="Nookrel, self-hosted, project management, workspace, Rust, Svelte 5, SQLite, AI, MCP, 自托管, 项目协作, 知识库, 在线表格, 工作簿"
+      content="Nookrel, self-hosted, project workspace, project management, tasks, block docs, structured tables, WASM workbooks, files, built-in AI, MCP, Model Context Protocol, remote MCP tools, Rust, Svelte 5, SQLite, single binary, 自托管, 单进程, 项目协作, 任务管理, 块级文档, 多维数据表, 在线工作簿, 知识库"
     />
     <meta name="author" content="Nookrel" />
     <meta name="application-name" content="Nookrel" />
@@ -32,12 +32,15 @@
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Nookrel" />
-    <meta property="og:locale" content="zh_CN" />
-    <meta property="og:locale:alternate" content="en_US" />
-    <meta property="og:title" content="Nookrel — 自托管项目协作工作区" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta
+      property="og:title"
+      content="Nookrel — Self-Hosted Project Workspace | 自托管单进程项目协作工作区"
+    />
     <meta
       property="og:description"
-      content="A place for every project. Your projects. Your workspace. Your data. 单二进制自托管协作空间，融合项目、任务、文档、双模式表格、文件与 AI。"
+      content="Self-hosted single-binary project workspace built with Rust, Svelte 5 &amp; SQLite WAL: tasks, block docs, structured tables, WASM workbooks, files, built-in AI &amp; 81 remote MCP tools. 自托管单进程协作空间，集任务、块级文档、多维数据表、WASM 工作簿、文件、内置 AI 与 81 个远程 MCP 工具于一体。"
     />
     <meta property="og:image" content="/og-image.png" />
     <meta property="og:image:type" content="image/png" />
@@ -47,13 +50,41 @@
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Nookrel — 自托管项目协作工作区" />
+    <meta
+      name="twitter:title"
+      content="Nookrel — Self-Hosted Project Workspace | 自托管单进程项目协作工作区"
+    />
     <meta
       name="twitter:description"
-      content="A place for every project. Rust + Svelte 5 + SQLite WAL single-process project workspace with Liquid Glass UI, AI &amp; MCP."
+      content="Single-binary Rust + Svelte 5 + SQLite WAL self-hosted workspace with tasks, block docs, structured tables, WASM workbooks, files, built-in AI &amp; 81 remote MCP tools. 自托管单进程项目协作工作区。"
     />
     <meta name="twitter:image" content="/og-image.png" />
     <meta name="twitter:image:alt" content="Nookrel — iOS 26 Liquid Glass Self-Hosted Project Workspace" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Nookrel",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Linux, Docker",
+        "softwareVersion": "0.4.10",
+        "license": "https://www.gnu.org/licenses/agpl-3.0.en.html",
+        "codeRepository": "https://github.com/ksahdsambn/Nookrel",
+        "description": "Self-hosted single-binary project collaboration workspace built with Rust, Svelte 5, and SQLite WAL featuring tasks, block docs, structured tables, WASM workbooks, files, built-in AI, and 81 remote MCP tools.",
+        "featureList": [
+          "Project and task management",
+          "Block-based collaborative documents",
+          "Structured multi-view data tables",
+          "WASM-powered online workbooks",
+          "Centralized file management",
+          "Built-in AI assistant",
+          "81 remote MCP tools",
+          "Single-binary Rust + Svelte 5 + SQLite WAL deployment"
+        ]
+      }
+    </script>
 
     <script>
       (function () {

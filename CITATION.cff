@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use or reference Nookrel in research, documentation, or software projects, please cite it using the metadata below."
+type: software
+title: "Nookrel"
+version: "0.4.10"
+date-released: "2026-12-31"
+license: "AGPL-3.0-only"
+repository-code: "https://github.com/ksahdsambn/Nookrel"
+url: "https://very-tobi-my-project-2026-948d8182.koyeb.app"
+abstract: >-
+  Nookrel is a self-hosted, single-process project collaboration workspace built
+  from scratch in Rust, Svelte 5, and SQLite (WAL + FTS5) with zero external
+  database, cache, or queue dependencies. It combines project and task management,
+  ProseMirror block documents with pure-Rust PDF export, immutable file storage,
+  dual-mode structured tables and Rust/WASM online workbooks, built-in AI
+  assistance, and 81 remote Model Context Protocol (MCP) tools inside a single
+  binary and sub-50 MiB multi-architecture Docker image.
+authors:
+  - alias: "ksahdsambn"
+    website: "https://github.com/ksahdsambn"
+keywords:
+  - nookrel
+  - self-hosted
+  - project-management
+  - team-workspace
+  - single-binary
+  - rust
+  - svelte-5
+  - sqlite-wal
+  - webassembly
+  - structured-tables
+  - online-spreadsheet
+  - collaborative-docs
+  - pdf-export
+  - model-context-protocol
+  - mcp-server
+  - ai-agents
+  - liquid-glass
+  - bilingual-i18n
+  - docker
+  - open-source
+  - agpl-3.0

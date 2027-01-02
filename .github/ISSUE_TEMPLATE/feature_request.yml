@@ -1,0 +1,64 @@
+name: "Feature Request / 功能建议"
+description: "Propose a new capability or workflow improvement for Nookrel / 提出新功能或交互体验改进建议"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make **Nookrel** better? Share the underlying workflow problem and your proposal below.
+        For open-ended brainstorming before writing a spec, feel free to start a thread in [GitHub Discussions](https://github.com/ksahdsambn/Nookrel/discussions).
+
+        欢迎提出功能建议！如果仍处于开放讨论阶段，也可以先在 [GitHub Discussions](https://github.com/ksahdsambn/Nookrel/discussions) 交流。
+
+  - type: dropdown
+    id: feature_area
+    attributes:
+      label: "Feature Area / 功能模块"
+      description: "Which area of Nookrel does this proposal belong to? / 该建议主要涉及哪个模块？"
+      options:
+        - "Projects & Tasks / 项目与任务"
+        - "Docs & Files / 文档与文件"
+        - "Structured Tables / 结构化数据表"
+        - "Online Workbooks / 在线工作簿 (WASM)"
+        - "AI & MCP / 内置 AI 与外部 Agent (MCP)"
+        - "Security & Ops / 安全、权限与运维"
+        - "UI, Liquid Glass & i18n / 界面视觉与双语本地化"
+        - "Other / 其他"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem Statement / 痛点与问题背景"
+      description: "What limitation or friction are you running into today? / 当前使用中遇到了什么限制或不便？"
+      placeholder: "Currently, when managing ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Solution / 期望方案"
+      description: "Describe the ideal UX, API/MCP behavior, or configuration you would like to see / 描述你期望的交互方式、接口/MCP 行为或配置能力"
+      placeholder: "Add an option to ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: "Use Case & Team Workflow / 使用场景与团队工作流"
+      description: "Who benefits from this feature and how often does this workflow occur? / 适用角色、具体业务场景与使用频率"
+      placeholder: "Our 10-person engineering team uses Nookrel for ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives Considered & Additional Context / 替代方案与补充说明"
+      description: "Any workarounds, mockups, or constraints (e.g., single-process SQLite compatibility, zh-CN/en parity) / 当前绕过方案、草图或约束条件"
+    validations:
+      required: false

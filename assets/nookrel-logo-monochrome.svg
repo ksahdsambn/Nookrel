@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="nk-logo-mono-title">
+  <title id="nk-logo-mono-title">Nookrel Monochrome Logo</title>
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="none" stroke="#0f172a" stroke-width="28"/>
+  <path d="M152 366V146h54l100 130V146h54v220h-54L206 236v130h-54z" fill="#0f172a"/>
+</svg>

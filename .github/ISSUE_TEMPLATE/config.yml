@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Live Demo / 在线演示"
+    url: "https://very-tobi-my-project-2026-948d8182.koyeb.app"
+    about: "Try Nookrel live in your browser before deploying (do not upload sensitive data) / 免部署体验完整功能（请勿上传私密数据）"
+  - name: "Delivery & Operations Docs / 交付与运维文档"
+    url: "https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/README.md"
+    about: "Official deployment, permissions, MCP/API, backup/recovery, and fault runbook guides / 官方部署、权限、MCP/API、备份恢复与故障排查手册"
+  - name: "GitHub Discussions / 社区问答与讨论"
+    url: "https://github.com/ksahdsambn/Nookrel/discussions"
+    about: "Ask usage questions, share MCP/self-hosting setups, and discuss ideas / 交流使用技巧、部署方案与功能想法"
+  - name: "Private Security Advisories / 私密安全漏洞报告"
+    url: "https://github.com/ksahdsambn/Nookrel/security/advisories/new"
+    about: "Report undisclosed security vulnerabilities privately — never open public issues / 私密报告未公开的安全漏洞，请勿公开发布"

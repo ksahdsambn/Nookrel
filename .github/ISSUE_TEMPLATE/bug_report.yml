@@ -1,0 +1,103 @@
+name: "Bug Report / 缺陷反馈"
+description: "Report a reproducible defect in Nookrel / 反馈可复现的功能或界面缺陷"
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **Nookrel**!
+        - For undisclosed security vulnerabilities, **do not** open a public issue — use [GitHub Private Security Advisories](https://github.com/ksahdsambn/Nookrel/security/advisories/new).
+        - For self-hosting startup or reverse-proxy troubleshooting, check the [Fault Runbook](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/06-monitoring-and-fault-runbook.md) first.
+
+        感谢反馈！未公开的安全漏洞请勿在此提交，请使用 [私密安全报告](https://github.com/ksahdsambn/Nookrel/security/advisories/new)。切勿在下方粘贴任何密钥或令牌。
+
+  - type: input
+    id: version
+    attributes:
+      label: "Nookrel Version / 版本号"
+      description: "Release tag, commit SHA, or Docker image digest (e.g., v0.4.10) / 发布版本、提交哈希或镜像摘要（如 v0.4.10）"
+      placeholder: "v0.4.10"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment_mode
+    attributes:
+      label: "Deployment Mode / 部署方式"
+      description: "How is this Nookrel instance running? / 当前实例的运行部署方式"
+      options:
+        - "Docker (docker compose / docker run)"
+        - "Linux native binary (systemd)"
+        - "Built from source / 源码本地编译"
+        - "Public Live Demo / 公开在线演示"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: cpu_arch
+    attributes:
+      label: "CPU Architecture / CPU 架构"
+      description: "Server CPU architecture / 运行宿主机 CPU 架构"
+      options:
+        - "AMD64 (x86_64)"
+        - "ARM64 (aarch64)"
+        - "Other / 其他"
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: "Browser & OS / 浏览器与操作系统"
+      description: "Include browser name, version, and client OS (plus Light/Dark theme or zh-CN/en if UI-related) / 浏览器名称、版本、客户端系统（界面问题请注明深浅主题与语言）"
+      placeholder: "Chrome 132 on macOS 15 (Dark theme, en)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: "Steps to Reproduce / 复现步骤"
+      description: "Exact steps so maintainers can reproduce the bug / 请提供清晰、可逐步复现的操作步骤"
+      placeholder: |
+        1. Open Project > Tables > ...
+        2. Click '...'
+        3. Observe error '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: "Expected vs. Actual Behavior / 预期行为与实际结果"
+      description: "Describe what you expected to happen and what actually happened (screenshots welcome, redact sensitive text) / 说明预期效果与实际表现（欢迎附脱敏截图）"
+      placeholder: |
+        **Expected / 预期:**
+        ...
+
+        **Actual / 实际:**
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Sanitized Logs & Diagnostics / 脱敏日志与诊断信息"
+      description: |
+        WARNING: NEVER paste master.key, backup.key, NOOKREL_OWNER_INIT_TOKEN, .env secrets, AI API keys, SMTP passwords, session cookies, or private user data.
+        警告：切勿粘贴 master.key、backup.key、初始化口令、API Key、SMTP 密码、Cookie 或任何私密业务数据！
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Pre-submission Checklist / 提交前确认"
+      options:
+        - label: "I searched existing issues and confirmed this is not a duplicate. / 我已检索已有 Issues，确认非重复提交。"
+          required: true
+        - label: "I removed all keys, tokens, passwords, and personal/private data from logs and screenshots. / 我已彻底脱敏日志与截图中的密钥、令牌及私密信息。"
+          required: true

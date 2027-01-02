@@ -1,0 +1,84 @@
+name: "Deployment & Self-Hosting Help / 部署与自托管求助"
+description: "Get help with Docker, systemd, reverse proxy, MCP, or AI model setup / Docker、systemd、反向代理、MCP 或 AI 模型配置求助"
+title: "[Deploy]: "
+labels: ["question", "deployment"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, please check the built-in operations guides:
+        - [Deployment & Operations Manual](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/02-deployment-and-operations.md) (`systemd`, Docker, UID alignment, TLS, keys, upgrades)
+        - [API, MCP, Agents & Webhooks Guide](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/05-api-mcp-agents-webhooks.md)
+        - [Monitoring & Fault Runbook](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/06-monitoring-and-fault-runbook.md) (8 operational fault classes)
+
+        提交前请先查阅 [部署与运维手册](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/02-deployment-and-operations.md) 与 [故障处置手册](https://github.com/ksahdsambn/Nookrel/blob/main/app/docs/delivery/06-monitoring-and-fault-runbook.md)。
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: "Help Topic / 问题类别"
+      description: "Select the topic that best matches your setup issue / 选择最符合你当前场景的类别"
+      options:
+        - "Docker / Docker Compose setup"
+        - "Linux systemd native binary"
+        - "Reverse proxy / HTTPS / TLS (Nginx, Caddy, Traefik)"
+        - "Keys, permissions, UID/GID, or backup & restore"
+        - "Remote MCP / OAuth 2.1 / External Agent setup"
+        - "Built-in AI model endpoint / Outbound allowlist / SMTP"
+        - "Upgrade, migration, or resource tuning"
+        - "Other self-hosting question / 其他自托管问题"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Nookrel Version / 版本号"
+      placeholder: "v0.4.10"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: "Host Environment & Architecture / 宿主机环境与架构"
+      options:
+        - "Linux AMD64 (x86_64) + Docker"
+        - "Linux ARM64 (aarch64) + Docker"
+        - "Linux AMD64 (x86_64) + systemd"
+        - "Linux ARM64 (aarch64) + systemd"
+        - "Build from source / 源码编译"
+        - "Other / 其他"
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: "What You Are Trying to Set Up & What Happened / 配置目标与遇到的现象"
+      description: "Describe your deployment topology (reverse proxy, storage paths, MCP client or AI provider) and what failed / 说明你的部署拓扑、目标以及报错现象"
+      placeholder: |
+        - Reverse proxy: Caddy / Nginx / Traefik
+        - Goal: ...
+        - Issue observed: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: config_logs
+    attributes:
+      label: "Sanitized Config & Logs / 脱敏配置与日志"
+      description: |
+        WARNING: Redact all secrets before pasting! NEVER include master.key, backup.key, NOOKREL_OWNER_INIT_TOKEN, API keys, SMTP passwords, private domains/IPs, or bearer tokens.
+        警告：粘贴前请务必移除所有密钥、口令、API Key、SMTP 密码、私网地址与令牌！
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: sanitize_confirm
+    attributes:
+      label: "Confirmation / 提交确认"
+      options:
+        - label: "I checked the Delivery & Fault Runbook docs and removed all secrets/keys from my post. / 我已查阅交付与故障手册，并确认已彻底移除所有密钥与敏感信息。"
+          required: true
