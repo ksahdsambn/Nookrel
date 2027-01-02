@@ -32,4 +32,4 @@ Before requesting review, please confirm all applicable checks pass locally:
 - [ ] Rust Clippy lint passes with zero warnings (`cd app && cargo clippy --workspace --all-targets -- -D warnings` and `cargo clippy -p nookrel-domain --target wasm32-unknown-unknown -- -D warnings`)
 - [ ] Rust workspace tests pass (`cd app && cargo test --workspace --locked`)
 - [ ] **Zero secrets & clean artifacts**: No `.env`, `*.key`, `*.pem`, credentials, personal IPs/paths, or generated `embedded/` / `.wasm` build artifacts are committed
-- [ ] **License**: I confirm my contribution is submitted under the project's **GNU AGPL-3.0-only** license ([LICENSE](../LICENSE))
+- [ ] **License**: I confirm my contribution is submitted under the project's **Apache License 2.0 (`Apache-2.0`)** license ([LICENSE](../LICENSE))

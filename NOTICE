@@ -1,0 +1,25 @@
+Nookrel
+Copyright 2026 Nookrel Contributors
+
+This product is licensed under the Apache License, Version 2.0 (the "License").
+You may obtain a copy of the License in the LICENSE file or at:
+    https://www.apache.org/licenses/LICENSE-2.0
+
+---
+
+Third-Party Attributions & Bundled Open-Source Assets:
+
+1. liquid-glass-js (MIT License)
+   Copyright (c) 2025 Armagan Amcalar
+   https://github.com/armagan/liquid-glass-js
+   Adapted in app/web/src/ui/liquidGlass.ts.
+
+2. GNU Unifont (SIL Open Font License 1.1 — OFL-1.1)
+   Copyright (C) 1998-2024 Roman Czyborra, Paul Hardy, Qianqian Fang, and contributors
+   https://unifoundry.com/unifont/
+   Bundled in app/assets/fonts/unifont.otf for offline PDF glyph subsetting.
+
+For the complete lockfile-verified list of third-party Rust (Cargo) and JavaScript (npm)
+dependencies and their SPDX license expressions, see:
+  - app/THIRD-PARTY-NOTICES.md
+  - app/THIRD-PARTY-LICENSES.json

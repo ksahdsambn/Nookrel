@@ -1,6 +1,6 @@
 {
   "schema": "nookrel-third-party-licenses/1",
-  "repository_license": "AGPL-3.0-only",
+  "repository_license": "Apache-2.0",
   "generated_from": [
     "app/Cargo.lock",
     "app/web/package-lock.json"

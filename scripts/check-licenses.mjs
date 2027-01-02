@@ -2,7 +2,7 @@
 // Verify (or regenerate with `--write`) app/THIRD-PARTY-LICENSES.json and
 // app/THIRD-PARTY-NOTICES.md against app/Cargo.lock, app/web/package-lock.json,
 // and bundled/ported open-source attributions (`liquid-glass-js`, `GNU Unifont`),
-// enforcing zero forbidden licenses (GPL-2.0-only, BUSL/BSL-1.1, SSPL, CC-BY-NC).
+// enforcing zero forbidden licenses (strong copyleft GPL/AGPL/LGPL, BUSL/BSL-1.1, SSPL, CC-BY-NC).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -59,15 +59,11 @@ const ALLOWED_LICENSE_TOKENS = new Set([
   "MPL-2.0",
   "OFL-1.1",
   "CDLA-Permissive-2.0",
-  "LGPL-2.1-or-later",
-  "AGPL-3.0-only",
-  "AGPL-3.0-or-later",
-  "GPL-3.0-only",
-  "GPL-3.0-or-later",
 ]);
 
 const FORBIDDEN_TOKEN_PATTERNS = [
-  /^GPL-2\.0-only$/i,
+  /^A?GPL-/i,
+  /^LGPL-/i,
   /^BUSL/i,
   /^BSL-1\.1$/i,
   /^SSPL/i,
@@ -229,7 +225,7 @@ if (writeMode) {
 
   const nextJson = {
     schema: "nookrel-third-party-licenses/1",
-    repository_license: "AGPL-3.0-only",
+    repository_license: "Apache-2.0",
     generated_from: ["app/Cargo.lock", "app/web/package-lock.json"],
     counts: {
       total: resolvedPackages.length,
@@ -246,7 +242,7 @@ if (writeMode) {
     "# Nookrel 第三方依赖许可与归属声明",
     "",
     `本文件由 \`scripts/check-licenses.mjs\` 依据锁文件与内嵌资源自动生成并核验（Cargo ${cargoPkgs.length} 项，npm ${npmPkgs.length} 项，合计 ${resolvedPackages.length} 项，另含 ${REQUIRED_BUNDLED_ATTRIBUTIONS.length} 项随仓捆绑/移植开源归属）。`,
-    "所有依赖与随仓素材许可均已核对与仓库主许可 `GNU AGPL-3.0-only` 兼容，零禁止许可（无 `GPL-2.0-only`、`BUSL/BSL-1.1`、`SSPL`、`CC-BY-NC`）。",
+    "所有依赖与随仓素材许可均已核对与仓库主许可 `Apache-2.0` 兼容，零禁止许可（无 `GPL`/`AGPL`/`LGPL` 强著佐权依赖，无 `BUSL/BSL-1.1`、`SSPL`、`CC-BY-NC`）。",
     "",
     "## 随仓移植代码与内嵌字体归属声明",
     "",
@@ -264,7 +260,7 @@ if (writeMode) {
     "",
     "## 补充传递依赖许可族说明",
     "",
-    "- `BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Zlib`、`0BSD`、`CDLA-Permissive-2.0`、`MIT-0`、`Unicode-3.0`、`MPL-2.0`、`OFL-1.1`：标准开源宽松/文件级弱著佐权许可，保留版权与许可声明即可与 `AGPL-3.0-only` 兼容再分发。",
+    "- `BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Zlib`、`0BSD`、`CDLA-Permissive-2.0`、`MIT-0`、`Unicode-3.0`、`MPL-2.0`、`OFL-1.1`：标准开源宽松/文件级弱著佐权许可，保留版权与许可声明即可与 `Apache-2.0` 兼容再分发。",
     "",
     "## 逐包锁定清单",
     "",

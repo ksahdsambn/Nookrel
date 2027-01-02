@@ -1,7 +1,7 @@
 # Nookrel 第三方依赖许可与归属声明
 
 本文件由 `scripts/check-licenses.mjs` 依据锁文件与内嵌资源自动生成并核验（Cargo 239 项，npm 102 项，合计 341 项，另含 2 项随仓捆绑/移植开源归属）。
-所有依赖与随仓素材许可均已核对与仓库主许可 `GNU AGPL-3.0-only` 兼容，零禁止许可（无 `GPL-2.0-only`、`BUSL/BSL-1.1`、`SSPL`、`CC-BY-NC`）。
+所有依赖与随仓素材许可均已核对与仓库主许可 `Apache-2.0` 兼容，零禁止许可（无 `GPL`/`AGPL`/`LGPL` 强著佐权依赖，无 `BUSL/BSL-1.1`、`SSPL`、`CC-BY-NC`）。
 
 ## 随仓移植代码与内嵌字体归属声明
 
@@ -19,7 +19,7 @@
 
 ## 补充传递依赖许可族说明
 
-- `BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Zlib`、`0BSD`、`CDLA-Permissive-2.0`、`MIT-0`、`Unicode-3.0`、`MPL-2.0`、`OFL-1.1`：标准开源宽松/文件级弱著佐权许可，保留版权与许可声明即可与 `AGPL-3.0-only` 兼容再分发。
+- `BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Zlib`、`0BSD`、`CDLA-Permissive-2.0`、`MIT-0`、`Unicode-3.0`、`MPL-2.0`、`OFL-1.1`：标准开源宽松/文件级弱著佐权许可，保留版权与许可声明即可与 `Apache-2.0` 兼容再分发。
 
 ## 逐包锁定清单
 

@@ -4,7 +4,7 @@ type: software
 title: "Nookrel"
 version: "0.4.10"
 date-released: "2026-12-31"
-license: "AGPL-3.0-only"
+license: "Apache-2.0"
 repository-code: "https://github.com/ksahdsambn/Nookrel"
 url: "https://very-tobi-my-project-2026-948d8182.koyeb.app"
 abstract: >-
@@ -39,4 +39,4 @@ keywords:
   - bilingual-i18n
   - docker
   - open-source
-  - agpl-3.0
+  - apache-2.0

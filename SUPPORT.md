@@ -26,7 +26,7 @@ Start with the built-in documentation in this repository — every command, API 
 | [04 · Bilingual i18n & Glossary](app/docs/delivery/04-bilingual-i18n-and-glossary.md) | `zh-CN` / `en` localization catalogs, 194-term glossary, and `scripts/check-i18n.mjs` |
 | [05 · API, MCP, Agents & Webhooks](app/docs/delivery/05-api-mcp-agents-webhooks.md) | REST API v1 (OpenAPI 3.1), 81 remote MCP Streamable HTTP tools, OAuth 2.1 + PKCE, Agent workflows, signed Webhooks |
 | [06 · Monitoring & Fault Runbook](app/docs/delivery/06-monitoring-and-fault-runbook.md) | **Self-hosting fault runbook**: 12 runtime metrics, storage alerts (`75%`/`90%`/safe read-only), and 8 fault recovery playbooks |
-| [07 · Cost, Licensing & Source](app/docs/delivery/07-cost-licensing-and-source.md) | Resource budgeting, GNU AGPL-3.0-only obligations, third-party notices, and corresponding source rebuilds |
+| [07 · Cost, Licensing & Source](app/docs/delivery/07-cost-licensing-and-source.md) | Resource budgeting, Apache-2.0 license terms, third-party notices, and source rebuilds |
 | [CONTRIBUTING.md](CONTRIBUTING.md) & [Brand Kit](docs/BRAND_KIT.md) | Local development setup, CI checks, and official logos/assets |
 
 Want to verify whether an issue reproduces on a clean environment? Try the public **Live Demo** at [https://very-tobi-my-project-2026-948d8182.koyeb.app](https://very-tobi-my-project-2026-948d8182.koyeb.app) (never upload private or sensitive data).
@@ -83,7 +83,7 @@ Please review [SECURITY.md](SECURITY.md) and submit a private report via:
 | [04 · 双语本地化与术语表](app/docs/delivery/04-bilingual-i18n-and-glossary.md) | `zh-CN`/`en` 双语词典、194 条术语表与 `scripts/check-i18n.mjs` 自动化检查 |
 | [05 · API、MCP、Agent 与 Webhook](app/docs/delivery/05-api-mcp-agents-webhooks.md) | REST API v1（OpenAPI 3.1）、81 个远程 MCP Streamable HTTP 工具、OAuth 2.1 + PKCE、Agent 派单与签名 Webhook |
 | [06 · 运行监控与故障处置手册](app/docs/delivery/06-monitoring-and-fault-runbook.md) | **自托管故障排查手册**：12 项监控指标、存储分级告警（`75%`/`90%`/安全只读）与 8 类故障恢复步骤 |
-| [07 · 费用、许可与源码获取](app/docs/delivery/07-cost-licensing-and-source.md) | 资源成本、GNU AGPL-3.0-only 合规义务、第三方许可声明与源码重建指引 |
+| [07 · 费用、许可与源码获取](app/docs/delivery/07-cost-licensing-and-source.md) | 资源成本、Apache-2.0 许可条款、第三方许可声明与源码重建指引 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) 与 [品牌指南](docs/BRAND_KIT.md) | 本地开发构建、CI 检查与官方 Logo/视觉素材 |
 
 如需在干净环境中核对现象，可直接体验公开**在线演示**：[https://very-tobi-my-project-2026-948d8182.koyeb.app](https://very-tobi-my-project-2026-948d8182.koyeb.app)（请勿上传任何敏感或私密数据）。

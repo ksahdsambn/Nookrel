@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/ksahdsambn/Nookrel/releases"><img src="https://img.shields.io/github/v/release/ksahdsambn/Nookrel?style=flat-square&amp;color=38bdf8&amp;label=Release" alt="Latest GitHub Release" /></a>
   <a href="https://github.com/ksahdsambn/Nookrel/actions/workflows/ci-and-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ksahdsambn/Nookrel/ci-and-release.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI and Release Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-2dd4bf?style=flat-square" alt="License: GNU AGPL-3.0-only" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-2dd4bf?style=flat-square" alt="License: Apache-2.0" /></a>
   <a href="https://very-tobi-my-project-2026-948d8182.koyeb.app" target="_blank"><img src="https://img.shields.io/badge/Live%20Demo-Try%20Now-0ea5e9?style=flat-square" alt="Live Demo" /></a>
   <a href="https://github.com/ksahdsambn/Nookrel/pkgs/container/nookrel"><img src="https://img.shields.io/badge/Docker-AMD64%20%7C%20ARM64%20%3C50%20MiB-2563eb?style=flat-square" alt="Docker AMD64 and ARM64 under 50 MiB" /></a>
   <br />
@@ -54,7 +54,7 @@
 
 ## What Is Nookrel?
 
-**Nookrel** (`v0.4.10`, **GNU AGPL-3.0-only**) is an open-source, **self-hosted project management and team collaboration workspace** engineered from the ground up in **Rust**, **Svelte 5**, and **bundled SQLite (WAL + FTS5)**. Designed as a lightweight, sovereign, all-in-one alternative to fragmented cloud SaaS tools (**Notion**, **Linear**, **Airtable**, **Google Sheets**) and heavy multi-container self-hosted stacks (**Plane**, **AppFlowy**, **OpenProject**), Nookrel compiles into a **single resident process** listening on **one HTTP port**.
+**Nookrel** (`v0.4.10`, **Apache-2.0**) is an open-source, **self-hosted project management and team collaboration workspace** engineered from the ground up in **Rust**, **Svelte 5**, and **bundled SQLite (WAL + FTS5)**. Designed as a lightweight, sovereign, all-in-one alternative to fragmented cloud SaaS tools (**Notion**, **Linear**, **Airtable**, **Google Sheets**) and heavy multi-container self-hosted stacks (**Plane**, **AppFlowy**, **OpenProject**), Nookrel compiles into a **single resident process** listening on **one HTTP port**.
 
 - **Zero external infrastructure at runtime**: No PostgreSQL, MySQL, Redis, Elasticsearch, RabbitMQ, MinIO, Node.js, Python, or headless Chromium sidecars.
 - **Runs effortlessly on $5 hardware**: `< 35 MiB` idle RSS on a 1 vCPU / 1 GiB no-swap VPS (tested down to 512 MiB native & 256 MiB container), `< 2s` cold start, and a `< 50 MiB` compressed multi-arch Docker image (`linux/amd64` & `linux/arm64`).
@@ -179,7 +179,7 @@ Most self-hosted workspaces force a painful trade-off: either give up spreadshee
 | **Sensitive Column Zero-Leak** | **Enforced natively (`is_sensitive=1`)** across UI, FTS5, formulas, exports, AI & Webhooks | Plan-gated or partial | Rarely enforced across search, formulas, and AI channels |
 | **Zero-Secret Container Security** | **Read-only rootfs**, `--cap-drop=ALL`, isolated `master.key`/`backup.key` (`:ro`), zero baked secrets | Shared vendor infrastructure | Frequently relies on plaintext `.env` DB passwords & multi-service secrets |
 | **Backup & Disaster Recovery** | **Streaming encrypted offline backups** + quarantined restore + auto `auth_generation` session revocation | Vendor-managed exports (limited fidelity) | Requires coordinated `pg_dump` + object store snapshots + Redis flush |
-| **Per-Seat Licensing Cost** | **Free & Open Source (`GNU AGPL-3.0-only`)** — zero per-seat fees | `$10–$25+ / user / month` per tool | Open-core paywalls for SSO, audit logs, AI, or advanced views |
+| **Per-Seat Licensing Cost** | **Free & Open Source (`Apache-2.0`)** — zero per-seat fees | `$10–$25+ / user / month` per tool | Open-core paywalls for SSO, audit logs, AI, or advanced views |
 
 ---
 
@@ -467,10 +467,10 @@ Nookrel streams encrypted offline backups using an isolated `backup.key` stored 
 | **04 · Bilingual i18n** | [04-bilingual-i18n-and-glossary.md](app/docs/delivery/04-bilingual-i18n-and-glossary.md) | 3,201 `en`/`zh-CN` keys, 194-term glossary & `check-i18n.mjs` verification |
 | **05 · API, MCP & Webhooks** | [05-api-mcp-agents-webhooks.md](app/docs/delivery/05-api-mcp-agents-webhooks.md) | 74 REST API v1 endpoints, 81 MCP tools, OAuth 2.1 + PKCE, Agent dispatch & Webhooks |
 | **06 · Monitoring & Runbook** | [06-monitoring-and-fault-runbook.md](app/docs/delivery/06-monitoring-and-fault-runbook.md) | 12 runtime metrics, 7 storage categories, Safe-RO protection & 8 fault runbooks |
-| **07 · Licensing & Source** | [07-cost-licensing-and-source.md](app/docs/delivery/07-cost-licensing-and-source.md) | GNU AGPL-3.0-only obligations, cost breakdown & third-party attribution |
+| **07 · Licensing & Source** | [07-cost-licensing-and-source.md](app/docs/delivery/07-cost-licensing-and-source.md) | Apache-2.0 license terms, cost breakdown & third-party attribution |
 | **Architecture & Brand** | [docs/Nookrel-PRD.md](docs/Nookrel-PRD.md) · [docs/Nookrel-Implementation-Plan.md](docs/Nookrel-Implementation-Plan.md) · [docs/BRAND_KIT.md](docs/BRAND_KIT.md) | Product requirements, technical implementation plan & brand guidelines |
 | **Project Governance** | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SUPPORT.md](SUPPORT.md) · [CITATION.cff](CITATION.cff) | Release history, contribution workflow, vulnerability reporting, community & citation |
-| **Licensing & Notices** | [LICENSE](LICENSE) · [app/THIRD-PARTY-NOTICES.md](app/THIRD-PARTY-NOTICES.md) | **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)** & third-party notices |
+| **Licensing & Notices** | [LICENSE](LICENSE) · [NOTICE](NOTICE) · [app/THIRD-PARTY-NOTICES.md](app/THIRD-PARTY-NOTICES.md) | **Apache License 2.0 (`Apache-2.0`)**, notice file & third-party attributions |
 
 ---
 
@@ -503,7 +503,7 @@ Nookrel streams encrypted offline backups using an isolated `backup.key` stored 
 
 ## 什么是 Nookrel？
 
-**Nookrel**（最新版本 `v0.4.10`，开源协议：**GNU AGPL-3.0-only**）是一个基于 **Rust + Svelte 5 + 内置 SQLite（WAL + FTS5）** 从零构建的开源**自托管单进程项目协作工作区**。作为云端 SaaS 工具（**Notion / Linear / Airtable / 在线表格**）与重型多容器开源栈（**Plane / AppFlowy / OpenProject**）的轻量级全栈替代方案，Nookrel 将完整的项目协作、文档、文件、双模式表格、内置 AI 与远程 MCP 服务器编译进**单个常驻进程**，仅监听**一个端口**。
+**Nookrel**（最新版本 `v0.4.10`，开源协议：**Apache-2.0**）是一个基于 **Rust + Svelte 5 + 内置 SQLite（WAL + FTS5）** 从零构建的开源**自托管单进程项目协作工作区**。作为云端 SaaS 工具（**Notion / Linear / Airtable / 在线表格**）与重型多容器开源栈（**Plane / AppFlowy / OpenProject**）的轻量级全栈替代方案，Nookrel 将完整的项目协作、文档、文件、双模式表格、内置 AI 与远程 MCP 服务器编译进**单个常驻进程**，仅监听**一个端口**。
 
 - **运行时零外部依赖**：无需单独部署 PostgreSQL、MySQL、Redis、Elasticsearch、消息队列、MinIO、Node.js、Python 或无头 Chromium。
 - **极低资源占用**：在单核 1 GiB 无 Swap 宿主机上闲置内存 **`< 35 MiB` RSS**（低配挑战实测下探至 512 MiB 原生主机与 256 MiB 容器），冷启动 **`< 2s`**，多架构压缩 Docker 镜像 **`< 50 MiB`**（`linux/amd64` & `linux/arm64`）。
@@ -627,7 +627,7 @@ Nookrel 无需你在「类 Airtable 结构化数据库」与「类 Excel 自由�
 | **敏感列零泄露保护** | **底层强制（`is_sensitive=1`）**覆盖 UI、FTS5 检索、公式、导出、AI 与 Webhook | 往往限高阶套餐或局部支持 | 极少跨检索、公式与 AI 通道统一拦截 |
 | **零密钥安全与容器加固** | **只读根文件系统**、`--cap-drop=ALL`、双根密钥只读隔离（`:ro`）、零镜像密钥 | 共享厂商云基础设施 | 常见 `.env` 明文数据库口令与多组件密钥暴露面 |
 | **备份与灾备恢复** | **流式加密离线备份** + 隔离演练恢复 + 自动递增 `auth_generation` 吊销历史凭据 | 厂商托管导出（结构保真度有限） | 需人工编排 `pg_dump` + 对象存储快照 + 缓存清理 |
-| **授权与长期成本** | **完全开源（`GNU AGPL-3.0-only`）**，零按席位订阅费 | 每人每月 `$10–$25+` × 多款工具 | Open-core 常见将 SSO、审计、AI 或高级视图锁定在付费版 |
+| **授权与长期成本** | **完全开源（`Apache-2.0`）**，商用友好，零按席位订阅费 | 每人每月 `$10–$25+` × 多款工具 | Open-core 常见将 SSO、审计、AI 或高级视图锁定在付费版 |
 
 ---
 
@@ -915,13 +915,13 @@ Nookrel 使用与 `master.key` 物理隔离的独立 `backup.key` 执行流式�
 | **04 · 双语本地化与术语** | [04-bilingual-i18n-and-glossary.md](app/docs/delivery/04-bilingual-i18n-and-glossary.md) | 3,201 条中英键值清单、194 条统一术语表与 `check-i18n.mjs` 自动化检查 |
 | **05 · API、MCP 与 Webhook** | [05-api-mcp-agents-webhooks.md](app/docs/delivery/05-api-mcp-agents-webhooks.md) | 74 条 REST API v1、81 个远程 MCP 工具、OAuth 2.1 + PKCE、Agent 派发与签名 Webhook |
 | **06 · 监控与故障处置** | [06-monitoring-and-fault-runbook.md](app/docs/delivery/06-monitoring-and-fault-runbook.md) | 12 项运行指标、7 类存储计量、Safe-RO 防护与 8 类故障处置手册 |
-| **07 · 费用、许可与源码** | [07-cost-licensing-and-source.md](app/docs/delivery/07-cost-licensing-and-source.md) | GNU AGPL-3.0-only 许可义务、运行成本构成与第三方依赖归属 |
+| **07 · 费用、许可与源码** | [07-cost-licensing-and-source.md](app/docs/delivery/07-cost-licensing-and-source.md) | Apache-2.0 许可条款、运行成本构成与第三方依赖归属 |
 | **架构设计与品牌指南** | [docs/Nookrel-PRD.md](docs/Nookrel-PRD.md) · [docs/Nookrel-Implementation-Plan.md](docs/Nookrel-Implementation-Plan.md) · [docs/BRAND_KIT.md](docs/BRAND_KIT.md) | 产品需求规范、架构实施方案与品牌视觉规范 |
 | **社区与项目治理** | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SUPPORT.md](SUPPORT.md) · [CITATION.cff](CITATION.cff) | 版本更新日志、贡献指南、安全漏洞上报、行为准则、支持与学术引用 |
-| **开源许可与声明** | [LICENSE](LICENSE) · [app/THIRD-PARTY-NOTICES.md](app/THIRD-PARTY-NOTICES.md) | **GNU Affero General Public License v3.0（`AGPL-3.0-only`）**及第三方声明 |
+| **开源许可与声明** | [LICENSE](LICENSE) · [NOTICE](NOTICE) · [app/THIRD-PARTY-NOTICES.md](app/THIRD-PARTY-NOTICES.md) | **Apache License 2.0（`Apache-2.0`）**、归属通知及第三方声明 |
 
 ---
 
 <p align="center">
-  Licensed under the <a href="LICENSE"><strong>GNU AGPL-3.0-only</strong></a> · Third-Party Notices in <a href="app/THIRD-PARTY-NOTICES.md"><code>app/THIRD-PARTY-NOTICES.md</code></a>
+  Licensed under the <a href="LICENSE"><strong>Apache License 2.0 (Apache-2.0)</strong></a> · Notice in <a href="NOTICE"><code>NOTICE</code></a> · Third-Party Notices in <a href="app/THIRD-PARTY-NOTICES.md"><code>app/THIRD-PARTY-NOTICES.md</code></a>
 </p>

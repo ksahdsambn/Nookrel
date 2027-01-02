@@ -1,6 +1,6 @@
 # 07. 运行费用构成、容量告警配置、开源许可与对应源码获取（`v0.4.0` / PRD §13.2 / §15.3#4a）
 
-本文档说明 Nookrel（`0.4.0`）自托管运行的费用构成、容量告警与配额配置原则、GNU AGPL-3.0-only 许可义务、第三方依赖与随仓素材（`liquid-glass-js`、`GNU Unifont`）归属声明，以及对应源码（Corresponding Source）的完整获取与独立重建方式。
+本文档说明 Nookrel 自托管运行的费用构成、容量告警与配额配置原则、Apache License 2.0（`Apache-2.0`）许可条款、第三方依赖与随仓素材（`liquid-glass-js`、`GNU Unifont`）归属声明，以及源码的完整获取与独立重建方式。
 
 ## 1. 运行费用构成
 
@@ -30,17 +30,17 @@ Nookrel 自身为自由开源软件（**零软件许可费、零外部数据库/
 
 ### 3.1 仓库主许可
 
-- **SPDX 标识**：`AGPL-3.0-only`（GNU Affero General Public License, Version 3）
-- **完整许可正文**：[LICENSE](../../../LICENSE)
-- **核心网络服务条款（第 1 条与第 13 条）**：凡通过网络向用户提供经过修改或未修改的 Nookrel 实例交互服务者，均须向所有网络交互用户提供与当前运行实例一致的完整**对应源码（Corresponding Source）**（包括从源码构建 WASM 模块、前端静态资源与后端二进制的全部构建脚本），不得附加额外限制。
+- **SPDX 标识**：`Apache-2.0`（Apache License, Version 2.0）
+- **完整许可正文**：[LICENSE](../../../LICENSE) · **归属通知**：[NOTICE](../../../NOTICE)
+- **核心许可条款**：允许个人与商业场景自由使用、修改、内部部署、托管服务及再分发，附带明确的专利许可授权；再分发源码或二进制产物时须保留 `LICENSE`、`NOTICE` 及必要的版权与修改声明（详见 Apache License 2.0 第 4 条）。
 
-### 3.2 第三方锁定依赖核对（100% 兼容 `AGPL-3.0-only`）
+### 3.2 第三方锁定依赖核对（100% 兼容 `Apache-2.0`）
 
 所有 Cargo 与 npm 锁定依赖均通过随仓自动化脚本 `node scripts/check-licenses.mjs` 逐包核验（`ok: true`，零禁止许可、零未知表达式）：
 
 - **完整机器可读清单**：[app/THIRD-PARTY-LICENSES.json](../../THIRD-PARTY-LICENSES.json)
 - **人类可读归属声明全文**：[app/THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)
-- **许可兼容规则与禁止清单**：[app/docs/architecture/licensing.json](../architecture/licensing.json)（明确排除 `GPL-2.0-only`、`BUSL-1.1`/`BSL-1.1`、`SSPL-1.0`、`CC-BY-NC-*` 及未知专有条款）。
+- **许可兼容规则与禁止清单**：[app/docs/architecture/licensing.json](../architecture/licensing.json)（明确排除强著佐权 `GPL`/`AGPL`/`LGPL` 单许可、`BUSL-1.1`/`BSL-1.1`、`SSPL-1.0`、`CC-BY-NC-*` 及未知专有条款）。
 - 当 `app/Cargo.lock` 或 `app/web/package-lock.json` 更新时，运行 `node scripts/check-licenses.mjs --write` 即可同步刷新上述两份清单并执行全量合规校验。
 
 ### 3.3 随仓移植代码、内嵌字体与自研组件边界声明
@@ -50,7 +50,7 @@ Nookrel 自身为自由开源软件（**零软件许可费、零外部数据库/
 | `liquid-glass-js` 折射位移算法 | `MIT`（`Copyright (c) 2025 Armagan Amcalar`） | 移植并适配于 `app/web/src/ui/liquidGlass.ts`（含 Web Worker 异步烘焙优化）；已在 `THIRD-PARTY-NOTICES.md` 与 `THIRD-PARTY-LICENSES.json` 完整保留版权与 MIT 归属声明 |
 | PDF 导出嵌入字体 `GNU Unifont` | `OFL-1.1`（`app/assets/fonts/unifont.otf`） | 随软件捆绑并通过纯 Rust `ttf-parser` + `subsetter` 按文档实际使用字符子集化嵌入 PDF `/FontFile2` / `/FontFile3` 字形流；遵守 SIL OFL-1.1，不单独售卖字体文件 |
 | 界面字体 | 操作系统原生系统字体栈 | 不捆绑外部 Web 界面字体，零外部 CDN 字体请求 |
-| 在线工作簿编辑器与公式计算核心 | 本项目自研（`AGPL-3.0-only`） | 由 Svelte 5 工作簿组件与 `nookrel-domain` 纯 Rust/WASM 同源公式引擎从零实现，不依赖任何外部电子表格组件或商业 SDK |
+| 在线工作簿编辑器与公式计算核心 | 本项目自研（`Apache-2.0`） | 由 Svelte 5 工作簿组件与 `nookrel-domain` 纯 Rust/WASM 同源公式引擎从零实现，不依赖任何外部电子表格组件或商业 SDK |
 | SQLite（含 WAL + FTS5 内嵌） | Public Domain（公有领域） | 通过 `rusqlite` `bundled` 模式随源码静态编译 |
 
 ---

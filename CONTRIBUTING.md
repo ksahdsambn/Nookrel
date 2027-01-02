@@ -41,4 +41,4 @@ cargo test --workspace --locked
 - **Never commit secrets**, `.env` files, `*.key` files, generated `embedded/` or `.wasm` build artifacts, personal server IPs, or local machine paths.
 - Keep both **Simplified Chinese (`zh-CN`)** and **English (`en`)** UI copy in 100% parity (`node scripts/check-i18n.mjs`).
 - All new features and bug fixes must include automated tests and pass `cargo clippy -D warnings`, `cargo test --workspace --locked`, `npm run check`, and `npm test`.
-- Contributions are licensed under the project's **GNU AGPL-3.0-only** license ([LICENSE](LICENSE)).
+- Contributions are licensed under the project's **Apache License 2.0 (`Apache-2.0`)** license ([LICENSE](LICENSE)).

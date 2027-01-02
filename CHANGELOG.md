@@ -8,8 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **License**: Relicensed the project from GNU AGPL-3.0-only to **Apache License 2.0 (`Apache-2.0`)**, added root `NOTICE`, and updated license compliance checks (`scripts/check-licenses.mjs`).
 - Community governance, brand kit, citation metadata, and bilingual GitHub Issue / PR templates.
-- 简体中文：补充开源社区治理文档、品牌视觉指南、引用元数据与双语 GitHub Issue/PR 模板。
+- 简体中文：将项目开源协议从 GNU AGPL-3.0-only 变更为 **Apache License 2.0（`Apache-2.0`）**，新增根目录 `NOTICE` 并更新许可合规校验脚本；补充开源社区治理文档、品牌视觉指南、引用元数据与双语 GitHub Issue/PR 模板。
 
 ---
 

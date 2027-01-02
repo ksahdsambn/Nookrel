@@ -14,7 +14,7 @@ Nookrel 全部验收场景均固化为随仓可重复执行的自动化测试与
 | Web / REST / MCP 全栈 HTTP 套件 | `app/crates/nookrel-web/tests/integration.rs`（`suites/*`） | 单端口 Axum 路由、全局写冻结/只读/降级门控、SSE 通知、OpenAPI 3.1 1:1 契约、跨通道权限与安全隔离审计 |
 | 前端单测与双语门禁 | `app/web/src/**/*.test.ts` + `scripts/check-i18n.mjs` | 响应式状态、派生格式、双语核心与按需模块词典 100% 键与占位符对齐 |
 | 真实浏览器 + 无障碍 E2E 套件 | `app/web/e2e/*.spec.ts`（`playwright.config.ts`） | 自动拉起隔离 `nookrel` 实例，覆盖桌面与 `390x844` 移动视口、双语实时切换、输入法保护与 `axe-core` 零无障碍违规 |
-| 第三方许可合规门禁 | `scripts/check-licenses.mjs` | 核验 `Cargo.lock`、`package-lock.json` 与随仓归属（`liquid-glass-js`、`GNU Unifont`）100% 兼容 `AGPL-3.0-only` |
+| 第三方许可合规门禁 | `scripts/check-licenses.mjs` | 核验 `Cargo.lock`、`package-lock.json` 与随仓归属（`liquid-glass-js`、`GNU Unifont`）100% 兼容 `Apache-2.0` |
 
 ---
 

@@ -132,7 +132,7 @@
     <!-- Title & open-source pill -->
     <text x="162" y="126" font-family="ui-sans-serif, system-ui, -apple-system, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="60" font-weight="800" fill="#0f172a" letter-spacing="-1.8">Nookrel</text>
     <rect x="404" y="90" width="186" height="30" rx="15" fill="#0284c7" fill-opacity="0.1" stroke="#0284c7" stroke-opacity="0.32"/>
-    <text x="497" y="110" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#0369a1">AGPL-3.0 · Rust + Svelte 5</text>
+    <text x="497" y="110" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#0369a1">Apache-2.0 · Rust + Svelte 5</text>
 
     <!-- English-first tagline + Chinese secondary -->
     <text x="68" y="192" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="23" font-weight="700" fill="#0f172a">A place for every project. Self-hosted single-process project workspace.</text>
@@ -161,7 +161,7 @@
     </g>
 
     <!-- Bottom mono specs -->
-    <text x="68" y="344" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#475569">Single Binary · Zero External DB · AMD64 &amp; ARM64 · English &amp; 简体中文 · GNU AGPL-3.0</text>
+    <text x="68" y="344" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#475569">Single Binary · Zero External DB · AMD64 &amp; ARM64 · English &amp; 简体中文 · Apache-2.0</text>
   </g>
   <rect x="0.75" y="0.75" width="1278.5" height="398.5" rx="23.25" fill="none" stroke="#0f172a" stroke-opacity="0.1" stroke-width="1.5"/>
 </svg>

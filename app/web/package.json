@@ -2,7 +2,7 @@
   "name": "nookrel-web",
   "version": "0.4.10",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "npm@11.21.3",
   "engines": {

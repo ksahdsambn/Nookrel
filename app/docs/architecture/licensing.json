@@ -2,14 +2,14 @@
   "schema": "nookrel-architecture-licensing/1",
   "accessed": "2026-12-13",
   "repository_license": {
-    "spdx": "AGPL-3.0-only",
-    "text": "GNU AGPL 第三版",
+    "spdx": "Apache-2.0",
+    "text": "Apache License 2.0",
     "source": {
-      "url": "https://www.gnu.org/licenses/agpl-3.0.html",
-      "title": "GNU Affero 通用公共许可证第三版正文",
-      "accessed": "2026-12-13"
+      "url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "title": "Apache License, Version 2.0 正文",
+      "accessed": "2027-01-02"
     },
-    "note": "PRD 只写明第三版，未写明是否允许更高版本，按仅第三版登记；T005 纳入许可正文时可由用户确认调整。"
+    "note": "项目主许可已由仓库所有者正式变更为 Apache-2.0（所有锁定依赖均已核对兼容 Apache-2.0，零强著佐权依赖）。"
   },
   "deliverables": [
     {
